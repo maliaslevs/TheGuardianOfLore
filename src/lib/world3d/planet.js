@@ -82,7 +82,7 @@ export function createPlanet(el, { radiusKm: R0, peakKm = 8.85, reliefScale = 20
     try {
       const land = await landOf(L), { roads = [], trades = [], borders: kingdoms = [], pins = [] } = await linesFor(L); if (!alive()) return; const { seat } = L;
       built = await buildTableMap(land, { exaggeration: (relief.space * seat.rho) / LIFT, floatHeight: L.floats * seat.rho, pins, maps: allMaps, worldPins, roads, trades, territories: kingdoms, borders, kmPerUnit: kmUnit(L.map), alive,
-        open: { flat: (d) => relief.at((d * (mine.b?.s || 1)) / seat.rho) / relief.space, sea: (x, z, k) => shallow(colour.at(dirAt(seat, x, z), deepAt), k, tone) } });
+        open: { flat: (d) => relief.at((d * (mine.b?.s || 1)) / seat.rho) / relief.space }, hue: (x, z, k) => shallow(colour.at(dirAt(seat, x, z), deepAt), k, tone) });
       if (!alive() || !built) { built?.dispose(); return; }
       Object.assign(mine, { built, near: built.near, land });
       const forms = pins.filter((p) => p.landform && !p.linked_map_id); if (forms.length) { mine.forms = createLandforms({ near: built.near, group: built.group, list: forms.map((p) => ({ id: p.id, type: p.landform, state: p._state, size: clamp(p.size || 1, 0.4, 6), at: built.onMap(p.x, p.y), soil: land.ground(...land.cell(p.x, p.y)).rgb.map((v) => v * 0.94) })) }); mine.forms.group.visible = shown.landforms !== false; built.near.setScenery((grow) => (mine.forms.group.visible ? mine.forms.cover(grow) : [])); }

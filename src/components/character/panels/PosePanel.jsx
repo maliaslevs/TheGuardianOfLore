@@ -128,7 +128,7 @@ export default function PosePanel({ a, set, part, setPart, body }) {
   const copy = (from) => { const to = from === 'L' ? 'R' : 'L', names = POSE[a.pose]?.hands || {}; set({ ...changesOf(a, copyPoseSide(pose, from)), hands: { ...a.hands, [to]: a.hands[from] ?? names[from] ?? 'auto' } }); };
   const stand = (s) => set({ stand: { ...a.stand, ...s } });
   if (body?.stiff) return (
-    <div className="space-y-2 text-sm text-muted-foreground"><p>“{body.stiff.name}” replaces the whole body and has no bones that could be recognised, so it can’t be posed.</p><p>A model that is ready to pose has a skeleton inside (a “rig”), such as one from Mixamo, Blender, Unreal or VRoid. In 3D Models you can match its bones by hand, if it has any, or take it off to pose the built-in figure.</p></div>
+    <div className="space-y-2 text-sm text-muted-foreground"><p>“{body.stiff.name}” replaces the whole body and can’t be posed: its bones were not recognised, or it isn’t shaped like a person standing up.</p><p>A model that is ready to pose has a skeleton inside (a “rig”), such as one from Mixamo, Blender, Unreal or VRoid. In 3D Models you can match its bones by hand or adjust its joints, or take it off to pose the built-in figure.</p></div>
   );
   return (
     <div className="space-y-6">

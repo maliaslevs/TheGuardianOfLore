@@ -13,7 +13,7 @@ import { highOver, roofOver } from '@/lib/room/sharedRoof';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/components/ui/use-toast';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Plus,
+import { ClipboardPaste, CopyPlus, Plus, Scissors,
   BoxSelect, MousePointer2, Square, Circle, Copy, Eraser, Building2, Fence, Mountain, Ship, BookOpen, Unlink, Hand, Undo2, Redo2, Trash2, ChevronLeft, Maximize, Eye, Pencil,
   ArrowUpToLine, ArrowDownToLine, PenLine, Spline, DoorOpen, Armchair, RotateCw, RotateCcw, CircleDot, ChevronDown, Ruler, View, SlidersHorizontal, FlipHorizontal2, FlipVertical2,
   BookmarkPlus,
@@ -63,6 +63,8 @@ import { fenceOwn, isFence } from '@/lib/fences';
 
 import Catalogue from '@/components/map/Catalogue';
 import usePicks from '@/hooks/usePicks';
+import useCopied from '@/hooks/useCopied';
+import { copiedName, getCopied, packOpening, packThings, paintAs, paintOf, pasteKey, putDown, setCopied, unpackOpening, unpackThings } from '@/lib/pasteboard';
 import usePictures from '@/hooks/usePictures';
 import { OBJECTS, OBJECT_SECTIONS, OPENINGS, OPENING_SECTIONS } from '@/lib/catalogue';
 import useModelShelf from '@/hooks/useModelShelf';
@@ -251,7 +253,10 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
     const it = curFloor()?.items?.find((x) => x.id === sel?.id); if (!it || !canFlip(it.kind)) return; const to = flipStairs(it, way) || (either && flipStairs(it, way === 'x' ? 'y' : 'x')); if (!to) return;
     change((p, fl) => { const me = fl.items.find((x) => x.id === it.id); Object.assign(me, (me.kind === WINDING && followWalls(fl, type.key, metresOf(p), { ...me, ...to }, footOf(me))) || changeClear(fl, me, { ...me, ...to }).it); }, { tidy: false });
   };
-  const copyItem = (it) => { if (!it) return; const { id: _id, lore_id: _lo, ...rest } = it; setStamp(rest); setOpenCopy(null); setToolState('object'); chainRef.current = null; toast({ title: `Copied ${itemName(it).toLowerCase()}`, description: 'Click where the copy should go. Keep clicking for more; Esc to stop.' }); };
+  const pasteable = useCopied(), stampPaint = useRef(null); // the paint on the parts of the copied object
+  const lookAround = (fl, it) => { const f = fl._faces && roomFaceAt(fl._faces, [it.x, it.y]); return f ? fl.rooms.find((r) => r.id === f.roomId) : null; }, paintOn = (it) => paintOf(lookAround(curFloor(), it)?.look?.skin?.plan, it.id);
+  const putPaint = (fl, it, paint) => { const r = paint && lookAround(fl, it); if (r) r.look = { ...r.look, skin: { ...r.look?.skin, plan: { ...r.look?.skin?.plan, ...paintAs(paint, it.id) } } }; };
+  const copyItem = (it) => { if (!it) return; const { id: _id, lore_id: _lo, ...rest } = it; stampPaint.current = paintOn(it); setStamp(rest); setOpenCopy(null); setToolState('object'); chainRef.current = null; toast({ title: `Copied ${itemName(it).toLowerCase()}`, description: 'Click where the copy should go. Keep clicking for more; Esc to stop.' }); };
   const [itemPart, setItemPart] = useState('main'); // the part of the selected object being coloured
   const [multiPart, setMultiPart] = useState('main'); // the same, for several selected objects
   const [snapOn, setSnapOn] = useState(true);
@@ -1127,7 +1132,7 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
       if (!stamp && def.decor) Object.assign(it, { kind: 'decor', d3: { ...def.decor, fw: it.w } });
       if (it.kind === WINDING) Object.assign(it, followWalls(curFloor(), type.key, metresOf(planRef.current), it, p));
       const free = e.altKey ? null : placeClear(curFloor(), it, it.x, it.y, p); if (free) { it.x = free.x; it.y = free.y; if (!free.fits) toast({ title: 'That is bigger than the space here', description: 'It goes through a wall. Make it smaller or turn it, or make the room bigger.' }); }
-      change((pl, f) => { f.items = [...(f.items || []), it]; }, { tidy: false });
+      change((pl, f) => { f.items = [...(f.items || []), it]; if (stamp) putPaint(f, it, stampPaint.current); }, { tidy: false });
       setSel({ kind: 'item', id: it.id });
       return;
     }
@@ -1590,6 +1595,37 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
     const first = to.rooms.find((r) => ids.includes(r.id) && fl.rooms.find((o) => o.id === keep)?.name === r.name) || to.rooms.find((r) => ids.includes(r.id));
     setSel(first ? { kind: isBuilding ? 'building' : 'room', id: first.id } : null);
   };
+  // ── copy, cut and paste: on this plan, another one, or in a room in 3D (see lib/pasteboard.js) ──
+  const whoseWorld = world?.id || map.world_id || '';
+  const copyOut = (cut = false) => {
+    const fl = curFloor(), M = metresOf(planRef.current), says = (n) => toast({ title: `${n} ${cut ? 'cut' : 'copied'}`, description: 'Paste it with ⌘V or Ctrl V: here, on another floor or floorplan, or in a room in 3D.' }), big = (s) => s[0].toUpperCase() + s.slice(1);
+    if (sel?.kind === 'opening') {
+      const w = fl.walls.find((x) => x.id === sel.wall), o = w?.openings?.find((x) => x.id === sel.id); if (!o) return;
+      setCopied(packOpening(copyOpening(o, { ...besideWall(w.id), long: wallLength(wallSamples(w, nodeMap(fl))) }), M)); if (cut) deleteSelected(); says(openingKind(o.kind).label); return;
+    }
+    const ids = sel?.kind === 'item' ? [sel.id] : sel?.kind === 'multi' && !sel.rooms.length && !sel.walls.length ? sel.items : [], items = (fl.items || []).filter((x) => ids.includes(x.id));
+    if (!items.length) { toast(sel ? { title: 'Copy works for doors, windows and objects', description: `To copy ${sel.kind === 'multi' ? 'rooms with everything in them' : sel.kind === 'point' || sel.kind === 'wall' ? 'a whole room' : 'this, with everything in it'}, use Duplicate (⌘D or Ctrl D).` } : { title: 'Nothing is selected', description: 'Click a door, a window or an object first, then copy it.' }); return; }
+    setCopied(packThings(items, M, { paintOf: paintOn, cut, world: whoseWorld })); if (cut) deleteSelected(); says(big(copiedName(getCopied())));
+  };
+  // Furniture lands under the pointer, or in the middle of the chosen room or of what can be seen; a door or window waits for a click on a wall
+  const pasteIn = (byKey = false) => {
+    const c = getCopied(); if (!c) { toast({ title: 'Nothing copied yet', description: 'Click a door, a window or an object, then copy it.' }); return; } const M = metresOf(planRef.current);
+    if (c.kind === 'opening') { const back = openCopy?.back || tool; setTool('door'); setOpenCopy({ ...unpackOpening(c, M), back }); toast({ title: `Paste: ${copiedName(c)}`, description: 'Click a wall where it should go. Keep clicking for more, all the same size; Esc to stop.' }); return; }
+    const fl = curFloor(), all = unpackThings(c, M, whoseWorld), el = wrapRef.current, v = viewRef.current, mouse = byKey && mouseRef.current?.p, face = sel?.kind === 'room' && fl._faces?.rooms.find((f) => f.roomId === sel.id), one = all.list.length === 1, r = (n) => Math.round(n * 1000) / 1000;
+    const want = mouse || face?.label || [(el.clientWidth / 2 - v.ox) / v.c, (el.clientHeight / 2 - v.oy) / v.c], to = one ? itemSnap(want).p : want, half = (n) => (snapOn ? Math.round(n * 2) / 2 : n); let [dx, dy] = one ? [to[0] - all.x, to[1] - all.y] : [half(to[0] - all.x), half(to[1] - all.y)];
+    const lead = all.list[0].it; for (let i = 0; i < 40 && (fl.items || []).some((q) => q.kind === lead.kind && Math.hypot(q.x - lead.x - dx, q.y - lead.y - dy) < 0.05); i++) { dx += 0.5; dy += 0.5; } // pasted again on the same spot: beside the last one
+    let big = 0; for (const { it } of all.list) { // (what hangs on something copied with it goes where that goes)
+      const at = [it.x + dx, it.y + dy], was = [it.x, it.y]; it.x = r(at[0]); it.y = r(at[1]); if (it.d3?.on) { it.d3.on.x = r(it.d3.on.x + it.x - was[0]); it.d3.on.y = r(it.d3.on.y + it.y - was[1]); continue; }
+      if (it.kind === WINDING && one) { Object.assign(it, followWalls(fl, type.key, M, it, at)); } const free = placeClear(fl, it, it.x, it.y, at); it.x = free.x; it.y = free.y; if (!free.fits) big++;
+    }
+    const ids = all.list.map((x) => x.it.id); setTool('select'); setSeveral(null); change((pl, f) => { f.items = [...(f.items || []), ...all.list.map((x) => x.it)]; for (const x of all.list) putPaint(f, x.it, x.paint); }, { tidy: false });
+    if (!(curFloor().items || []).some((x) => x.id === ids[0])) return; putDown(c); setSel(one ? { kind: 'item', id: ids[0] } : { kind: 'multi', rooms: [], walls: [], items: ids });
+    toast(big ? { title: one ? 'That is bigger than the space here' : 'Some of it is bigger than the space here', description: 'It goes through a wall. Make it smaller, turn it, or drag it somewhere else.' } : { title: `Pasted ${copiedName(c)}`, description: one ? 'Drag it where you want it.' : 'Drag any one of them to move them all.' });
+  };
+  const copyRow = <>
+    <button onClick={() => copyOut()} className="flex items-center gap-1 underline" style={fg} title="Copy, to paste here, on another floor or floorplan, or in a room in 3D (⌘C or Ctrl C)"><Copy className="h-3.5 w-3.5" /> Copy</button>
+    <button onClick={() => copyOut(true)} className="flex items-center gap-1 underline" style={fg} title="Take it out here, to paste it somewhere else (⌘X or Ctrl X)"><Scissors className="h-3.5 w-3.5" /> Cut</button>
+  </>;
   // Put a point in a wall, near p (or in the middle of it), and select it so it can be dragged.
   const newPoint = (w, p, pick = true) => {
     const nodes = nodeMap(curFloor()), sm = wallSamples(w, nodes), s = p ? sAtT(sm, nearestOnWall(w, nodes, p).t) : wallLength(sm) / 2;
@@ -1642,7 +1678,8 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
     const down = (e) => {
       if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       if (e.code === 'Space') { spaceRef.current = true; e.preventDefault(); return; }
-      const mod = e.metaKey || e.ctrlKey;
+      const mod = e.metaKey || e.ctrlKey, hand = editing && pasteKey(e);
+      if (hand) { e.preventDefault(); if (hand === 'paste') pasteIn(true); else copyOut(hand === 'cut'); return; }
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undoRedo(e.shiftKey ? 1 : -1); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undoRedo(1); return; }
       if (!mod && rulerRef.current && (editing ? tool === 'ruler' : viewRuler)) {
@@ -1864,6 +1901,7 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
             <>
               <button onClick={() => undoRedo(-1)} disabled={h.index <= 0} className="rounded-md p-2 hover:bg-[hsl(var(--muted))] disabled:opacity-30" title="Undo (⌘Z)"><Undo2 className="h-4 w-4" /></button>
               <button onClick={() => undoRedo(1)} disabled={h.index >= h.list.length - 1} className="rounded-md p-2 hover:bg-[hsl(var(--muted))] disabled:opacity-30" title="Redo (⇧⌘Z)"><Redo2 className="h-4 w-4" /></button>
+              <button onClick={() => pasteIn()} disabled={!pasteable} className="rounded-md p-2 hover:bg-[hsl(var(--muted))] disabled:opacity-30" aria-label="Paste" title={pasteable ? `Paste ${copiedName(pasteable)} (⌘V or Ctrl V)` : 'Paste: copy a door, a window or an object first'}><ClipboardPaste className="h-4 w-4" /></button>
             </>
           )}
           <ToolMenu label="Display" icon={SlidersHorizontal} title="Fit the plan in view, the grid and snapping" items={[
@@ -2230,9 +2268,10 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
               </div>
             )}
             {editing && (
-              <div className="flex items-center gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                {copyRow}
                 <button onClick={() => copyItem(item)} className="flex items-center gap-1 underline" style={fg} title="Copy it, then click where the copy should go (⌘D)">
-                  <Copy className="h-3.5 w-3.5" /> Duplicate
+                  <CopyPlus className="h-3.5 w-3.5" /> Duplicate
                 </button>
                 <button onClick={deleteSelected} className="flex items-center gap-1" style={{ color: 'hsl(var(--destructive))' }}>
                   <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -2243,7 +2282,7 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
         )}
 
         {opening && editing && (
-          <OpeningPanel key={`${opening.id}:${opening.kind}`} opening={opening} plan={plan} {...besideWall(sel.wall)} update={updOpening} onCopy={copySelected} onRemove={deleteSelected}
+          <OpeningPanel key={`${opening.id}:${opening.kind}`} opening={opening} plan={plan} {...besideWall(sel.wall)} update={updOpening} copyRow={copyRow} onCopy={copySelected} onRemove={deleteSelected}
             leads={world && canLink(opening) ? sidesOf(floor, sel.wall).map((side) => ({ side, name: side === OUT ? 'From outside' : `From ${roomLabel(floor.rooms.find((r) => r.id === side))}`, link: linkOf(opening, side), open: () => setLinking({ f: floor.id, wall: sel.wall, id: sel.id, side }) })) : []} />
         )}
 
@@ -2273,7 +2312,8 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
                 {[groupOf(sel).buildings > 1 && `${groupOf(sel).buildings} buildings`, rooms.length && count(rooms.length, 'room', 'rooms'), sel.walls.length && count(sel.walls.length, 'wall', 'walls'), items.length && count(items.length, 'object', 'objects')].filter(Boolean).join(' · ')}
               </p>
               <p className="mb-2 text-[10px]" style={muted}>Drag any one of them to move them all, or use the arrow keys (Shift for bigger steps). {several ? 'Click to add or take away; drag a box to add more.' : 'Shift-click to add or take away; Shift-drag a box to add more.'}</p>
-              <button onClick={() => duplicateSelected()} className="mb-3 flex items-center gap-1 text-xs underline" style={fg}><Copy className="h-3.5 w-3.5" /> Copy them all</button>
+              {!sel.rooms.length && !sel.walls.length && <div className="mb-2 flex gap-3 text-xs">{copyRow}</div>}
+              <button onClick={() => duplicateSelected()} className="mb-3 flex items-center gap-1 text-xs underline" style={fg}><Copy className="h-3.5 w-3.5" /> Duplicate them all</button>
               {rooms.length > 0 && (
                 <>
                   <p className="mb-1 text-xs" style={muted}>Floor</p>

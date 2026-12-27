@@ -1,4 +1,7 @@
-- Indoor life: go into a building of a town where people live, and they are in its rooms. They sleep in the beds, eat at the table, work at the stove or desk and read, on the furniture you placed, and come and go through the doors. Click one to see how they are.
-- Characters are smooth close up on the 3D map; they looked jagged before.
-- A character you walk as, or have placed in a room, is no longer there a second time as a townsperson.
-- Beds in rooms are as long as on the floorplan.
+- Everybody walks and stands like a person now: a natural walk and run, skirts and robes that move with the legs, and better posture. Uploaded people without a skeleton are given one, so they can walk and be posed too.
+- Copy, cut and paste doors, windows and furniture, on the floorplan and in 3D, between floors and buildings.
+- Bookshelves with real books, and bookcases you fill yourself.
+- The Lore Librarian opens beside documents, spreadsheets and PDFs.
+- The sea on the 3D map has the ocean colors you painted on the globe.
+- Railings you choose for stairs are kept, and stone and brick railings show their stones.
+- Characters no longer look jagged close up on the 3D map.

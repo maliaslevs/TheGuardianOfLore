@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import JointFitter from '@/components/models/JointFitter';
 import { NEEDED } from '@/lib/character/rig/modelRig';
 import { PART_LABEL, baseOf, sideOf } from '@/lib/character/rig/skeleton';
 
@@ -6,9 +7,15 @@ const label = (id) => { const s = sideOf(id), n = { pelvis: 'Hips', toe: 'Toes' 
 const LIST = ['pelvis', 'head', 'neck', ...['upperArm', 'lowerArm', 'hand', 'upperLeg', 'lowerLeg', 'foot', 'toe'].flatMap((b) => [`${b}_L`, `${b}_R`])];
 
 // Whether an uploaded body can be posed, and which of its bones is which where that was not found.
-export default function BoneMatch({ found, value, onChange }) {
-  const [open, setOpen] = useState(false), ok = !found.missing.length, nameOf = (id) => found.bones[id]?.userData?.name || found.bones[id]?.name || '';
-  if (!found.any) return <p className="text-xs text-muted-foreground">This model has no bones inside, so it can’t be posed. It stands as it was made.</p>;
+//   asset, onJoints(text): the model, and what keeps where its joints are when it came without bones
+export default function BoneMatch({ found, value, onChange, asset, onJoints }) {
+  const [open, setOpen] = useState(false), [fitting, setFitting] = useState(false), ok = !found.missing.length, nameOf = (id) => found.bones[id]?.userData?.name || found.bones[id]?.name || '';
+  if (found.given) return (
+    <div className="space-y-2 border-t border-border pt-2 text-xs"><p className="text-muted-foreground">{found.any ? 'This model came without bones, so the app gave it some: it walks and takes poses.' : 'This model has no bones and stays in one piece.'}</p>
+      {asset && onJoints && <button type="button" onClick={() => setFitting(true)} className="rounded-md border border-border px-2 py-1 text-foreground hover:bg-muted">Adjust its joints…</button>}
+      {fitting && <JointFitter asset={asset} onSave={onJoints} onClose={() => setFitting(false)} />}</div>
+  );
+  if (!found.any) return null;
   return (
     <div className="space-y-2 border-t border-border pt-2 text-xs">
       <p className={ok ? 'text-foreground' : 'text-destructive'}>{ok ? 'Its bones were found: pose it in the Pose tab.' : `Not found yet: ${found.missing.map((id) => label(id).toLowerCase()).join(', ')}. Choose ${found.missing.length > 1 ? 'them' : 'it'} below and it can be posed.`}</p>

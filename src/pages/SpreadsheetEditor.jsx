@@ -4,7 +4,7 @@ import { Globe2, Download, FileDown, Trash2, Loader2, ExternalLink } from 'lucid
 import SidebarRailToggle from '@/components/SidebarRailToggle';
 import BackLink from '@/components/BackLink';
 import FontSelect from '@/components/map/FontSelect';
-import LoreLibrarian from '@/components/LoreLibrarian';
+import EditorLibrarian, { LibrarianButton, useEditorLibrarian } from '@/components/ai/EditorLibrarian';
 import Grid, { linkOf } from '@/components/documents/sheet/Grid';
 import SheetToolbar, { FindBar, MenuItems } from '@/components/documents/sheet/SheetToolbar';
 import SheetTabs from '@/components/documents/sheet/SheetTabs';
@@ -15,7 +15,6 @@ import { usePageLabel } from '@/lib/navHistory';
 import steadySave from '@/lib/steadySave';
 import { hold, letGo as dropHeld, useSaver } from '@/lib/saveHub';
 import SaveButton from '@/components/SaveButton';
-import { useAIEnabled } from '@/lib/aiSettings';
 import { confirmDialog } from '@/lib/dialogs';
 import { ensureFont } from '@/lib/fonts';
 import { deleteDocument } from '@/lib/pdfDocs';
@@ -59,7 +58,7 @@ export default function SpreadsheetEditor({ initialDoc, world, worldId }) {
 
 function Editor({ initialDoc, initialWb, world, worldId }) {
   const navigate = useNavigate();
-  const aiEnabled = useAIEnabled();
+  const [asking, setAsking] = useEditorLibrarian(initialDoc.id);
   const [doc, setDoc] = useState(initialDoc);
   const [look, setLook] = useState(() => parseLook(initialDoc.page_settings));
   const [wb, setWb] = useState(initialWb);
@@ -574,10 +573,6 @@ function Editor({ initialDoc, initialWb, world, worldId }) {
               <span className="flex items-center gap-1.5"><input type="range" min="8" max="18" step="1" value={look.size} onChange={(e) => setLook((l) => ({ ...l, size: Number(e.target.value) }))} className="w-24" /><span className="w-10 tabular-nums">{look.size} pt</span></span>
             </label>
           </div>
-          {aiEnabled && (
-            <LoreLibrarian worldId={worldId} universeId={doc.universe_id || world?.universe_id} worldName={world?.name} focusKeys={[`document:${doc.id}`]} focusLabel={`the spreadsheet “${doc.title}”`}
-              buttonLabel="Ask the Librarian about this" buttonClassName="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))] border-[hsl(var(--sidebar-border))] text-[hsl(var(--sidebar-foreground))]" />
-          )}
           <DocumentFolderField doc={doc} worldId={worldId} onMoved={(v) => setDoc((d) => ({ ...d, folder_id: v }))} />
           <Connections doc={doc} worldId={worldId} universeId={doc.universe_id || world?.universe_id} />
           <div className="space-y-1">
@@ -612,6 +607,7 @@ function Editor({ initialDoc, initialWb, world, worldId }) {
             onBlur={(e) => { if (e.relatedTarget !== input.current && !pointing.current) commit(); }}
             className="min-w-0 flex-1 resize-none bg-transparent py-1.5 pr-2 font-mono text-xs outline-none" style={{ height: draft?.text.includes('\n') && document.activeElement === bar.current ? 64 : 28 }} />
           {link && !draft && <a href={link} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1 px-3 hover:underline" style={{ color: 'hsl(var(--primary))' }}><ExternalLink className="h-3.5 w-3.5" /> Open link</a>}
+          <LibrarianButton open={asking} onToggle={setAsking} className="m-1 !py-0" />
         </div>
         <ContextMenu>
           <ContextMenuTrigger asChild>
@@ -641,6 +637,7 @@ function Editor({ initialDoc, initialWb, world, worldId }) {
         <SheetTabs sheets={wb.sheets} active={si} onPick={show} stats={stats} {...sheetOps} />
         {busy && <div className="fixed bottom-14 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-sm shadow-lg" style={{ background: 'hsl(var(--card))', ...fg }}><Loader2 className="h-4 w-4 animate-spin" /> {busy}</div>}
       </main>
+      <EditorLibrarian key={doc.id} open={asking} onClose={() => setAsking(false)} doc={doc} what="spreadsheet" world={world} worldId={worldId} live={() => ({ key: `document:${doc.id}`, title: doc.title, text: W.workbookText(live.current.wb) })} />
     </div>
   );
 }

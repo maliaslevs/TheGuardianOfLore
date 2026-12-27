@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { bounced } from './softRoom';
 import { Builder, seeded } from './builder';
 import { createFurniture, createStations, hitsOf, placesOf } from './furniture';
+import { adorned, bookSet, standing } from './bookArt';
 import { createShelf } from './shelf';
 import { bodyCanvas, canvasTexture } from './space';
 import { drawClock, drawLaptop, drawName, drawPapers, drawPinboard, drawPlate, drawSign, drawPrint, marbleStone, patternedRug, sheet, weave, woodGrain } from './officeArt';
@@ -62,13 +63,13 @@ export function createOffice({ look = 'study', width = 8, depth = 8 } = {}) {
     const art = lux && i === Math.floor(bays / 2);
     if (art) { b.box('top', 0.06, H - 1.1, bw - 0.06, { p: [-hw + 0.12, 0.77 + (H - 1.1) / 2, z] }, 0); return; }
     levels.forEach((y, l) => {
-      if (l) b.box('wood', 0.38, 0.035, bw - 0.05, { p: [sx, y - 0.018, z] }, 0.005);
+      if (l) { b.box('wood', 0.38, 0.03, bw - 0.05, { p: [sx, y - 0.0155, z] }, 0.002); b.box('wood', 0.018, 0.044, bw - 0.05, { p: [sx + 0.186, y - 0.02, z] }, 0.006); }
       const top = levels[l + 1] || H - 0.3; b.box('led', 0.014, 0.01, bw - 0.1, { p: [sx - 0.14, top - 0.042, z] }, 0);
       if (i >= SPLIT) { docRows.push({ m: new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(sx + 0.15, y, z + bw / 2 - 0.045), w: bw - 0.09, h: top - y - 0.07, d: 0.23, bay: bays - i }); return; }
       const tall = top - y - 0.1; let at = z - bw / 2 + 0.05; const end = z + bw / 2 - 0.05, gap = lux ? 0.4 : 0.8;
       while (at < end - 0.03) {
         if (rnd() > gap || (lux && rnd() < 0.35)) { const w = 0.2 + rnd() * 0.14; if (at + w > end) break; ORN.push([at + w / 2, y, tall]); at += w; continue; }
-        const run = 3 + Math.floor(rnd() * 8), hue = Math.floor(rnd() * 6); for (let k = 0; k < run && at < end - 0.05; k++) { const t = 0.022 + rnd() * 0.03, h = Math.min(tall, 0.2 + rnd() * 0.16); books.push({ x: sx + 0.02 + rnd() * 0.02, y: y + h / 2, z: at + t / 2, w: 0.16 + rnd() * 0.06, h, d: t, c: rnd() < 0.65 ? hue : Math.floor(rnd() * 6), v: 0.75 + rnd() * 0.5, tilt: k === run - 1 && rnd() < 0.4 ? 0.13 : 0 }); at += t + 0.002; }
+        const run = 3 + Math.floor(rnd() * 8), hue = Math.floor(rnd() * 6); for (let k = 0; k < run && at < end - 0.05; k++) { const t = 0.022 + rnd() * 0.03, h = Math.min(tall, 0.2 + rnd() * 0.16); books.push({ x: sx + 0.02 + rnd() * 0.02, y: y + h / 2, z: at + t / 2, w: 0.16 + rnd() * 0.06, h, d: t, c: rnd() < 0.65 ? hue : Math.floor(rnd() * 6), v: 0.75 + rnd() * 0.5, tilt: k === run - 1 && rnd() < 0.4 ? 0.13 : 0 }); at += t + 0.002 + books.at(-1).tilt * h; }
         at += 0.03;
       }
     });
@@ -84,8 +85,7 @@ export function createOffice({ look = 'study', width = 8, depth = 8 } = {}) {
     else if (i % 5 === 3) for (let k = 0; k < 3; k++) b.box(['leather', 'fabric', 'page'][k], 0.19 - k * 0.02, 0.032, 0.15 - k * 0.01, { p: [x, y + 0.017 + k * 0.034, z], r: [0, k * 0.2 - 0.15, 0] }, 0.004);
     else { b.box('metal', 0.02, 0.2, 0.15, { p: [x, y + 0.105, z], r: [0, 0, 0.12] }, 0.006); b.box('page', 0.022, 0.16, 0.11, { p: [x + 0.004, y + 0.105, z], r: [0, 0, 0.12] }, 0.003); }
   });
-  const bookMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std({ roughness: 0.62, userData: { stuff: 'leather' } }), books.length), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion();
-  books.forEach((k, i) => bookMesh.setMatrixAt(i, M4.compose(new THREE.Vector3(k.x, k.y, k.z), Q.setFromEuler(new THREE.Euler(k.tilt, 0, 0)), new THREE.Vector3(k.w, k.h, k.d)))); bookMesh.castShadow = bookMesh.receiveShadow = true; group.add(bookMesh);
+  const loreSet = bookSet(adorned(books.map((k) => ({ ...k, m: new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(k.x + k.w / 2, k.y - k.h / 2, k.z - k.d / 2 + (k.tilt ? k.d + k.h * k.tilt : k.d)).multiply(standing(0, 0, 0, k.d, k.h, k.w, -k.tilt)) }))), { style: 'cloth', skin: std({ roughness: 0.62, userData: { stuff: 'leather' } }) }); group.add(...loreSet.meshes);
   // ivy over the top shelf
   if (!lux) for (let v = 0; v < 5; v++) { let y = H - 0.36, z = S0 + bw * (0.2 + v * 0.42); const drop = 0.7 + rnd() * 1.1; while (y > H - 0.36 - drop) { b.add('leaf', new THREE.SphereGeometry(0.034, 6, 4), { p: [sx + 0.22 + rnd() * 0.05, y, z], s: [0.35, 1, 0.9], r: [rnd() * 6, rnd(), rnd() * 2] }); y -= 0.035; z += (rnd() - 0.45) * 0.045; } } kit.end();
 
@@ -213,7 +213,7 @@ export function createOffice({ look = 'study', width = 8, depth = 8 } = {}) {
       mats.metal.color.set(d.metal); mats.seat.color.set(d.seats).multiplyScalar(1.1); mats.fabric.color.set(d.fabric).multiplyScalar(1.1); mats.pot.color.copy(mix(d.paper, d.metal, 0.12)); mats.petal.color.copy(mix(d.fabric, '#ffffff', lux ? 0.25 : 0.55)); mats.page.color.set(d.paper); mats.leather.color.copy(mix(d.seats, '#2a150c', 0.45));
       if (!lux) rug.material.color.copy(mix(d.fabric, '#ffffff', 0.25));
       mats.led.color.copy(warm).lerp(C('#fff'), lux ? 0.05 : 0.2).multiplyScalar(1.7 * k); lamps.forEach((l) => { l.color.copy(warm).lerp(C('#fff'), 0.25); l.intensity = l.userData.k * k * (lux ? 0.42 : 1); });
-      const pal = [d.accent, d.fabric, d.seats, d.metal, d.paper, d.wood].map((c) => mix(c, '#3a3230', 0.22)), c = new THREE.Color(); books.forEach((x, i) => bookMesh.setColorAt(i, c.copy(pal[x.c]).multiplyScalar(x.v))); bookMesh.instanceColor.needsUpdate = true;
+      const pal = [d.accent, d.fabric, d.seats, d.metal, d.paper, d.wood].map((c) => mix(c, '#3a3230', 0.22)), c = new THREE.Color(); loreSet.paint((x) => c.copy(pal[x.c]).multiplyScalar(x.v));
       stations.forEach((s) => placesOf(s).forEach((q) => q.halo?.material.color.copy(warm))); redraw();
     },
     setPolish() {},

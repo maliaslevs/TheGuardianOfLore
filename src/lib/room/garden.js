@@ -80,7 +80,7 @@ export function createGarden({ look = 'conservatory', width = 8, depth = 8, tall
 
   // ── bookcases ──
   const caseH = 2.3, cw = 2.3, LX = 2.35, DX = -0.25, rows = {}; for (const [id, x, name] of [['lore', LX, 'Lore bookcase'], ['documents', DX, 'Documents bookcase']]) kit.make(id, name, { face: faced(3), back: true }, () => { on(wallAt(3), () => on(at(x, 0, 0.1), () => { rows[id] = shelves(b, { w: cw, top: caseH, foot: 0.44, rows: 4, bays: 2, d: 0.34 }); for (const e of [-1, 1]) b.add('frame', tube([[e * 0.12, caseH + 0.1, 0.3], [e * 0.4, caseH + 0.28, 0.3], [e * 0.8, caseH + 0.12, 0.3], [e * 1.1, caseH + 0.22, 0.3], [e * 1.02, caseH + 0.1, 0.3]], 0.014), {}); })); for (const e of [-0.7, 0, 0.7]) { const p = spot(3, x + e, 0, 0.32); kit.block(p.x, p.z, 0.4); } });
-  const shelf = createShelf({ rows: rows.documents, style: 'tower' }); kit.on('documents', () => group.add(shelf.group)); kit.all.get('documents').shelf = shelf; const lore = fillBooks(rows.lore, 21); kit.on('lore', () => group.add(lore.mesh));
+  const shelf = createShelf({ rows: rows.documents, style: 'tower' }); kit.on('documents', () => group.add(shelf.group)); kit.all.get('documents').shelf = shelf; const lore = fillBooks(rows.lore, 21); kit.on('lore', () => group.add(...lore.meshes));
   const signs = [['documents', DX, 'Documents'], ['lore', LX, 'Lore Library']].map(([id, x, word]) => kit.on(id, () => { on(wallAt(3), () => b.box('metal', 0.74, 0.18, 0.03, { p: [x, caseH, 0.53] }, 0.008)); return { ...picture(group, wallAt(3).multiply(at(x, caseH, 0.548)), 0.7, 0.15, 740, { roughness: 0.45 }), id, word }; }));
 
   // ── the worktable ── a long one, with the garden journal

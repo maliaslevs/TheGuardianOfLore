@@ -43,10 +43,11 @@ vec3 waterHue(vec3 hue, vec2 at, float eye, float out_, float river) {
   float g1 = exp2(floor(log2(1. / (700. * waveMetre)))), gust = texture2D(waveTile, (at + waveWide.xz) * g1 + waveTime * .002).r * .6 + texture2D(waveTile, (at.yx + waveWide.zx) * g1 * .21 + .3).r * .8;
   vec3 w = waves(at, eye) * mix(1., clamp(gust * 2.4 - .1, .45, 1.5), 1. - river); // (the wind is not the same all over)
   waveLean = vec3(w.x, 0., w.y) * mix(.42, .28, river);
-  float close = smoothstep(7., 1.2, waveDot) * (1. - river), shoal = smoothstep(.08, .24, hue.g) * close; // (over a steep drop the water is deep right away)
+  float close = smoothstep(7., 1.2, waveDot) * (1. - river), shoal = smoothstep(.023, .119, min(hue.r, min(hue.g, hue.b))) * close; // (over a steep drop the water is deep right away)
+  float most = max(.001, max(hue.r, max(hue.g, hue.b))); vec3 clear = pow(hue / most, vec3(1.6)) * vec3(.575, 1.105, 1.); clear *= .34 * min(1., most / .3) / max(clear.r, max(clear.g, clear.b)); // clear water, richer in the sea's own colour: teal, where that is the usual blue
   hue *= mix(vec3(.62, .86, .92), vec3(.9), river); hue += vec3(.0, .035, .035) * max(0., w.z) * (1. - river);
   vec3 bed = vec3(.46, .39, .25) * (.8 + .9 * pow(1. - min(1., abs(w.z) * 3.2), 5.) * smoothstep(.3, 3., out_));
-  hue = mix(hue, mix(bed, vec3(.07, .33, .34), 1. - exp(-out_ / 5.)), shoal * exp(-out_ / 16.) * .9);
+  hue = mix(hue, mix(bed, clear, 1. - exp(-out_ / 5.)), shoal * exp(-out_ / 16.) * .9);
   float froth = clamp(texture2D(waveTile, (at + waveFine.xz) * exp2(floor(log2(1. / (3. * waveMetre)))) + waveTime * .01).r * 1.5 - .3 + w.z, 0., 1.);
   float lap = 1.3 + sin(waveTime * .8 + w.z * 5. + froth * 2.) * .7, edge = smoothstep(lap + .8, lap - .8, out_);
   float roll = fract(out_ / 8. + waveTime * .09 + w.z * .35), line = smoothstep(.0, .12, roll) * smoothstep(.42, .12, roll) * exp(-out_ / 7.) * shoal;

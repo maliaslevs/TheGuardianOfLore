@@ -182,7 +182,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
     if (paint) { const L = paintLog || logs.paint; L.past.length = L.future.length = 0; } // (steps in the Paint tab hold all of the paint: they would take this back out)
     if (patch.decor) setFitted(null); return true;
   };
-  const railed = (id) => { const it = decor.find((x) => x.i === id); return it?.k === 'plan' && hasRail(it.q, it.ra) && !String(id).startsWith('arr-') ? it : null; }; // (the far end of stairs is changed on its own floor)
+  const railed = (id) => { const it = decor.find((x) => x.i === id); return it?.k === 'plan' && hasRail(it.q, it.ra) ? it : null; };
   const rails = { of: railed, set: (id, rl) => !!railed(id) && saveDecor(decor.map((x) => { if (x.i !== id) return x; const { rl: _, ...rest } = x; return rl ? { ...rest, rl } : rest; })) };
   useEffect(() => { // draw the writing again once its fonts have arrived
     let live = true;

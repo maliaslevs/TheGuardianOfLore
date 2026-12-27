@@ -70,6 +70,9 @@ const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 const apart = (a, b) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 const css = (c) => `#${c.getHexString()}`;
 
+// The edges of the pages, seen from above: 3 cm of them side by side, some a little darker than others.
+function leaves() { const c = document.createElement('canvas'); c.width = 128; c.height = 4; const x = c.getContext('2d'); for (let i = 0; i < 128; i++) { const v = 214 + (hash(`leaf${i}`) % 42); x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(i, 0, 1, 4); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+
 // One spine, drawn in millimetres.
 function drawSpine(x, w, h, b, d, style) {
   const u = hash(b.d.id), cover = b.cover, r = (i) => ((hash(`${b.d.id}${i}`) % 1000) / 1000);
@@ -106,7 +109,7 @@ function drawSpine(x, w, h, b, d, style) {
 export function createShelf({ rows: all, style, fixed = false }) {
   const eye = 1.4; let rows = all, kept = '[]', shown = null, pins = {}; rows.forEach((r, i) => { r.src = i; const e = r.m.elements; r.rank = Math.round(Math.abs(e[13] + r.h / 2 - eye) * 20) * 100 + (r.bay || 0); }); // fills from eye level, left to right
   const group = new THREE.Group(), canvas = document.createElement('canvas'), tex = new THREE.CanvasTexture(canvas); canvas.width = canvas.height = 4; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const skin = new THREE.MeshStandardMaterial({ map: tex, roughness: style === 'ancient' ? 0.92 : style === 'tower' ? 0.5 : 0.68, userData: { stuff: 'leather' } }), page = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+  const skin = new THREE.MeshStandardMaterial({ map: tex, roughness: style === 'ancient' ? 0.92 : style === 'tower' ? 0.5 : 0.68, userData: { stuff: 'leather' } }), page = new THREE.MeshStandardMaterial({ roughness: 0.95, map: leaves() });
   const covers = new THREE.Mesh(new THREE.BufferGeometry(), skin), pages = new THREE.Mesh(new THREE.BufferGeometry(), page); for (const m of [covers, pages]) { m.castShadow = m.receiveShadow = true; m.visible = false; m.frustumCulled = false; group.add(m); }
   let books = [], key = '', known = null, hovered = null, left = 0;
   covers.userData.book = (hit) => books.find((b) => hit.faceIndex >= b.f0 && hit.faceIndex < b.f1)?.d.id;
@@ -120,11 +123,16 @@ export function createShelf({ rows: all, style, fixed = false }) {
       const u0 = ((i % cols) * cw) / W, v1 = 1 - (Math.floor(i / cols) * ch) / H, U = (k) => u0 + (k * cw) / W, Y = (k) => v1 - ((1 - k) * ch) / H, plain = [[U(0.05), Y(0.03)], [U(0.08), Y(0.03)], [U(0.08), Y(0.035)], [U(0.05), Y(0.035)]];
       const bulge = Math.min(0.012, t * 0.24), n = 6, at = (k) => [t * k, -bulge * (2 * k - 1) ** 2], nrm = (k) => { const a = (2 * k - 1) * 0.75; return [Math.sin(a), 0, Math.cos(a)]; };
       b.a0 = A.p.length; b.f0 = A.p.length / 9;
-      for (let q = 0; q < n; q++) { const k0 = q / n, k1 = (q + 1) / n, [x0, z0] = at(k0), [x1, z1] = at(k1); put(A, M, [[x0, 0, z0], [x1, 0, z1], [x1, h, z1], [x0, h, z0]], [nrm(k0), nrm(k1), nrm(k1), nrm(k0)], [[U(k0 * 0.97 + 0.015), Y(0.002)], [U(k1 * 0.97 + 0.015), Y(0.002)], [U(k1 * 0.97 + 0.015), Y(0.998)], [U(k0 * 0.97 + 0.015), Y(0.998)]]); put(A, M, [[x0, h, z0], [x1, h, z1], [x1, h, -bulge - 0.004], [x0, h, -bulge - 0.004]], [[0, 1, 0]], plain); }
-      const c = 0.003; for (const s of [0, 1]) { const o = s ? t : 0, e = s ? t - c : c, nx = s ? 1 : -1; // the boards: outside, inside, top edge
-        put(A, M, s ? [[o, 0, -bulge], [o, 0, -d], [o, h, -d], [o, h, -bulge]] : [[o, 0, -d], [o, 0, -bulge], [o, h, -bulge], [o, h, -d]], [[nx, 0, 0]], plain); put(A, M, s ? [[e, h - 0.02, -d], [e, h - 0.02, -bulge], [e, h, -bulge], [e, h, -d]] : [[e, h - 0.02, -bulge], [e, h - 0.02, -d], [e, h, -d], [e, h, -bulge]], [[-nx, 0, 0]], plain);
-        const l = Math.min(o, e), g = Math.max(o, e); put(A, M, [[l, h, -bulge], [g, h, -bulge], [g, h, -d], [l, h, -d]], [[0, 1, 0]], plain); }
-      b.a1 = A.p.length; b.f1 = A.p.length / 9; b.b0 = B.p.length; put(B, M, [[c, h - 0.006, -bulge - 0.003], [t - c, h - 0.006, -bulge - 0.003], [t - c, h - 0.006, -d + 0.005], [c, h - 0.006, -d + 0.005]], [[0, 1, 0]], plain); b.b1 = B.p.length;
+      // raised bands where they are drawn (tower), a line pressed in where a cloth cover bends
+      const lift = Math.min(0.0032, t * 0.07), ys = style === 'tower' ? [0.91, 0.8, 0.2, 0.09].flatMap((y) => { const c = h * (1 - y); return [[c - 0.0052, 0], [c - 0.003, lift], [c + 0.003, lift], [c + 0.0052, 0]]; }) : [], levels = [[0, 0], ...ys, [h, 0]], up = (k, l) => { const [x, z] = at(k); return [x, z + l * (1 - (2 * k - 1) ** 6) - (style === 'tower' ? lift : 0)]; }, B0 = bulge + (style === 'tower' ? lift : 0);
+      for (let q = 0; q < n; q++) { const k0 = q / n, k1 = (q + 1) / n;
+        for (let j = 1; j < levels.length; j++) { const [y0, l0] = levels[j - 1], [y1, l1] = levels[j], lean = -(l1 - l0) / (y1 - y0), [xa, za] = up(k0, l0), [xb, zb] = up(k1, l0), [xc, zc] = up(k1, l1), [xd, zd] = up(k0, l1), N = (k) => { const [x, , z] = nrm(k); return [x, lean * z, z]; }, u = (k) => U(k * 0.97 + 0.015), v0 = Y(0.002 + (y0 / h) * 0.996), v1 = Y(0.002 + (y1 / h) * 0.996); put(A, M, [[xa, y0, za], [xb, y0, zb], [xc, y1, zc], [xd, y1, zd]], [N(k0), N(k1), N(k1), N(k0)], [[u(k0), v0], [u(k1), v0], [u(k1), v1], [u(k0), v1]]); }
+        const [x0, z0] = up(k0, 0), [x1, z1] = up(k1, 0); put(A, M, [[x0, h, z0], [x1, h, z1], [x1, h, -B0 - 0.004], [x0, h, -B0 - 0.004]], [[0, 1, 0]], plain); }
+      const c = 0.003; for (const s of [0, 1]) { const o = s ? t : 0, e = s ? t - c : c, nx = s ? 1 : -1, dip = s ? t - 0.0014 : 0.0014, line = [[o, -B0], [dip, -B0 - 0.005], [dip, -B0 - 0.008], [o, -B0 - 0.013], [o, -d]]; // the boards: outside, with the groove they open along, inside, top edge, bottom edge and front
+        for (let q = 1; q < line.length; q++) { const [xa, za] = line[q - 1], [xb, zb] = line[q], w = Math.hypot(xb - xa, zb - za), N = [[nx * (za - zb) / w, 0, nx * (xb - xa) / w]]; put(A, M, s ? [[xa, 0, za], [xb, 0, zb], [xb, h, zb], [xa, h, za]] : [[xb, 0, zb], [xa, 0, za], [xa, h, za], [xb, h, zb]], N, plain); }
+        put(A, M, s ? [[e, h - 0.02, -d], [e, h - 0.02, -B0], [e, h, -B0], [e, h, -d]] : [[e, h - 0.02, -B0], [e, h - 0.02, -d], [e, h, -d], [e, h, -B0]], [[-nx, 0, 0]], plain);
+        const l = Math.min(o, e), g = Math.max(o, e); put(A, M, [[l, h, -B0], [g, h, -B0], [g, h, -d], [l, h, -d]], [[0, 1, 0]], plain); put(A, M, [[l, 0, -d], [g, 0, -d], [g, 0, -B0], [l, 0, -B0]], [[0, -1, 0]], plain); put(A, M, [[g, 0, -d], [l, 0, -d], [l, h, -d], [g, h, -d]], [[0, 0, -1]], plain); }
+      b.a1 = A.p.length; b.f1 = A.p.length / 9; b.b0 = B.p.length; { const y = h - 0.0055, z0 = -B0 - 0.003, z1 = -d + 0.005, m = t / 0.03; put(B, M, [[c, y, z0], [t - c, y, z0], [t - c, y, z1], [c, y, z1]], [[0, 1, 0]], [[0, 0], [m, 0], [m, 1], [0, 1]]); put(B, M, [[t - c, 0.0055, z1], [c, 0.0055, z1], [c, y, z1], [t - c, y, z1]], [[0, 0, -1]], [[m, 0], [0, 0], [0, 1], [m, 1]]); } b.b1 = B.p.length;
       b.out = new THREE.Vector3(0, 0, 1).transformDirection(b.row.m);
     });
     for (const [mesh, X] of [[covers, A], [pages, B]]) { mesh.geometry.dispose(); const g = new THREE.BufferGeometry(); for (const [k, a, s] of [['position', X.p, 3], ['normal', X.n, 3], ['uv', X.u, 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); mesh.geometry = g; mesh.userData.rest = Float32Array.from(X.p); mesh.visible = books.length > 0; }
@@ -167,7 +175,7 @@ export function createShelf({ rows: all, style, fixed = false }) {
     },
     hover(id) { hovered = id || null; },
     update(dt, still) { for (const b of books) { const to = b.d.id === hovered ? 0.055 : 0; if (b.pull === to) continue; b.pull = still || Math.abs(to - b.pull) < 0.0008 ? to : b.pull + (to - b.pull) * Math.min(1, dt * 9); slide(b); } },
-    dispose() { covers.geometry.dispose(); pages.geometry.dispose(); skin.dispose(); page.dispose(); tex.dispose(); canvas.width = canvas.height = 1; },
+    dispose() { covers.geometry.dispose(); pages.geometry.dispose(); skin.dispose(); page.map.dispose(); page.dispose(); tex.dispose(); canvas.width = canvas.height = 1; },
   };
   return shelf;
 }

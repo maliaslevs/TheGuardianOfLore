@@ -89,6 +89,8 @@ export function modelRig(holder, item = {}) {
   const goal = new Map(), set = (o, id, f) => goal.set(o, { made: (fix[id] || Q()).clone().multiply(turnOf(o)), f });
   spine.forEach((o, i) => set(o, 'chest', (W) => (spine.length > 1 ? W.stomach.clone().slerp(W.chest, i / (spine.length - 1)) : W.chest))); nape.forEach((o, i) => set(o, 'neck', (W) => W.neck.clone().slerp(W.head, nape.length > 1 ? (i / nape.length) * 0.6 : 0)));
   for (const { id } of BONES) if (!['stomach', 'chest', 'neck'].includes(id)) set(b[id], id, (W) => W[id]);
+  // arms that are one piece with the clothes beside them (item.arms: 'close') stay about as they were made, and only swing a little
+  if (item.arms === 'close') for (const s of ['R', 'L']) { const swing = (pose, id, most) => max(-most, min(most, (pose.joints[id]?.[0] || 0) * 0.4)), by = (a) => Q().setFromAxisAngle(V(1, 0, 0), a); for (const id of ['upperArm', 'lowerArm', 'hand']) goal.set(b[`${id}_${s}`], { made: turnOf(b[`${id}_${s}`]), f: (W, pose) => W.chest.clone().multiply(by(swing(pose, `upperArm_${s}`, 0.2) + (id === 'upperArm' ? 0 : swing(pose, `lowerArm_${s}`, 0.12)))) }); }
   const X = V(1, 0, 0), Z = V(0, 0, 1), bendsTo = THUMB.bends.clone().applyQuaternion(TURN), held = [];
   for (const s of ['R', 'L']) fingers[s].forEach((f, i) => {
     if (!f.length) return; const id = `hand_${s}`, k1 = s === 'L' ? -1 : 1; let axis = Z.clone().multiplyScalar(k1);

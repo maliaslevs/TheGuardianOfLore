@@ -19,8 +19,9 @@ import { applyWorldTheme } from '@/lib/applyWorldTheme';
 import { usePageLabel } from '@/lib/navHistory';
 import steadySave from '@/lib/steadySave';
 import { settleHeld, useSaver } from '@/lib/saveHub';
-import { useAIEnabled, useAIExtra } from '@/lib/aiSettings';
-import LoreLibrarian from '@/components/LoreLibrarian';
+import { useAIExtra } from '@/lib/aiSettings';
+import SaveButton from '@/components/SaveButton';
+import EditorLibrarian, { LibrarianButton, useEditorLibrarian } from '@/components/ai/EditorLibrarian';
 import ContinuityChecker from '@/components/ai/ContinuityChecker';
 import { confirmDialog } from '@/lib/dialogs';
 import {
@@ -69,7 +70,7 @@ export default function DocumentViewer() {
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const savedNotes = useRef('[]'), [badNotes, setBadNotes] = useState(false);
-  const aiEnabled = useAIEnabled(), canCheck = useAIExtra('continuity');
+  const [asking, setAsking] = useEditorLibrarian(docId), canCheck = useAIExtra('continuity');
   usePageLabel(doc ? `${doc.title} · Documents` : 'Document');
 
   // Load the planet, the record and the file.
@@ -292,13 +293,10 @@ export default function DocumentViewer() {
                   onBlur={(e) => { if (e.target.value !== (doc.description || '')) saveField({ description: e.target.value }); }}
                   className="w-full resize-y rounded-md border bg-transparent px-2 py-1 text-xs outline-none focus:ring-1"
                   style={{ ...fg, borderColor: 'hsl(var(--sidebar-border))' }} />
+                <SaveButton className="flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-xs font-medium hover:opacity-80" style={{ ...fg, borderColor: 'hsl(var(--sidebar-border))' }} />
                 <p className="text-[11px]" style={muted}>{doc.page_count} page{doc.page_count === 1 ? '' : 's'}{doc.size ? ` · ${formatSize(doc.size)}` : ''}{doc.file_name ? ` · ${doc.file_name}` : ''}</p>
               </div>
 
-              {aiEnabled && (
-                <LoreLibrarian worldId={id} universeId={world?.universe_id} worldName={world?.name} focusKeys={[`document:${doc.id}`]} focusLabel={`the document “${doc.title}”`}
-                  buttonLabel="Ask the Librarian about this" buttonClassName="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))] border-[hsl(var(--sidebar-border))] text-[hsl(var(--sidebar-foreground))]" />
-              )}
               {canCheck && <ContinuityChecker docId={doc.id} title={doc.title} worldId={id} universeId={world?.universe_id} buttonClassName="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))] border-[hsl(var(--sidebar-border))] text-[hsl(var(--sidebar-foreground))]" />}
               <DocumentFolderField doc={doc} worldId={id} onMoved={(v) => setDoc((d) => ({ ...d, folder_id: v }))} />
               <Connections doc={doc} worldId={id} universeId={world?.universe_id} />
@@ -354,6 +352,7 @@ export default function DocumentViewer() {
           <button title="Zoom in" onClick={() => setZoom((z) => Math.min(3, +(z + 0.15).toFixed(2)))} className={btn}><ZoomIn className="h-4 w-4" /></button>
 
           <div className="ml-auto flex items-center gap-1">
+            <LibrarianButton open={asking} onToggle={setAsking} className="mr-2" />
             <span className="mr-1 text-xs tabular-nums" style={muted}>Page {sizes.length ? current + 1 : 0} of {sizes.length}</span>
             <ToolMenu label="This page" icon={FileText} align="end" disabled={!pdf || !!busy} title="Turn, move, add to or delete the page you are on" items={[
               { label: 'Turn left', icon: RotateCcw, run: () => rotate(-1) }, { label: 'Turn right', icon: RotateCw, run: () => rotate(1) }, '-',
@@ -396,6 +395,7 @@ export default function DocumentViewer() {
           )}
         </div>
       </main>
+      {doc && <EditorLibrarian key={doc.id} open={asking} onClose={() => setAsking(false)} doc={doc} what="document" world={world} worldId={id} />}
     </div>
   );
 }

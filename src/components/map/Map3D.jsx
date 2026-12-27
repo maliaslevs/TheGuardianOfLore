@@ -27,6 +27,7 @@ import { TREE_BRUSH, lookOf } from '@/components/map/TreePalette';
 import { TREES, WILD } from '@/lib/landscape/trees';
 import { MOST_SINGLE } from '@/lib/landscape/treeLayer';
 import { buildTableMap, TABLE_WIDTH } from '@/lib/landscape/tableMap';
+import { paintedSea, rootOf } from '@/lib/world3d/landSea';
 import { ensureFont } from '@/lib/fonts';
 import { scaleBar } from '@/lib/mapScale';
 import { parseLook } from '@/lib/landscape/planBuilding';
@@ -98,7 +99,7 @@ const BRUSH = { sculpt: { tool: 'raise', size: 40, strength: 0.03, hardness: 0.3
 const RANK = { kingdom: 0, city: 1, town: 2, hamlet: 3, floorplan: 4 }, LONE = { id: 'crystal', name: 'Teleportation crystal', crystal: true };
 
 // The map as a model on a table. Your view, layers and tool are remembered.
-export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, world = null, universe = null, onRulers, measuring = false, onMeasure, peakKm, onPeak, beach = null, beachKind = '', onBeach, maps = [], pins = [], labels: written = [], roads = [], routes = [], showRoutes = true, onShowRoutes, territories = [], borderStyle = null, onBorderStyle, riverEras = null, eraPaint = null, biomeLookup = null, kmPerUnit = 1, units = 'mi', floatHeight = 0, worldPins = [], onBuildOpen, onPin, onEdit, onFlat, onOpenMap, onNewBuilding, onPlaceBuilding, onPinChange, onPinsChange, houses = null, onRemoveBuilding, biomeSet = null, onMapChange, onPaintRecolour, onLandBusy, onEnterBuilding, leadsTo, arriving = null, onArrived, onBaseMap, ownRoom = false, putHere = null, onPutHere, onTeleport, onAddRoad, onUpdateRoad, onDeleteRoad, roadStyle = 'dirt', onRoadStyle, onRealm }) {
+export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, world = null, universe = null, onRulers, measuring = false, onMeasure, peakKm, onPeak, beach = null, beachKind = '', onBeach, maps = [], pins = [], labels: written = [], roads = [], routes = [], showRoutes = true, onShowRoutes, territories = [], borderStyle = null, onBorderStyle, riverEras = null, eraPaint = null, biomeLookup = null, kmPerUnit = 1, units = 'mi', floatHeight = 0, worldPins = [], onBuildOpen, onPin, onEdit, onFlat, onOpenMap, onNewBuilding, onPlaceBuilding, onPinChange, onPinsChange, houses = null, onRemoveBuilding, biomeSet = null, onMapChange, onPaintRecolour, onLandBusy, onEnterBuilding, leadsTo, arriving = null, onArrived, onBaseMap, ownRoom = false, putHere = null, onPutHere, onTeleport, onAddRoad, onUpdateRoad, onDeleteRoad, roadStyle = 'dirt', onRoadStyle, onRealm, ocean = null }) { // ocean: the sea as painted on the globe, { src, theme, lands: the landmasses there }
   const above = useRef({}), divedTo = useRef(dive); above.current = { onSpace, northAt, onLanded }; // the globe this land is on (see globeDive.js)
   useMarkSpot('map3d'); const mount = useRef(null), core = useRef(null), tags = useRef(new Map()), needle = useRef(null);
   const [ready, setReady] = useState(false);
@@ -386,18 +387,20 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const hold = (m, p = null) => holdings(m, p, { pins: worldPins, maps, here: pins, territories });
   const standSig = useMemo(() => pins.filter((p) => !isHousePin(p)).map((p) => { const m = planOf(p); return [p.id, p.x, p.y, p.linked_map_id, m && [placeKind(m), (m.canvas_data || '').length, m.building_type, m.updated_date, parseLook(p.building_look).size, ...(placeKind(m) === 'floorplan' ? [] : [insideSig(hold(m, p))])]]; }), [pins, byId, worldPins, territories]);
   const holds = pins.some((p) => { const m = planOf(p); return m && placeKind(m) !== 'floorplan'; }); useEffect(() => { if (holds) onBuildOpen?.(); }, [holds, onBuildOpen]); // what stands inside them
-  const landSig = `${map.id}|${landVersion}|${eraPaint?.key || ''}|${reload}`, sig = JSON.stringify([landSig, riverEras?.eraId, standSig, roads.map((r) => [r.id, r.points, r.width]), trades.map((r) => [r.points, r.color, r.nth]), territories.map((t) => [t.id, t.points, t.color]), lines3.lineWidth, lines3.lineOpacity, height, floatHeight, kmPerUnit, beach, fineness]);
+  const seaPlace = useMemo(() => (ocean?.src && !floatHeight ? rootOf(map, maps, ocean.lands) : null), [ocean?.src, ocean?.lands, map, maps, floatHeight]), seaSig = seaPlace && [ocean.theme, ...['globe_lat', 'globe_lng', 'globe_rotation', 'globe_scale'].map((k) => seaPlace.root[k]), seaPlace.at(0, 0), seaPlace.at(1, 1)], [seaCame, setSeaCame] = useState(0);
+  const landSig = `${map.id}|${landVersion}|${eraPaint?.key || ''}|${reload}`, sig = JSON.stringify([landSig, riverEras?.eraId, standSig, roads.map((r) => [r.id, r.points, r.width]), trades.map((r) => [r.points, r.color, r.nth]), territories.map((t) => [t.id, t.points, t.color]), lines3.lineWidth, lines3.lineOpacity, height, floatHeight, kmPerUnit, beach, fineness, seaSig]);
   useEffect(() => { const s = core.current; if (!s) return; s.renderer.setPixelRatio(sharpness()); s.wake(); }, [fineness]);
   useEffect(() => {
     let on = true; const alive = () => on && !!core.current;
     setReady(false);
     const t = setTimeout(async () => {
       try {
-        const all = await base44.entities.River.filter({ continent_id: map.id });
+        const painted = paintedSea({ src: ocean?.src, theme: ocean?.theme, place: seaPlace }), [all, hueOf] = await Promise.all([base44.entities.River.filter({ continent_id: map.id }), Promise.race([painted, new Promise((go) => setTimeout(go, 8000, 'late'))])]);
+        if (hueOf === 'late') painted.then((got) => got && on && setSeaCame((n) => n + 1)); // (the land is not kept waiting for the colours of the sea)
         const rivers = all.filter((r) => !r.hidden && (!riverEras?.existsIn || riverEras.existsIn(r.founded_era_id, r.until_era_id, riverEras.eraId)));
         const kept = core.current; // the land in memory may be newer than what is stored
         if (!alive()) return; const same = kept.editor && kept.landSig === landSig; const land = same ? kept.editor.land : await loadLand(map, { eraPaint, biomeLookup, rivers, beach: live.current.beach, kmPerUnit: live.current.kmPerUnit }); Object.assign(land, { beach: live.current.beach, kmPerUnit: live.current.kmPerUnit }); land.rivers = riverLines(rivers); kept.late = [];
-        const built = await buildTableMap(land, { exaggeration: height, floatHeight, pins, maps, worldPins, roads, trades, territories, borders: lines3, kmPerUnit: live.current.kmPerUnit, alive });
+        const built = await buildTableMap(land, { exaggeration: height, floatHeight, pins, maps, worldPins, roads, trades, territories, borders: lines3, kmPerUnit: live.current.kmPerUnit, alive, hue: typeof hueOf === 'function' ? hueOf(land) : null });
         while (built && alive() && (core.current.stroke || core.current.drag)) await new Promise((go) => setTimeout(go, 80)); // never in the middle of a stroke or a move
         if (!alive() || !built) { built?.dispose(); return; }
         const s = core.current, first = !s.built;
@@ -410,7 +413,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     }, 60);
     return () => { on = false; clearTimeout(t); };
     // rebuilt only when something it shows has changed
-  }, [sig]);
+  }, [sig, ocean?.src, seaCame]);
   useEffect(() => {
     const s = core.current; if (!s?.built) return;
     placeTags(); s.built.near.show(view);

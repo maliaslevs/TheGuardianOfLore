@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BONES, baseOf, jointOffset } from '@/lib/character/rig/skeleton';
 import { allPartDims } from '@/lib/character/rig/bodyShape';
 import { curveOf } from '@/lib/character/body';
+import { LEG } from '@/lib/character/rig/gait';
 import { quatOf } from '@/lib/character/rig/pose';
 import { atNewDetail, byDetail } from '@/lib/detailSetting';
 
@@ -35,9 +36,9 @@ const shapes = () => {
     short: cap(0.36, 0.1, h), long: mergeGeometries([cap(0.36, 0.12, h), clean(ball(0.46, 0, 0.2, -0.2, [1.02, 1.15, 0.62], h))]),
     tied: mergeGeometries([cap(0.34, 0.08, h), clean(ball(0.17, 0, 0.72, -0.56, [1, 1, 1], 10))]), tail: mergeGeometries([cap(0.34, 0.08, h), clean(ball(0.13, 0, 0.62, -0.56, [1, 1, 1], 10)), clean(ball(0.13, 0, 0.32, -0.62, [0.85, 2.3, 0.85], 10))]),
     crest: clean(ball(0.12, 0, 0.92, -0.05, [0.5, 1.5, 3.6], 12)), beard: mergeGeometries([clean(ball(0.27, 0, 0.17, 0.26, [1.05, 0.82, 0.72], 12))]),
-    skirt: lathe([[0.4, 0.5], [0.7, 0], [0.74, 0.02], [0.62, 0.45], [0.52, 0.82], [0.42, 1.0]], n + 4),
+    skirt: lathe([[0.4, 0.5], [0.69, 0], [0.725, 0.02], [0.7, 0.14], [0.67, 0.26], [0.64, 0.38], [0.605, 0.5], [0.575, 0.62], [0.54, 0.74], [0.5, 0.86], [0.42, 1.0]], n + 6),
     stool: clean(new THREE.CylinderGeometry(0.17, 0.2, 1, 9).translate(0, 0.5, 0)),
-    hoe: mergeGeometries([(() => { const g = new THREE.CylinderGeometry(0.016, 0.018, 1.5, 6); g.translate(0, -0.45, 0); return clean(g); })(), (() => { const g = new THREE.BoxGeometry(0.16, 0.03, 0.14); g.translate(0, -1.2, 0.06); return clean(g); })()]),
+    hoe: mergeGeometries([(() => { const g = new THREE.CylinderGeometry(0.016, 0.018, 1.3, 6); g.translate(0, -0.55, 0); return clean(g); })(), (() => { const g = new THREE.BoxGeometry(0.16, 0.03, 0.14); g.translate(0, -1.2, 0.06); return clean(g); })()]),
     pail: (() => { const g = new THREE.CylinderGeometry(0.13, 0.1, 0.22, 12, 1, true); g.translate(0, -0.26, 0); const r = new THREE.TorusGeometry(0.125, 0.008, 4, 12, Math.PI); r.translate(0, -0.15, 0); const b = new THREE.CircleGeometry(0.115, 12); b.rotateX(-Math.PI / 2); b.translate(0, -0.2, 0); return mergeGeometries([g, r, b].map(clean)); })(),
   };
   for (const k of ['limb', 'calf', 'hand', 'pelvis', 'stomach', 'chest', 'neck', 'skirt']) made[k] = clean(made[k]); made.foot = clean(made.foot); return made;
@@ -53,21 +54,29 @@ const SHAPE = { pelvis: 'pelvis', stomach: 'stomach', chest: 'chest', neck: 'nec
 export function lookFor(a, small = false) {
   const dims = allPartDims(a), of = (k, or = 'skin') => new THREE.Color(a[k] || a[or]), part = (id) => { const own = a.shape.parts[id]?.color; if (own) return new THREE.Color(own); const b = baseOf(id); if (b === 'chest' && a.torso === 'none' && curveOf(a) > 0.4) return of('primary'); return of(b === 'chest' || b === 'stomach' ? OVER[a.torso] : b === 'pelvis' ? (['pants', 'armored'].includes(a.legs) ? LEGS[a.legs] : OVER[a.torso]) : b === 'upperArm' || b === 'lowerArm' ? ARMS[a.torso] : b === 'upperLeg' || b === 'lowerLeg' ? LEGS[a.legs] : b === 'foot' && a.feet === 'boots' ? '' : b === 'foot' ? FEET[a.feet] : 'skin'); };
   const colours = Object.fromEntries(BONES.map((b) => [b.id, b.id.startsWith('foot') && a.feet === 'boots' ? new THREE.Color('#3b2a1f') : part(b.id)])), k = small ? 0.62 : 1;
-  return { dims, colours, scale: k, headUp: small ? 1.45 : 1.2, hair: HAIR[a.hair] || null, hairColour: new THREE.Color(a.hairColor), eyes: new THREE.Color(a.eyes), beard: a.facialHair !== 'none' && a.facialHair !== 'moustache', skirt: a.torso === 'robe' ? 1 : a.legs === 'skirt' ? 0.62 : 0, skirtColour: new THREE.Color(a.torso === 'robe' ? a.primary : a.secondary), tall: BONES.reduce((n, b) => n + (['upperLeg_L', 'lowerLeg_L', 'pelvis', 'stomach', 'chest', 'neck'].includes(b.id) ? dims[b.id].len : 0), 0) * k + dims.head.len * 1.2 * k };
+  const leg = (dims.upperLeg_L.len + dims.lowerLeg_L.len + dims.foot_L.depth) * k || LEG;
+  return { dims, colours, scale: k, leg, headUp: small ? 1.45 : 1.2, hair: HAIR[a.hair] || null, hairColour: new THREE.Color(a.hairColor), eyes: new THREE.Color(a.eyes), beard: a.facialHair !== 'none' && a.facialHair !== 'moustache', skirt: a.torso === 'robe' ? 0.93 : a.legs === 'skirt' ? 0.62 : 0, skirtColour: new THREE.Color(a.torso === 'robe' ? a.primary : a.secondary), tall: BONES.reduce((n, b) => n + (['upperLeg_L', 'lowerLeg_L', 'pelvis', 'stomach', 'chest', 'neck'].includes(b.id) ? dims[b.id].len : 0), 0) * k + dims.head.len * 1.2 * k };
 }
 
 // most: how many people there can be at once
 export function createCrowd(most) {
   const group = new THREE.Group(), S = shapes(), skin = new THREE.MeshStandardMaterial({ roughness: 0.78 }), wet = new THREE.MeshStandardMaterial({ roughness: 0.25 }), sets = {}, make = (key, geo, n, mat = skin) => { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); m.frustumCulled = false; m.count = 0; sets[key] = m; group.add(m); return m; };
   for (const [key, each] of [['limb', 6], ['calf', 2], ['hand', 2], ['foot', 2], ['pelvis', 1], ['stomach', 1], ['chest', 1], ['neck', 1], ['head', 1], ['mouth', 1], ['brow', 1], ['short', 1], ['long', 1], ['tied', 1], ['tail', 1], ['crest', 1], ['beard', 1], ['skirt', 1], ['stool', 1], ['hoe', 1], ['pail', 1]]) make(key, S[key], most * each); for (const key of ['white', 'iris', 'pupil']) make(key, S[key], most, wet);
+  // a skirt goes with the legs beneath it: how far the left and the right one are forward or back at its hem and half way down, as shares of its width
+  const hem = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), cloth = skin.clone(); S.skirt.setAttribute('legs', hem); cloth.side = THREE.DoubleSide; sets.skirt.material = cloth;
+  cloth.onBeforeCompile = (sh) => { sh.vertexShader = `attribute vec4 legs;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+    float down = clamp(1.0 - position.y, 0.0, 1.0), kn = smoothstep(-0.12, 0.72, down), ft = smoothstep(0.35, 1.05, down), lf = mix(0.0, legs.x, kn) + (legs.y - legs.x) * ft, rt = mix(0.0, legs.z, kn) + (legs.w - legs.z) * ft;
+    float side = smoothstep(-0.45, 0.45, position.x), along = mix(rt, lf, side), front = smoothstep(0.0, 0.5, position.z), rear = smoothstep(0.0, 0.5, -position.z);
+    along = mix(along, max(lf, rt), front * 0.8); along = mix(along, min(lf, rt), rear * 0.8); transformed.z += along; transformed.x *= 1.0 - 0.12 * down * min(1.0, abs(lf - rt)); transformed.y += 0.05 * down * abs(along);`); };
   const FIX = { stool: new THREE.Color('#7a5b3c'), hoe: new THREE.Color('#8a6a44'), pail: new THREE.Color('#9aa3a8'), white: new THREE.Color('#fbfaf6'), pupil: new THREE.Color('#14100e'), mouth: new THREE.Color('#7a3b35') };
   // a soft shadow on the ground under each
   const dark = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(0.5, 'rgba(0,0,0,.28)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(), flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade = new THREE.InstancedMesh(flat, new THREE.MeshBasicMaterial({ map: dark, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), most + 80); shade.frustumCulled = false; shade.renderOrder = 2; shade.count = 0; group.add(shade);
   const Q = {}, P = {}, T = {}; for (const b of BONES) { Q[b.id] = new THREE.Quaternion(); P[b.id] = new THREE.Vector3(); T[b.id] = new THREE.Quaternion(); }
+  const foot = new THREE.Vector3(), back = new THREE.Quaternion(), knee = new THREE.Vector3();
   const root = new THREE.Quaternion(), YY = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3(), one = new THREE.Vector3(), rest = (L) => (L.offs ||= Object.fromEntries(BONES.map((b) => [b.id, new THREE.Vector3(...(b.parent ? jointOffset(b, L.dims[b.parent], L.dims[b.id]) : [0, 0, 0]))])));
   const put = (key, colour, p, q, sx, sy, sz) => { const m = sets[key]; if (m.count >= m.instanceMatrix.count) return; M.compose(p, q, one.set(sx, sy, sz)).toArray(m.instanceMatrix.array, m.count * 16); colour.toArray(m.instanceColor.array, m.count * 3); m.count++; };
-  // what is in somebody's right hand, which is at `p`
-  const tool = (kind, p, turn, k = 1) => { v.set(Math.sin(turn) * (kind === 'hoe' ? 0.62 : 0), -1, Math.cos(turn) * (kind === 'hoe' ? 0.62 : 0)).normalize(); put(kind, FIX[kind], p, T.pelvis.setFromUnitVectors(one.set(0, -1, 0), v), k, k, k); };
+  // what is in somebody's right hand, which is at `p` · other: where the left hand is, for what is held with both
+  const tool = (kind, p, turn, k = 1, other = null) => { if (kind !== 'hoe') v.set(0, -1, 0); else { if (other) v.copy(other).sub(p); if (!other || v.lengthSq() < 0.01 * k * k || v.y > -0.05 * k) v.set(Math.sin(turn) * 0.62, -1, Math.cos(turn) * 0.62); v.normalize(); } put(kind, FIX[kind], p, T.pelvis.setFromUnitVectors(one.set(0, -1, 0), v), k, k, k); };
   const stool = (x, y, z, high, k = 1) => put('stool', FIX.stool, w.set(x, y, z), root.identity(), k, Math.max(0.1, high), k);
   return {
     group, tool, stool, begin() { for (const m of Object.values(sets)) m.count = 0; shade.count = 0; },
@@ -75,19 +84,21 @@ export function createCrowd(most) {
     // one person: L from lookFor, standing at x, y, z and facing `turn`, posed (see folkPoses.js)
     draw(L, pose, x, y, z, turn) {
       const { dims, colours, scale: k } = L, off = rest(L); root.setFromAxisAngle(YY, turn + (pose.spin || 0)); let low = Infinity;
-      for (const b of BONES) { const id = b.id; quatOf(id, pose[id], T[id]); if (b.parent) { P[id].copy(off[id]).multiplyScalar(k).applyQuaternion(Q[b.parent]).add(P[b.parent]); Q[id].copy(Q[b.parent]).multiply(T[id]); } else { P[id].set(0, 0, 0); Q[id].copy(root).multiply(T[id]); } if (id.startsWith('foot')) low = Math.min(low, P[id].y - dims[id].depth * k); else if (id.startsWith('lowerLeg')) low = Math.min(low, P[id].y - dims[id].width * 0.42 * k); }
-      const rise = y - low + (pose.lift || 0);
+      for (const b of BONES) { const id = b.id; quatOf(id, pose[id], T[id]); if (b.parent) { P[id].copy(off[id]).multiplyScalar(k).applyQuaternion(Q[b.parent]).add(P[b.parent]); Q[id].copy(Q[b.parent]).multiply(T[id]); } else { P[id].set(0, 0, 0); Q[id].copy(root).multiply(T[id]); } if (id.startsWith('foot')) { const d = dims[id]; for (const q of [-0.13, 0.62, 0.8]) low = Math.min(low, P[id].y + foot.set(0, d.depth * (q > 0.7 ? -0.62 : -0.96), d.len * q).multiplyScalar(k).applyQuaternion(Q[id]).y); } else if (id.startsWith('lowerLeg')) low = Math.min(low, P[id].y - dims[id].width * 0.42 * k); }
+      const rise = y - low + (pose.lift || 0) * k, aside = (pose.side || 0); foot.set(aside, 0, 0).applyQuaternion(root); x += foot.x; z += foot.z;
       for (const b of BONES) {
         const id = b.id, d = dims[id], kind = baseOf(id); P[id].x += x; P[id].y += rise; P[id].z += z; const up = kind === 'head' ? L.headUp : 1;
         if (kind === 'foot') put('foot', colours[id], P[id], Q[id], d.width * k, d.depth * k, d.len * k); else put(SHAPE[kind], colours[id], P[id], Q[id], d.width * up * k, d.len * up * k, d.depth * up * k);
       }
       const h = dims.head, sx = h.width * L.headUp * k, sy = h.len * L.headUp * k, sz = h.depth * L.headUp * k, on = (key, c) => put(key, c, P.head, Q.head, sx, sy, sz); on('white', FIX.white); on('iris', L.eyes); on('pupil', FIX.pupil); on('mouth', FIX.mouth); on('brow', L.hairColour); if (L.hair) on(L.hair, L.hairColour); if (L.beard) on('beard', L.hairColour);
-      if (L.skirt) { const leg = (dims.upperLeg_L.len + dims.lowerLeg_L.len) * L.skirt * k, wide = dims.pelvis.width * k; w.set(0, dims.pelvis.len * 0.7 * k - leg, 0).applyQuaternion(Q.pelvis).add(P.pelvis); put('skirt', L.skirtColour, w, Q.pelvis, wide * 1.12, leg, wide * 1.02); }
+      if (L.skirt) { const leg = (dims.upperLeg_L.len + dims.lowerLeg_L.len) * L.skirt * k, wide = dims.pelvis.width * k; w.set(0, dims.pelvis.len * 0.7 * k - leg, 0).applyQuaternion(Q.pelvis).add(P.pelvis); const deep = wide * 1.02, n = sets.skirt.count; back.copy(Q.pelvis).invert();
+        if (n < most) for (const [i, s] of [[0, 'L'], [2, 'R']]) { const up = dims[`upperLeg_${s}`].len * k, hang = leg - dims.pelvis.len * 0.7 * k, to = (a, h) => { a.sub(P.pelvis).applyQuaternion(back); return (a.z / Math.max(0.05, -a.y)) * h; }, a = to(knee.copy(P[`lowerLeg_${s}`]), Math.min(up, hang)), ft = foot.copy(P[`foot_${s}`]).sub(P.pelvis).applyQuaternion(back).z, b = hang <= up ? a : a + (ft - a) * Math.min(1, (hang - up) / (dims[`lowerLeg_${s}`].len * k)); hem.array[n * 4 + i] = Math.max(-1.6, Math.min(1.6, a / deep)); hem.array[n * 4 + i + 1] = Math.max(-1.6, Math.min(1.6, b / deep)); }
+        put('skirt', L.skirtColour, w, Q.pelvis, wide * 1.12, leg, deep); }
       if (pose.seat) put('stool', FIX.stool, w.set(x, y, z), root, k, Math.max(0.1, P.pelvis.y - y - 0.1 * k), k);
-      if (pose.tool) tool(pose.tool, w.set(0, -dims.hand_R.len * 0.45 * k, 0).applyQuaternion(Q.hand_R).add(P.hand_R), turn, k);
+      if (pose.tool) tool(pose.tool, w.set(0, -dims.hand_R.len * 0.45 * k, 0).applyQuaternion(Q.hand_R).add(P.hand_R), turn, k, foot.set(0, -dims.hand_L.len * 0.45 * k, 0).applyQuaternion(Q.hand_L).add(P.hand_L));
       return P.head.y + sy;
     },
-    end() { for (const m of [...Object.values(sets), shade]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } },
-    dispose() { for (const m of Object.values(sets)) m.dispose(); shade.dispose(); shade.material.dispose(); flat.dispose(); dark.dispose(); skin.dispose(); wet.dispose(); },
+    end() { hem.needsUpdate = true; for (const m of [...Object.values(sets), shade]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } },
+    dispose() { for (const m of Object.values(sets)) m.dispose(); shade.dispose(); cloth.dispose(); shade.material.dispose(); flat.dispose(); dark.dispose(); skin.dispose(); wet.dispose(); },
   };
 }

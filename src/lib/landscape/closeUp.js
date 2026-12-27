@@ -33,7 +33,7 @@ function speckle() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
 
-export function closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend = null, sky = null, under = null, round = null, open = null }) { // bend: gives the whole map's own ground its new shape · open: on a planet, not a table (see tableMap) · sky, under, round: round and beneath a floating island (see underside)
+export function closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend = null, sky = null, under = null, round = null, open = null, hue = null }) { // bend: gives the whole map's own ground its new shape · open: on a planet, not a table · hue: the painted colour of the sea (see tableMap for both) · sky, under, round: round and beneath a floating island (see underside)
   const { cols } = land;
   const real = Math.min(1, TREE_KM / kmPerTable / TREE); // how small a tree is at its true size
   const closest = clamp(0.035 / kmPerTable, 0.0004, 1.6);
@@ -95,16 +95,17 @@ export function closeUp({ land, W, D, group, layers, ground, water, floating, li
   const pools = { value: Array.from({ length: 12 }, () => new THREE.Vector3(0, 0, -1)) }; // the hollows in the sea (x, z, how far across): the sea of the whole map is left out over them
   const waters = newWaters(perMetre * real), noSeat = newSeat();
   const skin = skinUniforms(perMetre * real);
-  const holed = (mat, close, sea = false, seat = newSeat(), pits = null, dot = 1e6) => { // dot: how wide a dot of its picture is, in metres
+  const SEA = new THREE.Color(0.1, 0.22, 0.31), toneAt = (x, z) => { const c = hue?.(x, z, 0.6); return c ? new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace) : SEA; };
+  const holed = (mat, close, sea = false, seat = newSeat(), pits = null, dot = 1e6, tone = SEA) => { // dot: how wide a dot of its picture is, in metres · tone: the colour of the sea in it
     // the finer square within is left out of the coarser ground around it
     const hole = { value: new THREE.Vector4(2, 2, 2, 2) };
     mat.onBeforeCompile = (s) => {
       const own = close && wetness, wetBy = own ? 'wet' : sea ? '1.' : null, lake = close && !wetness, wavy = own || sea || lake, wetHere = sea ? '1.' : 'wet';
-      if (wavy) Object.assign(s.uniforms, waters, { waveDot: { value: dot }, waveWide: sea ? noSeat.wide : seat.wide, waveFine: sea ? noSeat.fine : seat.fine });
+      if (wavy) Object.assign(s.uniforms, waters, { seaTone: { value: tone }, waveDot: { value: dot }, waveWide: sea ? noSeat.wide : seat.wide, waveFine: sea ? noSeat.fine : seat.fine });
       s.uniforms.hole = hole; s.uniforms.speck = { value: tile }; s.uniforms.squash = lean; s.uniforms.lying = lies; if (!close) s.uniforms.rockMap = { value: rockMap };
       pits?.wear(s); if (sea) s.uniforms.pools = pools; else { Object.assign(s.uniforms, { crags: { value: rockTile() }, seatWide: seat.wide, seatFine: seat.fine }, skin); year.wear(s); }
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec2 vSpot; varying vec3 vAt; varying vec3 vOver; ${sea ? '' : 'varying vec3 vLie;'} ${close ? 'attribute vec3 rock; varying vec3 vRock;' : ''}`).replace('#include <uv_vertex>', `#include <uv_vertex>\nvSpot = uv; vAt = position; vOver = (modelMatrix * vec4(position, 1.)).xyz; ${sea ? '' : 'vLie = normal;'} ${close ? 'vRock = rock;' : ''}`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vSpot; varying vec3 vAt; uniform vec4 hole; uniform sampler2D speck; uniform float squash, lying; varying vec3 vOver; ${close ? 'varying vec3 vRock;' : 'uniform sampler2D rockMap;'}\n${sea ? 'uniform vec3 pools[12];' : `${ROCK_PARS}\n${SKIN_PARS}\n${GROUND_PARS}\n${PIT_PARS}`}\n${wavy ? WAVE_PARS : ''}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vSpot; varying vec3 vAt; uniform vec4 hole; uniform sampler2D speck; uniform float squash, lying; varying vec3 vOver; ${close ? 'varying vec3 vRock;' : 'uniform sampler2D rockMap;'}\n${sea ? 'uniform vec3 pools[12];' : `${ROCK_PARS}\n${SKIN_PARS}\n${GROUND_PARS}\n${PIT_PARS}`}\n${wavy ? `uniform vec3 seaTone;\n${WAVE_PARS}` : ''}`)
         .replace('#include <map_fragment>', `if (vSpot.x > hole.x && vSpot.x < hole.z && vSpot.y > hole.y && vSpot.y < hole.w) discard;
 ${sea ? '' : 'if (hollowAt(vAt) > 1.12) discard; // the mouth of a cave'}
 ${open && !close && !floating ? 'if (vAt.y < -.0002) discard; // (the sea is drawn by the planet)' : ''}
@@ -117,7 +118,7 @@ ${lake ? 'float river = 0., wet = smoothstep(1.55, 1.85, diffuseColor.b / max(.0
 ${own ? `float river = smoothstep(.235, .17, diffuseColor.a), offshore = pow(clamp((.502 - diffuseColor.a) / .251, 0., 1.), 1.43) * ${OUT}. * waveDot;
 float steep = (1. - river) * (1. - smoothstep(.62, .88, abs(normalize(cross(dFdx(vAt), dFdy(vAt))).y))), wet = clamp((1. - diffuseColor.a) * 2., 0., 1.); diffuseColor.a = 1.;
 if (vOver.y < .00004 * lying) {
-  vec4 sea = vec4(.1, .22, .31, .55); if (wet < 1.) for (int n = 0; n < 8; n++) { vec4 c = textureLod(map, vMapUv + vec2(n == 0 || n > 5 ? 1. : n > 1 && n < 5 ? -1. : 0., n < 3 ? 1. : n > 3 && n < 7 ? -1. : 0.) * (n % 2 == 0 ? .006 : .012), 0.); if (c.a < sea.a) sea = c; } // the colour of the water beside it
+  vec4 sea = vec4(seaTone, .55); if (wet < 1.) for (int n = 0; n < 8; n++) { vec4 c = textureLod(map, vMapUv + vec2(n == 0 || n > 5 ? 1. : n > 1 && n < 5 ? -1. : 0., n < 3 ? 1. : n > 3 && n < 7 ? -1. : 0.) * (n % 2 == 0 ? .006 : .012), 0.); if (c.a < sea.a) sea = c; } // the colour of the water beside it
   diffuseColor.rgb = mix(sea.rgb, diffuseColor.rgb, wet); wet = 1.; } // level with the sea: water, whatever the picture says (it can miss the foot of a cliff by a hair)
 float awash = smoothstep(0., .4, wet) * steep; wet *= 1. - steep; // water lies flat: whatever of it falls on a cliff is rock
 if (wet > .01) diffuseColor.rgb = mix(diffuseColor.rgb, waterHue(diffuseColor.rgb, vAt.xz, length(vViewPosition), offshore, river), wet); ${open ? waveCalm('(viewMatrix * vec4(0., 1., 0., 0.)).xyz') : ''}` : ''}
@@ -214,7 +215,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', pos); geo.setAttribute('normal', nor); geo.setAttribute('uv', uv); geo.setAttribute('rock', rock); geo.setIndex(idx);
     geo.computeBoundingSphere(); l.rim = rim; l.drop = drop; l.canvas = document.createElement('canvas'); l.canvas.width = l.canvas.height = FINE; yield* picture(l, R); if (dead) { geo.dispose(); return; }
     l.tex = new THREE.CanvasTexture(l.canvas); l.tex.colorSpace = THREE.SRGBColorSpace; l.tex.anisotropy = 8;
-    const mat = new THREE.MeshStandardMaterial({ map: l.tex, roughness: 1, side: THREE.DoubleSide, ...(floating ? { alphaTest: 0.5 } : { polygonOffset: true, polygonOffsetUnits: 4 * (deepest + 1 - n) }) }); l.seat = newSeat(); l.pits = newPits(); l.hole = holed(mat, true, false, l.seat, l.pits, S / FINE / waters.waveMetre.value); seatOf(cx, y0 * flat, cz, l.seat); l.mesh = new THREE.Mesh(geo, mat); l.mesh.position.set(cx, y0, cz); l.mesh.receiveShadow = l.mesh.castShadow = true;
+    const mat = new THREE.MeshStandardMaterial({ map: l.tex, roughness: 1, side: THREE.DoubleSide, ...(floating ? { alphaTest: 0.5 } : { polygonOffset: true, polygonOffsetUnits: 4 * (deepest + 1 - n) }) }); l.seat = newSeat(); l.pits = newPits(); l.hole = holed(mat, true, false, l.seat, l.pits, S / FINE / waters.waveMetre.value, toneAt(cx, cz)); seatOf(cx, y0 * flat, cz, l.seat); l.mesh = new THREE.Mesh(geo, mat); l.mesh.position.set(cx, y0, cz); l.mesh.receiveShadow = l.mesh.castShadow = true;
     redraw(l); drop1(levels[n]); levels[n] = l; group.add(l.mesh); fit(); settle(); if (caves.any) { openUp(l); caves.regrounded(); dug = true; } changed = true;
   }
   const drop1 = (l) => { if (!l) return; group.remove(l.mesh); l.mesh.geometry.dispose(); l.mesh.material.dispose(); l.tex.dispose(); l.pits.dispose(); l.shade?.dispose(); };
@@ -262,7 +263,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
         i = clamp(i, 0, R - 1); j = clamp(j, 0, R - 1); const [x, z] = spotOf(l, R, i, j), [gx, gy] = toCell(x, z), high = fineUp(gx, gy, near), up = wetUp(x, z, near, high), lake = up < high ? lakeAt(x, z) : null, far = lie?.out ? lie.out.d[j * R + i] : null, known = far !== null && far > 0 === up > 0; let r, g, b, wet = known ? clamp(0.5 - far * 0.8, 0, 1) : clamp(0.5 - up / edge, 0, 1); // (under a brush the shore has moved since it was measured)
         if (wet < 1) { [r, g, b] = groundColour(land, gx, gy, 0, near, Math.max(0, high), grain, land.beach ? (lie?.field ? fromField(l, lie, x, z, n) : offShore(n - 1, x, z)) : 9); if (known) { const k = 1 - 0.3 * Math.exp((-Math.max(0, far) * S) / R / waters.waveMetre.value / 3); r *= k; g *= k; b *= k; } } // (damp where the waves reach)
         const edgeOf = floating && wet > 0 && sky(gx, gy); // the rim of a floating island: ground up to the very edge, no sea in it
-        if (wet > 0 && !edgeOf) { const k = lake ? lakeTone(lake, up) : Math.exp(Math.min(0, up) * 26), cloud = (soft(gx * 0.05, gy * 0.05) - 0.5) * 16 + (soft(gx * 0.17 + gy * 0.05, gy * 0.21) - 0.5) * 9 + (soft(gx * 2.1 * RATIO ** n, gy * 4 * RATIO ** n) - 0.5) * 3, own = open && !lake ? open.sea(x, z, k) : null, sr = own ? own[0] + cloud : 34 + cloud + k * 88, sg = own ? own[1] + cloud : 72 + cloud + k * 86, sb = own ? own[2] + cloud : 108 + cloud + k * 56; if (wet < 1) { r += (sr - r) * wet; g += (sg - g) * wet; b += (sb - b) * wet; } else { r = sr; g = sg; b = sb; } }
+        if (wet > 0 && !edgeOf) { const k = lake ? lakeTone(lake, up) : Math.exp(Math.min(0, up) * 26), cloud = (soft(gx * 0.05, gy * 0.05) - 0.5) * 16 + (soft(gx * 0.17 + gy * 0.05, gy * 0.21) - 0.5) * 9 + (soft(gx * 2.1 * RATIO ** n, gy * 4 * RATIO ** n) - 0.5) * 3, own = lake ? null : hue?.(x, z, k), sr = own ? own[0] + cloud : 34 + cloud + k * 88, sg = own ? own[1] + cloud : 72 + cloud + k * 86, sb = own ? own[2] + cloud : 108 + cloud + k * 56; if (wet < 1) { r += (sr - r) * wet; g += (sg - g) * wet; b += (sb - b) * wet; } else { r = sr; g = sg; b = sb; } }
         d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = floating ? (edgeOf && wet > 0.5 ? 0 : 255) : wet < 1 ? 255 - 127 * wet : outOf(known ? (-far * FINE) / R : OUT);
     };
   };
@@ -336,8 +337,8 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
 
   // the colour the water has there, as the finest square over it shows it
   const seaHue = (x, z) => {
-    const asSeen = (v, wet = 1) => new THREE.Color(0.1, 0.22, 0.31).lerp(new THREE.Color().setRGB(v[0] / 255, v[1] / 255, v[2] / 255, THREE.SRGBColorSpace), wet), l = levels.findLast((q) => q?.res && Math.abs(x - q.cx) < q.S / 2 && Math.abs(z - q.cz) < q.S / 2); if (l) { const dot = dots(l, l.res), u = ((x - l.cx) / l.S + 0.5) * l.res - 0.5, v = ((z - l.cz) / l.S + 0.5) * l.res - 0.5, i = Math.floor(u), j = Math.floor(v), mid = [0, 0, 0, 0]; for (const [p, q, k] of [[i, j, (1 - u + i) * (1 - v + j)], [i + 1, j, (u - i) * (1 - v + j)], [i, j + 1, (1 - u + i) * (v - j)], [i + 1, j + 1, (u - i) * (v - j)]]) { const d = [0, 0, 0, 0]; dot(p, q, d, 0); for (let n = 0; n < 4; n++) mid[n] += d[n] * k; } return asSeen(mid, clamp((255 - mid[3]) / 127, 0, 1)); }
-    const [gx, gy] = toCell(x, z), k = Math.exp(Math.min(0, land.up(gx, gy)) * 26), cloud = (soft(gx * 0.05, gy * 0.05) - 0.5) * 16 + (soft(gx * 0.17 + gy * 0.05, gy * 0.21) - 0.5) * 9; if (open) return asSeen(open.sea(x, z, k).map((v) => v + cloud)); return asSeen([34 + cloud + k * 92, 72 + cloud + k * 88, 108 + cloud + k * 56]);
+    const asSeen = (v, wet = 1) => toneAt(x, z).clone().lerp(new THREE.Color().setRGB(v[0] / 255, v[1] / 255, v[2] / 255, THREE.SRGBColorSpace), wet), l = levels.findLast((q) => q?.res && Math.abs(x - q.cx) < q.S / 2 && Math.abs(z - q.cz) < q.S / 2); if (l) { const dot = dots(l, l.res), u = ((x - l.cx) / l.S + 0.5) * l.res - 0.5, v = ((z - l.cz) / l.S + 0.5) * l.res - 0.5, i = Math.floor(u), j = Math.floor(v), mid = [0, 0, 0, 0]; for (const [p, q, k] of [[i, j, (1 - u + i) * (1 - v + j)], [i + 1, j, (u - i) * (1 - v + j)], [i, j + 1, (1 - u + i) * (v - j)], [i + 1, j + 1, (u - i) * (v - j)]]) { const d = [0, 0, 0, 0]; dot(p, q, d, 0); for (let n = 0; n < 4; n++) mid[n] += d[n] * k; } return asSeen(mid, clamp((255 - mid[3]) / 127, 0, 1)); }
+    const [gx, gy] = toCell(x, z), k = Math.exp(Math.min(0, land.up(gx, gy)) * 26), cloud = (soft(gx * 0.05, gy * 0.05) - 0.5) * 16 + (soft(gx * 0.17 + gy * 0.05, gy * 0.21) - 0.5) * 9; if (hue) return asSeen(hue(x, z, k).map((v) => v + cloud)); return asSeen([34 + cloud + k * 92, 72 + cloud + k * 88, 108 + cloud + k * 56]);
   };
   // buildings, towns, cities and kingdoms
   const buildings = createBuildings({ layer: layers.places, metre: perMetre * real, heightHere, waterAt, unit, floating, seaHue, waters, pools, year });

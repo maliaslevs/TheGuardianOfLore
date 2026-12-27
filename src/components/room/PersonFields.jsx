@@ -18,7 +18,7 @@ export default function PersonFields({ it, decor, small, field, say, stir }) {
   const sit = (id) => { if (!id) { decor.stand(it.i); return; } if (!decor.sit(it.i, id)) say(`${nameOf(it)} can’t sit there.`); };
   return (
     <div className="space-y-2">
-      {stiff ? <p className="opacity-80">“{stiff.name}” has no bones that could be recognised, so it can be moved and turned but not posed.</p> : !rig ? <p className="opacity-80">On their way…</p> : <>
+      {stiff ? <p className="opacity-80">“{stiff.name}” isn’t shaped like a person with joints the app knows, so it can be moved and turned but not posed.</p> : !rig ? <p className="opacity-80">On their way…</p> : <>
         <label className="block"><span className="flex items-center gap-1.5"><Armchair className="h-3.5 w-3.5 opacity-70" /> Sits or lies on</span>
           <select value={on} onChange={(e) => sit(e.target.value)} className={`${field} mt-1`}>
             <option value="">{seats.length ? 'Nothing' : 'Nothing (there is no seat or bed here)'}</option>

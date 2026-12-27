@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import CharacterViewport from '@/components/character/CharacterViewport';
 import { parseAppearance } from '@/lib/character/catalog';
 import CategorySelect from './CategorySelect';
+import JointFitter from './JointFitter';
 import ModelViewer from './ModelViewer';
 
 const muted = { color: 'hsl(var(--muted-foreground))' }, head = 'text-xs font-medium uppercase tracking-wider';
@@ -14,7 +15,7 @@ const metres = (v) => `${v < 10 ? v.toFixed(2) : v.toFixed(1)} m`;
 // One 3D model of the library, large, with all that can be done with it.
 //   where: the category it is in as it came · usedBy: the characters that wear it · act: { rename, place, addCategory, archive, remove, move, download, customize }
 export default function ModelDetails({ item, assets, archived, category, where, groups, usedBy, busy, act, onClose }) {
-  const [about, setAbout] = useState(null), upload = item.kind === 'model', person = item.kind === 'person', ownHouse = item.kind === 'house' && item.mine;
+  const [about, setAbout] = useState(null), [fitting, setFitting] = useState(false), upload = item.kind === 'model', person = item.kind === 'person', ownHouse = item.kind === 'house' && item.mine;
   useEffect(() => { setAbout(null); }, [item.id]);
   useEffect(() => { const key = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"], [role="alertdialog"]')?.contains(e.target)) onClose(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [onClose]);
   return (
@@ -43,6 +44,7 @@ export default function ModelDetails({ item, assets, archived, category, where, 
             {person && <><Button size="sm" className="w-full gap-1.5" onClick={act.customize}><Sparkles className="h-3.5 w-3.5" /> Customize</Button>{item.world && <Button size="sm" variant="outline" className="w-full gap-1.5" asChild><Link to={`/world/${item.world}/lore/${item.id.slice(7)}`}><PersonStanding className="h-3.5 w-3.5" /> Open the character’s card</Link></Button>}</>}
             {upload && <>
               <Button size="sm" variant="outline" className="w-full gap-1.5" disabled={!!busy} onClick={act.download}>{busy === 'download' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Download</Button>
+              {item.area === 'characters' && about && !about.bones && <Button size="sm" variant="outline" className="w-full gap-1.5" onClick={() => setFitting(true)}><PersonStanding className="h-3.5 w-3.5" /> How it moves…</Button>}
               <Button size="sm" variant="outline" className="w-full gap-1.5" onClick={act.move}><ArrowLeftRight className="h-3.5 w-3.5" /> Move to {item.area === 'characters' ? 'Decor' : 'Characters'}</Button>
             </>}
             <Button size="sm" variant="outline" className="w-full gap-1.5" onClick={() => act.archive(!archived)}>{archived ? <><ArchiveRestore className="h-3.5 w-3.5" /> Bring back</> : <><Archive className="h-3.5 w-3.5" /> Archive</>}</Button>
@@ -51,6 +53,7 @@ export default function ModelDetails({ item, assets, archived, category, where, 
           {!upload && !person && <p className="text-xs" style={muted}>{ownHouse ? 'A saved building can’t be deleted, as houses on your maps may still be of it. Archive it to take it off your lists.' : 'What comes with the app can’t be deleted. Archive it to take it off your lists.'}</p>}
           {person && <p className="text-xs" style={muted}>Archiving only tidies this library. The character’s card stays as it is.</p>}
         </div>
+        {fitting && <JointFitter asset={item.asset} onSave={act.joints} onClose={() => setFitting(false)} />}
       </section>
     </div>
   );

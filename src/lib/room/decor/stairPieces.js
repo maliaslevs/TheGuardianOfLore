@@ -37,7 +37,7 @@ function stretch(b, style, pts) {
   const seg = (u) => { let i = 1; while (i < at.length - 1 && at[i] < u) i++; const l = at[i] - at[i - 1]; return [i, l > 1e-6 ? Math.max(0, Math.min(1, (u - at[i - 1]) / l)) : 0]; };
   const N = (u) => { const [i] = seg(u), a = pts[i - 1], c = pts[i], l = gap([a[0], a[2]], [c[0], c[2]]) || 1; return [-(c[2] - a[2]) / l, (c[0] - a[0]) / l]; };
   const P = (u, z) => { const [i, t] = seg(u), n = N(u); return [lerp(pts[i - 1][0], pts[i][0], t) + n[0] * z, lerp(pts[i - 1][2], pts[i][2], t) + n[1] * z]; };
-  buildFence(style, { len, P, N, Y: (u) => { const [i, t] = seg(u); return lerp(pts[i - 1][1], pts[i][1], t); }, curved: pts.length > 2, at: { up: true }, put: (m, g) => b.add(`fx~${m === 'sprig' ? 'leaf' : m}`, g, {}) });
+  buildFence(style, { len, P, N, Y: (u) => { const [i, t] = seg(u); return lerp(pts[i - 1][1], pts[i][1], t); }, curved: pts.length > 2, slim: 0.2, at: { up: true }, put: (m, g) => b.add(`fx~${m === 'sprig' ? 'leaf' : m}`, g, {}) });
 }
 
 // a railing: posts and a rail, through points at the foot of it · rl: a fence style chosen for it instead

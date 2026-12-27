@@ -158,6 +158,11 @@ select:where(*) {
   :where(select:not([multiple]):not([size]) option)::checkmark { color: hsl(var(--primary)); }
 }
 
+/* the Librarian beside a document: a column of its own, or over the page where there is no room for one */
+.librarian-dock { width: 21.25rem; height: 100vh; flex-shrink: 0; }
+@media (min-width: 1440px) { .librarian-dock { width: 25rem; } }
+@media (max-width: 1023px) { .librarian-dock { position: fixed; top: 0; right: 0; z-index: 40; width: min(24rem, 100vw); box-shadow: 0 0 40px rgb(0 0 0 / 0.4); } }
+
 /* A collapsed left column shrinks to a rail that keeps its own toggle visible */
 html.rail-collapsed .app-rail > *:not(.rail-toggle) {
   display: none;

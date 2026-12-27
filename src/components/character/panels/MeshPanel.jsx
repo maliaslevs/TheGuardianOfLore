@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Upload, Loader2 } from 'lucide-react';
+import { base44 } from '@/api/base44Client';
 import { onHand } from '@/hooks/useCharacterAssets';
 import { SLOTS } from '@/lib/character/catalog';
 import { uploadCharacterModel, MODEL_ACCEPT } from '@/lib/character/characterModelFiles';
@@ -52,7 +53,7 @@ export default function MeshPanel({ a, set, assets, reloadAssets, body }) {
           {uploading ? 'Uploading…' : 'Upload 3D model'}
           <input type="file" accept={MODEL_ACCEPT} className="hidden" disabled={uploading} onChange={upload} />
         </label>
-        <p className="text-xs text-muted-foreground">GLB, GLTF (single file), VRM, OBJ, FBX or STL. GLB keeps textures best. A full body with bones inside (a “rig”), such as one from Mixamo, Blender, Unreal or VRoid, takes every pose in the Pose tab and holds this character’s gear.</p>
+        <p className="text-xs text-muted-foreground">GLB, GLTF (single file), VRM, OBJ, FBX or STL. GLB keeps textures best. A full body with bones inside (a “rig”), such as one from Mixamo, Blender, Unreal or VRoid, takes every pose in the Pose tab and holds this character’s gear. A person without bones gets some from the app, so it can walk and be posed too.</p>
         {error && <p className="text-xs text-destructive">{error}</p>}
       </div>
       {a.customs.length > 0 && (
@@ -60,7 +61,7 @@ export default function MeshPanel({ a, set, assets, reloadAssets, body }) {
           <FieldLabel>On this character</FieldLabel>
           {a.customs.map((c) => (
             <CustomMeshRow key={c.id} item={c} found={body?.found?.item === c.id ? body.found : null} asset={assets.find((x) => x.id === c.asset_id)}
-              onChange={(p) => update(c.id, p)} onRemove={() => set({ customs: a.customs.filter((x) => x.id !== c.id) })} />
+              onChange={(p) => update(c.id, p)} onJoints={async (joints) => { await base44.entities.CharacterAsset.update(c.asset_id, { joints }); await reloadAssets(); }} onRemove={() => set({ customs: a.customs.filter((x) => x.id !== c.id) })} />
           ))}
         </div>
       )}

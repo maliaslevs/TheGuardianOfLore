@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { seeded } from '../builder';
+import { shelfOf } from '../bookArt';
+import { planks } from '../joinery';
 import { detail, finer } from '../finer';
 import { leafShapes } from './lushPieces';
 
@@ -96,7 +98,7 @@ export const tome = (b, mat, m, w, h, d, { bands = 0, trim = 'gold', page = 'pap
   for (let i = 0; i < bands; i++) b.add(trim, new THREE.CylinderGeometry(h / 2 + 0.0018, h / 2 + 0.0018, 0.006, 12, 1, false, PI, PI), { p: [-w / 2 + 0.002, h / 2, ((i + 0.5) / bands - 0.5) * d * 0.94], r: [Q, 0, 0], s: [0.58, 1, 1] });
 });
 // books standing in a row from x0 to x1, their backs towards +z
-export const row = (b, x0, x1, y, z, deep, seed, tall, tones = ['accent', 'fabric', 'oldleather', 'tomegreen', 'tomeplum'], trim = 'gold') => { const r = seeded(seed); let x = x0; while (x < x1 - 0.02) { const t = 0.022 + r() * 0.03, h = tall * (0.72 + r() * 0.28); if (x + t > x1) break; b.box(pick(tones, r), t, h, deep, { p: [x + t / 2, y + h / 2, z] }, 0); if (r() < 0.5) for (const k of [0.16, 0.8]) b.box(trim, t * 0.96, 0.005, 0.002, { p: [x + t / 2, y + h * k, z + deep / 2 + 0.0008] }, 0); x += t + 0.0015; } };
+export const row = (b, x0, x1, y, z, deep, seed, tall, tones = ['accent', 'fabric', 'oldleather', 'tomegreen', 'tomeplum'], trim = 'gold') => shelfOf(b, { x0, x1, y, z: z + deep / 2, deep, tall, seed, covers: tones, gilt: trim, gaps: 0.05, stacks: 0.07 });
 // an open book: two leaves that curve down to the middle, w across in all, d long
 export const openBook = (b, cover, w, d, { ribbon: tape = '', page = 'paper', thick = 0.028 } = {}) => {
   b.box(cover, w + 0.02, 0.008, d + 0.02, { p: [0, 0.004, 0] }, 0.003); for (const s of [-1, 1]) { const n = 12, g = new THREE.BoxGeometry(w / 2 - 0.006, thick, d, n, 1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = Math.abs((p.getX(i) + s * (w / 4)) / (w / 2)), top = p.getY(i) > 0; p.setX(i, p.getX(i) + s * (w / 4)); p.setY(i, 0.008 + (top ? thick * (0.3 + 0.85 * Math.sin(Math.min(1, u * 1.25) * Q) - 0.32 * u * u) : 0)); } g.computeVertexNormals(); b.add(page, g, {}); }
@@ -115,7 +117,7 @@ export const scroll = (b, m, long, r, { tie = 'accent', page = 'paper' } = {}) =
 //   → { shelves: [{ x0, x1, y, z, deep, gap, bay, row }], ledge: [y, z, how deep], top, bays }
 export function carved(b, w, h, d, { base = 0.8, rows = 4, bays = Math.max(1, Math.round(w / 0.95)), arch = false, doors = 'doors', main = 'main', trim = 'dark', knob = 'gold', crown = true, back = true, drawer = [0.42, 0.2], tags = false } = {}) {
   const sd = base > 0.2 ? d * 0.68 : d - 0.03, zs = -d / 2 + sd / 2, post = 0.055, bw = (w - post) / bays, top = h - (crown ? 0.17 : 0.03), out = [];
-  if (back) b.box(trim, w - 0.02, h - 0.1, 0.018, { p: [0, h / 2, -d / 2 + 0.009] }, 0);
+  if (back) planks(b, trim, -w / 2 + 0.01, w / 2 - 0.01, 0.05, h - 0.05, -d / 2 + 0.018, { thick: 0.018 });
   b.box(main, w + 0.02, 0.085, d, { p: [0, 0.0425, 0] }, 0.012);
   if (base > 0.2) {
     b.box(main, w - 0.02, base - 0.11, d - 0.05, { p: [0, 0.08 + (base - 0.11) / 2, -0.02] }, 0.006); b.box(main, w + 0.06, 0.045, d + 0.03, { p: [0, base - 0.01, 0.005] }, 0.016); b.box(trim, w + 0.01, 0.02, d - 0.03, { p: [0, base - 0.042, -0.01] }, 0);

@@ -2000,7 +2000,7 @@ function MapStudio() {
               onTeleport={(pin) => { setArriving({ on: pin.map_id, crystal: pin.id }); handleOpenMap(pin.map_id); }}
               leadsTo={(mapId, door) => farDoor(maps.find(m => m.id === mapId), door)?.n}
               onEnterBuilding={(mapId, door) => { const far = farDoor(maps.find(m => m.id === mapId), door); if (far) { navigate(hrefOf(far), { state: { through: far.n, glow: far.g } }); return true; } navigate(`/world/${id}/room/${mapId}?${new URLSearchParams({ floor: door.floor, room: door.room, ...(door.id ? { from: door.id } : {}), on: activeMap.id, pin: door.pin, ...(door.deep ? { deep: '1' } : {}) })}`); return true; }}
-              onEdit={() => landMode('edit')} onFlat={() => setReliefView('2d', true)} />
+              onEdit={() => landMode('edit')} onFlat={() => setReliefView('2d', true)} ocean={{ src: oceanPaintData, theme: planetTheme?.ocean, lands: globeMaps }} />
           ) : landSaving && landSaving === activeMap?.id ? (
             // the flat map loads what is stored, so wait for the land just sculpted in 3D
             <div className="flex h-full items-center justify-center"><LoadingTale label="Saving the land…" /></div>

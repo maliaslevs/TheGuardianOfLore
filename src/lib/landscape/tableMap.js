@@ -19,10 +19,11 @@ export const readPoints = (v) => { let p = v; if (typeof p === 'string') { try {
 
 // A map as a model on a table: relief, sea, trees, settlements, roads and borders.
 // open: for a planet that is explored as a whole (see world3d/planet): the sea past the land is drawn there, nothing is cut off at the edge of the map,
-//   and it is built a little at a time, so that one can fly on meanwhile. { flat(d): how flat it lies (see closeUp), sea(x, z, k): the colour of the sea there, k: how shallow }
-export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, pins = [], maps = [], roads = [], trades = [], territories = [], borders = {}, kmPerUnit = 1, worldPins = [], alive = () => true, open = null }) {
+//   and it is built a little at a time, so that one can fly on meanwhile. { flat(d): how flat it lies (see closeUp) }
+// hue(x, z, k): the colour the sea is painted there, 0–255 each, k: how shallow, from 0 to 1 at the shore (see world3d/landSea); null: the usual blue
+export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, pins = [], maps = [], roads = [], trades = [], territories = [], borders = {}, kmPerUnit = 1, worldPins = [], alive = () => true, open = null, hue = null }) {
   await loadShapes(); if (!alive()) return null; // (what stands in the open is drawn as it is)
-  const { cols, rows } = land, W = TABLE_WIDTH, D = W * (rows / cols), floating = floatHeight > 0;
+  const { cols, rows } = land, W = TABLE_WIDTH, D = W * (rows / cols), floating = floatHeight > 0, own = floating ? null : hue; // (what water a floating island has is no sea)
   const group = new THREE.Group(), layers = { trees: new THREE.Group(), rivers: new THREE.Group(), trade: new THREE.Group(), roads: new THREE.Group(), borders: new THREE.Group(), places: new THREE.Group() };
   Object.values(layers).forEach((g) => group.add(g));
   const toCell = (x, z) => [(x / W + 0.5) * (cols - 1), (z / D + 0.5) * (rows - 1)];
@@ -70,7 +71,7 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
   const seaDot = (x, y, d, i) => {
     const gx = (x / (TW - 1)) * (cols - 1), gy = (y / (TH - 1)) * (rows - 1), up = land.up(gx, gy);
     const k = Math.exp(Math.min(0, up) * 26), foam = Math.max(0, 1 - Math.abs(up + 0.006) / 0.008) * 0.35, cloud = (soft(gx * 0.05, gy * 0.05) - 0.5) * 16 + (soft(gx * 0.17 + gy * 0.05, gy * 0.21) - 0.5) * 9;
-    d[i] = 34 + cloud + k * 92 + foam * 90; d[i + 1] = 72 + cloud + k * 88 + foam * 70; d[i + 2] = 108 + cloud + k * 56 + foam * 50; d[i + 3] = 255;
+    const c = own?.((gx / (cols - 1) - 0.5) * W, (gy / (rows - 1) - 0.5) * D, k); d[i] = (c ? c[0] : 34 + k * 92) + cloud + foam * 90; d[i + 1] = (c ? c[1] : 72 + k * 88) + cloud + foam * 70; d[i + 2] = (c ? c[2] : 108 + k * 56) + cloud + foam * 50; d[i + 3] = 255;
   };
   for (let y = 0; y < TH; y++) {
     if (open ? !(await rest()) : y % 80 === 79) { if (open) return null; await pause(); if (!alive()) return null; }
@@ -141,7 +142,7 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
     return () => { for (const q of [p, nor, ...moved]) q.needsUpdate = true; };
   }
 
-  const near = closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend, sky, under, open, round: floating && {
+  const near = closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend, sky, under, open, hue: own, round: floating && {
     // the outline may have changed: where the sky is now; what turned from lake to sky, or back, is drawn again too
     *sky(r) {
       const was = round.wide, next = yield* skySteps(land); let x0 = cols, x1 = -1, y0 = rows, y1 = -1;

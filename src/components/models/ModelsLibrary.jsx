@@ -119,6 +119,7 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
   const act = open && {
     rename: (name) => change(null, () => (open.mine ? renameHouse(open.house, name) : put(open.asset.id, { name })), 'The name was not saved'), place: (c) => place([open], c), addCategory: (n) => keeper.addCategory(area, n), archive: (on) => archive([open], on),
     remove: async () => { if (await remove([open])) setOpenId(null); }, move: async () => { setOpenId(null); await move([open]); }, customize: () => { setOpenId(null); setCreating(open.entry); },
+    joints: (joints) => put(open.asset.id, { joints }),
     download: async () => { setBusy('download'); try { await downloadCharacterModel(open.asset); } catch (err) { oops('It could not be downloaded', err); } setBusy(''); },
   };
 

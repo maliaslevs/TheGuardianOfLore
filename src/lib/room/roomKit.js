@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { seeded } from './builder';
+import { bookSet, layBooks } from './bookArt';
+import { CROWN, FOOT, moulding, panel, planks, post, shelfBoard } from './joinery';
 import { pieceOf } from './decor/pieces';
 import { sheet } from './officeArt';
 
@@ -42,17 +44,18 @@ export const rosette = (b, arch, colours, lead = 'lead', z = -0.1, n = 8) => { c
 
 // Shelves standing against a wall (its back at z = 0). → its bays, as createShelf's rows; `skip` drops some of them
 export function shelves(b, { w, top, foot = 0.5, rows, bays = 2, d = 0.34, wood = 'wood', trim = 'metal' }) {
-  const out = [], gap = (top - foot - 0.1) / rows, bw = w / bays; b.box(wood, w, top, 0.03, { p: [0, top / 2, 0.02] }, 0); b.box(wood, w + 0.08, foot, d + 0.08, { p: [0, foot / 2, d / 2 + 0.03] }, 0.015); b.box(wood, w + 0.13, 0.05, d + 0.14, { p: [0, foot + 0.02, d / 2 + 0.05] }, 0.014); b.box(wood, w + 0.13, 0.12, d + 0.1, { p: [0, top, d / 2 + 0.03] }, 0.02);
-  for (let i = 0; i <= bays; i++) b.box(wood, 0.06, top - foot, d, { p: [-w / 2 + bw * i, foot + (top - foot) / 2, d / 2 + 0.02] }, 0.01);
-  for (let i = 0; i < bays; i++) { const x0 = -w / 2 + bw * i + 0.035; for (let j = 0; j < rows; j++) { const y = foot + 0.05 + j * gap; if (j) b.box(wood, bw, 0.028, d, { p: [x0 + bw / 2 - 0.035, y - 0.014, d / 2 + 0.02] }, 0.006); if (trim) b.box(trim, bw - 0.07, 0.008, 0.008, { p: [x0 + bw / 2 - 0.035, y - 0.014, d + 0.024] }, 0); out.push({ m: b.base.clone().multiply(new THREE.Matrix4().makeTranslation(x0, y, d + 0.0)), w: bw - 0.07, h: gap - 0.055, d: d - 0.08, bay: i, row: j }); } }
+  const out = [], gap = (top - foot - 0.1) / rows, bw = w / bays, front = d + 0.02, X = (i) => -w / 2 + bw * i; planks(b, wood, -w / 2, w / 2, foot, top, 0.035, { thick: 0.03 });
+  b.box(wood, w + 0.06, foot, d + 0.06, { p: [0, foot / 2, d / 2 + 0.02] }, 0.006); moulding(b, wood, w + 0.06, -0.01, d + 0.05, 0, FOOT(0.02, Math.min(0.1, foot * 0.3))); b.box(wood, w + 0.13, 0.05, d + 0.14, { p: [0, foot + 0.02, d / 2 + 0.05] }, 0.014);
+  if (foot > 0.3) for (let i = 0; i < bays * 2; i++) { const cw = bw / 2, x = -w / 2 + cw * (i + 0.5); panel(b, wood, cw - 0.04, foot - 0.17, at(x, foot / 2 + 0.03, d + 0.05), 0.011); b.add(trim || wood, ball(0.012, 12), { p: [x + (i % 2 ? -1 : 1) * (cw / 2 - 0.045), foot / 2 + 0.05, d + 0.07] }); }
+  b.box(wood, w + 0.02, 0.12, d + 0.02, { p: [0, top, d / 2 + 0.012] }, 0.004); moulding(b, wood, w + 0.02, 0, d + 0.022, top - 0.05, CROWN(0.055, 0.11)); b.box(wood, w + 0.12, 0.008, d + 0.06, { p: [0, top + 0.056, d / 2 + 0.036] }, 0);
+  for (let i = 0; i <= bays; i++) { b.box(wood, 0.05, top - foot, d - 0.01, { p: [X(i), foot + (top - foot) / 2, d / 2 + 0.01] }, 0.002); post(b, wood, X(i), foot + 0.045, top - 0.05, front - 0.01, { w: 0.062 }); }
+  for (let i = 0; i < bays; i++) { const x0 = X(i) + 0.035, x1 = x0 + bw - 0.07; for (let j = 0; j < rows; j++) { const y = foot + 0.05 + j * gap; if (j) shelfBoard(b, wood, x0 - 0.01, x1 + 0.01, y, 0.03, front, { thick: 0.026, lip: 0.034 }); if (trim) b.box(trim, x1 - x0, 0.006, 0.006, { p: [(x0 + x1) / 2, y - 0.015, front + 0.002] }, 0); out.push({ m: b.base.clone().multiply(new THREE.Matrix4().makeTranslation(x0, y, d - 0.002)), w: bw - 0.07, h: gap - 0.055, d: d - 0.08, bay: i, row: j }); } }
   return out;
 }
-// Books to look at, not to open, along such rows. → { mesh, paint(colours) }
+// Books to look at, not to open, along such rows. → { meshes, paint(colours) }
 export function fillBooks(rows, seed = 5, gaps = 0.12) {
-  const r = seeded(seed), list = []; for (const R of rows) { let x = 0.01; while (x < R.w - 0.03) { if (r() < gaps) { x += 0.06 + r() * 0.16; continue; } const t = 0.022 + r() * 0.034, h = R.h * (0.66 + r() * 0.3), d = R.d * (0.7 + r() * 0.22); if (x + t > R.w - 0.01) break; let lean = r() < 0.1 ? 0.12 : 0, w = t; if (lean) { w = t * Math.cos(lean) + h * Math.sin(lean); if (x + w > R.w - 0.01) { lean = 0; w = t; } } /* one that leans takes more room: its top against the book before it, its foot on the shelf */
-    list.push({ m: R.m.clone().multiply(new THREE.Matrix4().compose(V(x + w / 2, (h * Math.cos(lean) + t * Math.sin(lean)) / 2, -d / 2), new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), lean), V(t * 0.96, h, d))), c: Math.floor(r() * 6), v: 0.62 + r() * 0.6 }); x += w; } }
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std({ roughness: 0.6, userData: { stuff: 'leather' } }), list.length), c = new THREE.Color(); list.forEach((k, i) => { mesh.setMatrixAt(i, k.m); mesh.setColorAt(i, c.set('#888')); }); mesh.castShadow = mesh.receiveShadow = true;
-  return { mesh, paint(colours) { list.forEach((k, i) => mesh.setColorAt(i, c.copy(colours[k.c % colours.length]).multiplyScalar(k.v))); mesh.instanceColor.needsUpdate = true; } };
+  const list = rows.flatMap((R, i) => layBooks(R.w, R.h, R.d, seed * 31 + i, { gaps }).map((q) => ({ ...q, m: q.m.premultiply(R.m) }))), set = bookSet(list);
+  return { meshes: set.meshes, paint: (colours) => set.paint((q, i, c) => c.copy(colours[q.c % colours.length]).multiplyScalar(q.v)) };
 }
 
 // A flat thing with something drawn on it; m: where, facing +z

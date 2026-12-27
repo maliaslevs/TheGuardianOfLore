@@ -31,10 +31,16 @@ export function plainAnimal(k) {
   if (k === 'cow') list.push(ball('#2c2725', -L * 0.12, H * 0.74, L * 0.34, H * 0.44, L * 0.305)); for (const [x, z] of k === 'hen' ? [[0, 1], [0, -1]] : [[0.24, 1], [0.24, -1], [-0.32, 1], [-0.32, -1]]) { const g = new THREE.CylinderGeometry(L * thin * 0.12, L * thin * 0.09, H * 0.5, 5); g.translate(x * L, H * 0.25, z * L * 0.09); list.push(tone(g, leg)); }
   const geo = mergeGeometries(list); shapes.set(key, geo); return geo;
 }
+// Their legs step: what is low on the body goes forward and back about the hip, the legs across from one another together.
+//   gait of each: how far through a pair of steps (radians), how much they step (0–1), how high their hips are, how long they are (below 0: on two legs)
+const stepping = () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); m.onBeforeCompile = (sh) => { sh.vertexShader = `attribute vec4 gait;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+  { float two = step(gait.w, 0.0), len = abs(gait.w), low = clamp((gait.z - position.y) / gait.z, 0.0, 1.0), leg = low * low * (3.0 - 2.0 * low) * mix(1.0 - smoothstep(0.38, 0.46, abs(position.x) / len), 1.0, two);
+    float across = mix(position.x > -0.04 * len ? 1.0 : -1.0, 1.0, two) * (position.z > 0.0 ? 1.0 : -1.0), p = gait.x + (across > 0.0 ? 0.0 : 3.14159265); transformed.x += sin(p) * gait.y * leg * gait.z * 0.42; transformed.y += max(0.0, cos(p)) * gait.y * leg * gait.z * 0.2; }`); }; return m; };
+const HIP = { cow: 0.62, sheep: 0.36, goat: 0.38, pig: 0.28, horse: 0.78, hen: 0.15 };
 const drawnHigh = (crop) => CROPS[crop]?.high || 4.2 * (CROPS[crop]?.tall || 0.8);
 
 export function createFarmstead({ at, high, turn }) {
-  const group = new THREE.Group(), solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), green = plantMaterial(), plots = new Map(), yards = new Map(), herd = new Map();
+  const group = new THREE.Group(), solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), beast = stepping(), went = new Map(), green = plantMaterial(), plots = new Map(), yards = new Map(), herd = new Map();
   const drop = (m, key) => { const q = m.get(key); if (!q) return; group.remove(q.set); q.set.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.userData.own) o.geometry.dispose(); }); m.delete(key); };
   const world = (f, u, v) => { const [x, z] = at(f.x + u, f.y + v); return [x, high(x, z), z]; };
   // the earth, in ridges that follow the ground
@@ -70,11 +76,12 @@ export function createFarmstead({ at, high, turn }) {
       for (const h of herd.values()) h.count = 0; const lim = byDetail(0, 22, 45); let close = 0;
       for (const b of life.beasts) {
         const p = life.pens.find((f) => f.id === b.pen); if (!p) continue; const s = spot(b, p, t), [x, z] = at(p.x + s.u, p.y + s.v), y = high(x, z) + 0.06, far = Math.hypot(x - eye.x, y - eye.y, z - eye.z), grown = isGrown(b), little = b.k === 'hen' && !grown, fine = close < 14 && far < lim; if (fine) close++; const key = !fine ? `~${b.k}` : b.k === 'hen' ? (little ? 'hen:young' : b.s === 'm' ? 'hen:m' : 'hen:') : `${b.k}:`; if (far > 700 || (b.k === 'hen' && far > 220)) continue;
-        let m = herd.get(key); if (!m) { m = new THREE.InstancedMesh(key[0] === '~' ? plainAnimal(b.k) : animalShape(...key.split(':')), solid, 64); m.frustumCulled = false; m.count = 0; herd.set(key, m); group.add(m); }
-        const k = little && fine ? 1 : grown ? 1 : 0.42 + 0.5 * Math.min(1, b.age / KINDS[b.k].grown), a = -(s.a + turn()), bob = s.going ? Math.sin(t * 7 + b.num) * 0.012 * KINDS[b.k].long : 0; M.compose(pos.set(x, y + Math.abs(bob), z), q.setFromEuler(e.set(0, a, s.going ? bob : 0)), one.setScalar(k * (0.94 + hash(b.num, 3) * 0.12))); if (m.count < 64) m.setMatrixAt(m.count++, M); shadow(x, y, z, KINDS[b.k].long * 0.26 * k, 1.9, a); seen?.(b, x, y + KINDS[b.k].long * 0.6, z, far);
+        let m = herd.get(key); if (!m) { m = new THREE.InstancedMesh((key[0] === '~' ? plainAnimal(b.k) : animalShape(...key.split(':'))).clone(), beast, 64); m.geometry.setAttribute('gait', new THREE.InstancedBufferAttribute(new Float32Array(256), 4)); m.frustumCulled = false; m.count = 0; herd.set(key, m); group.add(m); }
+        const k = little && fine ? 1 : grown ? 1 : 0.42 + 0.5 * Math.min(1, b.age / KINDS[b.k].grown), a = -(s.a + turn()), bob = s.going ? Math.sin(t * 7 + b.num) * 0.012 * KINDS[b.k].long : 0; M.compose(pos.set(x, y + Math.abs(bob), z), q.setFromEuler(e.set(0, a, s.going ? bob : 0)), one.setScalar(k * (0.94 + hash(b.num, 3) * 0.12))); const long = KINDS[b.k].long; let w = went.get(b.id); if (!w) went.set(b.id, w = { x, z, p: b.num, on: 0 }); const gone = Math.hypot(x - w.x, z - w.z); w.x = x; w.z = z; w.p = (w.p + (Math.min(gone, long * 0.3) / (long * k * (b.k === 'hen' ? 0.7 : 0.62))) * Math.PI * 2) % (Math.PI * 200); w.on += ((gone > 1e-4 ? 1 : 0) - w.on) * 0.18;
+        if (m.count < 64) { m.geometry.attributes.gait.setXYZW(m.count, w.p, w.on, HIP[b.k], b.k === 'hen' ? -long : long); m.setMatrixAt(m.count++, M); } shadow(x, y, z, KINDS[b.k].long * 0.26 * k, 1.9, a); seen?.(b, x, y + KINDS[b.k].long * 0.6, z, far);
       }
-      for (const m of herd.values()) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
+      for (const m of herd.values()) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.gait.needsUpdate = true; } if (went.size > 200) went.clear();
     },
-    dispose() { for (const k of [...plots.keys()]) drop(plots, k); for (const k of [...yards.keys()]) drop(yards, k); herd.forEach((m) => m.dispose()); herd.clear(); solid.dispose(); green.dispose(); },
+    dispose() { for (const k of [...plots.keys()]) drop(plots, k); for (const k of [...yards.keys()]) drop(yards, k); herd.forEach((m) => { m.geometry.dispose(); m.dispose(); }); herd.clear(); solid.dispose(); beast.dispose(); green.dispose(); },
   };
 }

@@ -7,7 +7,7 @@ import { createBench, lightFor, lookAtIt } from '@/lib/models/bench';
 import { still } from '@/lib/motion';
 
 // One 3D model to look at from all sides: drag turns it, scrolling comes closer. It turns slowly by itself until it is touched.
-//   item: see lib/models/list.js · onAbout({ size: [w, h, d] in metres, faces })
+//   item: see lib/models/list.js · onAbout({ size: [w, h, d] in metres, faces, bones })
 export default function ModelViewer({ item, assets, onAbout, className = '' }) {
   const mount = useRef(null), [state, setState] = useState('wait'), told = useRef(onAbout); told.current = onAbout;
   useEffect(() => {
@@ -22,7 +22,7 @@ export default function ModelViewer({ item, assets, onAbout, className = '' }) {
     bench.make(item, { assets }).then((m) => {
       making = false; made = m; if (!live) { end(); return; } scene.add(m.object); const { c, r, d } = lookAtIt(camera, m, camera.aspect, 1.12); controls.target.copy(c); controls.minDistance = r * 0.4; controls.maxDistance = d * 4; camera.near = r * 0.02; camera.updateProjectionMatrix();
       let faces = 0; m.object.traverse((o) => { const g = o.visible && o.isMesh && o.geometry; if (g) faces += ((g.index || g.attributes.position)?.count || 0) / 3 * (o.isInstancedMesh ? o.count : 1); });
-      const s = new THREE.Box3().setFromObject(m.object).getSize(new THREE.Vector3()); told.current?.({ size: [s.x, s.y, s.z], faces: Math.round(faces) }); setState('on'); loop();
+      const s = new THREE.Box3().setFromObject(m.object).getSize(new THREE.Vector3()); told.current?.({ size: [s.x, s.y, s.z], faces: Math.round(faces), bones: !!m.bones }); setState('on'); loop();
     }).catch((err) => { making = false; console.warn('Could not show', item.label, err); if (live) setState('bad'); else end(); });
     return () => { live = false; cancelAnimationFrame(raf); watch.disconnect(); controls.dispose(); renderer.domElement.remove(); if (!making) end(); };
   }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps

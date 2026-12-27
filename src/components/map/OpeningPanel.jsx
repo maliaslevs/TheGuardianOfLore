@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Copy, Sparkles, Trash2 } from 'lucide-react';
+import { CopyPlus, Sparkles, Trash2 } from 'lucide-react';
 import DoorColours from '@/components/map/DoorColours';
 import { OPENING_KINDS, OPENING_GROUPS, openingBase, openingKind, openingHeights, isDoor, isWindow, newSeed } from '@/lib/floorplan';
 
@@ -22,8 +22,8 @@ function NumberBox({ value, min, step, onChange }) {
 // The chosen door, window or archway on a floorplan: its kind, size and which way it opens.
 //   tall: how much taller than usual the rooms beside it are · most: the highest it can reach, in metres
 //   leads: [{ side, name, link, open() }]: where it leads from each of its sides
-//   opening: the wall's opening · plan: for its scale · update(patch) · onCopy(): put in more like it · onRemove()
-export default function OpeningPanel({ opening, plan, tall = 1, most = Infinity, leads = [], update, onCopy, onRemove }) {
+//   opening: the wall's opening · plan: for its scale · update(patch) · copyRow: its Copy and Cut buttons · onCopy(): put in more like it · onRemove()
+export default function OpeningPanel({ opening, plan, tall = 1, most = Infinity, leads = [], update, copyRow = null, onCopy, onRemove }) {
   const [lo, up] = openingHeights(opening, tall), hi = Math.min(up, most), win = isWindow(opening.kind), own = opening.lo != null || opening.hi != null;
   const num = (label, value, set, min = 0) => (
     <div className="mb-2 flex items-center gap-1 text-xs" style={muted}>
@@ -57,9 +57,10 @@ export default function OpeningPanel({ opening, plan, tall = 1, most = Infinity,
       <div className="mb-3 text-xs" style={muted}><DoorColours key={opening.id} opening={opening} update={update} /></div>
       {leads.length > 0 && <div className="mb-3 text-xs" style={muted}><p className="mb-1">Leads somewhere far away</p>{leads.map((l) => <button key={l.side} onClick={l.open} className="mb-1 flex w-full items-center gap-1.5 rounded border px-2 py-1 text-left hover:bg-[hsl(var(--muted))]" style={{ ...border, ...fg }}><Sparkles className="h-3 w-3 shrink-0" style={{ color: l.link?.g || 'hsl(var(--primary))' }} /><span className="min-w-0 flex-1 break-words">{l.name}: {l.link ? l.link.n : 'link to another door…'}</span></button>)}</div>}
       {opening.kind === 'secret' && <p className="mb-2 text-[10px]" style={muted}>The wall looks whole; an S marks the hidden door.</p>}
-      <div className="flex items-center gap-3 text-xs">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+        {copyRow}
         <button onClick={onCopy} className="flex items-center gap-1 underline" style={fg} title="Copy it with its size, then click the walls where the copies should go (⌘D)">
-          <Copy className="h-3.5 w-3.5" /> Duplicate
+          <CopyPlus className="h-3.5 w-3.5" /> Duplicate
         </button>
         <button onClick={onRemove} className="flex items-center gap-1" style={{ color: 'hsl(var(--destructive))' }}>
           <Trash2 className="h-3.5 w-3.5" /> Remove

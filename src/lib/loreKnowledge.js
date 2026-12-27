@@ -379,6 +379,15 @@ function split(text, size) {
   return parts;
 }
 
+// The library with one document as it stands in its editor just now, saved or not · live: { key, title, text }
+export function withLive(kb, live) {
+  if (!live) return kb;
+  const text = live.text?.trim() ? `Text:\n${live.text.trim()}` : '(no readable text)', there = kb.items.some((it) => it.key === live.key);
+  const items = kb.items.map((it) => (it.key !== live.key ? it : { ...it, title: live.title || it.title, text: `${it.text.replace(/(^|\n)(Text:\n[\s\S]*|\(no readable text\))$/, '')}\n${text}`.trim() }));
+  if (!there) { const [kind, id] = live.key.split(':'); items.push({ key: live.key, kind, id, title: live.title || 'Untitled', where: '', wid: '', local: true, foreign: false, rank: 2, text }); }
+  return { ...kb, items };
+}
+
 /**
  * Builds the library text for one question: an index of everything, then the
  * full text of the most relevant items (long documents in parts) up to `budget`

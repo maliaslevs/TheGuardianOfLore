@@ -53,7 +53,7 @@ export default function useIndoorLife({ world, map, maps, plan, type, room, S, l
     if (!keeper || !town || !people.ready) return undefined; const key = `${town.map.id}|${town.site}`; let lost = new Map(), sig = '', first = true;
     const look = () => {
       const { house: h, clock: q, live: r, as: me } = now.current, life = keeper.life; if (!life || !h) return; if (keeper.town) liveOn(keeper, q);
-      const D = r?.decor, standing = D ? D.all().filter((x) => x.k === 'person') : [], doubles = new Set([me, ...standing.map((x) => x.who)].filter((w) => w?.startsWith('e:')).map((w) => w.slice(2)));
+      const D = r?.decor, standing = D ? D.all().filter((x) => x.k === 'person') : [], doubles = new Set([r?.walker ? me : '', ...standing.map((x) => x.who)].filter((w) => w?.startsWith('e:')).map((w) => w.slice(2)));
       const was = places.get(key) || new Map(), t = performance.now(), inn = insiders(life, town.site).filter((p) => !doubles.has(p.id)), ids = new Set(inn.map((p) => p.id));
       // between two things they do somebody is nowhere for a moment: that isn't leaving
       for (const p of life.people) if (!ids.has(p.id) && was.has(p.id) && !doubles.has(p.id) && (!p.act || p.act.site === town.site)) { if (!lost.has(p.id)) lost.set(p.id, t); if (t - lost.get(p.id) < GRACE) { inn.push({ ...p, act: was.get(p.id).act }); ids.add(p.id); } } for (const id of [...lost.keys()]) if (insiders(life, town.site).some((p) => p.id === id) || !was.has(id)) lost.delete(id);

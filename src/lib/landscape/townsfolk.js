@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { buildFigure } from '@/lib/character/buildFigure';
 import { disposeProc } from '@/lib/character/mesh';
-import { STAND } from '@/lib/character/rig/pose';
+import { STAND, handFor } from '@/lib/character/rig/pose';
 import { byDetail } from '@/lib/detailSetting';
 import { sees } from '@/lib/life/sites';
 import { roomFor } from '@/lib/life/way';
 import { iconOf, poseOfAct } from '@/lib/life/life';
 import { createCrowd, lookFor } from './folkBody';
-import { folkPose } from './folkPoses';
+import { onward } from '@/lib/character/rig/gait';
+import { between, folkPose } from './folkPoses';
 import { createFarmstead } from './farmstead';
 import { createTownworks } from './townworks';
 import { TOWN_M } from './settlement';
@@ -20,8 +21,8 @@ const turnBy = (from, to, k) => from + (((((to - from + Math.PI) % (Math.PI * 2)
 // near: the map seen close up (see closeUp) · layer: where to draw · tags: the element that names are written in
 // person(id): { name, look: an appearance, sig: changes when that does, small } of somebody
 export function createTownsfolk({ near, layer, tags, person }) {
-  const m = near.metre, group = new THREE.Group(), crowd = createCrowd(40), v = new THREE.Vector3(), looks = new Map(), seen = new Map(), figures = new Map(), labels = new Map(); group.name = 'townsfolk'; group.add(crowd.group); layer.add(group);
-  let b = null, h0 = 0, shaped = '', keeper = null, spots = [], quietAt = 0, lookedAt = 0, builtAt = 0, ground = '', groundAt = 0, was = 0, a = 0, c = 1, n = 0, k = 1; const eye = new THREE.Vector3(), eye0 = new THREE.Vector3();
+  const m = near.metre, group = new THREE.Group(), crowd = createCrowd(40), v = new THREE.Vector3(), held = new THREE.Vector3(), looks = new Map(), seen = new Map(), figures = new Map(), labels = new Map(); group.name = 'townsfolk'; group.add(crowd.group); layer.add(group);
+  let b = null, h0 = 0, shaped = '', keeper = null, spots = [], quietAt = 0, lookedAt = 0, builtAt = 0, ground = '', groundAt = 0, was = 0, next = 0, dressed = 1, moves = false, a = 0, c = 1, n = 0, k = 1; const eye = new THREE.Vector3(), eye0 = new THREE.Vector3();
   // from a spot on the town's own map, in metres, to metres about its middle as it stands here, and back
   const at = (x, y) => { const X = (x - b.model.middle[0] * TOWN_M) * k, Z = (y - b.model.middle[1] * TOWN_M) * k; return [X * c - Z * n, X * n + Z * c]; };
   const back = (X, Z) => [(X * c + Z * n) / k + b.model.middle[0] * TOWN_M, (-X * n + Z * c) / k + b.model.middle[1] * TOWN_M];
@@ -42,7 +43,7 @@ export function createTownsfolk({ near, layer, tags, person }) {
 
   const tagFor = (id) => { let t = labels.get(id); if (t) return t; const el = document.createElement('div'), i = document.createElement('span'), s = document.createElement('span'); el.className = 'absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium shadow'; el.style.cssText += 'background:hsl(var(--popover) / .88);color:hsl(var(--popover-foreground));will-change:transform'; el.append(i, s); tags.append(el); t = { el, i, s }; labels.set(id, t); return t; };
   const api = {
-    get town() { return b; }, group,
+    get town() { return b; }, group, get walking() { return moves; }, // whether anybody in sight is on their way
     // the town to show, or null · keep: its life (see lib/life/keep.js)
     show(next, keep = null) { if (next === b && keep === keeper) return; if (b && b !== next) b.built = null; b = next; keeper = keep; shaped = ground = ''; seen.clear(); [...figures.keys()].forEach(shut); labels.forEach((t) => t.el.remove()); labels.clear(); spots = []; group.visible = !!b; if (b) { place(); shaped = shapeSig(); survey(); } },
     // after a change of who lives there, or of their fields
@@ -56,18 +57,18 @@ export function createTownsfolk({ near, layer, tags, person }) {
       if (eye.distanceTo(eye0) > 0.02) { quietAt = now; eye0.copy(eye); }
       const t = now / 1000; crowd.begin(); spots = []; const people = [];
       if (off < SIGHT + 200) for (const p of life.people) {
-        if (p.id === me || (p.act?.in && p.act.there)) { seen.delete(p.id); continue; } const L = lookOf(p.id), [x, z] = at(p.x, p.y), far = Math.hypot(x - eye.x, z - eye.z); if (far > SIGHT) continue; let q = seen.get(p.id); const yaw = p.face - a; if (!q) seen.set(p.id, q = { x, z, face: yaw, step: L.seed * 6, pace: 0 });
-        const gone = Math.hypot(x - q.x, z - q.z), v2 = dt > 0 ? gone / dt : 0; q.x = x; q.z = z; q.pace += (Math.min(4, v2) - q.pace) * Math.min(1, dt * 6); q.step += (Math.min(gone, 0.2) * 4.3) / L.L.scale; q.face = turnBy(q.face, yaw, Math.min(1, dt * 7)); people.push({ p, L, q, far, y: high(x, z) + 0.09 });
+        if (p.id === me || (p.act?.in && p.act.there)) { seen.delete(p.id); continue; } const L = lookOf(p.id), [x, z] = at(p.x, p.y), far = Math.hypot(x - eye.x, z - eye.z); if (far > SIGHT) continue; let q = seen.get(p.id); const yaw = p.face - a; if (!q) seen.set(p.id, q = { x, z, face: yaw, u: L.seed, pace: 0, way: '', since: 0, from: null, last: null });
+        const gone = Math.hypot(x - q.x, z - q.z), v2 = dt > 0 ? gone / dt : 0; q.x = x; q.z = z; q.pace += (Math.min(7, v2) - q.pace) * Math.min(1, dt * 6); if (gone) q.u = onward(q.u, Math.min(gone, 0.35), Math.max(0.5, q.pace), L.L.leg); q.face = turnBy(q.face, yaw, Math.min(1, dt * 7)); people.push({ p, L, q, far, y: high(x, z) + 0.09 });
       }
-      people.sort((u, w) => u.far - w.far); let fine = byDetail(0, 2, 4);
+      people.sort((u, w) => u.far - w.far); let fine = byDetail(0, 2, 4), worn = 0; next = (next + 1) % Math.max(1, dressed); moves = false; // (skirts and robes of those close by fall anew one after the other)
       for (const { p, L, q, far, y } of people) {
-        const way = poseOfAct(p), walking = way === 'walk' && q.pace > 0.15, pose = folkPose(walking ? 'walk' : way === 'walk' ? 'stand' : way, calm ? 0 : t, L.seed, q.step, Math.max(0.6, Math.min(1.35, q.pace / 1.6))); let f = figures.get(p.id);
+        const act = poseOfAct(p), way = act === 'walk' && q.pace < 0.12 ? 'stand' : act; if (way === 'walk') moves = true; if (way !== q.way) { q.from = q.way ? q.last : null; q.way = way; q.since = 0; } q.since += dt; const pose = between(q.from, folkPose(way, calm ? 0 : t, L.seed, q.u, Math.max(0.5, q.pace), L.L.leg), Math.min(1, q.since / 0.35)); q.last = pose; let f = figures.get(p.id);
         const close = fine > 0 && !L.small && far < TRUE + (f ? 4 : 0); if (close) fine--; if (f && f.sig !== L.sig) { shut(p.id); f = null; }
-        if (close && !f && now - quietAt > 600 && now - builtAt > 900) { try { const fig = buildFigure(L.a); fig.group.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } }); figures.set(p.id, f = { fig, sig: L.sig }); group.add(fig.group); } catch (err) { console.error('This character could not be drawn', err); figures.set(p.id, f = { fig: null, sig: L.sig }); } builtAt = performance.now(); if (figures.size > 6) shut([...figures.keys()].find((id) => id !== p.id && !people.some((o) => o.p.id === id && o.far < TRUE)) || p.id); f = figures.get(p.id); } // (while the eye rests: making one takes a moment)
-        let top = y + L.L.tall; if (f?.fig) { f.fig.group.visible = close; if (close) { const { tool: _t, lift = 0, spin = 0, seat: _s, ...joints } = pose; f.fig.set({ joints, hands: { R: 'rest', L: 'rest' }, aim: {}, stand: STAND }, { quick: true }); f.fig.group.position.set(q.x, y + lift, q.z); f.fig.group.rotation.y = q.face + spin; if (pose.tool) { f.fig.group.updateWorldMatrix(true, true); crowd.tool(pose.tool, group.worldToLocal(f.fig.sockets.rightHand.getWorldPosition(v)), q.face); } if (pose.seat) crowd.stool(q.x, y, q.z, f.fig.joints.pelvis.position.y - 0.1); } }
+        if (close && !f && now - quietAt > 600 && now - builtAt > 900) { try { const fig = buildFigure(L.a); fig.group.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } }); figures.set(p.id, f = { fig, sig: L.sig, hands: { R: handFor({}, 'R'), L: handFor({}, 'L') }, grips: { R: handFor({ hands: { R: 'hold' } }, 'R'), L: handFor({ hands: { L: 'hold' } }, 'L') } }); group.add(fig.group); } catch (err) { console.error('This character could not be drawn', err); figures.set(p.id, f = { fig: null, sig: L.sig }); } builtAt = performance.now(); if (figures.size > 6) shut([...figures.keys()].find((id) => id !== p.id && !people.some((o) => o.p.id === id && o.far < TRUE)) || p.id); f = figures.get(p.id); } // (while the eye rests: making one takes a moment)
+        let top = y + L.L.tall; if (f?.fig) { f.fig.group.visible = close; if (close) { const { tool: _t, lift = 0, spin = 0, seat: _s, side = 0, ...joints } = pose, falls = f.fig.follow.length > 0 && worn++ === next; f.fig.set({ joints, hands: pose.tool === 'hoe' ? f.grips : f.hands, aim: { R: 0, L: 0 }, stand: { ...STAND, x: side } }, { quick: !falls }); f.fig.group.position.set(q.x, y + lift, q.z); f.fig.group.rotation.y = q.face + spin; if (pose.tool) { f.fig.group.updateWorldMatrix(true, true); crowd.tool(pose.tool, group.worldToLocal(f.fig.sockets.rightHand.getWorldPosition(v)), q.face, 1, group.worldToLocal(f.fig.sockets.leftHand.getWorldPosition(held))); } if (pose.seat) crowd.stool(q.x, y, q.z, f.fig.joints.pelvis.position.y - 0.1); } }
         if (!close || !f?.fig) top = crowd.draw(L.L, pose, q.x, y, q.z, q.face); crowd.shadow(q.x, y, q.z, 0.36 * L.L.scale, 1, 0); spots.push({ p, id: p.id, x: q.x, y, z: q.z, top, far, name: L.name, icon: iconOf(p) });
       }
-      const off2 = people.find((o) => o.p.act?.k === 'trek' && !o.p.act.there); works.cart(off2 ? { x: off2.q.x, z: off2.q.z, face: off2.q.face } : null);
+      dressed = worn; const off2 = people.find((o) => o.p.act?.k === 'trek' && !o.p.act.there); works.cart(off2 ? { x: off2.q.x, z: off2.q.z, face: off2.q.face } : null);
       for (const [id, f] of figures) if (f.fig && !people.some((o) => o.p.id === id)) f.fig.group.visible = false;
       farm.herd(life, calm ? 0 : t, eye, crowd.shadow); crowd.end(); api.write(spots, camera, size, chosen); return { near: off < 900 && (people.length > 0 || life.beasts.length > 0), laid };
     },

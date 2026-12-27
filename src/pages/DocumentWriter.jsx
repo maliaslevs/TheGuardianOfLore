@@ -16,8 +16,9 @@ import { hold, letGo, useSaver } from '@/lib/saveHub';
 import SaveButton from '@/components/SaveButton';
 import { PAGE_SIZES, parsePage, writtenToPdf, uploadPdf, deleteDocument, linkDocument, DocLink } from '@/lib/pdfDocs';
 import { saveDoc } from '@/lib/longText';
-import { useAIEnabled, useAIExtra } from '@/lib/aiSettings';
-import LoreLibrarian from '@/components/LoreLibrarian';
+import { useAIExtra } from '@/lib/aiSettings';
+import EditorLibrarian, { LibrarianButton, useEditorLibrarian } from '@/components/ai/EditorLibrarian';
+import { stripHtml } from '@/lib/loreKnowledge';
 import ContinuityChecker from '@/components/ai/ContinuityChecker';
 import { confirmDialog } from '@/lib/dialogs';
 import { insertPageBreak } from '@/lib/book/quillFormats';
@@ -64,7 +65,8 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
   const quillRef = useRef(null);
   const paperRef = useRef(null);
   const scrollRef = useRef(null);
-  const aiEnabled = useAIEnabled(), canCheck = useAIExtra('continuity');
+  const [asking, setAsking] = useEditorLibrarian(doc.id), [passage, setPassage] = useState(''), wasZoom = useRef(null);
+  const canCheck = useAIExtra('continuity');
   const savedBody = useRef(initialDoc.body || '');
   const savedPs = useRef(initialDoc.page_settings || '');
   usePageLabel(`${doc.title} · Documents`);
@@ -150,7 +152,17 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
     const room = (scrollRef.current?.clientWidth || 1200) - 64;
     setZoom(on ? Math.max(0.3, Math.min(1, Math.floor((room / (geo.W * 2)) * 100) / 100)) : 1);
   };
-  const openView = (v) => { setPicture(null); setDecoration(null); setView(v); if (v === 'write') setZoom(1); else if (book.spread) setSpread(true); };
+  const openView = (v) => { wasZoom.current = null; setPassage(''); setPicture(null); setDecoration(null); setView(v); if (v === 'write') setZoom(1); else if (book.spread) setSpread(true); };
+  const zoomTo = (f) => { wasZoom.current = null; setZoom(f); };
+  // with the Librarian beside it, the page is made to fit the room that is left; afterwards it is as it was
+  useEffect(() => {
+    if (!asking) { if (wasZoom.current) setZoom(wasZoom.current); wasZoom.current = null; return; }
+    if (!window.matchMedia('(min-width: 1024px)').matches || !scrollRef.current) return;
+    const fits = Math.max(0.6, Math.floor(((scrollRef.current.clientWidth - 40) / (geo.W * (view === 'pages' && book.spread ? 2 : 1))) * 100) / 100);
+    if (zoom > fits) { wasZoom.current ??= zoom; setZoom(fits); }
+  }, [asking, view]);
+  // the words picked out in the text, for the Librarian; going over to its panel keeps them
+  const pickOut = (range, _source, editor) => { if (range) setPassage(range.length > 2 ? editor.getText(range.index, range.length).trim() : ''); };
   const moveDecoration = useCallback((id, patch) => setPs((p) => ({ ...p, book: { ...p.book, pictures: (p.book?.pictures || []).map((x) => (x.id === id ? { ...x, ...patch } : x)) } })), []);
   const gotLayout = useCallback((l) => setPageCount(l.pages.length), []);
   // a saved format: keeps this document's own pictures, author and numbering
@@ -283,10 +295,6 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
               meta={{ world_id: worldId, universe_id: doc.universe_id || '' }} />
           )}
 
-          {aiEnabled && (
-            <LoreLibrarian worldId={worldId} universeId={doc.universe_id || world?.universe_id} worldName={world?.name} focusKeys={[`document:${doc.id}`]} focusLabel={`the document “${doc.title}”`}
-              buttonLabel="Ask the Librarian about this" buttonClassName="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))] border-[hsl(var(--sidebar-border))] text-[hsl(var(--sidebar-foreground))]" />
-          )}
           {canCheck && <ContinuityChecker docId={doc.id} title={doc.title} html={body} worldId={worldId} universeId={doc.universe_id || world?.universe_id} onShow={showWords} buttonClassName="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))] border-[hsl(var(--sidebar-border))] text-[hsl(var(--sidebar-foreground))]" />}
           <DocumentFolderField doc={doc} worldId={worldId} onMoved={(v) => setDoc((d) => ({ ...d, folder_id: v }))} />
           <Connections doc={doc} worldId={worldId} universeId={doc.universe_id || world?.universe_id} />
@@ -321,10 +329,11 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
               <button onClick={() => setExporting(true)} className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 hover:bg-[hsl(var(--muted))]" style={{ borderColor: 'hsl(var(--border))' }}><Download className="h-3.5 w-3.5" /> Download as PDF</button>
             </>
           )}
-          <div className="ml-auto flex items-center gap-1 rounded-lg border px-1 py-0.5" style={{ borderColor: 'hsl(var(--border))' }}>
-            <button title="Zoom out" onClick={() => setZoom((z) => Math.max(0.3, +(z - 0.1).toFixed(2)))} className="rounded p-1 hover:bg-[hsl(var(--muted))]"><ZoomOut className="h-4 w-4" /></button>
-            <button title="Actual size" onClick={() => setZoom(1)} className="w-11 text-xs tabular-nums">{Math.round(zoom * 100)}%</button>
-            <button title="Zoom in" onClick={() => setZoom((z) => Math.min(2, +(z + 0.1).toFixed(2)))} className="rounded p-1 hover:bg-[hsl(var(--muted))]"><ZoomIn className="h-4 w-4" /></button>
+          <LibrarianButton open={asking} onToggle={setAsking} className="ml-auto" />
+          <div className="flex items-center gap-1 rounded-lg border px-1 py-0.5" style={{ borderColor: 'hsl(var(--border))' }}>
+            <button title="Zoom out" onClick={() => zoomTo((z) => Math.max(0.3, +(z - 0.1).toFixed(2)))} className="rounded p-1 hover:bg-[hsl(var(--muted))]"><ZoomOut className="h-4 w-4" /></button>
+            <button title="Actual size" onClick={() => zoomTo(1)} className="w-11 text-xs tabular-nums">{Math.round(zoom * 100)}%</button>
+            <button title="Zoom in" onClick={() => zoomTo((z) => Math.min(2, +(z + 0.1).toFixed(2)))} className="rounded p-1 hover:bg-[hsl(var(--muted))]"><ZoomIn className="h-4 w-4" /></button>
           </div>
         </div>
         <div ref={scrollRef} className="doc-writer relative flex-1 overflow-auto" style={{ background: 'hsl(var(--muted))' }}>
@@ -334,9 +343,9 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
               <BookPages body={body} ps={ps} title={doc.title || ''} zoom={zoom} selected={decoration} onSelect={setDecoration} onPicture={moveDecoration} onPage={setCurrentPage} onLayout={gotLayout} />
             </div>
           ) : (
-          <div className="flex justify-center px-8 pb-16 pt-4">
-            <div ref={paperRef} className="relative" style={{ width: pageW }} onClick={clickPaper}>
-              <ReactQuill ref={quillRef} theme="snow" value={body} onChange={setBody} modules={modules} placeholder="Start writing…"
+          <div className={`flex pb-16 pt-4 ${asking ? 'px-3' : 'px-8'}`}>
+            <div ref={paperRef} className="relative mx-auto shrink-0" style={{ width: pageW }} onClick={clickPaper}>
+              <ReactQuill ref={quillRef} theme="snow" value={body} onChange={setBody} onChangeSelection={pickOut} modules={modules} placeholder="Start writing…"
                 className={`written-doc${book.justify ? ' book-justify' : ''}${book.indent ? ' book-indent' : ''}`}
                 style={{
                   '--page-pad': pad, '--page-left': `${geo.inside * zoom}px`, '--page-right': `${geo.outside * zoom}px`, '--pt': `${PX_PER_PT * zoom}px`, '--page-min-h': `${minH}px`,
@@ -354,6 +363,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
           </div>
         )}
       </main>
+      <EditorLibrarian open={asking} onClose={() => setAsking(false)} doc={doc} world={world} worldId={worldId} live={() => ({ key: `document:${doc.id}`, title: doc.title, text: stripHtml(body) })} passage={passage} onPassageDone={() => setPassage('')} />
 
       <ExportBookDialog open={exporting} onClose={() => setExporting(false)} doc={{ ...doc, body, page_settings: JSON.stringify(ps) }} />
       <ImagePickerDialog open={pickingImage} onClose={() => setPickingImage(false)} onPick={insertImages}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import EditHead, { EDIT_DOCK } from '@/components/room/EditHead';
-import { Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, Copy, FlipHorizontal2, FlipVertical2, ImagePlus, Library, Loader2, Map as MapIcon, RotateCcw, RotateCw, Trash2, Paintbrush, PersonStanding, Undo2, Upload } from 'lucide-react';
+import { Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Box, ClipboardPaste, Copy, FlipHorizontal2, FlipVertical2, ImagePlus, Library, Loader2, Map as MapIcon, RotateCcw, RotateCw, Scissors, Trash2, Paintbrush, PersonStanding, Plus, Undo2, Upload } from 'lucide-react';
 import FontSelect from '@/components/map/FontSelect';
 import ImagePickerDialog from '@/components/gallery/ImagePickerDialog';
 import useCharacterAssets, { onHand } from '@/hooks/useCharacterAssets';
@@ -12,6 +12,9 @@ import { personId, shelve } from '@/lib/models/shelf';
 import { DECOR_SECTIONS } from '@/lib/room/decor/sections';
 import { MODEL_ACCEPT, uploadCharacterModel } from '@/lib/character/characterModelFiles';
 import { ensureFont } from '@/lib/fonts';
+import useCopied from '@/hooks/useCopied';
+import { copiedName, packThings, paintAs, paintOf, pasteKey, putDown, setCopied, unpackThings } from '@/lib/pasteboard';
+import { asItem, asPiece } from '@/lib/room/planSync';
 import PieceLink from '@/components/room/PieceLink';
 import CaseEditor from '@/components/room/CaseEditor';
 import MapTableEditor from '@/components/room/MapTableEditor';
@@ -88,7 +91,7 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
     future.current = []; count(); if (saveRef.current(list, paint) === false) { if (!same) past.current.pop(); count(); decor.set(now.current); setSay('This room has no space for more. Take something out first.'); }
   };
   const undo = () => { travel(past, future); setSay('Undone'); }, redo = () => { travel(future, past); setSay('Done again'); };
-  const keys = useRef(null), changed = useRef(save); keys.current = { undo, redo }; changed.current = save;
+  const keys = useRef(null), changed = useRef(save); keys.current = { undo, redo, copy: () => take2(false), cut: () => take2(true), paste: () => paste() }; changed.current = save;
   useEffect(() => {
     decor.start({
       choose: (id) => { setChosen(id); if (id) requestAnimationFrame(() => top.current?.scrollTo({ top: 0 })); }, over: (it) => overRef.current(it || null), status: () => setBad(decor.failed()), stopped: (why) => setSay(why),
@@ -97,6 +100,7 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
     setBad(decor.failed()); if (first && decor.has(first)) decor.choose(first);
     const key = (e) => {
       if (e.defaultPrevented || e.target?.closest?.('[role="dialog"], [role="listbox"], textarea, input:not([type="range"]):not([type="color"])')) return;
+      const does = pasteKey(e); if (does) { e.preventDefault(); keys.current[does](); return; }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); keys.current[e.shiftKey ? 'redo' : 'undo'](); } else if (e.key === 'Escape') closeRef.current();
     };
     window.addEventListener('keydown', key);
@@ -122,15 +126,34 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
   }, [missing, toneKey, decor]);
 
   const whole = useMemo(() => decor.whole(items), [decor, items]), here = whole.filter((x) => !x.off), added = here.filter((x) => !isOwn(x) && (x.k === PERSON) === cast), own = cast ? [] : whole.filter(isOwn);
-  const it = here.find((x) => x.i === chosen) || null, P = it && !isOwn(it) ? pieceOf(it.k) : null, made = it?.k === 'plan' ? planPiece(it) : null, put = it && putOf(it);
+  const it = here.find((x) => x.i === chosen) || null, P = it && !isOwn(it) ? pieceOf(it.k) : null, made = it?.k === 'plan' ? planPiece(it) : null, far = !it || !String(it.i).startsWith('arr-') ? '' : it.to === 'up' ? 'above' : 'below', /* the other end of stairs that stand on the floor above or below */ put = it && putOf(it);
   const edit = (patch) => decor.edit(it.i, patch, `${Object.keys(patch).join()}:${it.i}`);
   // a colour of the chosen piece: on the piece, in the paint of the room, or both
   const hue = (parts, hex, id) => { const { patch, paint } = recolour(it, parts, hex, skin), how = `hue ${id}:${it.i}`; wet.current = Object.keys(paint).length ? paint : null; if (Object.keys(patch).length) decor.edit(it.i, patch, how); else if (wet.current) save(now.current, how); wet.current = null; };
   const copied = (ids, all = skin) => { const own = Object.entries(all || {}).flatMap(([k, v]) => { const at = k.indexOf('/'), to = ids.get(k.slice(0, at)); return to ? [[to + k.slice(at), v]] : []; }); return own.length ? Object.fromEntries(own) : null; }; // the paint on some pieces, for copies of them
-  const add = (what, name, like) => { // like: the piece it is a copy of, paint and all
+  const add = (what, name, paint) => { // paint: on its parts, when it is a copy · → true when it is in
     if (now.current.filter((x) => !isOwn(x)).length >= MOST) { setSay(`A room holds ${MOST} pieces. Take something out first.`); return; }
     if (what.k === PERSON && now.current.filter((x) => x.k === PERSON).length >= MOST_PEOPLE) { setSay(`A room holds ${MOST_PEOPLE} characters, so it stays smooth. Take someone out first.`); return; }
-    const piece = decor.place({ i: newId(), p: [0, 0, 0], r: 0, s: 1, ...what }); if (theme === 'plan' && what.k === 'plan' && putOf(piece) === 'stand' && !planPiece(piece).back) piece.r = Math.round((Math.round((piece.r || 0) / (Math.PI / 2)) * Math.PI) / 2 * 1000) / 1000; wet.current = like ? copied(new Map([[like, piece.i]])) : null; decor.add(piece); wet.current = null; if (decor.has(piece.i)) setSay(`Added ${name || nameOf(piece)}. Drag it, or use the arrow keys to move it.`);
+    const piece = decor.place({ i: newId(), p: [0, 0, 0], r: 0, s: 1, ...what }); if (theme === 'plan' && what.k === 'plan' && putOf(piece) === 'stand' && !planPiece(piece).back) piece.r = Math.round((Math.round((piece.r || 0) / (Math.PI / 2)) * Math.PI) / 2 * 1000) / 1000; wet.current = paint ? paintAs(paint, piece.i) : null; decor.add(piece); wet.current = null; const is = decor.has(piece.i); if (is) setSay(`Added ${name || nameOf(piece)}. Drag it, or use the arrow keys to move it.`); return is;
+  };
+  // ── copying and pasting, here or in another room (see lib/pasteboard.js) ──
+  const pasteable = useCopied(), whose = home?.world || '';
+  // the same thing again: furniture the room came with is lent, as it would be to any other room
+  const likeIt = (x) => { const { i: _i, p: _p, h, put: _put, back: _back, lo: _lo, go: _go, on: _on, ...rest } = x; return isOwn(x) ? { k: 'room', from: `${theme}/${design.look}`, q: x.i.slice(4), ...(x.s !== 1 ? { s: x.s } : {}), ...(x.sy ? { sy: x.sy } : {}), ...(x.o !== undefined ? { o: x.o } : {}) } : { ...rest, ...(putOf(x) === 'hang' && h ? { h } : {}) }; };
+  const take2 = (cut) => {
+    if (!it) { setSay('Click a piece first, then copy it.'); return; } const n = nameOf(it), far = String(it.i).startsWith('arr-'), piece = { ...likeIt(it), i: it.i, p: it.p, r: it.r || 0, ...(cut && it.lo ? { lo: it.lo } : {}) };
+    setCopied(packThings([asItem(piece, decor.size(it.i))], 1, { paintOf: () => paintOf(skin, it.i), cut: cut && !far, world: whose })); if (cut && !far) decor.remove(it.i); setSay(`${n} ${cut && !far ? 'cut' : 'copied'}. Paste it here, in another room or on a floorplan (⌘V or Ctrl V).`);
+  };
+  const paste = () => {
+    const c = pasteable; if (!c) { setSay('Nothing copied yet. Click a piece, then Copy.'); return; }
+    if (c.kind === 'opening') { setSay(`You last copied a door or window (${copiedName(c)}). ${theme === 'plan' ? 'Open the Doors tab to paste it into a wall.' : 'Doors and windows go in the walls of a floorplan’s rooms.'}`); return; }
+    const all = unpackThings(c, 1, whose), known = all.list.map(({ it: q, paint }) => { const o = asPiece(q, 1); return o && { o: { ...o, p: [q.x - all.x, putOf(o) === 'wall' ? q.d3?.y ?? 1.6 : q.d3?.y > 0 ? q.d3.y : 0, q.y - all.y], ...(q.d3?.on ? { on: q.d3.on.i } : {}) }, paint }; }).filter(Boolean), list = known.filter(({ o }) => (o.k === PERSON) === cast);
+    if (!list.length) { setSay(!known.length ? 'That can only stand on the 2D floorplan.' : cast ? 'You copied furniture. Open Decorate to paste it.' : 'You copied a character. Open Characters to paste them.'); return; }
+    const some = list.length < c.list.length ? ` ${c.list.length - list.length} of what you copied can’t go here.` : '';
+    if (list.length === 1) { const { i: _i, p: _p, h, on: _on, ...o } = list[0].o; if (add({ ...o, ...(putOf(o) === 'hang' && h ? { h } : {}) }, nameOf(o), list[0].paint)) { putDown(c); if (some) setSay(`Pasted ${nameOf(o)}.${some}`); } return; }
+    const n = now.current.filter((x) => !isOwn(x)).length; if (n + list.length > MOST) { setSay(`A room holds ${MOST} pieces, and this would be ${n + list.length}. Take something out first.`); return; }
+    if (cast && now.current.filter((x) => x.k === PERSON).length + list.length > MOST_PEOPLE) { setSay(`A room holds ${MOST_PEOPLE} characters, so it stays smooth. Take someone out first.`); return; }
+    const paint = Object.assign({}, ...list.map((x) => paintAs(x.paint, x.o.i))); wet.current = Object.keys(paint).length ? paint : null; const ids = decor.addAll(list.map((x) => x.o)); wet.current = null; if (decor.has(ids[0])) { putDown(c); setSay(`Pasted ${list.length} things.${some}`); }
   };
   const hang = async (list) => {
     if (picker !== 'add') { const a = list[0], id = picker; if (a) decor.edit(id, { src: a.url, ar: Math.round((await ratio(a)) * 1000) / 1000, n: a.name, ...(a.map_id ? { o: `m:${a.map_id}` } : {}) }, `src:${id}`); return; }
@@ -176,6 +199,7 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
         {it && (
           <div className="space-y-2.5 rounded-lg border border-amber-300/50 p-2.5">
             <div className="flex items-center gap-1"><h3 className="min-w-0 flex-1 truncate font-bold">{nameOf(it)}</h3><button className="rounded px-1.5 py-1 hover:bg-white/10" onClick={() => decor.choose(null)}>Done</button></div>
+            {far && <p className="opacity-80">These stairs stand on the floor {far}. What you change here changes there too. To take them out, go to that floor.</p>}
             {bad[it.i] && <p className="rounded bg-red-950/70 p-2">{bad[it.i]}</p>}
             <div className="grid grid-cols-6 gap-1" role="group" aria-label="Move and turn">
               {[[ArrowLeft, 'Move left', -0.1, 0], [ArrowRight, 'Move right', 0.1, 0], [ArrowUp, put === 'wall' ? 'Move up' : 'Move away', 0, 0.1], [ArrowDown, put === 'wall' ? 'Move down' : 'Move closer', 0, -0.1]].map(([I, l, x, y]) => <button key={l} className={small} title={l} aria-label={l} onClick={() => decor.nudge(it.i, x, y)}><I className="h-3.5 w-3.5" /></button>)}
@@ -191,7 +215,7 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
               {T.hearth && slide('Chimney goes up to', Math.min(T.top, it.tp || T.top), Math.min(T.top, now + 0.1), T.top, 0.02, (v) => edit({ tp: v > T.top - 0.03 ? undefined : Math.round(v * 100) / 100 }), it.tp && it.tp < T.top - 0.03 ? `${it.tp.toFixed(2)} m` : 'the top')}
               {(it.sy || it.tp) && <button type="button" className="underline opacity-80 hover:opacity-100" onClick={() => edit({ sy: undefined, tp: undefined })}>Usual height</button>}</>; })()}
             {put === 'wall' && slide(it.on ? 'Height' : 'Height on the wall', it.p[1], 0.2, 5, 0.02, (v) => edit({ p: [it.p[0], v, it.p[2]] }), `${it.p[1].toFixed(1)} m`)}
-            {(put === 'stand' || put === 'hang') && slide(put === 'hang' ? 'Lower from the ceiling' : 'Raise', it.h || 0, 0, 3, 0.02, (v) => edit({ h: v || undefined, p: [it.p[0], Math.round((it.p[1] + (put === 'hang' ? -1 : 1) * (v - (it.h || 0))) * 1000) / 1000, it.p[2]] }), `${(it.h || 0).toFixed(1)} m`)}
+            {!far && (put === 'stand' || put === 'hang') && slide(put === 'hang' ? 'Lower from the ceiling' : 'Raise', it.h || 0, 0, 3, 0.02, (v) => edit({ h: v || undefined, p: [it.p[0], Math.round((it.p[1] + (put === 'hang' ? -1 : 1) * (v - (it.h || 0))) * 1000) / 1000, it.p[2]] }), `${(it.h || 0).toFixed(1)} m`)}
             {P?.words && <><label className="block">Words{P.words === 'lines' ? <textarea rows={3} value={it.t || ''} maxLength={240} placeholder={P.say || 'Your words'} onChange={(e) => edit({ t: e.target.value })} className={`${field} mt-1`} /> : <input value={it.t || ''} maxLength={60} placeholder={P.say || 'Your words'} onChange={(e) => edit({ t: e.target.value })} className={`${field} mt-1`} />}</label>
               <label className="block">Font<FontSelect value={it.ft || design.font_title} onChange={(v) => { edit({ ft: v }); ensureFont(v).then(() => decor.set(now.current)); }} className="mt-1" /></label></>}
             {it.k === 'picture' && <><label className="block">Frame<select value={it.f || 'wood'} onChange={(e) => edit({ f: e.target.value })} className={`${field} mt-1`}>{FRAMES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -201,29 +225,32 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
             {it.k === 'label' && <LabelFields it={it} tones={tones} edit={edit} className={field} />}
             {it.q === WINDING && it.k === 'plan' && <StairFields item={it} onChange={edit} fieldClass={small} />}
             {isStage(it) && <StageFields item={it} onChange={edit} fieldClass={small} />}
-            {it.k === 'plan' && isThemed(it.q) && <StairMakeFields kind={it.q} fl={it.fl} sm={it.sm} onChange={edit} fieldClass={field} />}
+            {it.k === 'plan' && isThemed(it.q) && <StairMakeFields far={far} kind={it.q} fl={it.fl} sm={it.sm} onChange={edit} fieldClass={field} />}
             {it.k === 'plan' && hasRail(it.q, it.ra) && <StairRailFields dark bare={bareRail(it.q)} down={['down', 'both'].includes(it.to)} stage={isStage(it)} value={it.rl} onChange={(rl) => edit({ rl })} />}
             {it.k === 'picture' && it.f !== 'plain' && colour('c', it.f === 'glow' ? 'Light colour' : it.f === 'pinned' ? 'Pin colour' : 'Frame colour', frameTone || tones.wood)}
             {made && <>
               {theme === 'plan' && <label className="block">Label on the floorplan<input value={it.n || ''} maxLength={60} placeholder={made.name} onChange={(e) => edit({ n: e.target.value })} className={`${field} mt-1`} /></label>}
               {it.q !== WINDING && [['w', 'Width'], ['d', 'Depth']].map(([k, l]) => <React.Fragment key={k}>{slide(l, it[k], 0.3, isStage(it) ? 14 : 8, 0.05, (v) => edit({ [k]: v }), `${(it[k] * (it.s || 1)).toFixed(1)} m`)}</React.Fragment>)}
               {!isThemed(it.q) && canMatchFloor(it.q) && <label className="flex items-center justify-between gap-2">Match the room&apos;s floor<input type="checkbox" checked={!!it.fl} onChange={(e) => edit({ fl: e.target.checked ? 1 : undefined })} className="h-4 w-4" /></label>}
-              {made.link && <label className="block">Goes<select value={it.to || (it.q === 'trapdoor' ? 'down' : 'up')} onChange={(e) => edit({ to: e.target.value })} className={`${field} mt-1`}><option value="up">Up</option><option value="down">Down</option>{it.q !== 'trapdoor' && <option value="both">Up and down</option>}</select></label>}
+              {made.link && !far && <label className="block">Goes<select value={it.to || (it.q === 'trapdoor' ? 'down' : 'up')} onChange={(e) => edit({ to: e.target.value })} className={`${field} mt-1`}><option value="up">Up</option><option value="down">Down</option>{it.q !== 'trapdoor' && <option value="both">Up and down</option>}</select></label>}
             </>}
             {it.k !== MAP_TABLE && colours}
             {it.k === 'model' && <label className="flex items-center justify-between gap-2">Tint<span className="flex items-center gap-1.5">{it.c ? <button type="button" className="underline opacity-80" onClick={() => edit({ c: undefined })}>Own colours</button> : <span className="opacity-60">own colours</span>}<input type="color" value={it.c || '#ffffff'} onChange={(e) => edit({ c: e.target.value })} className="h-7 w-12 cursor-pointer rounded border border-white/20 bg-transparent" /></span></label>}
             {it.k === 'case' && <CaseEditor it={it} edit={edit} docs={docs} tones={tones} colour={colour} />}
             {it.k === MAP_TABLE && <MapTableEditor key={it.i} it={it} edit={edit} tones={tones} colour={colour} slide={slide} design={design} redraw={() => decor.set(now.current)} />}{it.k === MAP_TABLE && colours}
-            {it.k !== 'case' && it.k !== MAP_TABLE && !isStage(it) && <PieceLink key={it.i} item={it} decor={decor} sections={sections} docs={docs} onChange={(o) => edit({ o })} className={field} />}
+            {!far && it.k !== 'case' && it.k !== MAP_TABLE && !isStage(it) && <PieceLink key={it.i} item={it} decor={decor} sections={sections} docs={docs} onChange={(o) => edit({ o })} className={field} />}
             {decor.canShelve(it.i) && <button className={`${small} w-full`} onClick={() => setSay(decor.toShelf(it.i) ? `${nameOf(it)} is on the documents shelf. The books make room for it.` : 'There is no free spot on the documents shelf.')}><Library className="h-3.5 w-3.5" /> Put on the documents shelf</button>}
             {isOwn(it) && decor.changed(it) && <button className={`${small} w-full`} onClick={() => { decor.back(it.i); setSay(`${nameOf(it)} is back as it was.`); }}><Undo2 className="h-3.5 w-3.5" /> Put back as it was</button>}
             {it.k !== PERSON && <button className={`${small} w-full`} onClick={() => onPaint(it.i)}><Paintbrush className="h-3.5 w-3.5" /> Paint its parts</button>}
             <div className="grid grid-cols-2 gap-1.5">
-              <button className={small} onClick={() => { const { i, p, h, put: _p, back: _b, ...rest } = it; add(isOwn(it) ? { k: 'room', from: `${theme}/${design.look}`, q: it.i.slice(4), ...(it.s !== 1 ? { s: it.s } : {}), ...(it.sy ? { sy: it.sy } : {}), ...(it.o !== undefined ? { o: it.o } : {}) } : rest, nameOf(it), it.i); }}><Copy className="h-3.5 w-3.5" /> Another one</button>
-              <button className={small} onClick={() => { const n = nameOf(it); decor.remove(it.i); setSay(`${n} taken out. Undo brings it back.`); }}><Trash2 className="h-3.5 w-3.5" /> Take out</button>
+              <button className={small} onClick={() => take2(false)} title="Copy it, to paste here, in another room or on a floorplan (⌘C or Ctrl C)"><Copy className="h-3.5 w-3.5" /> Copy</button>
+              {!far && <button className={small} onClick={() => take2(true)} title="Take it out here, to paste it somewhere else (⌘X or Ctrl X)"><Scissors className="h-3.5 w-3.5" /> Cut</button>}
+              <button className={small} onClick={() => add(likeIt(it), nameOf(it), paintOf(skin, it.i))} title="Put another one in this room"><Plus className="h-3.5 w-3.5" /> Another one</button>
+              <button className={small} disabled={!!far} onClick={() => { const n = nameOf(it); decor.remove(it.i); setSay(`${n} taken out. Undo brings it back.`); }}><Trash2 className="h-3.5 w-3.5" /> Take out</button>
             </div>
           </div>
         )}
+        {pasteable && <button className={`${small} w-full`} onClick={paste} title="Put in what you copied, here or somewhere else (⌘V or Ctrl V)"><ClipboardPaste className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Paste {copiedName(pasteable)}</span></button>}
         <div className="grid grid-cols-2 gap-1 rounded-lg bg-white/5 p-1">
           {[['add', 'Add'], ['room', `In this room (${added.length + own.filter((x) => !x.off).length})`]].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={`rounded-md py-1.5 ${tab === k ? 'bg-white/20 font-bold' : 'hover:bg-white/10'}`}>{l}</button>)}
         </div>
@@ -252,7 +279,7 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
           </>
         )}
         <details className="border-t border-white/15 pt-2 opacity-90"><summary className="cursor-pointer">Keys</summary>
-          <p className="mt-1 leading-relaxed">Click furniture to choose it, then drag it; scroll while you drag to turn it (Shift for small steps). With a piece chosen: arrow keys move it (Shift for bigger steps), Q and E turn it, F flips stairs (Shift+F front to back), + and − change its size, Delete takes it out, Esc lets go of it. W A S D still walks. Ctrl or ⌘ Z undoes.</p></details>
+          <p className="mt-1 leading-relaxed">Click furniture to choose it, then drag it; scroll while you drag to turn it (Shift for small steps). With a piece chosen: arrow keys move it (Shift for bigger steps), Q and E turn it, F flips stairs (Shift+F front to back), + and − change its size, Delete takes it out, Esc lets go of it. W A S D still walks. Ctrl or ⌘ with C copies it, with X cuts it and with V pastes it, in this room or any other; with Z undoes.</p></details>
       </div>
       <ImagePickerDialog open={!!picker} onClose={() => setPicker(null)} onPick={hang} />
     </section>

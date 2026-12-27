@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makePerson } from '@/lib/character/makePerson';
-import { gaitOf, paceOf, upright } from '@/lib/character/walker';
+import { onward } from '@/lib/character/rig/gait';
+import { gaitOf, legOf, upright } from '@/lib/character/walker';
 import { blendPoses, poseOf, withPose } from '@/lib/character/rig/pose';
 import { byDetail } from '@/lib/detailSetting';
 import { folkPose } from '@/lib/landscape/folkPoses';
@@ -78,7 +79,7 @@ export function createIndoorFolk({ room, parent, area, assets = () => [] }) {
     else if (act === 'pray') { take(P.pray, ARMS); hands = P.pray.hands; j.head = plus(P.pray.joints.head, [sin(t * 0.6 + k) * 0.03, 0, 0]); }
     else if (act === 'work' && sits) { if (job !== 'ruler') { take(P.write, ARMS); hands = P.write.hands; const w = sin(t * 5.2 + k * 9) * (sin(t * 0.7 + k) > -0.4 ? 1 : 0); j.hand_R = plus(j.hand_R, [w * 0.05, 0, w * 0.04]); j.head = plus(j.head, [0.24, sin(t * 0.4 + k) * 0.08, 0]); } else j.head = plus(j.head, calm); }
     else if (act === 'work' && f.want.piece) { const q = folkPose('craft', t, k); for (const id of Object.keys(q)) if (Array.isArray(q[id])) j[id] = q[id]; if (job === 'smith') hands = { ...hands, R: P.drink.hands.R }; }
-    else { const q = folkPose(sits ? 'sit' : 'stand', t, k); if (sits) { j.head = plus(j.head, calm); j.chest = plus(j.chest, [sin(t * 1.1 + k * 9) * 0.012, 0, 0]); } else for (const id of ['pelvis', 'stomach', 'chest', 'head', 'upperLeg_L', 'upperLeg_R']) j[id] = q[id] || j[id]; }
+    else { const q = folkPose(sits ? 'sit' : 'stand', t, k); if (sits) { j.head = plus(j.head, calm); j.chest = plus(j.chest, [sin(t * 1.1 + k * 9) * 0.012, 0, 0]); } else for (const id of ['pelvis', 'stomach', 'chest', 'neck', 'head', 'upperLeg_L', 'upperLeg_R', 'lowerLeg_L', 'lowerLeg_R', 'foot_L', 'foot_R']) j[id] = q[id] || j[id]; }
     return { ...base, joints: j, hands };
   };
   // over somebody who sleeps lies a blanket, up to the chest, and their eyes are shut
@@ -128,8 +129,8 @@ export function createIndoorFolk({ room, parent, area, assets = () => [] }) {
       for (const f of all) {
         if (f.state === 'walk') {
           let go = dt * SPEED * (f.size < 1 ? 1.1 : 1); const from = [f.x, f.z]; while (go > 0 && f.path.length) { const [x, z] = f.path[0], l = hypot(x - f.x, z - f.z); if (l <= go) { f.x = x; f.z = z; go -= l; f.path.shift(); } else { f.x += ((x - f.x) / l) * go; f.z += ((z - f.z) / l) * go; go = 0; } }
-          const dx = f.x - from[0], dz = f.z - from[1], v = hypot(dx, dz) / max(dt, 1e-3); if (v > 0.01) f.yaw = turned(f.yaw, atan2(dx, dz), 1 - exp(-dt * 9)); f.y += (ground(f.x, f.z) - f.y) * (1 - exp(-dt * 10)); f.phase += (dt * paceOf(SPEED)) / f.size; place(f); stir = true;
-          if (!f.man.stiff) { const p = gaitOf(f.idle, SPEED, f.phase, clockT); f.odd = !f.odd; if (f.cost > 3 && f.odd) f.man.rig.set(p, { quick: true, hold: f.man.rig.height }); else full(f, p); }
+          const dx = f.x - from[0], dz = f.z - from[1], v = hypot(dx, dz) / max(dt, 1e-3); if (v > 0.01) f.yaw = turned(f.yaw, atan2(dx, dz), 1 - exp(-dt * 9)); f.y += (ground(f.x, f.z) - f.y) * (1 - exp(-dt * 10)); f.phase = onward(f.phase, dt * SPEED * (f.size < 1 ? 1.1 : 1), SPEED, legOf(f.man.rig) * f.size); place(f); stir = true;
+          if (!f.man.stiff) { const p = gaitOf(f.idle, SPEED, f.phase, {}, f.seed, legOf(f.man.rig) * f.size); f.odd = !f.odd; if (f.cost > 3 && f.odd) f.man.rig.set(p, { quick: true }); else full(f, p); }
           if (!f.path.length || still) { if (f.then === 'out') { shut(f); continue; } if (still || f.man.stiff) { sitDown(f); continue; } f.state = 'settle'; f.t = 0; f.was = { x: f.x, y: f.y, z: f.z, yaw: f.yaw, pose: f.man.rig.pose, h: f.man.rig.height }; const m = moment(f, clockT), h0 = f.man.rig.height; f.man.rig.set(m, { quick: true }); f.high = f.man.rig.height; f.man.rig.set(f.was.pose, { quick: true, hold: h0 }); f.to = { ...f.spot, pose: m }; }
         } else if (f.state === 'settle' || f.state === 'rise') {
           f.t = min(1, f.t + dt / (f.state === 'rise' ? 0.6 : 0.8)); const k = smooth(f.t), rise = f.state === 'rise', to = rise ? { ...f.to, pose: f.idle } : f.to, h1 = rise ? f.man.rig.rest.pelvis[1] : f.high; f.x = f.was.x + (to.x - f.was.x) * k; f.z = f.was.z + (to.z - f.was.z) * k; f.y = f.was.y + (to.y - f.was.y) * k; f.yaw = turned(f.was.yaw, to.yaw, smooth(min(1, f.t * 1.6))); place(f); full(f, blendPoses(f.was.pose, to.pose, k), f.was.h + (h1 - f.was.h) * k); stir = true;

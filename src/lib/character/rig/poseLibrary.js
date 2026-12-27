@@ -20,7 +20,7 @@ const make = (o) => {
 
 export const POSE_GROUPS = [['stand', 'Standing'], ['sign', 'Gestures'], ['fight', 'Fighting'], ['magic', 'Magic'], ['move', 'Moving'], ['sit', 'Sitting and resting'], ['work', 'Everyday'], ['plain', 'Plain']];
 const LIST = [
-  ['idle', 'Standing', 'stand', { arms: [0, 7, 0, 5], legs: [0, 1.7] }],
+  ['idle', 'Standing', 'stand', { hips: [5, 0, -1.4], waist: [-7.5, 0, 1.8], chest: [0.5, 0, -0.4], neck: [1.5], head: [0.5], R: [-2, 5.5, -11, 15, 0, 7, 3], L: [-3, 6.5, -11, 18, 0, 7, 3], rr: [5, 1, 4, 0, 0, 3], ll: [10, 3.6, 6, 8, -3, 5] }],
   ['attention', 'At attention', 'stand', { chest: [-5], neck: [-3], arms: [0, 3], hands: 'flat', legs: [0, 0, 8] }],
   ['hips', 'Hands on hips', 'stand', { chest: [-4], arms: [-14, 48, -78, 98, 0, 20], hands: 'rest', legs: [0, 8, 12] }],
   ['onehip', 'Weight on one leg', 'stand', { hips: [0, 0, -5], waist: [0, 0, 9], head: [0, 8, -5], R: [-14, 46, -76, 98, 0, 20], L: [2, 10, 0, 12], rr: [0, -4, 6], ll: [12, 12, 14, 18] }],

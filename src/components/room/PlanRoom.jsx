@@ -29,7 +29,7 @@ import { CEILINGS, FINISHES, GLASS_COLOURS, PLAN_COLOURS, keptColours, SHAPES, c
 import { isCaveRoom } from '@/lib/room/cave';
 import { createPlanRoom, measureRoom, waysOf, wallFaces } from '@/lib/room/planRoom';
 import { ROOF_KEYS, lookOver, roofOver } from '@/lib/room/sharedRoof';
-import { itemsHere, toDecor, toItems, unknown } from '@/lib/room/planSync';
+import { farChanged, itemsHere, toDecor, toItems, unknown } from '@/lib/room/planSync';
 import { rulersInRoom } from '@/lib/room/rulers';
 import { sideOf } from '@/lib/room/surfaces';
 import { seaLand } from '@/lib/room/sail';
@@ -73,14 +73,25 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
   // edit the plan, and take it back if it no longer fits
   const size = useRef(null); // how long the plan was when last written down (so each change writes it down only once)
   const edit = (fn, quiet) => { if (size.current?.plan !== plan) size.current = { plan, n: serializePlan(plan).length }; const before = size.current.n, undo = fn(), text = serializePlan(plan), now = text.length; if (now > PLAN_FULL && now > before) { undo(); if (!quiet) full(); return false; } size.current.n = now; onPlan(text); return true; };
-  const saveItems = (next) => edit(() => {
+  // the far ends of stairs are changed on the floor they belong to → the floors' things as they become, or null when they can't stand there
+  const saveFar = (far) => {
+    const was = new Map(shown.current.map((o) => [o.i, o])), put = new Map();
+    for (const o of far) {
+      const old = was.get(o.i), f2 = old && nextFloor(plan, floor, old.to); if (!f2 || JSON.stringify(old) === JSON.stringify(o)) continue;
+      const items = put.get(f2) || f2.items || [], real = items.find((q) => q.id === o.i.slice(ARR.length)); if (!real) continue; const to = farChanged(S, real, old, o), at = (q) => roomFaceAt(f2._faces, footOf(q))?.roomId;
+      if (at(to) !== at(real) || !S.area.inside(...S.at(...footOf(to)))) { toast({ title: 'They can’t go there', description: `These stairs stand on ${f2.name}, and there they would be outside their room.` }); return null; }
+      put.set(f2, items.map((q) => (q === real ? to : q)));
+    }
+    return put;
+  };
+  const saveItems = (next, others = new Map()) => edit(() => {
     const was = floor.items || [], here = itemsHere(S, was), apart = new Set(unknown(here).map((x) => x.id)), known = new Set([...next, ...shown.current].map((o) => o.i)), mine = [...new Map([...here.filter((x) => !apart.has(x.id)), ...was.filter((x) => known.has(x.id))].map((x) => [x.id, x])).values()], ids = new Set(mine.map((x) => x.id)); // (and what was put through a doorway, just outside the room)
     const out = toItems(S, next, mine, new Map(shown.current.map((o) => [o.i, o])), (i) => live?.decor.size(i)), by = new Map(out.map((x) => [x.id, x]));
-    const put = new Set(); floor.items = [...was.flatMap((x) => { if (!ids.has(x.id)) return [x]; if (!by.has(x.id) || put.has(x.id)) return []; put.add(x.id); return [by.get(x.id)]; }), ...out.filter((x) => !ids.has(x.id))]; return () => { floor.items = was; };
+    const put = new Set(); floor.items = [...was.flatMap((x) => { if (!ids.has(x.id)) return [x]; if (!by.has(x.id) || put.has(x.id)) return []; put.add(x.id); return [by.get(x.id)]; }), ...out.filter((x) => !ids.has(x.id))]; const were = [...others.keys()].map((f) => [f, f.items]); for (const [f, items] of others) f.items = items; return () => { floor.items = was; for (const [f, items] of were) f.items = items; };
   }, true);
   const change = (patch) => {
     if (patch.decor && 'skin' in patch) { const { skin, ...rest } = patch, was = floor.items, seen = shown.current; if (!change(rest)) return false; if (change({ skin })) return true; edit(() => { const to = floor.items; floor.items = was; return () => { floor.items = to; }; }, true); setList(seen); return false; } // furniture and its paint: both, or neither
-    if (patch.decor) { const next = (patch.decor[design.look]?.items || NONE).filter((o) => !isArr(o.i)), far = shown.current.filter((o) => isArr(o.i)); if (!saveItems(next)) return false; setList([...next.map((o) => (o.k === 'plan' && isLink({ kind: o.q }) && !o.go && goes({ kind: o.q, to: o.to }) ? { ...o, go: 1 } : o)), ...far]); return true; } // (the far end of stairs stays as it is on its own floor)
+    if (patch.decor) { const all = patch.decor[design.look]?.items || NONE, next = all.filter((o) => !isArr(o.i)), far = shown.current.filter((o) => isArr(o.i)).map((o) => all.find((q) => q.i === o.i) || o), others = saveFar(far); if (!others) { setList([...shown.current]); return true; } if (!saveItems(next, others)) return false; setList([...next.map((o) => (o.k === 'plan' && isLink({ kind: o.q }) && !o.go && goes({ kind: o.q, to: o.to }) ? { ...o, go: 1 } : o)), ...far]); return true; } // (the far end of stairs changes on its own floor; it can only be taken out there)
     // On a balcony or the like the ceiling is that of the room round it: what is changed about it is changed there (a ready-made look for this room leaves it as it is)
     const now = current.current, G = room.open ? null : roofOver(floor, room.id), over = G && G.host !== room && patch.lone === undefined ? G.host : null, ofRoof = over ? Object.keys(patch).filter((k) => ROOF_KEYS.includes(k)) : [], all = ofRoof.length === Object.keys(patch).length, mine = planDesign(kind, room.look), put = (r, look) => { if (Object.keys(look).length) r.look = look; else delete r.look; };
     let next = { ...now, ...patch }; if (patch.lone) for (const k of ROOF_KEYS) next[k] = mine[k]; /* the ceiling it had */ if (over) for (const k of ROOF_KEYS) if (!all) next[k] = now[k]; const was = room.look, was2 = over?.look, theirs = isCaveRoom(floor, over, type) ? 'cave' : type;

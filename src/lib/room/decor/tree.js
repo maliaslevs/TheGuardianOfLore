@@ -5,14 +5,15 @@ import * as THREE from 'three';
 //   createTree(meshes, inside?) → { cast(origin, direction, far) → { d, p, n } | null }
 // With `inside` (an object the shapes belong to) everything is in that object's own space.
 const LEAF = 6, v = new THREE.Vector3(), M = new THREE.Matrix4(), I = new THREE.Matrix4(), stack = new Int32Array(256);
-const trisOf = (m) => { const g = m.geometry, all = g.index ? g.index.count : g.attributes.position?.count || 0, r = g.drawRange; return Math.max(0, Math.floor((Math.min(all, r.start + r.count) - r.start) / 3)); };
+const cube = new THREE.BoxGeometry(1, 1, 1), bare = new THREE.BufferGeometry(), shapeOf = (m) => ({ box: cube, none: bare })[m.userData.outline] || m.geometry; // (books by the hundred count as plain blocks: see bookArt.js)
+const trisOf = (m) => { const g = shapeOf(m), all = g.index ? g.index.count : g.attributes.position?.count || 0, r = g.drawRange; return Math.max(0, Math.floor((Math.min(all, r.start + r.count) - r.start) / 3)); };
 
 export function createTree(meshes, inside) {
   const back = inside ? inside.matrixWorld.clone().invert() : null, copies = (m) => (m.isInstancedMesh ? m.count : 1);
   const n = meshes.reduce((a, m) => a + trisOf(m) * copies(m), 0), T = new Float32Array(n * 9), side = new Int8Array(n), idx = new Uint32Array(n), mid = new Float32Array(n * 3);
   let t = 0;
   for (const m of meshes) {
-    const g = m.geometry, count = trisOf(m), s = [].concat(m.material)[0]?.side, face = s === THREE.DoubleSide ? 0 : s === THREE.BackSide ? -1 : 1, from = g.drawRange.start, posed = m.isSkinnedMesh || g.morphAttributes.position?.length;
+    const g = shapeOf(m), count = trisOf(m), s = [].concat(m.material)[0]?.side, face = s === THREE.DoubleSide ? 0 : s === THREE.BackSide ? -1 : 1, from = g.drawRange.start, posed = m.isSkinnedMesh || g.morphAttributes.position?.length;
     for (let c = 0; c < copies(m); c++) {
       M.copy(m.matrixWorld); if (m.isInstancedMesh) { m.getMatrixAt(c, I); M.multiply(I); } if (back) M.premultiply(back); const flip = M.determinant() < 0 ? -1 : 1;
       for (let i = 0; i < count; i++, t++) {

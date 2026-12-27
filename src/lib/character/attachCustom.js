@@ -3,6 +3,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { steady } from './steady';
 import { loadCharacterMesh } from './loadCharacterMesh';
 import { modelRig, readBones } from './rig/modelRig';
+import { autoBones } from './rig/autoBones';
 import { holdThings } from './buildFigure';
 import { buildBack } from './buildBack';
 
@@ -27,9 +28,11 @@ export async function attachCustom(item, asset) {
     const box = new THREE.Box3().setFromObject(holder);
     holder.position.y = -box.min.y;
     // a model with bones we know takes poses, and everything it holds goes with it
-    const rig = modelRig(holder, item);
-    if (rig) { rig.group.position.y = item.offsetY || 0; return { object: rig.group, rig, found: rig.found }; }
-    holder.position.y += item.offsetY || 0; return { object: holder, rig: null, found: readBones(holder, item.bones) };
+    // (one without any gets some, see autoBones)
+    let given = null; if (!readBones(holder).any) try { given = autoBones(holder, asset, `${item.rotX || 0}|${item.rotY || 0}`); } catch (err) { console.warn('No bones could be given to', asset.name, err); }
+    const rig = modelRig(holder, given ? { arms: given.arms ? 'free' : 'close' } : item);
+    if (rig) { if (given) rig.given = given.joints; rig.group.position.y = item.offsetY || 0; return { object: rig.group, rig, found: { ...rig.found, given: !!given } }; }
+    holder.position.y += item.offsetY || 0; const found = readBones(holder, item.bones); return { object: holder, rig: null, found: { ...found, given: !found.any } };
   }
   holder.position.y += item.offsetY || 0;
   return { object: holder, rig: null };

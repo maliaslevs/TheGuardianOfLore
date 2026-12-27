@@ -17,7 +17,7 @@ import useKept from '@/hooks/useKept';
 export default function useTownLife({ core, ready, clock, world, labels, shown = true, nameOf: called }) {
   const nameAt = useRef(() => ''); nameAt.current = (b) => called?.(b) || '';
   const [open, setOpen] = useState(null), [chosen, setChosen] = useState(null), [spotting, setSpotting] = useState(null), [awake, setAwake] = useState(null), [cards, setCards] = useState(null), [, again] = useReducer((n) => n + 1, 0);
-  const me = useKept('walkAs', null)[0]?.who?.replace(/^e:/, '') || ''; // (who you walk as isn't in the street a second time)
+  const me = useKept('walkAs', null)[0]?.who?.replace(/^e:/, '') || ''; // (who you walk as isn't in the street a second time, for as long as you do; otherwise they live there like everybody else)
   const live = useRef({}); live.current = { open, chosen, spotting, awake, clock, shown, me }; const worldId = world?.id || null, byId = useMemo(() => new Map((cards || []).map((e) => [e.id, e])), [cards]), who = useRef(byId); who.current = byId;
   // open: { id: the town's pin, map } while its panel is open · awake: the town that is being lived in just now, the same way
   const wants = !!open || !!awake, asked = useRef(null);
@@ -44,9 +44,9 @@ export default function useTownLife({ core, ready, clock, world, labels, shown =
     s.folk = {
       frame(now) {
         const { clock: q } = live.current; if (now > nextLook) { nextLook = now + 600; const b = pickTown(), k = take(b); if (b !== folk.town) { lifeOf(folk.town?.map.id || '-').leave(); k?.trades(() => others(b)); folk.show(b, k); setAwake(b ? { id: b.id, map: b.map } : null); s.scenery?.(); } }
-        if (!folk.town) return false; const calm = s.still(); if (now - lastRun < (calm ? 900 : s.walk ? 0 : 28)) return false; lastRun = now; const k = lifeOf(folk.town.map.id);
+        if (!folk.town) return false; const calm = s.still(); if (now - lastRun < (calm && !folk.walking ? 900 : s.walk ? 0 : 28)) return false; lastRun = now; const k = lifeOf(folk.town.map.id);
         liveOn(k, q);
-        const el = s.renderer.domElement, got = folk.draw(now, s.camera, [el.clientWidth, el.clientHeight], { chosen: live.current.chosen, calm, me: s.walk ? live.current.me : '' }); if (got.laid) { s.renderer.shadowMap.needsUpdate = true; s.scenery?.(); } return got.near || got.laid;
+        const el = s.renderer.domElement, got = folk.draw(now, s.camera, [el.clientWidth, el.clientHeight], { chosen: live.current.chosen, calm, me: s.walk?.walker ? live.current.me : '' }); if (got.laid) { s.renderer.shadowMap.needsUpdate = true; s.scenery?.(); } return got.near || got.laid;
       },
       // a click: a place that was asked for, or somebody → whether it was for us
       click(e) {

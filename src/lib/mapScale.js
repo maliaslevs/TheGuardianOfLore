@@ -5,7 +5,8 @@
 export const KM_PER_MILE = 1.609344;
 export const EARTH_RADIUS_KM = 6371;
 
-const parseRect = (s) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
+/** What part of its parent a sub-map covers: { x, y, w, h } in the parent's units. */
+export const parseRect = (s) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
 
 /** Kilometres per map unit (the map's own pixel grid, width × height). */
 export function kmPerMapUnit(map, maps = [], radiusKm = EARTH_RADIUS_KM, depth = 0) {

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { bounced } from './softRoom';
 import { Builder, seeded } from './builder';
 import { createFurniture, createStations, hitsOf, placesOf } from './furniture';
+import { planks, shelfBoard } from './joinery';
+import { adorned, bookSet, lying, standing } from './bookArt';
 import { createShelf } from './shelf';
 import { bodyCanvas, canvasTexture } from './space';
 import { drawPapers, drawPlate, drawSign, sheet, texture, weave, woodGrain } from './officeArt';
@@ -116,32 +118,28 @@ export function createTower({ look = 'dome', width = 8, depth = 8, free = false,
   { const s = arch(new THREE.Shape(), 0.62, 0, 1.75, 0.95); b.add('wood', slab(s, 0.08), { p: [0, 0, DZ - 0.07], r: [0, 0, 0] }); on(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, DZ - 0.07), () => { band('carve', 0.62, 0, 1.75, 0.95, 0.13, 0.12, 0, 0, 0.02); for (const y of [0.45, 1.6]) { b.box('iron', 1.05, 0.06, 0.02, { p: [-0.05, y, 0.03] }, 0.006); b.add('iron', new THREE.TorusGeometry(0.07, 0.014, 6, 18), { p: [0.46, y, 0.035] }); } for (let i = 1; i < 5; i++) b.box('dark', 0.012, 2, 0.012, { p: [-0.62 + i * 0.248, 1, 0.005] }, 0); b.add('iron', new THREE.TorusGeometry(0.075, 0.013, 8, 24), { p: [0.4, 1.08, 0.05] }); }); }
 
   // ── bookcases ──
-  const DOCS = 3, docRows = [], books = [], q0 = new THREE.Quaternion(), shelfTop = night ? 4.55 : 3.05;
+  const DOCS = 3, docRows = [], books = [], shelfTop = night ? 4.55 : 3.05;
   const bookcase = (k) => on(wallAt(k), () => {
     const w = F - 0.42, d = 0.36, rows = Math.round((shelfTop - 0.75) / 0.42), gap = (shelfTop - 0.62) / rows, bays = 2, bw = w / bays;
-    b.box('wood', w, shelfTop, 0.03, { p: [0, shelfTop / 2, 0.05] }, 0); b.box('wood', w + 0.08, 0.5, d + 0.1, { p: [0, 0.25, 0.05 + d / 2] }, 0.015); b.box('wood', w + 0.14, 0.05, d + 0.16, { p: [0, 0.52, 0.07 + d / 2] }, 0.014);
+    planks(b, 'wood', -w / 2, w / 2, 0, shelfTop, 0.065, { thick: 0.03 }); b.box('wood', w + 0.08, 0.5, d + 0.1, { p: [0, 0.25, 0.05 + d / 2] }, 0.015); b.box('wood', w + 0.14, 0.05, d + 0.16, { p: [0, 0.52, 0.07 + d / 2] }, 0.014);
     for (let i = 0; i < 4; i++) { b.box('top', w / 4 - 0.1, 0.32, 0.02, { p: [-w / 2 + (w / 4) * (i + 0.5), 0.26, 0.1 + d] }, 0.01); }
     for (let i = 0; i <= bays; i++) { const x = -w / 2 + bw * i; b.box('wood', 0.07, shelfTop - 0.5, d, { p: [x, 0.5 + (shelfTop - 0.5) / 2, 0.05 + d / 2] }, 0.01); b.add('wood', cyl(0.036, 0.036, shelfTop - 0.75, 12), { p: [x, 0.58 + (shelfTop - 0.75) / 2, 0.06 + d] }); b.add(night ? 'metal' : 'top', new THREE.SphereGeometry(0.05, 14, 10), { p: [x, shelfTop - 0.12, 0.07 + d] }); }
     b.box('wood', w + 0.12, 0.13, d + 0.08, { p: [0, shelfTop, 0.05 + d / 2] }, 0.02); b.box('wood', w + 0.24, 0.07, d + 0.18, { p: [0, shelfTop + 0.1, 0.05 + d / 2] }, 0.025); if (night) b.box('metal', w + 0.26, 0.018, 0.02, { p: [0, shelfTop + 0.1, 0.145 + d] }, 0.004);
     else { const s = new THREE.Shape(); s.moveTo(-0.8, 0); s.quadraticCurveTo(-0.3, 0.06, 0, 0.34); s.quadraticCurveTo(0.3, 0.06, 0.8, 0); s.closePath(); b.add('wood', slab(s, 0.05, 0.012), { p: [0, shelfTop + 0.13, d - 0.02] }); b.add('gold', new THREE.SphereGeometry(0.045, 14, 10), { p: [0, shelfTop + 0.24, d + 0.05] }); }
     for (let j = 0; j < rows; j++) for (let i = 0; i < bays; i++) {
-      const y = 0.545 + gap * j, x0 = -w / 2 + bw * i + 0.045, x1 = x0 + bw - 0.09; if (j) { b.box('wood', bw - 0.05, 0.028, d - 0.02, { p: [(x0 + x1) / 2, y - 0.014, 0.05 + d / 2] }, 0.004); if (night) b.box('metal', bw - 0.06, 0.012, 0.012, { p: [(x0 + x1) / 2, y - 0.012, 0.045 + d] }, 0); }
+      const y = 0.545 + gap * j, x0 = -w / 2 + bw * i + 0.045, x1 = x0 + bw - 0.09; if (j) { shelfBoard(b, 'wood', x0 - 0.02, x1 + 0.02, y, 0.06, 0.04 + d, { thick: 0.028, lip: 0.036 }); if (night) b.box('metal', bw - 0.06, 0.012, 0.012, { p: [(x0 + x1) / 2, y - 0.012, 0.045 + d] }, 0); }
       if (k === DOCS) { docRows.push({ m: b.base.clone().multiply(new THREE.Matrix4().makeTranslation(x0, y, 0.385)), w: x1 - x0, h: gap - 0.06, d: 0.25, bay: i }); continue; } // kept for the documents
       let at = x0; const tall = gap - 0.06; let hue = Math.floor(rnd() * 6), left = 4 + rnd() * 9;
       while (at < x1 - 0.04) {
-        if (left-- < 0) { hue = Math.floor(rnd() * 6); left = 5 + rnd() * 12; if (rnd() < 0.25) { const n = 2 + Math.floor(rnd() * 3), lw = 0.24; if (at + lw + 0.03 < x1) { for (let q = 0; q < n; q++) books.push({ m: b.base.clone().multiply(new THREE.Matrix4().compose(V(at + lw / 2, y + 0.022 + q * 0.045, 0.22), q0, V(lw - q * 0.02, 0.042, 0.2))), k, c: Math.floor(rnd() * 6), v: 0.6 + rnd() * 0.6 }); at += lw + 0.02; continue; } } }
-        const t = 0.024 + rnd() * 0.03, h = Math.min(tall, 0.24 + rnd() * 0.11); const lean = left < 1 && rnd() < 0.4 ? 0.12 : 0; books.push({ m: b.base.clone().multiply(new THREE.Matrix4().compose(V(at + t / 2 + lean * h * 0.5, y + h / 2, 0.24 + rnd() * 0.03), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -lean)), V(t, h, 0.22))), k, c: rnd() < 0.8 ? hue : Math.floor(rnd() * 6), v: 0.6 + rnd() * 0.6, band: h }); at += t + 0.002 + lean * h;
+        if (left-- < 0) { hue = Math.floor(rnd() * 6); left = 5 + rnd() * 12; if (rnd() < 0.25) { const n = 2 + Math.floor(rnd() * 3), lw = 0.24; if (at + lw + 0.03 < x1) { for (let q = 0; q < n; q++) books.push({ m: b.base.clone().multiply(lying(at + lw / 2, y + q * 0.043, 0.27, 0.042, lw - q * 0.02, 0.19, (q % 3 - 1) * 0.05)), k, c: Math.floor(rnd() * 6), v: 0.6 + rnd() * 0.6 }); at += lw + 0.02; continue; } } }
+        const t = 0.024 + rnd() * 0.03, h = Math.min(tall, 0.24 + rnd() * 0.11); const lean = left < 1 && rnd() < 0.4 ? 0.12 : 0; books.push({ m: b.base.clone().multiply(standing(at, y, 0.35 + rnd() * 0.03, t, h, 0.22, lean)), k, c: rnd() < 0.8 ? hue : Math.floor(rnd() * 6), v: 0.6 + rnd() * 0.6 }); at += t + 0.002 + lean * h;
       }
     }
   });
   const CASE = { [DOCS]: 'documents', [-3]: 'lore', [-4]: 'lore2' }; CASES.forEach((k) => kit.make(CASE[k], k === DOCS ? 'Documents bookcase' : k === -3 ? 'Lore bookcase' : 'Second lore bookcase', { face: -k * STEP, back: true }, () => bookcase(k)));
   const shelf = createShelf({ rows: docRows, style: 'tower' }); kit.on('documents', () => group.add(shelf.group)); kit.all.get('documents').shelf = shelf;
   const signs = [[DOCS, 'documents', 'Documents'], [-3, 'lore', 'Lore Library'], [-4, 'lore', 'Lore Library']].map(([k, id, word]) => kit.on(CASE[k], () => { const s = sheet(0.74, 0.19, 740), m = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.19), std({ map: s.tex, roughness: 0.45 })); m.position.copy(spot(k, 0, shelfTop, 0.475)); m.rotation.y = -k * STEP; group.add(m); on(wallAt(k), () => b.box('metal', 0.78, 0.23, 0.03, { p: [0, shelfTop, 0.455] }, 0.008)); return { ...s, id, word }; }));
-  const box1 = new THREE.BoxGeometry(1, 1, 1), bindings = std({ roughness: 0.55, userData: { stuff: 'leather' } }), loreBooks = [-3, -4].map((k) => {
-    const mine = books.filter((x) => x.k === k), mesh = new THREE.InstancedMesh(box1, bindings, mine.length), upright = mine.filter((x) => x.band), ties = new THREE.InstancedMesh(box1, mats.metal, upright.length * 2); // gilt bands on the spines
-    mine.forEach((x, i) => { mesh.setMatrixAt(i, x.m); x.at = [mesh, i]; }); mesh.castShadow = mesh.receiveShadow = true;
-    upright.forEach((x, i) => [-0.3, 0.32].forEach((y, j) => ties.setMatrixAt(i * 2 + j, x.m.clone().multiply(new THREE.Matrix4().compose(V(0, y, 0.5), q0, V(1.02, 0.03, 0.03)))))); kit.on(CASE[k], () => group.add(mesh, ties)); return mesh;
-  });
+  adorned(books); const loreBooks = [-3, -4].map((k) => { const mine = books.filter((x) => x.k === k), set = bookSet(mine, { skin: std({ roughness: 0.55, userData: { stuff: 'leather' } }), gold: mats.metal, goldTag: '~1' }); kit.on(CASE[k], () => group.add(...set.meshes)); return set; });
 
   // ── seats under the windows ──
   const nails = (x0, x1, y, z) => { for (let x = x0; x <= x1; x += 0.07) b.add('metal', new THREE.SphereGeometry(0.011, 6, 5), { p: [x, y, z] }); };
@@ -270,7 +268,7 @@ export function createTower({ look = 'dome', width = 8, depth = 8, free = false,
       mats.flame.color.copy(warm).lerp(C('#fff'), 0.35).multiplyScalar(3.2 * Math.min(1.2, k)); lamps.forEach((l) => { l.color.copy(warm).lerp(C(night ? '#a9c0ff' : '#fff'), l.userData.cool || 0.12); l.intensity = l.userData.k * k; });
       const sun = { dawn: ['#ffcf9c', 0.1], day: ['#f4f1e4', 0.075], sunset: ['#ffb070', 0.11], night: ['#8fa8ff', 0.035] }[d.time] || ['#f4f1e4', 0.06]; beamMat.uniforms.tint.value.set(sun[0]); beamMat.uniforms.power.value = sun[1]; orb.material.uniforms.tint.value.set(d.screens);
       const key = [d.dome, d.metal, d.columns, d.fabric, d.accent].join(); if (key !== done) { done = key; paintDome(sky.c, d, night, RISE / D); paintCrown(crown.c, d); paintFrieze(frieze.c, d); paintRug(carpet.c, d, night); [sky, crown, frieze, carpet].forEach((x) => repaint(x.tex)); }
-      const pal = [d.wood, d.fabric, d.accent, d.paper, d.seats, '#6b5236'].map((c) => mix(c, '#2e241c', 0.3)), c = new THREE.Color(); books.forEach((x) => x.at[0].setColorAt(x.at[1], c.copy(pal[x.c]).multiplyScalar(x.v * (x.c === 3 ? 0.8 : 1.25)))); loreBooks.forEach((m) => { m.instanceColor.needsUpdate = true; });
+      const pal = [d.wood, d.fabric, d.accent, d.paper, d.seats, '#6b5236'].map((c) => mix(c, '#2e241c', 0.3)), c = new THREE.Color(); loreBooks.forEach((set) => set.paint((x) => c.copy(pal[x.c]).multiplyScalar(x.v * (x.c === 3 ? 0.8 : 1.25))));
       stations.forEach((s) => placesOf(s).forEach((q) => q.halo?.material.color.copy(warm))); redraw();
       const want = d.banner === 'own' ? d.banner_picture || '' : ''; if (want !== pictured) { pictured = want; picture = null; if (want) { const img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => { if (dead || pictured !== want) return; picture = img; redraw(); }; img.onerror = () => console.warn('banner picture not loaded'); img.src = want; } else redraw(); }
     },

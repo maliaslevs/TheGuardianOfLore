@@ -3,6 +3,8 @@ import { Builder, seeded } from './builder';
 import { createFurniture, createStations, hitsOf, placesOf } from './furniture';
 import { hourOf } from './outside';
 import { rolling } from './sail';
+import { planks, shelfBoard } from './joinery';
+import { adorned, bookSet, lying, standing } from './bookArt';
 import { createShelf } from './shelf';
 import { bodyCanvas } from './space';
 import { drawClock, drawPlate, drawSign, sheet, texture, weave, woodGrain } from './officeArt';
@@ -102,14 +104,14 @@ export function createSeaShip({ look = 'cabin', width = 8, depth = 8, free = fal
 
   // ── bookcases ── a rail along each shelf keeps the books in at sea. Front to +z, back at z = 0
   const docRows = [], books = [], bookcase = (id, w, top, rows, bays) => {
-    const d = 0.34, foot = 0.5, gap = (top - foot - 0.05) / rows, bw = w / bays, m0 = b.base.clone(), q0 = new THREE.Quaternion(); b.box('wood', w, top, 0.03, { p: [0, top / 2, 0.015] }, 0); b.box('wood', w + 0.04, foot - 0.03, d + 0.06, { p: [0, (foot - 0.03) / 2, d / 2 + 0.03] }, 0.012); b.box('top', w + 0.08, 0.035, d + 0.1, { p: [0, foot - 0.015, d / 2 + 0.05] }, 0.012); for (let i = 0; i < bays * 2; i++) { const cw = w / (bays * 2), x = -w / 2 + cw * (i + 0.5); b.box('top', cw - 0.05, foot - 0.14, 0.016, { p: [x, foot / 2 - 0.02, d + 0.064] }, 0.006); moulding('wood', cw - 0.14, foot - 0.23, 0.014, [x, foot / 2 - 0.02, d + 0.075]); b.add('metal', ball(0.014), { p: [x + (i % 2 ? -1 : 1) * (cw / 2 - 0.05), foot / 2, d + 0.085] }); }
+    const d = 0.34, foot = 0.5, gap = (top - foot - 0.05) / rows, bw = w / bays, m0 = b.base.clone(); planks(b, 'wood', -w / 2, w / 2, 0, top, 0.03, { thick: 0.03 }); b.box('wood', w + 0.04, foot - 0.03, d + 0.06, { p: [0, (foot - 0.03) / 2, d / 2 + 0.03] }, 0.012); b.box('top', w + 0.08, 0.035, d + 0.1, { p: [0, foot - 0.015, d / 2 + 0.05] }, 0.012); for (let i = 0; i < bays * 2; i++) { const cw = w / (bays * 2), x = -w / 2 + cw * (i + 0.5); b.box('top', cw - 0.05, foot - 0.14, 0.016, { p: [x, foot / 2 - 0.02, d + 0.064] }, 0.006); moulding('wood', cw - 0.14, foot - 0.23, 0.014, [x, foot / 2 - 0.02, d + 0.075]); b.add('metal', ball(0.014), { p: [x + (i % 2 ? -1 : 1) * (cw / 2 - 0.05), foot / 2, d + 0.085] }); }
     for (let i = 0; i <= bays; i++) { const x = -w / 2 + bw * i; b.box('wood', 0.05, top - foot, d, { p: [x, foot + (top - foot) / 2, d / 2] }, 0.008); leg('wood', x, d + 0.012, top - foot - 0.05, 0.026, foot); } carve(w, 0.11, { p: [0, top - 0.01, d + 0.034] }); b.box('wood', w + 0.06, 0.12, d + 0.02, { p: [0, top - 0.01, d / 2 + 0.012] }, 0.008); b.box('wood', w + 0.16, 0.045, d + 0.12, { p: [0, top + 0.07, d / 2 + 0.03] }, 0.018);
     for (let j = 0; j < rows; j++) for (let i = 0; i < bays; i++) {
-      const y = foot + 0.004 + gap * j, x0 = -w / 2 + bw * i + 0.03, x1 = x0 + bw - 0.06, tall = Math.min(gap - 0.06, 0.34); if (j) b.box('wood', bw - 0.04, 0.026, d - 0.02, { p: [(x0 + x1) / 2, y - 0.013, d / 2] }, 0.004); b.add('metal', cyl(0.0045, 0.0045, x1 - x0 + 0.02, 6), { p: [(x0 + x1) / 2, y + 0.055, d - 0.006], r: [0, 0, Q] });
+      const y = foot + 0.004 + gap * j, x0 = -w / 2 + bw * i + 0.03, x1 = x0 + bw - 0.06, tall = Math.min(gap - 0.06, 0.34); if (j) shelfBoard(b, 'wood', x0 - 0.01, x1 + 0.01, y, 0.01, d - 0.01, { thick: 0.026, lip: 0.034 }); b.add('metal', cyl(0.0045, 0.0045, x1 - x0 + 0.02, 6), { p: [(x0 + x1) / 2, y + 0.055, d - 0.006], r: [0, 0, Q] });
       if (id === 'documents') { docRows.push({ m: m0.clone().multiply(new THREE.Matrix4().makeTranslation(x0, y, d - 0.03)), w: x1 - x0, h: tall, d: 0.24, bay: i }); continue; }
       let px = x0, hue = Math.floor(rnd() * 6), left = 4 + rnd() * 8; while (px < x1 - 0.03) {
-        if (left-- < 0) { hue = Math.floor(rnd() * 6); left = 4 + rnd() * 10; if (rnd() < 0.24 && px + 0.27 < x1) { const n = 2 + Math.floor(rnd() * 3); for (let q = 0; q < n; q++) books.push({ id, m: m0.clone().multiply(new THREE.Matrix4().compose(V(px + 0.12, y + 0.022 + q * 0.044, 0.19), q0, V(0.24 - q * 0.02, 0.042, 0.19))), c: Math.floor(rnd() * 6), v: 0.6 + rnd() * 0.6 }); px += 0.26; continue; } }
-        const t = 0.022 + rnd() * 0.03, h = tall * (0.72 + rnd() * 0.24), lean = left < 1 && rnd() < 0.5 ? 0.12 : 0; if (px + t + lean * h > x1) break; books.push({ id, m: m0.clone().multiply(new THREE.Matrix4().compose(V(px + t / 2 + lean * h * 0.5, y + h / 2, 0.2 + rnd() * 0.02), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -lean)), V(t, h, 0.21))), c: rnd() < 0.8 ? hue : Math.floor(rnd() * 6), v: 0.6 + rnd() * 0.6, up: true }); px += t + 0.002 + lean * h;
+        if (left-- < 0) { hue = Math.floor(rnd() * 6); left = 4 + rnd() * 10; if (rnd() < 0.24 && px + 0.27 < x1) { const n = 2 + Math.floor(rnd() * 3); for (let q = 0; q < n; q++) books.push({ id, m: m0.clone().multiply(lying(px + 0.12, y + q * 0.043, 0.2, 0.042, 0.24 - q * 0.02, 0.18, (q % 3 - 1) * 0.05)), c: Math.floor(rnd() * 6), v: 0.6 + rnd() * 0.6 }); px += 0.26; continue; } }
+        const t = 0.022 + rnd() * 0.03, h = tall * (0.72 + rnd() * 0.24), lean = left < 1 && rnd() < 0.5 ? 0.12 : 0; if (px + t + lean * h > x1) break; books.push({ id, m: m0.clone().multiply(standing(px, y, 0.305 + rnd() * 0.02, t, h, 0.21, lean)), c: rnd() < 0.8 ? hue : Math.floor(rnd() * 6), v: 0.6 + rnd() * 0.6, up: true }); px += t + 0.002 + lean * h;
       }
     }
   };
@@ -299,10 +301,8 @@ export function createSeaShip({ look = 'cabin', width = 8, depth = 8, free = fal
 
   // ── put it together ──
   const built = b.build(mats, TILE, kit), CLEAR = ['glass', 'flame', 'pane', 'day', 'lit', 'bottle']; built.userData.meshes.forEach((o) => { if (!CLEAR.includes(o.name)) { o.castShadow = o.name !== 'floor'; o.receiveShadow = true; } }); group.add(built);
-  // the lore books, a thousand at a time
-  const spine = new THREE.BoxGeometry(1, 1, 1), hoop = std({ roughness: 0.4, metalness: 0.8 }), bookSkin = std({ roughness: 0.62 }), loreBooks = [...new Set(books.map((x) => x.id))].map((id) => {
-    const list = books.filter((x) => x.id === id), up = list.filter((x) => x.up), mesh = new THREE.InstancedMesh(spine, bookSkin, list.length), ties = new THREE.InstancedMesh(spine, hoop, up.length * 2), q0 = new THREE.Quaternion(); list.forEach((x, i) => { mesh.setMatrixAt(i, x.m); mesh.setColorAt(i, new THREE.Color('#5a3a26')); x.at = [mesh, i]; }); up.forEach((x, i) => [-0.32, 0.32].forEach((y, j) => ties.setMatrixAt(i * 2 + j, x.m.clone().multiply(new THREE.Matrix4().compose(V(0, y, 0.496), q0, V(1.01, 0.022, 0.02)))))); mesh.castShadow = mesh.receiveShadow = true; kit.on(id, () => group.add(mesh, ties)); return mesh;
-  });
+  // the lore books
+  adorned(books); const hoop = std({ roughness: 0.4, metalness: 0.8 }), bookSkin = std({ roughness: 0.62 }), loreBooks = [...new Set(books.map((x) => x.id))].map((id) => { const set = bookSet(books.filter((x) => x.id === id), { skin: bookSkin, gold: hoop, goldTag: '~1' }); kit.on(id, () => group.add(...set.meshes)); return set; });
   const shelf = createShelf({ rows: docRows, style: 'tower' }); kit.on('documents', () => group.add(shelf.group)); kit.all.get('documents').shelf = shelf;
 
   // ── what can be used ──
@@ -328,7 +328,7 @@ export function createSeaShip({ look = 'cabin', width = 8, depth = 8, free = fal
       mats.flame.color.copy(warm).lerp(C('#fff'), 0.35).multiplyScalar(3.2 * Math.min(1.2, level)); mats.lit.color.copy(warm).lerp(C('#fff'), 0.3).multiplyScalar(1.7 * Math.min(1.2, level)); mats.pane.color.copy(warm).multiplyScalar(0.9); glow.color.copy(warm).lerp(C('#fff'), 0.22).multiplyScalar(1.35 * Math.min(1.2, level)); mats.day.color.set(hour.low).lerp(C('#fff'), 0.2).multiplyScalar(hour.stars > 0.5 ? 0.35 : 1.05); lamps.forEach((l) => { l.color.copy(warm).lerp(l.userData.cool > 0.5 ? C(hour.low) : C('#fff'), l.userData.cool); }); burn(1);
       const sun = { dawn: 0.085, day: 0.06, sunset: 0.1, night: 0.028 }[d.time] || 0.06; beamMat.uniforms.tint.value.set(hour.sun); beamMat.uniforms.power.value = sun;
       const key = [d.rug, d.fabric, d.accent, d.paper].join(); if (key !== done) { done = key; paintKilim(X.rug.c, d); X.rug.tex.needsUpdate = true; if (X.ship1) { drawShip(X.ship1, d); drawShip(X.ship2, d, true); drawShip(X.storm, d, true); } }
-      const pal = [d.wood, d.fabric, d.accent, d.paper, d.seats, '#3c5568'].map((c) => mix(c, '#2e241c', 0.3)), c = new THREE.Color(); books.forEach((x) => x.at[0].setColorAt(x.at[1], c.copy(pal[x.c]).multiplyScalar(x.v * (x.c === 3 ? 0.8 : 1.25)))); loreBooks.forEach((m) => { m.instanceColor.needsUpdate = true; });
+      const pal = [d.wood, d.fabric, d.accent, d.paper, d.seats, '#3c5568'].map((c) => mix(c, '#2e241c', 0.3)), c = new THREE.Color(); loreBooks.forEach((set) => set.paint((x) => c.copy(pal[x.c]).multiplyScalar(x.v * (x.c === 3 ? 0.8 : 1.25))));
       stations.forEach((s) => placesOf(s).forEach((q) => q.halo?.material.color.copy(warm))); redraw(); chart();
     },
     setPolish(yes) { beams.forEach((m) => { m.visible = yes; }); },

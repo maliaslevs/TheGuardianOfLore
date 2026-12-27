@@ -45,6 +45,11 @@
       "type": "string",
       "title": "Small Picture",
       "description": "A small picture of it, as a data address."
+    },
+    "joints": {
+      "type": "string",
+      "title": "Joints",
+      "description": "For a body without bones of its own: where its joints are, as set by hand (JSON)."
     }
   },
   "required": [

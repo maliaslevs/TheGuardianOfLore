@@ -74,6 +74,7 @@ export const GRIP = { sword: 0.018, greatsword: 0.024, dagger: 0.012, axe: 0.02,
 export const HAND_SHAPES = [['auto', 'By itself'], ['rest', 'Relaxed'], ['open', 'Open'], ['flat', 'Flat'], ['spread', 'Spread'], ['fist', 'Fist'], ['point', 'Pointing'], ['pinch', 'Pinching'], ['cup', 'Cupped'], ['peace', 'Two fingers'], ['thumb', 'Thumb up'], ['horns', 'Horns'], ['claw', 'Claw'], ['hold', 'Holding']];
 const FIST = SHAPES.fist, STRAIGHT = [-0.02, 0.05, 0.03, 0];
 const MORE = {
+  rest: [[0.34, 0.42, 0.26, 0.03], [0.4, 0.5, 0.3, 0.01], [0.45, 0.56, 0.33, -0.01], [0.5, 0.6, 0.35, -0.04], [0.28, 0.25, 0.2, 0]], // (a hand that hangs is half closed)
   peace: [[-0.02, 0.05, 0.03, 0.16], [-0.02, 0.05, 0.03, -0.12], FIST[2], FIST[3], [0.75, 0.75, 0.6, 0]],
   thumb: [...FIST.slice(0, 4), [-0.5, -0.1, -0.15, 0]], horns: [STRAIGHT, FIST[1], FIST[2], STRAIGHT, [0.7, 0.75, 0.6, 0]],
   claw: [[-0.1, 1, 0.75, 0.1], [-0.1, 1, 0.75, 0.02], [-0.1, 1, 0.75, -0.06], [-0.1, 1, 0.75, -0.16], [-0.1, 0.5, 0.6, 0]], hold: grip(0.02),

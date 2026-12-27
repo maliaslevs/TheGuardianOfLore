@@ -26,5 +26,6 @@ export function createSeaColour(theme) {
   };
 }
 // Shallow water, k: 1 at the shore, 0 where it is deep · deep: the sea's own colour there
-const SHOAL = [122, 158, 164];
-export const shallow = (deep, k, to = [0, 0, 0]) => { for (let c = 0; c < 3; c++) to[c] = deep[c] + (SHOAL[c] * 0.72 + Math.min(255, deep[c] * 1.7 + 26) * 0.28 - deep[c]) * k; return to; };
+// (it is a light tone of that colour, so that a red sea is red up to the beach)
+const PALE = [207, 209, 170];
+export const shallow = (deep, k, to = [0, 0, 0]) => { const up = Math.max(1, 180 / Math.max(60, deep[0], deep[1], deep[2])); for (let c = 0; c < 3; c++) to[c] = deep[c] + (Math.min(255, deep[c] * up) * 0.6 + PALE[c] * 0.4 - deep[c]) * k; return to; };
