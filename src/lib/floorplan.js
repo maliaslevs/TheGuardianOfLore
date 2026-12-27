@@ -402,7 +402,7 @@ export function parsePlan(str, type) {
     };
     return refreshFloor(floor, def, false);
   });
-  return { kind: 'floorplan', v: 2, cols, rows, unit: raw.unit || 5, unit_label: raw.unit_label || 'ft', style: raw.style || 'parchment', ...(raw.vehicle ? { vehicle: String(raw.vehicle) } : {}), ...(Array.isArray(raw.hue) && raw.hue.length === 2 && raw.hue.every((c) => /^#[0-9a-f]{6}$/i.test(c)) ? { hue: raw.hue } : {}), ...(raw.outer?.k ? { outer: raw.outer } : {}), ...(ROOF_FORMS.some(([k]) => k && k === raw.top) ? { top: raw.top } : {}), ...(raw.kit ? { kit: String(raw.kit) } : {}), floors };
+  return { kind: 'floorplan', v: 2, cols, rows, unit: raw.unit || 5, unit_label: raw.unit_label || 'ft', style: raw.style || 'parchment', ...(raw.vehicle ? { vehicle: String(raw.vehicle) } : {}), ...(Array.isArray(raw.hue) && raw.hue.length === 2 && raw.hue.every((c) => /^#[0-9a-f]{6}$/i.test(c)) ? { hue: raw.hue } : {}), ...(raw.coat && typeof raw.coat === 'object' ? { coat: raw.coat } : {}), ...(raw.outer?.k ? { outer: raw.outer } : {}), ...(ROOF_FORMS.some(([k]) => k && k === raw.top) ? { top: raw.top } : {}), ...(raw.kit ? { kit: String(raw.kit) } : {}), floors };
 }
 
 const styleDiff = (s) => {
@@ -411,7 +411,7 @@ const styleDiff = (s) => {
   return Object.keys(out).length ? out : undefined;
 };
 export function serializePlan(plan) {
-  const own = { ...(plan.vehicle ? { vehicle: plan.vehicle } : {}), ...(plan.hue ? { hue: plan.hue } : {}), ...(plan.top ? { top: plan.top } : {}), ...(plan.outer?.k ? { outer: plan.outer } : {}), ...(plan.kit ? { kit: plan.kit } : {}) }, text = JSON.stringify({ // (which ship or vehicle it is, the usual colours of its walls and roof, its kind of roof and its shape outside, near the start: see vehicleIn, hueIn, outerIn; kit: the control room it goes with, see roomSets)
+  const own = { ...(plan.vehicle ? { vehicle: plan.vehicle } : {}), ...(plan.hue ? { hue: plan.hue } : {}), ...(plan.coat ? { coat: plan.coat } : {}), ...(plan.top ? { top: plan.top } : {}), ...(plan.outer?.k ? { outer: plan.outer } : {}), ...(plan.kit ? { kit: plan.kit } : {}) }, text = JSON.stringify({ // (which ship or vehicle it is, the usual colours of its walls and roof, the paint on all its outside walls, its kind of roof and its shape outside, near the start: see vehicleIn, hueIn, outerIn; kit: the control room it goes with, see roomSets)
     kind: 'floorplan', v: 2, ...own, cols: plan.cols, rows: plan.rows, unit: plan.unit, unit_label: plan.unit_label, style: plan.style || 'parchment',
     floors: plan.floors.map((f) => ({
       id: f.id, name: f.name, level: f.level,

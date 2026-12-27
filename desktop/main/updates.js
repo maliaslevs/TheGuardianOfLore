@@ -11,6 +11,9 @@ import path from 'node:path';
 export const SHELL = 1; // what this program can do for the app; a version that needs a higher one needs a new installer
 const VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/, MOST = 1.5e9;
 export const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+// The first versions were called 1.0.X, and are now 0.0.X. Launchers only take a higher number, so version.json and update.json keep
+// counting from there: what people know as 0.0.9 is 1.0.9 inside. (launcher/launcher.js turns it back)
+export const counted = (name) => name.replace(/^\d+/, (n) => Number(n) + 1);
 const about = (dir) => { try { const v = JSON.parse(fs.readFileSync(path.join(dir, 'version.json'), 'utf8')); return VERSION.test(v.version) && v.shell <= SHELL && fs.existsSync(path.join(dir, 'index.html')) ? { version: v.version, dir } : null; } catch { return null; } };
 
 export class Updates {

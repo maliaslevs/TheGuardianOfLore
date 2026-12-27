@@ -134,27 +134,44 @@ export function findRoadPath(display, seaLevel, W, H, a, b, style = 'dirt') {
   return simplify(smooth, 1.2).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
 }
 
-// The line of a road: it goes exactly through every point it was drawn with, hardly strays from the straight way between
-// them, and only its corners are rounded. The flat map, the 3D map and the line shown while drawing all use this one.
-//   → { pts, tan }: the points (without doubles) and which way, and how strongly, the road runs through each
+// The line of a road: it goes exactly through every point it was drawn with. How much it curves is kept with each point,
+// as a third number: 0 a sharp corner, 1 a full, sweeping curve; without one, only its corners are rounded (a canal's not even
+// that). The flat map, the 3D map and the line shown while drawing all use this one.
+//   → { pts, into, out }: the points (without doubles), and which way, and how strongly, the road comes to each and leaves it
+export const ROUNDED = 0.4; // what a point without a number of its own has
+const curveAt = (p, straight) => (Number.isFinite(p?.[2]) ? Math.max(0, Math.min(1, p[2])) : straight ? 0 : ROUNDED);
 export function roadBends(points, straight = false) {
-  const pts = (points || []).filter((p, i, l) => Number.isFinite(p?.[0]) && Number.isFinite(p?.[1]) && (!i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 1e-6)), n = pts.length; if (straight || n < 3) return { pts, tan: null };
-  const leg = pts.slice(1).map((p, i) => { const x = p[0] - pts[i][0], y = p[1] - pts[i][1], l = Math.hypot(x, y); return [x / l, y / l, l]; });
-  const tan = pts.map((_, i) => { if (!i || i === n - 1) return null; const a = leg[i - 1], b = leg[i], x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y); if (l < 1e-6) return [0, 0]; const k = (Math.min(a[2], b[2]) * 0.75 * (0.3 + 0.35 * l)) / l; return [x * k, y * k]; }); // (the sharper the turn, the tighter)
-  tan[0] = [0, 1].map((k) => (3 * (pts[1][k] - pts[0][k]) - tan[1][k]) / 2); tan[n - 1] = [0, 1].map((k) => (3 * (pts[n - 1][k] - pts[n - 2][k]) - tan[n - 2][k]) / 2);
-  return { pts, tan };
+  const all = (points || []).filter((p, i, l) => Number.isFinite(p?.[0]) && Number.isFinite(p?.[1]) && (!i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 1e-6)), pts = all.map(([x, y]) => [x, y]), n = pts.length, curve = all.map((p, i) => (i && i < n - 1 ? curveAt(p, straight) : 0)); if (n < 3 || !curve.some((c) => c > 0)) return { pts, into: null, out: null };
+  const leg = pts.slice(1).map((p, i) => { const x = p[0] - pts[i][0], y = p[1] - pts[i][1], l = Math.hypot(x, y); return [x / l, y / l, l]; }), into = [], out = [], mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const round = (d, u) => (u[2] * Math.min(1.7, 2 / Math.max(0.1, 1 + d[0] * u[0] + d[1] * u[1]))); // how strongly it must run along d for the way over u to be part of a circle
+  for (let i = 1; i < n - 1; i++) {
+    const a = leg[i - 1], b = leg[i], x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y), c = curve[i]; if (l < 1e-6 || !c) { into[i] = out[i] = [0, 0]; continue; }
+    const k = (Math.min(a[2], b[2]) * 0.75 * (0.3 + 0.35 * l)) / l, corner = [x * k, y * k]; if (c <= ROUNDED) { into[i] = out[i] = corner.map((v) => (v * c) / ROUNDED); continue; } // (the sharper the turn, the tighter)
+    const p = Math.sqrt(b[2]), q = Math.sqrt(a[2]), dx = a[0] * p + b[0] * q, dy = a[1] * p + b[1] * q, dl = Math.hypot(dx, dy), d = [dx / dl, dy / dl], t = (c - ROUNDED) / (1 - ROUNDED), full = (u) => { const m = round(d, u); return [d[0] * m, d[1] * m]; };
+    into[i] = mix(corner, full(a), t); out[i] = mix(corner, full(b), t);
+  }
+  const end = (u, tan, c) => { const along = [0, 1].map((k) => (3 * u[k] * u[2] - tan[k]) / 2); if (c <= ROUNDED) return along; const on = 2 * (u[0] * tan[0] + u[1] * tan[1]); return mix(along, [u[0] * on - tan[0], u[1] * on - tan[1]], (c - ROUNDED) / (1 - ROUNDED)); }; // (a full curve goes on as evenly as it came)
+  out[0] = end(leg[0], into[1], curve[1]); into[n - 1] = end(leg[n - 2], out[n - 2], curve[n - 2]);
+  return { pts, into, out };
 }
 // a place on it: t from 0 to 1 between point i and the next
-export function onRoad({ pts, tan }, i, t) {
-  const a = pts[i], b = pts[i + 1]; if (!tan) return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; const t2 = t * t, t3 = t2 * t, h = [2 * t3 - 3 * t2 + 1, t3 - 2 * t2 + t, 3 * t2 - 2 * t3, t3 - t2];
-  return [0, 1].map((k) => h[0] * a[k] + h[1] * tan[i][k] + h[2] * b[k] + h[3] * tan[i + 1][k]);
+export function onRoad({ pts, into, out }, i, t) {
+  const a = pts[i], b = pts[i + 1], p = out?.[i], q = into?.[i + 1]; if (!p || !(p[0] || p[1] || q[0] || q[1])) return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; const t2 = t * t, t3 = t2 * t, h = [2 * t3 - 3 * t2 + 1, t3 - 2 * t2 + t, 3 * t2 - 2 * t3, t3 - t2];
+  return [0, 1].map((k) => h[0] * a[k] + h[1] * p[k] + h[2] * b[k] + h[3] * q[k]);
 }
 // the same as many short pieces, and as the path of an <svg>
-export function roadLine(points, straight = false, each = 14) { const r = roadBends(points, straight), out = r.pts.slice(0, 1); for (let i = 0; i < r.pts.length - 1; i++) { if (r.tan) for (let k = 1; k < each; k++) out.push(onRoad(r, i, k / each)); out.push(r.pts[i + 1]); } return out; }
+export function roadLine(points, straight = false, each = 14) { const r = roadBends(points, straight), out = r.pts.slice(0, 1); for (let i = 0; i < r.pts.length - 1; i++) { if (r.out) for (let k = 1; k < each; k++) out.push(onRoad(r, i, k / each)); out.push(r.pts[i + 1]); } return out; }
 export function roadD(points, straight = false) {
-  const { pts, tan } = roadBends(points, straight), f = (v) => Math.round(v * 100) / 100; if (pts.length < 2) return '';
-  return pts.slice(1).reduce((d, b, i) => { const a = pts[i]; return `${d}${tan ? `C${f(a[0] + tan[i][0] / 3)},${f(a[1] + tan[i][1] / 3)} ${f(b[0] - tan[i + 1][0] / 3)},${f(b[1] - tan[i + 1][1] / 3)} ` : 'L'}${f(b[0])},${f(b[1])}`; }, `M${f(pts[0][0])},${f(pts[0][1])}`);
+  const { pts, into, out } = roadBends(points, straight), f = (v) => Math.round(v * 100) / 100; if (pts.length < 2) return '';
+  return pts.slice(1).reduce((d, b, i) => { const a = pts[i]; return `${d}${out ? `C${f(a[0] + out[i][0] / 3)},${f(a[1] + out[i][1] / 3)} ${f(b[0] - into[i + 1][0] / 3)},${f(b[1] - into[i + 1][1] / 3)} ` : 'L'}${f(b[0])},${f(b[1])}`; }, `M${f(pts[0][0])},${f(pts[0][1])}`);
 }
+// how much a road curves, all of it (the ends have no say) or at one point · → the points with another curve there
+export const roadCurve = (points, straight = false, i = null) => { if (i !== null) return curveAt(points[i], straight); const own = points.length > 2 ? points.slice(1, -1) : points; return own.length ? own.reduce((n, p) => n + curveAt(p, straight), 0) / own.length : curveAt(null, straight); };
+export const curveRoad = (points, c, i = null) => points.map((p, k) => (i !== null && k !== i ? p : c === null ? [p[0], p[1]] : [p[0], p[1], c]));
+// a point moved, keeping its curve · one pulled out of the road between two others: a real bend, unless the road there has sharp corners
+export const movedPoint = (p, at) => (Number.isFinite(p?.[2]) ? [at[0], at[1], p[2]] : [at[0], at[1]]);
+export const pulledPoint = (points, i, at, straight = false) => { const near = [points[i - 1], points[i]].filter((_, k) => (k ? i < points.length - 1 : i > 1)); return (near.length && near.every((p) => curveAt(p, straight) === 0)) || (straight && !near.length) ? movedPoint(near[0], at) : [at[0], at[1], 1]; };
+export const neatRoad = (points, by = 100) => points.map((p) => movedPoint(p, [Math.round(p[0] * by) / by, Math.round(p[1] * by) / by]).map((v, k) => (k === 2 ? Math.round(v * 100) / 100 : v)));
 
 export const ROAD_STYLES = {
   dirt: { label: 'Dirt track' },

@@ -12,8 +12,10 @@ import { OrbitControls } from '@/lib/orbitControls';
 import { ArrowLeft, BoxSelect, Building2, DoorOpen, Footprints, Hand, Layers, Maximize, Minus, Mountain, MousePointer2, Orbit, Paintbrush, Pencil, Plus, Route, Ruler, Send, Trees, Users } from 'lucide-react';
 import RoadDrawPanel from '@/components/map/RoadDrawPanel';
 import RoadPoints from '@/components/map/RoadPoints';
-import { ROAD_STYLES, onRoad, roadBends, roadLine } from '@/lib/roadPath';
+import { ROAD_STYLES, curveRoad, movedPoint, neatRoad, onRoad, pulledPoint, roadBends, roadLine } from '@/lib/roadPath';
+import { useNextCurve } from '@/components/map/RoadCurve';
 import { readPoints } from '@/lib/landscape/tableMap';
+import { roadWide } from '@/lib/landscape/roads3d';
 import { base44 } from '@/api/base44Client';
 import { loadLand, riverLines } from '@/lib/landscape/land';
 import { createEditor } from '@/lib/landscape/landEditor';
@@ -133,7 +135,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const setTool = (t) => { setToolRaw(t); if (t !== 'roads') { setRoad(null); setBent(null); setAtPoint(null); onto.current = null; } if (t !== 'select') { setSeveral(false); setGroup([]); } if (t !== 'build') { setPlacing(null); setHouse(null); setRing(null); } store('gol-map3d-tool', t); };
   const [buildTab, setBuildTab] = useState('places'), [house, setHouse] = useState(null), [way, setWay] = useState(() => ({ ...HOUSE_WAY, ...load('gol-map3d-houses', {}) })), laid = useRef([]), [laidN, setLaidN] = useState(0); // ready-made houses: the kind being placed, how, and those placed just now
   const [ring, setRing] = useState(null), [ringAt, setRingAt] = useState(null), metres = kmPerUnit * 1000; // a border being drawn: { pts, closed }, and where the pointer is
-  const pickTool = (t) => { if (t === 'build' || t === 'measure' || brushing(t)) { choose(null); setPortal(null); } if (brushing(t)) store('gol-map3d-land', t); if (t === 'trees' && !shown.trees) keepShown((n) => ({ ...n, trees: true })); setTool(t); };
+  const pickTool = (t) => { if (t === 'build' || t === 'measure' || brushing(t)) { choose(null); setPortal(null); } if (brushing(t)) store('gol-map3d-land', t); for (const k of ['trees', 'roads']) if (t === k && !shown[k]) keepShown((n) => ({ ...n, [k]: true })); setTool(t); };
   const named = useMemo(() => pins.filter((p) => (p.linked_map_id || (p.landform ? shown.landforms && p.label && p.label !== landformById(p.landform)?.name : p.label)) && !isHousePin(p)), [pins, shown.landforms]); // (a landform is named once it has a name of its own)
   const crystals = useMemo(() => pins.filter(isCrystal), [pins]), [gem, setGem] = useState(null), [portal, setPortal] = useState(null), [flash, setFlash] = useState(0); // gem: the crystal you walked up to · portal: the one being used
   const [kidPins, setKidPins] = useState([]); // the places of a kingdom, which show once you come near it
@@ -149,12 +151,13 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const setBrush = (patch) => setBrushes((b) => { const n = { ...b, [tool]: { ...b[tool], ...patch } }; store('gol-map3d-brush', n); return n; });
   // measured here or on the flat map: both show the same
   const measure = useMeasure({ map, on: tool === 'measure', onRulers, onClose: () => setTool('pan'), kmPerUnit, units, peakKm, landKey: ready ? steps : null, terrain: () => { const { terrain: t, sea } = core.current?.editor?.land || {}; return t && { heightmap: cleanLand(t.heightmap, t.cols, t.rows, sea), cols: t.cols, rows: t.rows, seaLevel: sea }; } }), lines = useRef(new Map());
-  const roadKind = (bent || (road && onto.current)) ? roads.find((r) => r.id === (bent?.id || onto.current))?.style : roadStyle;
+  const roadKind = (bent || (road && onto.current)) ? roads.find((r) => r.id === (bent?.id || onto.current))?.style : roadStyle, nextCurve = useNextCurve(roadKind), straightWay = !!ROAD_STYLES[roadKind]?.straight;
+  const bending = (at) => (nextCurve.own === null ? at : [...at, nextCurve.own]); // a new point, as curved as asked for
   const handles = useMemo(() => { // the points of that road, and the places between them where it can be bent
     const pts = bent?.pts || road; if (!pts) return []; const kind = roadBends(pts, ROAD_STYLES[roadKind]?.straight);
     return [...pts.map((at, i) => ({ key: `h${i}`, i, at })), ...(kind.pts.length === pts.length ? pts.slice(1).map((_, i) => ({ key: `hm${i + 1}`, i: i + 1, between: true, at: onRoad(kind, i, 0.5) })) : [])];
   }, [road, bent, roadKind]);
-  const rulers = [...measure.rulers, ...measure.drafts, ...(ring?.pts.length ? [{ id: 'border', pts: ring.closed || !ringAt ? ring.pts : [...ring.pts, ringAt], closed: ring.closed, bare: true }] : []), ...(road?.length || bent ? [{ id: 'road', pts: roadLine(bent ? bent.pts : ringAt ? [...road, ringAt] : road, ROAD_STYLES[roadKind]?.straight), bare: true, thin: true }] : [])], rulerSig = JSON.stringify(rulers), before = useRef(measuring);
+  const rulers = [...measure.rulers, ...measure.drafts, ...(ring?.pts.length ? [{ id: 'border', pts: ring.closed || !ringAt ? ring.pts : [...ring.pts, ringAt], closed: ring.closed, bare: true }] : []), ...(road?.length || bent ? [{ id: 'road', pts: roadLine(bent ? bent.pts : ringAt ? [...road, bending(ringAt)] : road, ROAD_STYLES[roadKind]?.straight, 28), bare: true, thin: true }] : [])], rulerSig = JSON.stringify(rulers), before = useRef(measuring);
   useEffect(() => { onMeasure?.(tool === 'measure'); }, [tool]);
   useEffect(() => { if (before.current === measuring) return; before.current = measuring; if (measuring !== (tool === 'measure')) pickTool(measuring ? 'measure' : 'pan'); }, [measuring]);
   const live = useRef({}); live.current = { spotting: life.spotting, beach, ring, rulers, handles, measure, tool, onPin, pins, kmPerUnit, units, placing, brush, eraPaint, named, labels, several, group, kidPins, chosen, kindOf: (p) => placeKind(planOf(p)) };
@@ -646,24 +649,25 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   }, [!!ring, ring?.closed]);
   live.current.corner = corner;
   // a road, point by point
-  const roadPoint = (e) => { const s = core.current, at = s.mapSpot(e); if (!at) return; setAtPoint(null); setRoad((r) => { if (!r) return r; const last = r[r.length - 1]; if (last) { const [x, y] = s.onScreen(...last); if (Math.hypot(x - e.clientX, y - e.clientY) < 4) return r; } return [...r, at]; }); };
-  const tenths = (pts) => pts.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+  const roadPoint = (e) => { const s = core.current, at = s.mapSpot(e); if (!at) return; setAtPoint(null); setRoad((r) => { if (!r) return r; const last = r[r.length - 1]; if (last) { const [x, y] = s.onScreen(...last); if (Math.hypot(x - e.clientX, y - e.clientY) < 4) return r; } return [...r, bending(at)]; }); };
   const endRoad = () => { setRoad(null); setRingAt(null); setAtPoint(null); onto.current = null; };
-  const finishRoad = async () => { const pts = road, id = onto.current; if (!pts || pts.length < 2) return; if (id) { endRoad(); setBent({ id, pts: tenths(pts) }); await onUpdateRoad(id, { points: tenths(pts) }); return; } const made = { points: tenths(pts), style: roadStyle }; setSaved(made); endRoad(); try { const r = await onAddRoad(made); if (r?.id) setBent((b) => b || (live.current.road ? null : { id: r.id, pts: made.points })); } finally { setSaved(null); } }; // (its points stay in sight, to be put right)
+  const finishRoad = async () => { const pts = road, id = onto.current; if (!pts || pts.length < 2) return; if (id) { endRoad(); setBent({ id, pts: neatRoad(pts) }); await onUpdateRoad(id, { points: neatRoad(pts) }); return; } const made = { points: neatRoad(pts), style: roadStyle }; setSaved(made); endRoad(); try { const r = await onAddRoad(made); if (r?.id) setBent((b) => b || (live.current.road ? null : { id: r.id, pts: made.points })); } catch (err) { console.error(err); setRoad((r) => r || pts); toast({ title: 'The road was not saved', description: 'It is still here: press Finish to try again.', variant: 'destructive' }); } finally { setSaved(null); } }; // (its points stay in sight, to be put right)
   // a road that is there already: its points can be moved, and more of them put in
   const openRoad = (id) => { const r = roads.find((q) => q.id === id); endRoad(); setBent(r ? { id, pts: readPoints(r.points) } : null); };
   const pickRoad = (e) => {
     const s = core.current; let best = null, near = 14; const far = (p, a, b) => { const x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(p[0] - a[0] - x * t, p[1] - a[1] - y * t); };
     const at = s.mapSpot(e); if (!at) return; const one = s.onScreen(...at), two = s.onScreen(at[0] + 1, at[1]), px = Math.max(1e-3, Math.hypot(two[0] - one[0], two[1] - one[1])); // (how large a map unit looks there)
-    const half = Math.max(0.06 * s.built.near.grow, s.camera.position.distanceTo(s.controls.target) * 0.0021) * ((map.width || 800) / TABLE_WIDTH) * px;
+    const half = (roadWide(s.built.near.grow, s.camera.position.distanceTo(s.controls.target)) / 2) * ((map.width || 800) / TABLE_WIDTH) * px;
     for (const r of roads) { const l = roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight); for (let i = 1; i < l.length; i++) { const d = far(at, l[i - 1], l[i]) * px - half * (r.width || 1); if (d < near) { near = d; best = r.id; } } }
     openRoad(best);
   };
   const setPoints = (change) => (road ? setRoad((r) => r && change(r)) : setBent((b) => b && { ...b, pts: change(b.pts) }));
   // h: a point, or the place between two where another can be pulled out · → which point it is from now on
-  const movePoint = (h, e, begun) => { const at = core.current?.mapSpot(e); if (!at) return null; const i = h.i, add = h.between && !begun; setPoints((p) => (add ? [...p.slice(0, i), at, ...p.slice(i)] : p.map((q, k) => (k === i ? at : q)))); setAtPoint(i); return i; };
-  const dropPoint = () => { const { bent: b } = live.current; if (b) onUpdateRoad(b.id, { points: tenths(b.pts) }); };
-  const removePoint = (i) => { const pts = road || bent?.pts; if (i === null || !pts?.[i] || (bent && pts.length < 3)) return; const left = pts.filter((_, k) => k !== i); setPoints(() => left); setAtPoint(null); if (bent) onUpdateRoad(bent.id, { points: tenths(left) }); };
+  const movePoint = (h, e, begun) => { const at = core.current?.mapSpot(e); if (!at) return null; const i = h.i, add = h.between && !begun; setPoints((p) => (add ? [...p.slice(0, i), pulledPoint(p, i, at, straightWay), ...p.slice(i)] : p.map((q, k) => (k === i ? movedPoint(q, at) : q)))); setAtPoint(i); return i; };
+  const dropPoint = () => { const { bent: b } = live.current; if (b) onUpdateRoad(b.id, { points: neatRoad(b.pts) }); };
+  const bendRoad = (c, i, trying) => { if (!bent) return; const pts = curveRoad(bent.pts, c, i); setPoints(() => pts); if (!trying) onUpdateRoad(bent.id, { points: neatRoad(pts) }); };
+  const curveNext = (c) => { nextCurve.set(c); if (road) setRoad((r) => r && curveRoad(r, c)); };
+  const removePoint = (i) => { const pts = road || bent?.pts; if (i === null || !pts?.[i] || (bent && pts.length < 3)) return; const left = pts.filter((_, k) => k !== i); setPoints(() => left); setAtPoint(null); if (bent) onUpdateRoad(bent.id, { points: neatRoad(left) }); };
   Object.assign(live.current, { road, bent, roadPoint, pickRoad, finishRoad });
   const onRoads = tool === 'roads' && (!!road || !!bent);
   useEffect(() => {
@@ -796,7 +800,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       {brushing(tool) && <LandBrushPanel follow={follow} onFollow={setFollow} inEra={!!eraPaint} kind={tool} tabs={BRUSHES} onKind={pickTool} brush={brushes[tool]} onBrush={setBrush} across={across} boreNow={boreNow} units={units} peakKm={peakKm} wild={wild} onClearTrees={() => changeTrees((e) => e.clearTrees())} biomeSet={biomeSet} state={saver.state} locked={locked} onUnlock={onBaseMap}
         onRecolour={onPaintRecolour && (async (biomeId, lookup, toColor) => { await saver.done(); await onPaintRecolour({ biomeId, lookup, toColor }); setReload((n) => n + 1); })}
         canUndo={steps.undo} canRedo={steps.redo} onUndo={() => back('undo')} onRedo={() => back('redo')} onMiddle={inMiddle} onClose={() => setTool('pan')} />}
-      {tool === 'roads' && onAddRoad && <RoadDrawPanel draft={road} further={!!onto.current} style={roadStyle} onStyle={onRoadStyle} onStart={() => { setBent(null); setAtPoint(null); setRoad([]); }} onBack={() => setRoad((r) => r.slice(0, -1))} onFinish={finishRoad} onCancel={endRoad} open={bent?.id || null} onOpen={openRoad} points={bent?.pts.length || 0} chosen={atPoint} onRemovePoint={() => removePoint(atPoint)}
+      {tool === 'roads' && onAddRoad && <RoadDrawPanel draft={road} further={!!onto.current} style={roadStyle} onStyle={onRoadStyle} onStart={() => { setBent(null); setAtPoint(null); setRoad([]); }} onBack={() => setRoad((r) => r.slice(0, -1))} onFinish={finishRoad} onCancel={endRoad} open={bent?.id || null} onOpen={openRoad} way={bent?.pts || []} onBend={bendRoad} curve={nextCurve.shown} onCurve={curveNext} points={bent?.pts.length || 0} chosen={atPoint} onRemovePoint={() => removePoint(atPoint)}
         onFurther={() => { const b = bent; setBent(null); setAtPoint(null); onto.current = b.id; setRoad(b.pts); }} roads={roads} onUpdate={onUpdateRoad} onDelete={onDeleteRoad} onClose={() => setTool('pan')} />}
       {tool === 'measure' && <MeasurePanel measure={measure} peakKm={peakKm} onPeak={onPeak} kmPerUnit={kmPerUnit} units={units} onClose={() => setTool('pan')} className="top-16" />}
       <MapDock items={TOOLS.filter((t) => (t.id !== 'build' || onPlaceBuilding) && (t.id !== 'land' || onMapChange) && (t.id !== 'roads' || onAddRoad))} value={brushing(tool) ? 'land' : tool} onChange={(t) => pickTool(t === 'land' ? (brushing(tool) ? tool : load('gol-map3d-land', 'sculpt')) : t)} />

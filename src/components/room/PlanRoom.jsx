@@ -32,6 +32,7 @@ import { ROOF_KEYS, lookOver, roofOver } from '@/lib/room/sharedRoof';
 import { farChanged, itemsHere, toDecor, toItems, unknown } from '@/lib/room/planSync';
 import { rulersInRoom } from '@/lib/room/rulers';
 import { sideOf } from '@/lib/room/surfaces';
+import { coatsOf, setCoats } from '@/lib/room/outerWalls';
 import { seaLand } from '@/lib/room/sail';
 import { createView } from '@/lib/room/views';
 import WeatherFields from '@/components/room/WeatherFields';
@@ -39,6 +40,7 @@ import WeatherFields from '@/components/room/WeatherFields';
 const field = 'mt-1 w-full rounded-md border border-white/20 bg-slate-900 px-2 py-1.5 text-white';
 const newId = () => Math.random().toString(36).slice(2, 9);
 const NONE = [], SIZE = 'plan', ARR = 'arr-'; // ARR: the far end of stairs on another floor, shown here but not kept on this floor
+const anyWall = (plan, id) => { for (const f of plan.floors) { const w = f.walls.find((q) => q.id === id); if (w) return w; } return null; };
 const LOOK = [...PLAN_COLOURS, ...['finish', 'ceil', 'shape', 'arc', 'turned'].map((k) => [k])]; // what a ready-made look changes; the light, the view and the writing stay
 const isArr = (id) => String(id).startsWith(ARR);
 const roomName = (r) => r?.name || 'Unnamed room';
@@ -111,27 +113,30 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
       const w = list[i], out = [w], on = (q) => q && !out.includes(q) && solid(q) && fenced(q) === fenced(w) && (!S.open || house(q) === house(w)) && q.segs.length === 1 && q.segs[0].n[0] * w.segs[0].n[0] + q.segs[0].n[1] * w.segs[0].n[1] > 0.999; if (w.segs.length === 1) for (const step of [1, -1]) for (let k = i + step; on(list[(k + list.length) % list.length]); k += step) out.push(list[(k + list.length) % list.length]);
       const n = w.normal(w.len / 2), ids = out.map((q) => q.w.id).sort(); return { id: ids.join(), ids, name: `${fenced(w) ? 'Fence or low wall' : 'Wall'}, ${sideOf(n[0], n[1])}`, high: highAt(w), outside: outside(w), fence: fenced(w) ? { style: w.w.style, at: stand(w) } : null, free: S.open && !house(w), edges: out.flatMap((q) => q.segs.map((e) => [e.A, e.B].map((p) => [p[0] + e.n[0] * 0.015, p[1] + e.n[1] * 0.015]))) };
     };
-    const styleOf = (id) => floor.walls.find((w) => w.id === id)?.style, made = (s, out) => (out ? (s?.finish === 'glass' || s?.dash === 'glass' ? 'glass' : s?.outer || '') : null) ?? (s?.finish || (s?.dash === 'glass' ? 'glass' : s?.dash === 'rough' ? 'rock' : ''));
+    const outer = (r) => ({ id: r.ids.join(), ids: r.ids, name: r.label, outside: true, fence: null, free: false, edges: null }); // a wall seen from outside, wherever in the building it is
+    const styleOf = (id) => anyWall(plan, id)?.style, made = (s, out) => (out ? (s?.finish === 'glass' || s?.dash === 'glass' ? 'glass' : s?.outer || '') : null) ?? (s?.finish || (s?.dash === 'glass' ? 'glass' : s?.dash === 'rough' ? 'rock' : ''));
     return {
       choices: (wall) => (!wall.outside ? [['', FINISHES]] : [['Walls', [...OUTER_WALLS, ['glass', 'Greenhouse glass']]], ...(wall.free ? [['Fences and low walls', FENCES.map((f) => [`fence:${f.key}`, f.key ? f.label : 'Low wall like the building’s'])]] : [])]), pick: (id) => { if (!brush.current) picked.current = id; },
-      get picked() { for (const l of picked.current ? all : []) for (let i = 0; i < l.length; i++) if (solid(l[i]) && picked.current.split(',').includes(l[i].w.id)) return run(l, i); return null; },
+      get picked() { for (const l of picked.current ? all : []) for (let i = 0; i < l.length; i++) if (solid(l[i]) && picked.current.split(',').includes(l[i].w.id)) return run(l, i); const far = picked.current && live?.ship.facade?.walls.of.get(picked.current.split(',')[0]); return far ? outer(far) : null; },
       at: (ray) => { const o = ray.ray.origin, d = ray.ray.direction; let best = null; all.forEach((l) => l.forEach((w, i) => { if (solid(w)) for (const e of w.segs) { const into = d.x * e.n[0] + d.z * e.n[1]; if (into > -1e-4) continue; const far = ((e.A[0] - o.x) * e.n[0] + (e.A[1] - o.z) * e.n[1]) / into; if (far <= 0 || far > (best?.far ?? Infinity)) continue; const x = o.x + d.x * far, y = o.y + d.y * far, z = o.z + d.z * far, u = (x - e.A[0]) * e.d[0] + (z - e.A[1]) * e.d[1]; if (y > 0 && y < highAt(w) && u > -0.01 && u < Math.hypot(e.B[0] - e.A[0], e.B[1] - e.A[1]) + 0.01) best = { far, l, i }; } })); return best && { ...run(best.l, best.i), far: best.far }; },
       near: (x, z, nx, nz) => { let best = null; all.forEach((l) => l.forEach((w, i) => { if (solid(w) && !fenced(w)) for (const e of w.segs) { if (Math.abs(e.n[0] * nx + e.n[1] * nz) < 0.9) continue; const u = (x - e.A[0]) * e.d[0] + (z - e.A[1]) * e.d[1], far = Math.abs((x - e.A[0]) * e.n[0] + (z - e.A[1]) * e.n[1]) + Math.max(0, -u, u - Math.hypot(e.B[0] - e.A[0], e.B[1] - e.A[1])); if (far < (best?.far ?? 0.5)) best = { far, l, i }; } })); return best && run(best.l, best.i); },
-      styleOf,
+      styleOf, outer,
       of: (wall) => { const kinds = [...new Set(wall.ids.map((id) => made(styleOf(id), wall.outside)))]; return kinds.length > 1 ? '?' : kinds[0]; },
       own: () => [...new Set(all.flat().filter((w) => solid(w) && !fenced(w) && !S.open && w.w.style?.finish).map((w) => w.w.id))],
     };
-  }, [S, floor, type]);
+  }, [S, floor, type, plan, live]);
   // what a wall seen from outside becomes: another material, or a fence
   const outsideStyle = (was, to) => { const { finish, ...s } = was || {}, keep = finish && finish !== 'glass' ? { finish } : {}; if (to.startsWith('fence:')) return { ...s, ...keep, ...FENCE_STYLE, fence: to.slice(6), fh: 0, outer: '' }; return { ...s, ...(to === 'glass' ? { finish: 'glass' } : keep), dash: s.dash === 'glass' ? 'solid' : s.dash, outer: to === 'glass' ? '' : to }; };
   // changes: [[a wall, what it is to be made of, or the whole of its style]] → how they were
   const putWalls = (changes) => {
-    const list = changes.map(([id, to]) => { const w = floor.walls.find((q) => q.id === id), was = w?.style; if (!w) return null; let style = to; if (typeof to === 'string') { style = { ...was }; delete style.finish; if (to) style.finish = to; if ((style.dash === 'glass' && to !== 'glass') || (style.dash === 'rough' && to !== 'rock')) style.dash = 'solid'; } return [w, style, was]; }).filter(Boolean);
+    const list = changes.map(([id, to]) => { const w = anyWall(plan, id), was = w?.style; if (!w) return null; let style = to; if (typeof to === 'string') { style = { ...was }; delete style.finish; if (to) style.finish = to; if ((style.dash === 'glass' && to !== 'glass') || (style.dash === 'rough' && to !== 'rock')) style.dash = 'solid'; } return [w, style, was]; }).filter(Boolean);
     if (!list.length || !edit(() => { for (const [w, style] of list) w.style = style; return () => { for (const [w, , was] of list) w.style = was; }; })) return null;
     return list.map(([w, , was]) => [w.id, was || {}]);
   };
+  // the paint on the outside of the building: every room it is seen from shows the same
+  const [, painted] = useState(0), coat = { skin: coatsOf(plan), save: (next) => { if (!edit(() => setCoats(plan, next), true)) return false; painted((n) => n + 1); return true; } };
   const fences = useMemo(() => floor.walls.filter((w) => isFence(w.style) && S?.loops.some((l) => l.walls.some((q) => q.w.id === w.id))), [S, floor]);
-  const walls = wallTool && Object.assign(Object.create(Object.getPrototypeOf(wallTool), Object.getOwnPropertyDescriptors(wallTool)), { usual: FINISHES.find(([k]) => k === design.finish)?.[1] || 'Plaster', room: design.finish, put: (changes, wall) => { const was = putWalls(wall?.outside ? changes.map(([id, to]) => [id, typeof to === 'string' ? outsideStyle(floor.walls.find((w) => w.id === id)?.style, to) : to]) : changes); if (was) { again(false); brush.current = true; } return was; } });
+  const walls = wallTool && Object.assign(Object.create(Object.getPrototypeOf(wallTool), Object.getOwnPropertyDescriptors(wallTool)), { usual: FINISHES.find(([k]) => k === design.finish)?.[1] || 'Plaster', room: design.finish, put: (changes, wall) => { const was = putWalls(wall?.outside ? changes.map(([id, to]) => [id, typeof to === 'string' ? outsideStyle(anyWall(plan, id)?.style, to) : to]) : changes); if (was) { again(false); brush.current = true; } return was; } });
   // ── doors and windows: the plan's own, so they change on the 2D plan as well ──
   const [doorTool, setDoorTool] = useState(false), [doorKind, setDoorKind] = useState('door'), [doorCopy, setDoorCopy] = useState(null) /* one to put in again: see copyOpening */, [pick, setPick] = useState(null), [said, setSaid] = useState(''), past = useRef([]), future = useRef([]);
   useEffect(() => { past.current = []; future.current = []; paintLog.current.past.length = paintLog.current.future.length = 0; }, [plan]); // changed somewhere else: earlier steps would take that back out
@@ -232,7 +237,7 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
   return (<>
     {linked && <DoorLinkDialog world={world} map={map} plan={plan} at={{ ...linking, o: linked }} apply={relink} onGo={(l) => { setLinking(null); cross(l, linking.id); }} onClose={() => setLinking(null)} />}
     <RoomFrame key={berth ? `${shape}${out}` : `${shape}`} ref={frame} name={roomName(room)} subtitle={[map.name, many && floor.name].filter(Boolean).join(' · ')} label={`${roomName(room)} in ${map.name}. Use the Go to menu to go to other rooms, and Edit room to furnish it.`} spot={{ key: 'gol-plan-spot', id: room.id }}
-      owner={{ world: sky ? undefined : world.id, universe: world.universe_id }} place={{ theme: 'plan', look: 'plan', size: SIZE, scope: 'world', looks: NONE }} make={make} settingsOpen={stay.current} paintOpen={brush.current} walls={walls} paintLog={paintLog.current} onRoom={(r) => { if (r) stay.current = brush.current = false; setLive(r); }}
+      owner={{ world: sky ? undefined : world.id, universe: world.universe_id }} place={{ theme: 'plan', look: 'plan', size: SIZE, scope: 'world', looks: NONE }} make={make} settingsOpen={stay.current} paintOpen={brush.current} walls={walls} coat={coat} paintLog={paintLog.current} onRoom={(r) => { if (r) stay.current = brush.current = false; setLive(r); }}
       stations={stations} design={full2} look={{ glass: design.paper, text: design.ink, main: design.screens, accent: design.accent, titles: design.font_title, words: design.font_text }} onDesign={change} onAct={onAct} special={special} menuExtra={live?.ship.front !== live?.ship.home ? 'The window' : 'Where you came in'}
       cover={cover.current} plot={plot} tool={{ label: 'Doors', icon: DoorOpen, title: 'Put doors, archways and windows in the walls, or move them. They change on the 2D floorplan too.', hint: 'Click a wall to put one in · drag a door along its wall, or a window anywhere on it · drag anywhere else to look around', open: doorTool, onOpen: (on) => { setDoorTool(on); if (!on) { setPick(null); setDoorCopy(null); setSaid(''); } },
         render: (close, style, r) => <OpeningsPanel room={r} leads={linkOf(opening, room.id)} home={type} kind={doorKind} onKind={(k) => { setDoorCopy(null); setDoorKind(k); }} copy={doorCopy} opening={opening || null} M={S.M} H={S.H} act={doors} steps={[past.current.length, future.current.length]} say={said} onSay={setSaid} onClose={close} style={style} /> }}

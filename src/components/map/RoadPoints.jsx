@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 
-// The points of a road on the 3D map: drag one to move it, drag a small dot between two to bend the road there.
+// The points of a road on the 3D map: drag one to move it, drag a small dot between two to curve the road there.
 //   handles: [{ key, i, at, between }] · tags: where the map looks for what it has to place (key → element) · chosen: the point touched last
 //   onMove(handle, event, begun) → the point that is being moved now · onDrop(): it was let go
 export default function RoadPoints({ handles, tags, chosen, drawing, onChoose, onMove, onDrop, onRemove, onFinish, onWheel }) {
@@ -10,7 +10,7 @@ export default function RoadPoints({ handles, tags, chosen, drawing, onChoose, o
   const up = (e) => { const d = drag.current; if (!d || d.id !== e.pointerId) return; drag.current = null; if (d.begun) onDrop(); };
   return handles.map((h) => (
     <button key={h.key} type="button" data-road-point ref={(n) => { if (n) tags.current.set(h.key, n); else tags.current.delete(h.key); }} className="group pointer-events-auto absolute left-0 top-0 touch-none" style={{ visibility: 'hidden', width: 0, height: 0, zIndex: h.between ? 1 : 2, cursor: h.between ? 'copy' : 'move' }}
-      aria-label={h.between ? `Bend the road between points ${h.i} and ${h.i + 1}` : `Point ${h.i + 1} of the road`} title={h.between ? 'Drag to bend the road here' : drawing ? 'Drag to move · double-click to finish' : 'Drag to move · right-click to remove'}
+      aria-label={h.between ? `Curve the road between points ${h.i} and ${h.i + 1}` : `Point ${h.i + 1} of the road`} title={h.between ? 'Drag to curve the road here' : drawing ? 'Drag to move · double-click to finish' : 'Drag to move · right-click to remove'}
       onPointerDown={(e) => down(e, h)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={onWheel}
       onDoubleClick={(e) => { e.stopPropagation(); if (drawing) onFinish(); }} onContextMenu={(e) => { e.preventDefault(); if (!h.between) onRemove(h.i); }}
       onKeyDown={(e) => { if (!h.between && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); e.stopPropagation(); onRemove(h.i); } }}>

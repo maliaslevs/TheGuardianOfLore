@@ -28,7 +28,7 @@ if (process.env.GOL_SEED) { // a larger library to try it on
 
 let one = null, two = null;
 try {
-  one = await begin('one', PORT); let l = await one.win('launcher/index.html'); ok(program ? 'the launcher starts without internet' : 'the launcher finds the update', await l.until(`return document.getElementById('news').textContent.includes('${program ? 'offline' : '99.0.0'}')`), await l.run("return document.getElementById('news').textContent")); await l.run("document.getElementById('open').click()");
+  one = await begin('one', PORT); let l = await one.win('launcher/index.html'); ok(program ? 'the launcher starts without internet' : 'the launcher finds the update', await l.until(`return document.getElementById('news').textContent.includes('${program ? 'offline' : '98.0.0'}')`), await l.run("return document.getElementById('news').textContent")); await l.run("document.getElementById('open').click()");
   let w = await one.win('guardian.localhost/'); ok('the app opens', await w.until("return document.body.innerText.includes('universe')")); let left = 0; for (let i = 0; i < 40 && left !== 1; i++) { await wait(200); left = (await one.targets()).length; } ok('the launcher makes way', left === 1, `${left} windows`);
   const made = await w.run(`${ask} const up=async(name,blob)=>(await(await fetch('/api/upload?name='+encodeURIComponent(name),{method:'POST',headers:{'x-guardian':'1'},body:blob})).json()).url;
     const c=document.createElement('canvas');c.width=c.height=64;c.getContext('2d').fillRect(9,9,20,20); const png=await up('Kart é.png',await new Promise(r=>c.toBlob(r))), big=await up('big.wav',new Blob([new Uint8Array(12e6).map((_,i)=>i%251)])), svg=await up('x.svg',new Blob(['<svg xmlns="http://www.w3.org/2000/svg"/>']));
@@ -49,7 +49,7 @@ try {
 
   await one.stop(); one = await begin('one', PORT); l = await one.win('launcher/index.html'); ok('still there after closing', await l.until("return /universe/.test(document.getElementById('library').textContent)")); if (!program) { // (the finished program asks the real GitHub only)
   await l.until("return !document.getElementById('update').hidden"); ok('what is new', (await l.run("return document.getElementById('notes').textContent")) === 'Dragons'); if (process.env.GOL_SHOTS) await l.shot(`${process.env.GOL_SHOTS}/update.png`);
-  await l.run("document.getElementById('update').click()"); ok('the update goes in', await l.until("return document.getElementById('version').textContent==='99.0.0'"), await l.run("return document.getElementById('news').textContent")); ok('  after a safety copy', await l.run("return (await guardian.state()).copies.some((c)=>c.name.includes('before update'))"));
+  await l.run("document.getElementById('update').click()"); ok('the update goes in', await l.until("return document.getElementById('version').textContent==='98.0.0'"), await l.run("return document.getElementById('news').textContent")); ok('  after a safety copy', await l.run("return (await guardian.state()).copies.some((c)=>c.name.includes('before update'))"));
   await l.run("document.getElementById('open').click()"); w = await one.win('guardian.localhost/'); ok('and is what opens', (await w.until("return document.querySelector('meta[name=made]')?.content")) === '99'); }
   else { await l.run("document.getElementById('open').click()"); w = await one.win('guardian.localhost/'); }
   ok('with the worlds in it', await w.until("return document.body.innerText.includes('The Quiet Deep')")); if (process.env.GOL_SHOTS) await w.shot(`${process.env.GOL_SHOTS}/updated.png`);

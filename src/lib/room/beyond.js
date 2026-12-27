@@ -106,7 +106,7 @@ export function roofsOf(plan, type, { bare, rooms, at, base, tex }) {
     const { pos, col } = outOf(rooms, part, [dx, dz], base); if (!pos.length) continue;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2)); g.computeVertexNormals(); boxUv(g, k === 'roof' ? 0.9 : 2.4);
     const m = k === 'glass' && type !== 'ship' ? windowGlass({ solid: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, map: k === 'roof' ? tex.roof() : k === 'walls' ? tex.wall() : null }); if (k === 'roof') m.color.set(r.colours.roof).multiplyScalar(1.25); if (k === 'glass' && type === 'ship') m.color.set('#efe6d2'); mats[k] = m;
-    const mesh = new THREE.Mesh(g, m); mesh.name = 'beyond'; mesh.castShadow = mesh.receiveShadow = true; mesh.userData.world = true; group.add(mesh);
+    const mesh = new THREE.Mesh(g, m); mesh.name = 'beyond'; mesh.castShadow = mesh.receiveShadow = true; mesh.userData.world = true; if (k === 'walls') mesh.userData.facade = true; /* (gables: painted with the wall below them) */ group.add(mesh);
   }
   return { group, mats };
 }

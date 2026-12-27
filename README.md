@@ -75,7 +75,9 @@ The Windows and Linux versions are built and packaged, but haven't been tried on
 
 The launcher looks for a new version each time it opens. When there is one, choose **Install update**. It copies your library first, and you can go back to the version you had.
 
-Versions 1.0.0 and 1.0.1 can't update themselves. Install the newest version over them once; your worlds stay where they are.
+The first versions were numbered 1.0.X. They are now called 0.0.X, because the app is still early: 1.0.8 is 0.0.8, and 0.0.9 comes after it. A launcher you installed before 0.0.9 still shows the old numbers. It updates as usual; to see the new ones, install the newest version over it once. Your worlds stay where they are.
+
+Versions 0.0.0 and 0.0.1 (then 1.0.0 and 1.0.1) can't update themselves. Install the newest version over them once.
 
 ## Your worlds stay yours
 

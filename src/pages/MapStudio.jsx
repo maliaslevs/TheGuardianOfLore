@@ -2076,7 +2076,7 @@ function MapStudio() {
                 vehicleIcon: VEHICLE_ICONS[vehicle] || '🐎', speed: VEHICLE_SPEEDS[vehicle] || 0.3,
                 editing: roadsMode, tool: roadTool,
                 selectedRoadId, onSelectRoad: setSelectedRoadId,
-                onRoadEdit: (rid, pts) => roadsData.updateRoad(rid, { points: pts }),
+                onRoadEdit: (rid, pts, trying) => roadsData.updateRoad(rid, { points: pts }, trying),
                 drawStyle: roadStyle, followTerrain, onToggleFollow: () => setFollowTerrain(v => !v),
                 onRoadDrawn: async (pts) => {
                   const rec = await roadsData.addRoad({ points: pts, style: roadStyle });

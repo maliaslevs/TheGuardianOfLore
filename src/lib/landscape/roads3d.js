@@ -7,6 +7,8 @@ import { hash } from './land';
 //   layer: what they are put into · drawn(x, z): how high the ground lies there as it is drawn · waterAt(x, z): how high the water is, or null
 //   Lengths are table units; WIDE is what a road of width 1 measures (from afar it is drawn wider, to stay in sight).
 const WIDE = 0.12, ACROSS = [-1, -0.64, 0, 0.64, 1], MOST = 3600, { max, min, hypot } = Math;
+// How wide a road of width 1 is drawn: its true width near by. From further off it would be a thread that nobody finds on pale ground, so it stays a good few dots wide.
+export const roadWide = (grow, dist) => max(WIDE * grow, min(dist * 0.011, 0.1 + dist * 0.0036));
 export const SPANS = { dirt: 1, paved: 1.12, sea: 1.1, canal: 1.15 };
 
 // Seamless pictures: across the road from left to right, along it from top to bottom. (No anisotropy: at the size of a walker it frays every edge.)
@@ -14,14 +16,14 @@ const canvas = (w, h, draw) => { const c = document.createElement('canvas'); c.w
 const specks = (x, w, h, n, dark, light, size = 3) => { for (let i = 0; i < n; i++) { const px = hash(i, 3) * w, py = hash(i, 7) * h, s = 0.6 + hash(i, 11) * size; x.fillStyle = i % 2 ? dark : light; for (const o of [-h, 0, h]) { x.beginPath(); x.ellipse(px, py + o, s, s * 0.7, hash(i, 13) * 3, 0, 7); x.fill(); } } };
 const PICTURES = {
   dirt: () => canvas(128, 256, (x, w, h) => {
-    x.fillStyle = '#d8bd8a'; x.fillRect(0, 0, w, h); const g = x.createLinearGradient(0, 0, w, 0); for (const [at, c] of [[0, 'rgba(100,78,46,.9)'], [0.13, 'rgba(110,86,50,.6)'], [0.22, 'rgba(120,95,60,0)'], [0.31, 'rgba(96,72,42,.42)'], [0.4, 'rgba(120,95,60,0)'], [0.6, 'rgba(120,95,60,0)'], [0.69, 'rgba(96,72,42,.42)'], [0.78, 'rgba(120,95,60,0)'], [0.87, 'rgba(110,86,50,.6)'], [1, 'rgba(92,72,42,.95)']]) g.addColorStop(at, c); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#d8bd8a'; x.fillRect(0, 0, w, h); const g = x.createLinearGradient(0, 0, w, 0); for (const [at, c] of [[0, 'rgba(88,68,40,.95)'], [0.12, 'rgba(98,75,43,.74)'], [0.2, 'rgba(120,95,60,0)'], [0.31, 'rgba(96,72,42,.42)'], [0.4, 'rgba(120,95,60,0)'], [0.6, 'rgba(120,95,60,0)'], [0.69, 'rgba(96,72,42,.42)'], [0.8, 'rgba(120,95,60,0)'], [0.88, 'rgba(98,75,43,.74)'], [1, 'rgba(84,64,38,.97)']]) g.addColorStop(at, c); x.fillStyle = g; x.fillRect(0, 0, w, h);
     specks(x, w, h, 520, 'rgba(84,62,34,.28)', 'rgba(240,222,180,.3)');
     x.globalCompositeOperation = 'destination-out'; const edge = (y) => 3 + Math.sin((y / h) * 6.283 * 3) * 1.6 + Math.sin((y / h) * 6.283 * 7 + 1) * 1.4; for (let y = 0; y < h; y++) { const e = edge(y), f = edge((y + 90) % h); x.fillStyle = '#000'; x.fillRect(0, y, e, 1); x.fillRect(w - f, y, f, 1); }
   }),
   paved: () => canvas(128, 256, (x, w, h) => {
     x.fillStyle = '#6f695f'; x.fillRect(0, 0, w, h); const rows = 16, rh = h / rows;
     for (let j = 0; j < rows; j++) for (let i = -1; i < 6; i++) { const cw = (w - 24) / 5, px = 12 + (i + (j % 2) * 0.5) * cw, k = 172 + hash(i, j) * 44, a = max(12, px + 1), b = min(w - 12, px + cw - 1); if (b - a < 3) continue; x.fillStyle = `rgb(${k},${k - 6},${k - 20})`; x.beginPath(); x.roundRect(a, j * rh + 1, b - a, rh - 2, 4); x.fill(); }
-    for (let j = 0; j < 8; j++) for (const px of [0, w - 11]) { const k = 128 + hash(j, px) * 30; x.fillStyle = `rgb(${k},${k - 4},${k - 12})`; x.fillRect(px, (j * h) / 8 + 1, 11, h / 8 - 2); }
+    for (let j = 0; j < 8; j++) for (const px of [0, w - 11]) { const k = 88 + hash(j, px) * 26; x.fillStyle = `rgb(${k},${k - 4},${k - 12})`; x.fillRect(px, (j * h) / 8 + 1, 11, h / 8 - 2); }
     specks(x, w, h, 200, 'rgba(60,54,44,.14)', 'rgba(255,250,235,.14)', 2);
   }),
   sea: () => canvas(64, 256, (x, w, h) => { x.fillStyle = 'rgba(238,248,255,.92)'; x.beginPath(); x.roundRect(w * 0.2, h * 0.16, w * 0.6, h * 0.68, w * 0.3); x.fill(); }),
@@ -45,7 +47,7 @@ export function createRoads({ layer, drawn, waterAt }) {
     const O = [spot.x, drawn(spot.x, spot.z), spot.z]; // (everything is measured from where the eye looks: so far from the middle of the map, a step on foot would otherwise be lost in the rounding)
     const heap = (k) => (heaps[k] ||= { v: [], uv: [], rim: [], top: [] });
     for (const r of list) {
-      const style = SPANS[r.style] ? r.style : 'dirt', half = (max(WIDE * grow, dist * 0.0042) * SPANS[style] * (r.width || 1)) / 2, wide = half * 2, away = (p) => max(dist, hypot(p[0] - spot.x, p[1] - spot.z)), over = style === 'dirt' || style === 'paved'; if (r.bends.pts.length < 2) continue;
+      const style = SPANS[r.style] ? r.style : 'dirt', half = (roadWide(grow, dist) * SPANS[style] * (Number(r.width) || 1)) / 2, wide = half * 2, away = (p) => max(dist, hypot(p[0] - spot.x, p[1] - spot.z)), over = style === 'dirt' || style === 'paved'; if (r.bends.pts.length < 2) continue;
       const line = []; let left = MOST;
       for (let i = 0; i < r.bends.pts.length - 1; i++) { // every point it was drawn with is one of these
         const a = r.bends.pts[i], b = r.bends.pts[i + 1], L = hypot(b[0] - a[0], b[1] - a[1]); let t = 0;
@@ -89,7 +91,7 @@ export function createRoads({ layer, drawn, waterAt }) {
   return {
     build, get any() { return list.length > 0 || meshes.length > 0; },
     // roads: [{ points: [[x, z], …], style, width }]
-    set(roads) { list = roads.map((r) => ({ ...r, bends: roadBends(r.points, ROAD_STYLES[r.style]?.straight) })); },
+    set(roads) { list = roads.map((r) => ({ ...r, bends: roadBends(r.points, ROAD_STYLES[r.style]?.straight) })).filter((r) => r.bends.pts.length > 1 && ![r.bends.into || [], r.bends.out || []].flat(2).some((v) => !Number.isFinite(v))); }, // (one that is damaged must not take the others with it)
     // how high the boards of a bridge lie there, or null
     deck(x, z) { let y = null; for (const [a, b, ya, yb, half] of spans) { const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz || 1e-12, t = max(0, min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l)); if (hypot(x - a[0] - dx * t, z - a[1] - dz * t) < half) y = max(y ?? -9, ya + (yb - ya) * t); } return y; },
     get meshes() { return meshes; },

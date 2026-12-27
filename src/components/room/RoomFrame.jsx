@@ -17,6 +17,7 @@ import { startRoom } from '@/lib/room/engine';
 import { getDetail, plainerThan, setDetail, useDetail } from '@/lib/detailSetting';
 import { DETAIL } from '@/components/DetailSetting';
 import { createSurfaces } from '@/lib/room/surfaces';
+import { isOutside } from '@/lib/room/outerWalls';
 import { placesOf, takePlace } from '@/lib/room/furniture';
 import { docLine } from '@/lib/docKinds';
 import { byShelf } from '@/lib/room/shelf';
@@ -47,6 +48,7 @@ const canOpen = (d) => !!d && d.kind !== 'sheet' && (d.kind === 'written' || !!d
 export const panel = { background: 'rgba(8,14,24,0.86)', border: '1px solid rgba(255,255,255,0.16)', color: '#eef6ff' };
 export const btn = 'flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium backdrop-blur-md transition hover:brightness-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white';
 
+const sameSkin = (a, b) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every((q) => b[q] && JSON.stringify(a[q]) === JSON.stringify(b[q])); };
 const NONE = [], NO_PAINT = {}, FULL = 60000; // letters of settings; a record can hold about 100,000
 const shelfLine = (s, on) => (s?.docs?.length > on ? { ...s, stat: `${s.stat} · the newest ${on} stand here, all are in the list` } : s);
 
@@ -54,7 +56,7 @@ const shelfLine = (s, on) => (s?.docs?.length > on ? { ...s, stat: `${s.stat} ·
 // its screens, the Go to menu, colours, and the way back to Classic view.
 //   stations: [{ id, title, stat, to? (opens on the computer), act?, near? (works without walking there), lines, kind, docs? (books that open by themselves) }]
 //   place: { theme, look, size, scope, looks: [[look, label]] } which room this is, for its decor
-//   settingsOpen, paintOpen: begin with that tab open · walls, paintLog: see PaintPanel
+//   settingsOpen, paintOpen: begin with that tab open · walls, paintLog: see PaintPanel · coat: { skin, save(skin) → false when there is no space } the paint on the outside of the building (see outerWalls.js)
 //   special(item) → { title, stat, run(frame) }: what a piece with a lore card, or stairs, does · back: { label, title } in place of Classic view
 //   links: [{ label, icon, title, run }] other pages, at the foot of the Go to menu · night, onNight(): day or night outside
 //   air: { out: what is outside, and for a room of a floorplan type, floor, open }, for how it sounds
@@ -73,7 +75,7 @@ export default forwardRef(function RoomFrame(props, ref) {
   return <Room key={level} ref={ref} was={was.current} leave={leave} {...props} />;
 });
 
-const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, label, spot, place, make, stations: given, design, look, onDesign, colours, air, links, night, onNight, clock, timed, wakes = true, menuExtra, folds = false, settingsOpen, paintOpen, walls, paintLog, onRoom, canBack, classicTitle, onClassic, onAct, special, back, onWorld, onBackTo, onNoGraphics, onUsed, tool, plot, owner, cover: coverNow, folk, children }, ref) {
+const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, label, spot, place, make, stations: given, design, look, onDesign, colours, air, links, night, onNight, clock, timed, wakes = true, menuExtra, folds = false, settingsOpen, paintOpen, walls, coat, paintLog, onRoom, canBack, classicTitle, onClassic, onAct, special, back, onWorld, onBackTo, onNoGraphics, onUsed, tool, plot, owner, cover: coverNow, folk, children }, ref) {
   const cover = was?.cover || coverNow, [heavy, setHeavy] = useState(null); // heavy: the level to suggest, as it is slow here
   const navigate = useNavigate();
   const canvasRef = useRef(null), room = useRef(null), pc = useRef(null);
@@ -162,9 +164,13 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
   const quiet = useMemo(() => stations.filter((s) => !s.quiet), [stations]);
   const paintKey = useMemo(() => JSON.stringify({ ...design, decor: 0, others: 0, shelf_rows: 0, skin: 0 }), [design]); // moving a chair doesn't repaint the room
   useEffect(() => { room.current?.setDesign(designRef.current); }, [paintKey, ready]);
-  const skin = design.skin?.[place.look], skinKey = JSON.stringify(skin || {});
-  useEffect(() => { room.current?.surfaces.set(designRef.current); }, [skinKey, ready]);
-  const saveSkin = (next) => { // what was painted on pieces no longer here is let go
+  const skin = design.skin?.[place.look], skinKey = JSON.stringify(skin || {}), coatKey = JSON.stringify(coat?.skin || {}), coats = useRef(null); coats.current = coat?.skin;
+  useEffect(() => { room.current?.surfaces.set(designRef.current, coats.current); }, [skinKey, coatKey, ready]);
+  const saveSkin = (all) => { // the outside of the building is kept in its plan, the rest with the room
+    const is = (out) => Object.fromEntries(Object.entries(all).filter(([k, v]) => isOutside(k) === out && (!out || Object.keys(v).length))), next = is(false), out = is(true), had = coat?.skin || NO_PAINT, moved = !!coat && !sameSkin(out, had);
+    if (moved && coat.save(out) === false) return false; if (sameSkin(next, skin || NO_PAINT)) return true; if (saveInside(next) !== false) return true; if (moved) coat.save(had); return false;
+  };
+  const saveInside = (next) => { // what was painted on pieces no longer here is let go
     const D = room.current?.decor, all = { ...design.skin }, mine = Object.fromEntries(Object.entries(next).filter(([k, v]) => { const id = k.split('/')[0]; return Object.keys(v).length && (!id || id === '*' || id.startsWith('own:') || D?.has(id)); })); if (Object.keys(mine).length) all[place.look] = mine; else delete all[place.look];
     const patch = { skin: Object.keys(all).length ? all : undefined }; if (JSON.stringify(mine).length > skinKey.length && JSON.stringify({ ...design, ...patch }).length > FULL) return false; return onDesign(patch) !== false;
   };
@@ -311,7 +317,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
         {edit === 'room' && colours(() => toEdit(null), { ...panel, background: 'rgba(8,14,24,0.93)' }, () => brush(), allLamps)}
         {tooling && ready && room.current && tool?.render(() => toEdit(null), { ...panel, background: 'rgba(8,14,24,0.93)' }, room.current)}
         {edit === 'plot' && ready && plot?.render?.(() => toEdit(null), { ...panel, background: 'rgba(8,14,24,0.93)' }, api)}
-        {painting && ready && room.current && <PaintPanel walls={walls} rails={rails} log={paintLog || logs.paint} surfaces={room.current.surfaces} skin={skin || NO_PAINT} first={first} onSave={saveSkin} onOver={setSurface} onClose={() => toEdit(null)} style={{ ...panel, background: 'rgba(8,14,24,0.93)' }} />}
+        {painting && ready && room.current && <PaintPanel walls={walls} rails={rails} log={paintLog || logs.paint} surfaces={room.current.surfaces} skin={coat ? { ...skin, ...coat.skin } : skin || NO_PAINT} first={first} onSave={saveSkin} onOver={setSurface} onClose={() => toEdit(null)} style={{ ...panel, background: 'rgba(8,14,24,0.93)' }} />}
         {decorating && ready && room.current && <DecorPanel key={casting ? 'people' : 'decor'} cast={casting} decor={room.current.decor} items={decor} skin={skin || NO_PAINT} design={design} theme={place.theme} sections={stations} docs={docs} people={people} home={whose} first={first} onPaint={brush} onBanner={onDesign} others={others} onSave={saveDecor} onOver={setPiece} log={logs.decor} onClose={() => toEdit(null)} style={{ ...panel, background: 'rgba(8,14,24,0.93)' }} />}
         </EditTabs.Provider>
         <div className="contents" style={edit ? { visibility: 'hidden' } : undefined} inert={edit ? '' : undefined}>{children}</div>

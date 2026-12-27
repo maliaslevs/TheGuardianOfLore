@@ -1,6 +1,4 @@
-- The Lore Librarian reads the documents you ask about, opens others it needs, and can change documents and spreadsheets: you approve each change, and can undo it. PDFs get a list of what to correct.
-- The Librarian warns you when an AI is too small for your question, and AI Settings has advice on which one to use.
-- Clocks run properly in years very far from zero.
-- Roads go exactly through the points you click, have clean edges in 3D, cross water on bridges, and can be reshaped point by point on the 3D map.
-- Working harbors: towns by the water have fishers, dockworkers and trading ships at their docks.
-- Railings, fences and low walls stop at the wall they meet, so their posts no longer show in the room behind it.
+- New version numbers: 1.0.X is now called 0.0.X, because the app is still early. This is 0.0.9, and it follows 1.0.8. If your launcher still shows it as 1.0.9, install the newest version over it once to see the new numbers.
+- Paint any outside wall you can see from a yard, a balcony or a window, one at a time or all together.
+- Roads, canals and sea lanes can curve: a Curve slider for a whole road or a single point, from sharp corners to one sweeping curve, on the flat map and in 3D.
+- Roads show on the 3D map from any distance, load again by themselves after a hiccup, and a new one that can't be saved stays on screen.

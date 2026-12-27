@@ -6,7 +6,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { Library, ME } from '../main/library.js';
-import { SHELL, Updates, newer } from '../main/updates.js';
+import { SHELL, Updates, counted, newer } from '../main/updates.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gol-')); let bad = 0;
 const ok = (what, is) => { console.log(is ? 'ok  ' : 'BAD ', what); if (!is) bad += 1; };
@@ -40,6 +40,7 @@ let rel = null; const srv = http.createServer((q, s) => { if (q.url === '/repos/
 const release = (v, zip = app(v), more = {}) => { rel = { version: v, shell: 1, file: 'app.zip', size: zip.length, sha256: createHash('sha256').update(zip).digest('hex'), notes: 'New things', zip, ...more }; };
 const bundled = path.join(dir, 'content'); fs.mkdirSync(bundled); for (const [n, d] of [['index.html', 'x'], ['version.json', '{"version":"1.0.0","shell":1}']]) fs.writeFileSync(path.join(bundled, n), d);
 const kept = {}, settings = { get: (k) => kept[k], set: (k, v) => { kept[k] = v; } }, make = (more) => new Updates({ bundled, dir: path.join(dir, 'versions'), repo: 'test/downloads', get: fetch, api: at, pages: at, settings, ...more }), up = make();
+ok('0.0.9 comes after 1.0.8', counted('0.0.9') === '1.0.9' && newer(counted('0.0.9'), '1.0.8') && newer(counted('0.0.10'), counted('0.0.9')) && newer(counted('1.0.0'), counted('0.9.9')));
 ok('versions compare as numbers', newer('1.10.0', '1.9.9') && !newer('1.0.0', '1.0.0') && !newer('1.9.0', '2.0.0'));
 ok('nowhere to look', (await make({ repo: null }).check()).state === 'nowhere' && (await up.check()).state === 'nowhere'); ok('offline', (await make({ api: 'http://127.0.0.1:9' }).check()).state === 'offline');
 release('1.0.0'); ok('nothing newer', (await up.check()).state === 'latest'); release('0.9.0'); ok('never older', (await up.check()).state === 'latest');

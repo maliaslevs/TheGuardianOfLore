@@ -12,7 +12,7 @@
 // finish / paint: the wall's own material and colour in 3D ('' = as its room's look)
 // outer: what its outside, or a courtyard's wall, is made of ('' = as the building's)
 // fence / fh: the kind of fence and its height in metres, where dash is 'fence' (lib/fences.js)
-export const DEFAULT_WALL_STYLE = { color: '#2d2722', dash: 'solid', width: 1, finish: '', paint: '', outer: '', fence: '', fh: 0, auto: '' }; // auto: what a dock gave it (see docks.js)
+export const DEFAULT_WALL_STYLE = { color: '#2d2722', dash: 'solid', width: 1, finish: '', paint: '', outer: '', fence: '', fh: 0, auto: '', coat: '' }; // auto: what a dock gave it (see docks.js) · coat: the paint on its outside (see room/outerWalls.js)
 const NODE_EPS = 1e-3;   // nodes this close are the same node
 const ON_WALL = 0.03;    // a node this close to a wall joins it
 const uid = () => Math.random().toString(36).slice(2, 9);

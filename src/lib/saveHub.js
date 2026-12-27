@@ -51,6 +51,11 @@ export async function sendSteadily(run, twice = true) {
   } finally { out -= 1; touched(); }
 }
 
+// Reads something, and again when the server is busy or can't be reached for a moment: a map opens a great many things at once, and must not lack one of them for that.
+export async function readSteadily(run) {
+  for (let i = 0; ; i++) try { return await run(); } catch (err) { const s = statusOf(err); if (i >= WAITS.length || (s && ![408, 429, 500, 502, 503, 504].includes(s))) throw err; await wait(WAITS[i] * (0.8 + Math.random() * 0.4)); }
+}
+
 // The changes to one record go out in the order they were made, so an older one sent again never lands on a newer one.
 const inLine = (keys, run) => {
   const mine = Promise.all(keys.map((k) => lines.get(k))).then(run), done = mine.catch(() => {});
@@ -70,6 +75,9 @@ export function steady(entities) {
       update: (id, data) => careful(name, [of(id)], () => raw().update(id, data), true, /Part$/.test(name) || Object.keys(data || {}).join() === 'preview_url'),
       delete: (id) => careful(name, [of(id)], () => raw().delete(id), 'gone'),
       bulkUpdate: (list) => careful(name, [...new Set(list.map((d) => of(d.id)))], () => raw().bulkUpdate(list)),
+      list: (...a) => readSteadily(() => raw().list(...a)),
+      filter: (...a) => readSteadily(() => raw().filter(...a)),
+      get: (...a) => readSteadily(() => raw().get(...a)),
       create: (data) => sendSteadily(() => raw().create(data), false),
       bulkCreate: (list) => sendSteadily(() => raw().bulkCreate(list), false),
       deleteMany: (q) => careful(name, any, () => raw().deleteMany(q)),

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X, Undo2, Mountain } from 'lucide-react';
-import { roadD, roadLook, ROAD_STYLES } from '@/lib/roadPath';
+import { curveRoad, movedPoint, neatRoad, onRoad, pulledPoint, roadBends, roadCurve, roadD, roadLook, ROAD_STYLES } from '@/lib/roadPath';
+import RoadCurve, { useNextCurve } from '@/components/map/RoadCurve';
 import { parseList } from '@/hooks/useRoads';
 
 const pts = (r) => { try { const p = JSON.parse(r.points || '[]'); return Array.isArray(p) ? p : []; } catch { return []; } };
@@ -25,6 +26,9 @@ export default function RoadsOverlay({
   const [draft, setDraft] = useState([]); // drawing: committed points
   const [hover, setHover] = useState(null);
   const [drag, setDrag] = useState(null); // { id, index, pts }
+  const held = useRef(null); // the same, up to date between two drawings
+  const [picked, setPicked] = useState(null); // the point of the selected road touched last
+  const next = useNextCurve(drawStyle);
   const [tick, setTick] = useState(0);
   const pathEls = useRef({});
 
@@ -39,6 +43,7 @@ export default function RoadsOverlay({
   }, [animate]);
 
   useEffect(() => { if (tool !== 'draw') { setDraft([]); setHover(null); } }, [tool]);
+  useEffect(() => { setPicked(null); }, [selectedRoadId, tool]);
 
   const toMap = (e) => {
     const r = svgRef.current.getBoundingClientRect();
@@ -58,10 +63,11 @@ export default function RoadsOverlay({
       return [...d, ...add];
     });
   };
+  const curved = (list) => (next.own === null ? list : curveRoad(list, next.own)); // the road being drawn, as curved as asked for
   const finishDraw = () => {
     // a double-click adds the same point twice; drop near-duplicates
     const clean = draft.filter((p, i) => i === 0 || Math.hypot(p[0] - draft[i - 1][0], p[1] - draft[i - 1][1]) > 0.8);
-    if (clean.length >= 2) onRoadDrawn?.(clean);
+    if (clean.length >= 2) onRoadDrawn?.(curved(clean));
     setDraft([]);
   };
 
@@ -85,21 +91,22 @@ export default function RoadsOverlay({
   const startDrag = (e, id, index, list) => {
     e.stopPropagation(); e.preventDefault();
     if (e.button !== 0) return;
-    setDrag({ id, index, pts: list, moved: false });
+    setPicked(index); held.current = { id, index, pts: list, moved: false }; setDrag(held.current);
   };
   useEffect(() => {
     if (!drag) return undefined;
     const move = (e) => {
       const p = snap(toMap(e));
-      setDrag((d) => d && { ...d, moved: true, pts: d.pts.map((q, i) => (i === d.index ? [r1(p[0]), r1(p[1])] : q)) });
+      const d = held.current; if (!d) return;
+      held.current = { ...d, moved: true, pts: d.pts.map((q, i) => (i === d.index ? movedPoint(q, [r1(p[0]), r1(p[1])]) : q)) }; setDrag(held.current);
     };
-    const up = () => setDrag((d) => { if (d?.moved) onRoadEdit?.(d.id, d.pts); return null; });
+    const up = () => { const d = held.current; held.current = null; setDrag(null); if (d?.moved) onRoadEdit?.(d.id, d.pts); };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
   }, [!!drag, zoom]);
 
-  const removePoint = (road, list, i) => { if (list.length > 2) onRoadEdit?.(road.id, list.filter((_, k) => k !== i)); };
+  const removePoint = (road, list, i) => { if (list.length > 2) onRoadEdit?.(road.id, list.filter((_, k) => k !== i)); setPicked(null); };
 
   const roadPts = (r) => (drag?.id === r.id ? drag.pts : pts(r));
   const routeByRoad = new Map();
@@ -111,7 +118,9 @@ export default function RoadsOverlay({
   const k = 1 / Math.max(1, zoom * 0.6); // lines thin out a little as you zoom in
   const sel = roads.find((r) => r.id === selectedRoadId);
   const selPts = sel ? roadPts(sel) : [];
-  const live = tool === 'draw' && draft.length ? [...draft, ...(hover ? [hover] : [])] : null;
+  const live = tool === 'draw' && draft.length ? curved([...draft, ...(hover ? [hover] : [])]) : null;
+  const selStraight = !!ROAD_STYLES[sel?.style]?.straight, inner = picked !== null && picked > 0 && picked < selPts.length - 1;
+  const bendTo = (c, i, trying) => onRoadEdit?.(sel.id, neatRoad(curveRoad(selPts, c, i)), trying);
   const hit = editing && tool !== 'draw';
   const picking = tool === 'pick';
 
@@ -198,18 +207,18 @@ export default function RoadsOverlay({
         {editing && tool === 'select' && sel && selPts.length >= 2 && (
           <g>
             {selPts.slice(0, -1).map((p, i) => {
-              const q = selPts[i + 1], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+              const q = selPts[i + 1], way = roadBends(selPts, selStraight), [mx, my] = way.pts.length === selPts.length ? onRoad(way, i, 0.5) : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
               if (Math.hypot(q[0] - p[0], q[1] - p[1]) * zoom < 18) return null; // too short to need a bend handle
               return (
                 <circle key={`m${i}`} cx={mx} cy={my} r={3.5 / zoom} fill="rgba(17,24,39,0.75)" stroke="#fde047" strokeWidth={1 / zoom}
                   style={{ pointerEvents: 'all', cursor: 'copy' }}
-                  onPointerDown={(e) => startDrag(e, sel.id, i + 1, [...selPts.slice(0, i + 1), [r1(mx), r1(my)], ...selPts.slice(i + 1)])}>
-                  <title>Drag to add a bend here</title>
+                  onPointerDown={(e) => startDrag(e, sel.id, i + 1, [...selPts.slice(0, i + 1), pulledPoint(selPts, i + 1, [r1(mx), r1(my)], selStraight), ...selPts.slice(i + 1)])}>
+                  <title>Drag to curve the road here</title>
                 </circle>
               );
             })}
             {selPts.map((p, i) => (
-              <circle key={`v${i}`} cx={p[0]} cy={p[1]} r={(i === 0 || i === selPts.length - 1 ? 5 : 4) / zoom} fill="#ffffff" stroke="#111827" strokeWidth={1.5 / zoom}
+              <circle key={`v${i}`} cx={p[0]} cy={p[1]} r={(i === 0 || i === selPts.length - 1 ? 5 : 4) / zoom} fill={picked === i ? '#fde047' : '#ffffff'} stroke="#111827" strokeWidth={1.5 / zoom}
                 style={{ pointerEvents: 'all', cursor: 'move' }}
                 onPointerDown={(e) => startDrag(e, sel.id, i, selPts)}
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); removePoint(sel, selPts, i); }}>
@@ -227,7 +236,7 @@ export default function RoadsOverlay({
           onWheel={panHandlers.onWheel} />
       )}
       {editing && barTarget && createPortal(
-        <div className="absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full px-3 py-1 text-xs"
+        <div className="absolute left-1/2 top-3 z-20 flex w-max max-w-[calc(100%-13rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl px-3 py-1 text-xs"
           style={{ background: 'rgba(10,10,20,0.85)', color: 'rgba(230,235,245,0.95)' }} onMouseDown={(e) => e.stopPropagation()}>
           {tool === 'draw' ? (
             <>
@@ -237,6 +246,7 @@ export default function RoadsOverlay({
                 style={followTerrain ? { background: 'rgba(34,211,238,0.25)', color: '#a5f3fc' } : { color: 'rgba(230,235,245,0.6)' }}>
                 <Mountain className="h-3 w-3" /> Follow terrain
               </button>}
+              <RoadCurve compact value={next.shown} onChange={next.set} />
               <button onClick={() => setDraft((d) => d.slice(0, -1))} disabled={!draft.length} className="rounded-full p-0.5 hover:bg-white/20 disabled:opacity-30" title="Undo last point"><Undo2 className="h-3 w-3" /></button>
               <button onClick={finishDraw} disabled={draft.length < 2} className="rounded-full p-0.5 hover:bg-white/20 disabled:opacity-30" title="Finish road"><Check className="h-3 w-3" /></button>
               <button onClick={() => { setDraft([]); onCancelDraw?.(); }} className="rounded-full p-0.5 hover:bg-white/20" title="Cancel"><X className="h-3 w-3" /></button>
@@ -248,7 +258,9 @@ export default function RoadsOverlay({
             </>
           ) : sel ? (
             <>
-              <span>Editing <b>{sel.name || 'road'}</b> · drag points, drag a dot on the road to add a bend, right-click removes</span>
+              <span>Editing <b>{sel.name || 'road'}</b> · drag a point to move it, a small dot to curve the road · right-click removes</span>
+              {selPts.length > 2 && <RoadCurve compact label="Whole road" value={roadCurve(selPts, selStraight)} onChange={(c) => bendTo(c, null, true)} onDone={(c) => bendTo(c, null)} />}
+              {inner && <RoadCurve compact label="This point" value={roadCurve(selPts, selStraight, picked)} onChange={(c) => bendTo(c, picked, true)} onDone={(c) => bendTo(c, picked)} />}
               <button onClick={() => onSelectRoad?.(null)} className="rounded-full p-0.5 hover:bg-white/20" title="Done"><X className="h-3 w-3" /></button>
             </>
           ) : (

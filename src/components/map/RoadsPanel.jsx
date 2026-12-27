@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { PenLine, Trash2, ChevronDown, ChevronRight, Plus, Sparkles, MousePointerClick, Route as RouteIcon } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import EraRangeFields from '@/components/map/EraRangeFields';
-import { ROAD_STYLES } from '@/lib/roadPath';
+import { curveRoad, roadCurve, roadLine, ROAD_STYLES } from '@/lib/roadPath';
+import RoadCurve from '@/components/map/RoadCurve';
 import { parseList } from '@/hooks/useRoads';
 import { formatDistance } from '@/lib/mapScale';
 import TradeRoutesToggle from '@/components/map/TradeRoutesToggle';
@@ -14,7 +15,7 @@ export const ROUTE_COLORS = ['#f59e0b', '#ef4444', '#3b82f6', '#22c55e', '#a855f
 
 const roadLength = (r, kmPerUnit) => {
   try {
-    const p = JSON.parse(r.points || '[]');
+    const p = roadLine(JSON.parse(r.points || '[]'), ROAD_STYLES[r.style]?.straight); // (as it curves)
     let d = 0;
     for (let i = 1; i < p.length; i++) d += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
     return d * (kmPerUnit || 0);
@@ -73,7 +74,7 @@ export default function RoadsPanel({
         <div className="space-y-1">
           {roads.map((r) => {
             const open = openRoad === r.id;
-            const len = roadLength(r, kmPerUnit);
+            const len = roadLength(r, kmPerUnit), way = parseList(r.points);
             return (
               <div key={r.id} className="rounded" style={selectedRoadId === r.id ? { background: 'hsl(var(--muted))', boxShadow: 'inset 2px 0 0 hsl(var(--primary))' } : {}}>
                 <div className="flex items-center gap-1">
@@ -99,6 +100,11 @@ export default function RoadsPanel({
                       <input type="range" min={0.5} max={3} step={0.1} value={r.width || 1}
                         onChange={(e) => onUpdateRoad(r.id, { width: Number(e.target.value) })} className="w-full accent-[hsl(var(--primary))]" />
                     </label>
+                    <div className="text-[11px]" style={muted}>
+                      <RoadCurve value={roadCurve(way, ROAD_STYLES[r.style]?.straight)} disabled={way.length < 3}
+                        onChange={(c) => onUpdateRoad(r.id, { points: curveRoad(way, c) }, true)} onDone={(c) => onUpdateRoad(r.id, { points: curveRoad(way, c) })} />
+                      {way.length < 3 && <p>Select it and drag the dot in its middle on the map to curve it.</p>}
+                    </div>
                     {eras.length > 0 && (
                       <EraRangeFields eras={eras} fromId={r.founded_era_id} untilId={r.until_era_id} fromLabel="Built" untilLabel="Gone"
                         onChange={({ from, until }) => onUpdateRoad(r.id, { founded_era_id: from, until_era_id: until })} />

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { base44 } from '@/api/base44Client';
+import { toast } from '@/components/ui/use-toast';
 
 const parseList = (s) => { try { const v = s ? JSON.parse(s) : []; return Array.isArray(v) ? v : []; } catch { return []; } };
 
@@ -12,12 +13,14 @@ export default function useRoads(worldId, mapId, existsIn, eraId) {
   useEffect(() => {
     setRoads([]); setRoutes([]);
     if (!worldId || !mapId) return;
-    let cancelled = false;
-    Promise.all([
-      base44.entities.Road.filter({ world_id: worldId, map_id: mapId }),
-      base44.entities.TradeRoute.filter({ world_id: worldId, map_id: mapId }),
-    ]).then(([r, t]) => { if (!cancelled) { setRoads(r); setRoutes(t); } }).catch((err) => console.error(err));
-    return () => { cancelled = true; };
+    // each for itself, and until it is there: a map without its roads looks as if they were lost
+    let cancelled = false, told = false; const waits = new Set();
+    const read = (entity, put) => entity.filter({ world_id: worldId, map_id: mapId }).then((l) => { if (!cancelled) put((made) => [...l, ...made.filter((m) => !l.some((r) => r.id === m.id))]); }, (err) => { // (made: drawn meanwhile)
+      console.error(err); if (cancelled) return; const t = setTimeout(() => { waits.delete(t); read(entity, put); }, 12000); waits.add(t);
+      if (!told) { told = true; toast({ title: 'The roads of this map have not loaded yet', description: 'The server did not answer. They are safe, and it is tried again by itself.' }); }
+    });
+    read(base44.entities.Road, setRoads); read(base44.entities.TradeRoute, setRoutes);
+    return () => { cancelled = true; waits.forEach(clearTimeout); };
   }, [worldId, mapId]);
 
   const inEra = (x) => !existsIn || existsIn(x.founded_era_id, x.until_era_id, eraId);
@@ -33,9 +36,10 @@ export default function useRoads(worldId, mapId, existsIn, eraId) {
     setRoads((prev) => [...prev, rec]);
     return rec;
   };
-  const updateRoad = async (id, patch) => {
+  const updateRoad = async (id, patch, trying = false) => { // trying: only shown for now, not saved yet
     const p = patch.points ? { ...patch, points: JSON.stringify(patch.points) } : patch;
     setRoads((prev) => prev.map((r) => (r.id === id ? { ...r, ...p } : r)));
+    if (trying) return;
     await base44.entities.Road.update(id, p);
   };
   const deleteRoad = async (id) => {
