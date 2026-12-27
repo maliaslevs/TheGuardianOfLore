@@ -205,7 +205,7 @@ export default function CharacterViewport({ appearance, assets = [], className =
       <div ref={mountRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" />
       <button type="button" aria-pressed={close} onClick={() => { setClose(!close); ctx.current?.see(!close); }}
         className="absolute bottom-2 left-3 inline-flex items-center gap-1.5 rounded-md border border-border bg-background/80 px-2 py-1 text-xs text-foreground hover:bg-muted">{close ? 'Whole body' : 'Face'}</button>
-      <p className="pointer-events-none absolute bottom-2 right-3 ml-3 rounded bg-background/70 px-2 py-0.5 text-right text-[11px] text-muted-foreground">{posing ? 'Pull a dot to move that part · pick a part to turn it · drag beside it to look round' : `Drag to rotate · scroll to zoom${onPickPart ? ' · click a body part to edit it' : ''}`}</p>
+      <p className="pointer-events-none absolute bottom-2 right-3 ml-3 hidden rounded sm:block bg-background/70 px-2 py-0.5 text-right text-[11px] text-muted-foreground">{posing ? 'Pull a dot to move that part · pick a part to turn it · drag beside it to look round' : `Drag to rotate · scroll to zoom${onPickPart ? ' · click a body part to edit it' : ''}`}</p>
       {failed.length > 0 && (
         <p className="absolute bottom-12 left-3 rounded bg-destructive px-2 py-1 text-xs text-destructive-foreground">Couldn't load: {failed.join(', ')}</p>
       )}

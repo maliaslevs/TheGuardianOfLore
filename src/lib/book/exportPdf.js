@@ -1,4 +1,4 @@
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, PDFHexString, rgb } from 'pdf-lib';
 import { parsePage } from '@/lib/pdfDocs';
 import { layoutBook } from './layout';
 import { designPictures, paintPage } from './paint';
@@ -61,5 +61,26 @@ export async function bookPdf(doc, { dpi = 300, bleed = 0, marks = false, spread
     await new Promise((r) => setTimeout(r)); // let the page breathe between sheets
   }
   canvas.width = 0;
+  if (layout.chapters.length) addOutline(pdf, layout.chapters, (page) => sheets.findIndex((s) => s.includes(page)));
   return pdf.save();
+}
+
+// The chapters in the PDF reader's own sidebar; those of a part go under it.
+function addOutline(pdf, chapters, sheetOf) {
+  const { context } = pdf, root = context.nextRef(), top = [];
+  let part = null;
+  for (const c of chapters) {
+    const it = { ref: context.nextRef(), kids: [], title: c.label ? `${c.label}${/\s/.test(c.label) ? ':' : '.'} ${c.title}` : c.title, page: pdf.getPage(Math.max(0, sheetOf(c.page))).ref };
+    if (c.part) part = it;
+    (part && !c.part ? part.kids : top).push(it);
+  }
+  const put = (list, parent) => list.forEach((it, i) => {
+    context.assign(it.ref, context.obj({ Title: PDFHexString.fromText(it.title), Parent: parent, Dest: [it.page, 'Fit'],
+      ...(i ? { Prev: list[i - 1].ref } : {}), ...(i < list.length - 1 ? { Next: list[i + 1].ref } : {}),
+      ...(it.kids.length ? { First: it.kids[0].ref, Last: it.kids[it.kids.length - 1].ref, Count: it.kids.length } : {}) }));
+    put(it.kids, it.ref);
+  });
+  put(top, root);
+  context.assign(root, context.obj({ Type: 'Outlines', First: top[0].ref, Last: top[top.length - 1].ref, Count: chapters.length }));
+  pdf.catalog.set(context.obj('Outlines'), root);
 }

@@ -15,8 +15,8 @@ export async function documentBook(doc, series = '') {
 }
 
 async function written(doc) {
-  const ps = parsePage(doc.page_settings), body = await readLong(doc, 'body'), [layout, pics] = await Promise.all([layoutBook({ body, ps }), designPictures(ps)]), { W, H } = layout.geo, v = `${doc.updated_date || ''}`, look = bookOf(ps), bare = (!look.paper || /^#f{6}$/i.test(look.paper)) && !look.bg_url; // bare: no paper of its own, so it is printed on the book's
-  const said = (i) => layout.pages[i].items.filter((x) => x.t === 'text').map((x) => x.text).join(' ');
+  const ps = parsePage(doc.page_settings), body = await readLong(doc, 'body'), [layout, pics] = await Promise.all([layoutBook({ body, ps }), designPictures(ps)]), { W, H } = layout.geo, v = `${doc.updated_date || ''}`, look = bookOf(ps), bare = (!look.paper || /^#f{6}$/i.test(look.paper)) && !look.bg_url && !look.paper_look && !Object.values(look.tints || {}).some((t) => t?.paper); // bare: no paper of its own, so it is printed on the book's
+  const said = (i) => layout.pages[i].items.filter((x) => x.t === 'text' || x.t === 'cap').map((x) => x.text).join(' ');
   const items = layout.pages.map((p, i) => ({ key: `p${i}`, title: p.opens && p.chapter ? p.chapter : `Page ${i + 1}`, page: i + 1, version: v, bare, say: () => said(i), paint: (c, S) => { const k = (S.W * sharp()) / W; c.width = Math.round(W * k); c.height = Math.round(H * k); const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); paintPage(x, { layout, ps, title: doc.title, index: i, pics }); } }));
   return { aspect: W / H, items, toc: layout.pages.flatMap((p, i) => (p.opens && p.chapter ? [{ key: `p${i}`, title: p.chapter, level: 0, page: i + 1 }] : [])), note: `${items.length} page${items.length === 1 ? '' : 's'}` };
 }

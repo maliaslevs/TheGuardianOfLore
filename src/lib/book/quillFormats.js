@@ -25,7 +25,13 @@ PageBreak.blotName = 'pagebreak';
 PageBreak.tagName = 'hr';
 PageBreak.className = 'page-break';
 
-Quill.register({ 'formats/image': WrapImage, 'formats/pagebreak': PageBreak }, true);
+// A chapter's title keeps an id (its colours and notes go with it when it moves
+// or is renamed) and may open a part of the book.
+const { Attributor, Scope } = Quill.import('parchment');
+const ChapterId = new Attributor.Attribute('chapter', 'data-chapter', { scope: Scope.BLOCK });
+const PartMark = new Attributor.Attribute('part', 'data-part', { scope: Scope.BLOCK });
+
+Quill.register({ 'formats/image': WrapImage, 'formats/pagebreak': PageBreak, 'formats/chapter': ChapterId, 'formats/part': PartMark }, true);
 Quill.import('ui/icons').pagebreak = '<svg viewBox="0 0 18 18"><path class="ql-stroke" d="M4 2v4h10V2M4 16v-4h10v4"/><path class="ql-stroke" stroke-dasharray="2 2" d="M1 9h16"/></svg>';
 
 export function insertPageBreak(quill) {

@@ -234,7 +234,7 @@ export async function seedTutorialUniverse() {
   const bid = `board:${board.id}`;
   const bcard = (c) => base44.entities.TimelineBoardCard.create({ board_id: bid, universe_id: uId, world_id: planet.id, ...c });
   await bcard({ kind: 'heading', title: 'Welcome to boards', x: 40, y: 40 });
-  await bcard({ kind: 'note', title: 'How boards work', body: 'Drag cards around, double-click an empty spot to add notes, pictures, maps, events, PDFs, tables or columns, and hover a card and drag its orange dot onto another card to draw an arrow (click an arrow to label it). Draw opens the pen tools; Theme changes the colours.', x: 40, y: 120 });
+  await bcard({ kind: 'note', title: 'How boards work', body: 'Drag cards around, double-click an empty spot to add notes, pictures, 3D figures to pose, maps, events, PDFs, tables or columns, and hover a card and drag its orange dot onto another card to draw an arrow (click an arrow to label it). Draw opens the pen tools; Theme changes the colours.', x: 40, y: 120 });
   const ac = await bcard({ kind: 'lore', lore_entry_id: aria.id, x: 400, y: 120 });
   const kc = await bcard({ kind: 'lore', lore_entry_id: kingdom.id, x: 760, y: 120 });
   await base44.entities.TimelineBoardLink.create({ board_id: bid, universe_id: uId, from_card_id: ac.id, to_card_id: kc.id, label: 'Trades in' });

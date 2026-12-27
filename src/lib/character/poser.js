@@ -92,7 +92,7 @@ export function createPoser({ scene, camera, el, orbit, rig, options, onPick, on
     if (drag.dot) { const w = cast(p).intersectPlane(drag.plane, V()); if (!w) return; const to = inside(w).add(drag.off); drag.dot.pull(pose, r, to, drag, { free, hold: drag.dot.id === 'pelvis' ? undefined : drag.height }); r.set(pose, { hold: r.height }); }
     else {
       let turn; if (drag.face) { const now = cast(p).intersectPlane(drag.plane, V())?.sub(drag.centre); if (!now) return; const a = drag.last; drag.sum += Math.atan2(V().crossVectors(a, now).dot(drag.axis), a.dot(now)); drag.last = now; turn = drag.sum; }
-      else { const { x, y } = drag.way, r0 = (0.033 * el.clientHeight) / (2 * Math.tan((camera.fov * PI) / 360)), ll = max(x * x + y * y, r0 * r0); /* (a ring seen from its side: never faster than that, wherever it is held) */ turn = ((p.x - drag.from.x) * x + (p.y - drag.from.y) * y) / ll; }
+      else { const { x, y } = drag.way, r0 = (0.033 * box().height) / (2 * Math.tan((camera.fov * PI) / 360)), ll = max(x * x + y * y, r0 * r0); /* (a ring seen from its side: never faster than that, wherever it is held) */ turn = ((p.x - drag.from.x) * x + (p.y - drag.from.y) * y) / ll; }
       const a = [...(pose.joints[drag.joint] || [0, 0, 0])]; a[drag.ring.i] = drag.was + turn; pose.joints[drag.joint] = free ? a : clampToLimits(drag.joint, a); r.set(pose, { hold: drag.joint === 'pelvis' ? null : drag.height });
     }
     onPose(copy(pose), false);
@@ -109,7 +109,7 @@ export function createPoser({ scene, camera, el, orbit, rig, options, onPick, on
     // every frame, before it is drawn
     update() {
       work(); root.visible = !!shown(); if (!root.visible) { if (over) { over = null; el.style.cursor = ''; } return; }
-      const { joint } = options(), k = (26 / Math.max(1, el.clientHeight)) * 2 * Math.tan((camera.fov * PI) / 360);
+      const { joint } = options(), k = (26 / Math.max(1, box().height)) * 2 * Math.tan((camera.fov * PI) / 360);
       for (const d of dots) { const on = joint === d.id, lit = (drag?.dot || over?.dot) === d; d.s.position.copy(place(d)).applyMatrix4(figure()); d.s.material.map = on ? pics.on : lit ? pics.over : pics.usual; d.s.scale.setScalar(k * (lit ? 1.2 : 1)); d.s.material.opacity = drag && drag.dot !== d ? 0.25 : 0.95; }
       lay(); for (const g of rings) { const lit = (drag?.ring || over?.ring) === g; g.m.material.opacity = drag ? (lit ? 1 : 0.15) : lit ? 1 : 0.7; if (lit) g.m.scale.multiplyScalar(1.03); }
     },

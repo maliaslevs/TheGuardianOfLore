@@ -2,7 +2,7 @@ import React from 'react';
 import BoardCanvas from '@/components/board/BoardCanvas';
 import { parseBoardTheme } from '@/lib/boardThemes';
 
-const KINDS = ['note', 'heading', 'lore', 'image', 'pdf', 'link', 'map', 'event', 'table', 'column'], BARE = { leather: 'cork', cloth: 'cork', stone: 'parchment', light: 'midnight' };
+const KINDS = ['note', 'heading', 'lore', 'image', 'figure', 'pdf', 'link', 'map', 'event', 'table', 'column'], BARE = { leather: 'cork', cloth: 'cork', stone: 'parchment', light: 'midnight' };
 
 // A planet's boards on the wall: cards held by pins, string between them. It
 // can be rearranged as it hangs.

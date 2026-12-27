@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 
-// The light characters are seen in: a warm lamp in front, a soft lilac one that fills the shadows, and a bright one behind
-// that draws an edge round them. → the lamp that casts shadows
-export function studioLights(scene, { env = 0.42 } = {}) {
+// The light characters are seen in: a gentle warm lamp in front, a soft lilac one that fills the shadows, and quieter ones behind
+// that draw an edge round them. → the lamp that casts shadows
+export function studioLights(scene, { env = 0.5 } = {}) {
   scene.environmentIntensity = env;
   const lamp = (color, power, at) => { const l = new THREE.DirectionalLight(color, power); l.position.set(...at); scene.add(l); return l; };
-  scene.add(new THREE.HemisphereLight('#fff1e6', '#7d6fa8', 0.75));
-  const key = lamp('#ffe3c8', 2.1, [2.1, 3.6, 3.6]); lamp('#c5c0ff', 0.75, [-3.2, 1.8, 2.6]); lamp('#fff4ea', 2.4, [-2.4, 3.2, -3.4]); lamp('#ffd9f0', 1.1, [3, 2, -3]);
-  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.normalBias = 0.012; key.shadow.bias = -0.0004; key.shadow.radius = 4;
+  scene.add(new THREE.HemisphereLight('#fff3ea', '#9a86a8', 0.85));
+  const key = lamp('#ffeadb', 1.75, [1.7, 3.1, 4]); lamp('#dcd6ff', 0.7, [-3.2, 1.6, 3]); lamp('#fff4ea', 1.7, [-2.4, 3.2, -3.4]); lamp('#ffdcee', 0.8, [3, 2, -3]);
+  key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.normalBias = 0.012; key.shadow.bias = -0.0004; key.shadow.radius = 7; key.shadow.intensity = 0.72;
   Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 2.4, bottom: -1.6 }); return key;
 }
 

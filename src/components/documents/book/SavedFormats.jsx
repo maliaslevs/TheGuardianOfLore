@@ -3,16 +3,14 @@ import { Save, Trash2, Loader2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { promptDialog, confirmDialog } from '@/lib/dialogs';
 import { toast } from '@/components/ui/use-toast';
+import { formatBook } from '@/lib/book/settings';
 
 const muted = { color: 'hsl(var(--muted-foreground))' };
 const fg = { color: 'hsl(var(--foreground))' };
 const border = { borderColor: 'hsl(var(--sidebar-border))' };
 
 // What a format keeps: how the pages and text look, not this document's own pictures, author or numbering.
-const formatOf = (ps) => {
-  const { pictures, author, num_from, ...book } = ps.book || {}; // eslint-disable-line no-unused-vars
-  return { ...ps, book };
-};
+const formatOf = (ps) => ({ ...ps, book: formatBook(ps.book || {}) });
 
 // Save the current page and text setup under a name, and use it on any document.
 export default function SavedFormats({ ps, onApply }) {
@@ -24,10 +22,13 @@ export default function SavedFormats({ ps, onApply }) {
     const name = await promptDialog({ title: 'Save this format', message: 'Name for the format:', defaultValue: 'My format', confirmLabel: 'Save' });
     if (!name?.trim()) return;
     setSaving(true);
-    const made = await base44.entities.DocumentFormat.create({ name: name.trim(), settings: JSON.stringify(formatOf(ps)) });
-    setFormats((f) => [...(f || []), made].sort((a, b) => a.name.localeCompare(b.name)));
-    setSaving(false);
-    toast({ title: `Saved “${made.name}”`, description: 'Use it on any document from Saved formats.' });
+    try {
+      const made = await base44.entities.DocumentFormat.create({ name: name.trim(), settings: JSON.stringify(formatOf(ps)) });
+      setFormats((f) => [...(f || []), made].sort((x, y) => x.name.localeCompare(y.name)));
+      toast({ title: `Saved “${made.name}”`, description: 'Use it on any document from Saved formats.' });
+    } catch (e) {
+      toast({ title: 'The format was not saved', description: e.message, variant: 'destructive' });
+    } finally { setSaving(false); }
   };
   const apply = (f) => { onApply(JSON.parse(f.settings)); toast({ title: `Used “${f.name}”` }); };
   const remove = async (f) => {

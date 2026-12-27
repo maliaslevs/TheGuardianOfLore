@@ -6,6 +6,7 @@ import { isStored, readLong, saveDoc } from '@/lib/longText';
 import { fetchBytes, openPdf, pdfText, parseAnnotations } from '@/lib/pdfDocs';
 import { parseLoreDate } from '@/lib/loreDates';
 import { tableText } from '@/components/board/BoardTable';
+import { castLine, readScene } from '@/lib/figures/scene';
 import { landformById } from '@/lib/landforms';
 import { parsePlan, buildingType, material, openingKind, floorLabel } from '@/lib/floorplan';
 import { itemDef, itemName } from '@/lib/floorplanItems';
@@ -207,6 +208,7 @@ export async function gatherKnowledge({ worldId, universeId, onProgress = () => 
     if (c.event_id) return `event “${events.find((e) => e.id === c.event_id)?.title || '?'}”`;
     if (c.document_id) return `document “${docs.find((x) => x.id === c.document_id)?.title || '?'}”`;
     if (c.map_id) return `map “${maps.find((m) => m.id === c.map_id)?.name || '?'}”`;
+    if (c.kind === 'figure') return `3D scene${clean(c.title) ? ` “${clean(c.title)}”` : ''} of ${castLine(readScene(c.scene_data), loreById) || 'nobody yet'}`;
     return `${c.kind} “${clean(c.title) || clean(stripHtml(c.body)).slice(0, 40) || 'untitled'}”`;
   };
   const boardText = (boardKey, name) => {

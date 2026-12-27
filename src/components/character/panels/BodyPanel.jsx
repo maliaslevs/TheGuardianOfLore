@@ -7,6 +7,8 @@ import { partDims, setPartValue, resetPart, copySide, editTargets } from '@/lib/
 import { kitsIn, listKits } from '@/lib/character/rig/partKits';
 import { curveOf } from '@/lib/character/body';
 import { downloadReferenceBody } from '@/lib/character/rig/exportRig';
+import { BODY_TYPES, FIGURES } from '@/lib/character/readyMade';
+import PictureTiles from '../controls/PictureTiles';
 import { FieldLabel } from '../controls/OptionChips';
 import ColorField from '../controls/ColorField';
 import RangeField from '../controls/RangeField';
@@ -109,6 +111,7 @@ export default function BodyPanel({ a, set, part, setPart, assets = [] }) {
   const [busy, setBusy] = useState(false), kind = RACE_PRESETS.find((p) => p.id === a.race), usual = kind?.patch.body || DEFAULT_APPEARANCE.body;
   const shape = a.shape;
   const setBody = (k, v) => set({ body: { ...a.body, [k]: v } });
+  const typed = (t) => ({ fat: t.fat, muscle: t.muscle, build: usual.build * t.build }), like = (b, t) => Object.keys(t).every((k) => Math.abs(b[k] - t[k]) < 0.015), c = curveOf(a), near = FIGURES.reduce((x, y) => (Math.abs(y.curve - c) < Math.abs(x.curve - c) ? y : x));
   const pick = (base) => setPart(isPaired(base) ? `${base}_${sideOf(part || '') || 'L'}` : base);
   const kits = listKits(offered(assets, shape));
   // every size back to what is usual for their species; colours and models of single parts stay
@@ -116,6 +119,8 @@ export default function BodyPanel({ a, set, part, setPart, assets = [] }) {
 
   return (
     <div className="space-y-5">
+      <PictureTiles label="Body type" cols={3} near="" a={a} options={BODY_TYPES} value={BODY_TYPES.find((t) => like(a.body, typed(t)))?.id} look={(t) => ({ hair: 'short', body: { ...DEFAULT_APPEARANCE.body, fat: t.fat, muscle: t.muscle, build: t.build, curve: near.curve } })} onChange={(_, t) => set({ body: { ...a.body, ...typed(t) } })} />
+      <PictureTiles label="Figure" cols={3} near="" a={a} options={FIGURES} value={near.id} look={(t) => ({ hair: 'short', body: { ...DEFAULT_APPEARANCE.body, curve: t.curve } })} onChange={(_, t) => setBody('curve', t.curve)} />
       <div className="space-y-3">
         <FieldLabel>Whole body</FieldLabel>
         <RangeField label="Height" value={a.body.height} min={Math.min(usual.height * 0.85, a.body.height)} max={Math.max(usual.height * 1.15, a.body.height)} format={(v) => `${pct(v / usual.height)} · ${(v * 1.75).toFixed(2)} m`} onChange={(v) => setBody('height', v)} />

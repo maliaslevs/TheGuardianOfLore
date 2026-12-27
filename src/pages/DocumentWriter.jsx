@@ -24,7 +24,9 @@ import { confirmDialog } from '@/lib/dialogs';
 import { insertPageBreak } from '@/lib/book/quillFormats';
 import { pictureCss } from '@/lib/book/pictures';
 import { pageGeometry } from '@/lib/book/layout';
-import { bookOf } from '@/lib/book/settings';
+import { bookOf, coloursFor, withFormat } from '@/lib/book/settings';
+import { newChapterId, withId } from '@/lib/book/chapters';
+import ChaptersPanel from '@/components/documents/book/ChaptersPanel';
 import PictureBar from '@/components/documents/book/PictureBar';
 import BookPages from '@/components/documents/book/BookPages';
 import BookDesignPanel from '@/components/documents/book/BookDesignPanel';
@@ -61,7 +63,13 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
   const [picVersion, setPicVersion] = useState(0);
   const [page, setCurrentPage] = useState(0);       // the clicked page in Pages
   const [decoration, setDecoration] = useState(null);
-  const [pageCount, setPageCount] = useState(0);
+  const [layout, setLayout] = useState(null);       // of the Pages view
+  const pageCount = layout?.pages.length || 0;
+  const [scope, setScope] = useState('book');       // what the colours are for
+  const [found, setFound] = useState(null);         // what was double-clicked on a page
+  const [before, setBefore] = useState(null);       // the text before chapters were last changed
+  const [writing, setWriting] = useState(-1);       // the chapter the cursor is in
+  const cursor = useRef(null), goingTo = useRef(null);
   const quillRef = useRef(null);
   const paperRef = useRef(null);
   const scrollRef = useRef(null);
@@ -147,6 +155,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
   const setPage = (patch) => setPs((p) => ({ ...p, ...(typeof patch === 'function' ? patch(p) : patch) }));
   const book = bookOf(ps);
   const geo = pageGeometry(ps);
+  const inks = coloursFor({ ...book, tints: { book: book.tints?.book } }, null, 0);
   const setSpread = (on) => {
     setPage((p) => ({ book: { ...(p.book || {}), spread: on } }));
     const room = (scrollRef.current?.clientWidth || 1200) - 64;
@@ -162,11 +171,64 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
     if (zoom > fits) { wasZoom.current ??= zoom; setZoom(fits); }
   }, [asking, view]);
   // the words picked out in the text, for the Librarian; going over to its panel keeps them
-  const pickOut = (range, _source, editor) => { if (range) setPassage(range.length > 2 ? editor.getText(range.index, range.length).trim() : ''); };
+  const pickOut = (range, _source, editor) => { if (range) {
+    setPassage(range.length > 2 ? editor.getText(range.index, range.length).trim() : '');
+    cursor.current = range;
+    const q = quillRef.current?.getEditor(); // which chapter that is in
+    let n = q?.getLeaf(range.index)[0]?.domNode, i = -1;
+    while (n && n.parentElement !== q.root) n = n.parentElement;
+    for (; n; n = n.previousElementSibling) if (n.nodeName === 'H1' && n.textContent.trim()) i++;
+    setWriting(i);
+  } };
   const moveDecoration = useCallback((id, patch) => setPs((p) => ({ ...p, book: { ...p.book, pictures: (p.book?.pictures || []).map((x) => (x.id === id ? { ...x, ...patch } : x)) } })), []);
-  const gotLayout = useCallback((l) => setPageCount(l.pages.length), []);
-  // a saved format: keeps this document's own pictures, author and numbering
-  const applyFormat = (f) => setPs((p) => ({ ...p, ...f, book: { ...(f.book || {}), pictures: p.book?.pictures || [], author: p.book?.author || '', num_from: p.book?.num_from || 1 } }));
+  const gotLayout = useCallback((l) => {
+    setLayout(l);
+    const go = goingTo.current;
+    if (go === null) return;
+    goingTo.current = null;
+    setTimeout(() => showPage(l.chapters[go]?.page ?? 0), 60);
+  }, []);
+  const showPage = (i) => { setCurrentPage(i); scrollRef.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  // Chapters: the text as a whole is changed, and can be put back until something is typed.
+  const changeText = (html, quiet) => { if (!quiet) setBefore(body); setPicture(null); setBody(html); };
+  const typed = (html, _delta, source) => { if (source === 'user') setBefore(null); setBody(html); };
+  const goToChapter = (i, section) => {
+    if (view === 'pages') { showPage(i < 0 ? 0 : layout?.chapters[i]?.page ?? 0); return; }
+    const root = quillRef.current?.getEditor().root, box = scrollRef.current;
+    if (!root || !box) return;
+    const kids = [...root.children], h = i < 0 ? kids[0] : kids.filter((n) => n.nodeName === 'H1' && n.textContent.trim())[i];
+    let to = h;
+    if (section !== undefined) for (let k = section, n = h?.nextElementSibling; n; n = n.nextElementSibling) if (n.nodeName === 'H2' && n.textContent.trim() && k-- === 0) { to = n; break; }
+    if (to) box.scrollTo({ top: box.scrollTop + to.getBoundingClientRect().top - box.getBoundingClientRect().top - 90, behavior: 'smooth' });
+    setWriting(i);
+  };
+  const splitHere = () => {
+    const q = quillRef.current?.getEditor();
+    if (!q) return;
+    const at = Math.min(cursor.current?.index ?? q.getLength() - 1, q.getLength() - 1), [, offset] = q.getLine(at), name = 'New chapter';
+    const Delta = q.getContents().constructor, d = new Delta().retain(at);
+    if (offset) d.insert('\n', q.getFormat(at).header ? { header: q.getFormat(at).header } : {});
+    q.updateContents(d.insert(name).insert('\n', { header: 1, chapter: newChapterId() }), 'user');
+    q.setSelection(at + (offset ? 1 : 0), name.length, 'user');
+  };
+  // the id of the chapter shown on the chosen page, made if it has none yet
+  const chapterIdHere = () => {
+    const all = layout?.chapters || [], i = Math.max(0, all.filter((c) => c.page <= page).length - 1);
+    if (all[i]?.id && all.filter((c) => c.id === all[i].id).length === 1) return all[i].id;
+    const { html, id } = withId(body, i);
+    if (html !== body) changeText(html, true);
+    if (all[i]) { all[i].id = id; layout.pages.forEach((p, k) => { if (k >= all[i].page && k < (all[i + 1]?.page ?? Infinity)) p.chapterId = id; }); } // until it is laid out again
+    return id;
+  };
+  const colourChapter = (i) => {
+    const { html } = withId(body, i);
+    if (html !== body) changeText(html, true);
+    setScope('chapter');
+    if (view === 'pages' && html === body) showPage(layout?.chapters[i]?.page ?? 0); else { goingTo.current = i; if (view !== 'pages') openView('pages'); }
+    setFound({ el: 'paper', n: Date.now() });
+  };
+  // a saved format: keeps this document's own pictures, author, numbering and chapters
+  const applyFormat = (f) => setPs((p) => ({ ...p, ...f, book: withFormat(p.book, f.book) }));
   // picture files dropped onto a page in Pages: uploaded and placed where they land
   const dropOnPage = async (e) => {
     const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('image/'));
@@ -178,7 +240,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
     setBusy(`Uploading ${files.length === 1 ? 'the picture' : `${files.length} pictures`}…`);
     try {
       const assets = await Promise.all(files.map((f) => uploadToLibrary(f, { world_id: worldId, universe_id: doc.universe_id || '' })));
-      const made = assets.map((a, i) => ({ id: newId(), url: a.url, x: Math.max(0, x - 0.15) + i * 0.03, y: Math.max(0, y - 0.1) + i * 0.03, w: 0.3, rot: 0, opacity: 1, behind: true, on: 'page', page: at }));
+      const made = assets.map((a, i) => ({ id: newId(), url: a.url, x: Math.max(0, x - 0.15) + i * 0.03, y: Math.max(0, y - 0.1) + i * 0.03, w: 0.3, rot: 0, opacity: 1, behind: true, wrap: true, on: 'page', page: at }));
       setPs((p) => ({ ...p, book: { ...(p.book || {}), pictures: [...(p.book?.pictures || []), ...made] } }));
       setCurrentPage(at);
       setDecoration(made[made.length - 1].id);
@@ -242,6 +304,9 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
             <SaveButton className="flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-xs font-medium hover:opacity-80" style={{ ...fg, ...border }} />
           </div>
 
+          <ChaptersPanel body={body} onBody={changeText} undo={before !== null} onUndo={() => { setBody(before); setBefore(null); }} ps={ps} setPage={setPage} layout={view === 'pages' ? layout : null}
+            current={view === 'pages' ? (layout?.chapters || []).filter((c) => c.page <= page).length - 1 : writing} onJump={goToChapter} onSplit={view === 'write' ? splitHere : null} onColour={colourChapter} />
+
           <div className="space-y-2">
             <p className="text-[11px] font-semibold uppercase tracking-wider" style={muted}>Page</p>
             <select value={ps.size} onChange={(e) => setPage({ size: e.target.value })} className={field} style={{ ...fg, ...border, background: 'hsl(var(--sidebar-background))' }}>
@@ -292,6 +357,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
 
           {view === 'pages' && (
             <BookDesignPanel ps={ps} setPage={setPage} page={page} pageCount={pageCount} selected={decoration} onSelect={setDecoration}
+              info={layout?.pages[page]} scope={scope} onScope={setScope} chapterId={chapterIdHere} found={found}
               meta={{ world_id: worldId, universe_id: doc.universe_id || '' }} />
           )}
 
@@ -340,16 +406,17 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
           <style>{wrapCss}</style>
           {view === 'pages' ? (
             <div className="px-8 pb-16 pt-6" onDragOver={(e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); }} onDrop={dropOnPage}>
-              <BookPages body={body} ps={ps} title={doc.title || ''} zoom={zoom} selected={decoration} onSelect={setDecoration} onPicture={moveDecoration} onPage={setCurrentPage} onLayout={gotLayout} />
+              <BookPages body={body} ps={ps} title={doc.title || ''} zoom={zoom} selected={decoration} onSelect={setDecoration} onPicture={moveDecoration} onPage={setCurrentPage} onLayout={gotLayout} onElement={(el) => setFound({ el, n: Date.now() })} />
             </div>
           ) : (
           <div className={`flex pb-16 pt-4 ${asking ? 'px-3' : 'px-8'}`}>
             <div ref={paperRef} className="relative mx-auto shrink-0" style={{ width: pageW }} onClick={clickPaper}>
-              <ReactQuill ref={quillRef} theme="snow" value={body} onChange={setBody} onChangeSelection={pickOut} modules={modules} placeholder="Start writing…"
+              <ReactQuill ref={quillRef} theme="snow" value={body} onChange={typed} onChangeSelection={pickOut} modules={modules} placeholder="Start writing…"
                 className={`written-doc${book.justify ? ' book-justify' : ''}${book.indent ? ' book-indent' : ''}`}
                 style={{
                   '--page-pad': pad, '--page-left': `${geo.inside * zoom}px`, '--page-right': `${geo.outside * zoom}px`, '--pt': `${PX_PER_PT * zoom}px`, '--page-min-h': `${minH}px`,
                   fontFamily: ps.font, fontSize: `${ps.font_size * PX_PER_PT * zoom}px`, lineHeight: ps.line_height,
+                  '--page-paper': inks.paper, '--page-ink': inks.text, '--page-heading': inks.heading,
                   ...(ps.heading_font ? { '--heading-font': ps.heading_font } : {}),
                 }} />
               {picture && <PictureBar img={picture} quill={quillRef.current.getEditor()} wrapRef={paperRef} version={picVersion} onChanged={() => setPicVersion((v) => v + 1)} onClose={closePicture} />}

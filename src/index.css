@@ -210,12 +210,14 @@ html.rail-collapsed .app-rail.doc-rail + main {
   background: #fafafa; font-family: ui-sans-serif, system-ui, sans-serif; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
 }
 .doc-writer .written-doc .ql-container.ql-snow {
-  border: none; background: #fff; color: #111; font-family: inherit; font-size: inherit;
+  border: none; background: var(--page-paper, #fff); color: var(--page-ink, #111); font-family: inherit; font-size: inherit;
   min-height: var(--page-min-h); box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
 }
 .doc-writer .written-doc .ql-editor { padding: var(--page-pad); min-height: var(--page-min-h); line-height: inherit; }
 .doc-writer .written-doc .ql-editor.ql-blank::before { left: var(--page-left); right: var(--page-right); color: #9ca3af; }
 .written-doc h1, .written-doc h2, .written-doc h3 { font-family: var(--heading-font, inherit); }
+.doc-writer .written-doc h1, .doc-writer .written-doc h2, .doc-writer .written-doc h3 { color: var(--page-heading, inherit); }
+.doc-writer .written-doc h1[data-part="1"] { text-align: center; }
 .written-doc .ql-editor h1, .written-doc.ql-editor h1 { margin-bottom: 0.4em; }
 .written-doc .ql-editor h2, .written-doc.ql-editor h2, .written-doc .ql-editor h3, .written-doc.ql-editor h3 { margin: 0.6em 0 0.3em; }
 /* pictures with text around them (their outlines are added by lib/book/pictures.js) */
@@ -237,6 +239,16 @@ html.rail-collapsed .app-rail.doc-rail + main {
 .book-flow .ql-editor h1.book-chapter { padding-top: var(--chapter-space, 0); }
 .book-flow .ql-editor li::before { content: none !important; }
 .book-flow .ql-editor .book-li { display: inline-block; width: 1.2em; margin-left: -1.5em; margin-right: 0.3em; text-align: right; white-space: nowrap; text-indent: 0; }
+/* (inside a title, so they always stay with it) */
+.book-flow .ql-editor h1 .book-over-title, .book-flow .ql-editor h1 .book-label, .book-flow .ql-editor h1 .book-title { display: block; }
+.book-flow .ql-editor h1 .book-over-title { font-size: 0.5em; margin: 0 0 0.7em; text-align: inherit; line-height: 1.3; font-weight: 400; }
+.book-flow .ql-editor h1 .book-label { font-size: 0.5em; margin: 0 0 0.45em; font-weight: 400; line-height: 1.3; }
+.book-flow .ql-editor h1 .book-title { padding: 0.5em 1.7em 0.62em; line-height: 1.25; }
+.book-flow .ql-editor h1.book-part { padding-top: 38%; font-size: 2.3em; }
+.book-flow .ql-editor .book-end { margin: 1.4em 0 0; break-before: avoid; }
+.book-flow .ql-editor .book-contents h2 { text-align: center; margin: 0 0 1em; }
+.book-flow .ql-editor .book-contents p { text-align: left; text-indent: 1.2em hanging; padding-right: 3em; margin: 0 0 0.35em; break-inside: avoid; }
+.book-flow .ql-editor .book-contents p.book-toc-part { font-weight: 700; margin-top: 0.9em; }
 .book-flow .ql-editor .book-ornament { text-align: center; text-indent: 0; margin: 0.6em 0; white-space: pre; break-inside: avoid; }
 .book-flow .ql-editor .book-under-title { margin: 0 0 1.2em; break-before: avoid; break-after: avoid; }
 

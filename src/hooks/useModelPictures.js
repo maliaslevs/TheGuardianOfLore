@@ -11,7 +11,7 @@ export default function useModelPictures(shown, more, onNew) {
     artist.current = { go() {}, dispose() {} };
     import('@/lib/models/pictures').then(({ createArtist }) => {
       if (!live) return;
-      artist.current = createArtist({ get: () => now.current.more, next: () => now.current.shown.find((x) => !x.picture && !have.has(keyOf(x))) || null, onDraw: (x, url, about) => { have.set(keyOf(x), url); tell(); if (url) now.current.onNew?.(x, url, about); } }); artist.current.go();
+      artist.current = createArtist({ get: () => now.current.more, next: () => now.current.shown.find((x) => !x.picture && !have.has(keyOf(x))) || null, onDraw: (x, url, about) => { have.set(keyOf(x), url); if (have.size > 3000) have.delete(have.keys().next().value); tell(); if (url) now.current.onNew?.(x, url, about); } }); artist.current.go();
     }).catch((err) => console.warn('No small pictures', err));
     return () => { live = false; clearTimeout(t); artist.current.dispose(); artist.current = null; };
   }, [any]);

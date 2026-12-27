@@ -1,3 +1,6 @@
+import { drawBorder } from './art';
+import { stopsAtPictures } from './settings';
+
 // Pictures in written documents, and text that follows a PNG's outline.
 //
 // A picture's outline is read from its pixels: for every row, where the first
@@ -8,6 +11,7 @@
 //   width="40%"  data-wrap="left|right|center"  data-shape="box" (else its outline)
 //   data-gap="8" (points between picture and text)  data-pic (key for its outline)
 
+const TAU = Math.PI * 2;
 const cache = new Map();
 
 // The picture as a clean, drawable copy: { img, url, w, h }, or null if it can't be read.
@@ -113,4 +117,128 @@ export async function pictureCss(html, scope) {
     rules.set(sel, `${sel}{${css}}`);
   }
   return [...rules.values()].join('\n');
+}
+
+// A picture's visible shape, filled in: whatever lies between two visible
+// pixels of a row or a column counts, so nothing shows between fine stems.
+const shapes = new WeakMap();
+function shapeOf(pic) {
+  if (!shapes.has(pic.img)) {
+    const k = Math.min(1, 500 / Math.max(pic.w, pic.h)), w = Math.max(1, Math.round(pic.w * k)), h = Math.max(1, Math.round(pic.h * k));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(pic.img, 0, 0, w, h);
+    try {
+      const d = x.getImageData(0, 0, w, h).data, seen = (i, j) => d[(j * w + i) * 4 + 3] >= 40;
+      x.clearRect(0, 0, w, h); x.fillStyle = '#000';
+      for (let j = 0; j < h; j++) { let a = 0, b = w - 1; while (a < w && !seen(a, j)) a++; while (b > a && !seen(b, j)) b--; if (a < w) x.fillRect(a, j, b - a + 1, 1); }
+      for (let i = 0; i < w; i++) { let a = 0, b = h - 1; while (a < h && !seen(i, a)) a++; while (b > a && !seen(i, b)) b--; if (a < h) x.fillRect(i, a, 1, b - a + 1); }
+    } catch { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); } // its pixels can't be read: its whole box
+    shapes.set(pic.img, c);
+  }
+  return shapes.get(pic.img);
+}
+
+// Fills the place on a page that a decoration takes up, `gap` wider all round.
+export function stampShape(x, geo, p, pic, gap) {
+  const shape = shapeOf(pic), w = p.w * geo.W, h = (w * pic.h) / pic.w;
+  for (let i = 0; i <= 24; i++) {
+    const a = (i / 24) * Math.PI * 2, r = i === 24 ? 0 : gap;
+    x.save();
+    x.translate(p.x * geo.W + w / 2 + Math.cos(a) * r, p.y * geo.H + h / 2 + Math.sin(a) * r);
+    x.rotate(((p.rot || 0) * Math.PI) / 180);
+    if (p.flip) x.scale(-1, 1);
+    x.drawImage(shape, -w / 2, -h / 2, w, h);
+    x.restore();
+  }
+}
+
+// A picture over a corner of the border takes the whole corner with it, so no
+// scrap of line is left between the picture and the page's edges.
+function clearCorner(x, geo, p, pic, gap, inset) {
+  const W = Math.ceil(geo.W / 2), H = Math.ceil(geo.H / 2), c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const m = c.getContext('2d', { willReadFrequently: true });
+  m.scale(0.5, 0.5);
+  stampShape(m, geo, p, pic, gap);
+  const d = m.getImageData(0, 0, W, H).data, rows = [], cols = [];
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (d[(j * W + i) * 4 + 3] > 40) { const r = (rows[j] ||= [i, i]), q = (cols[i] ||= [j, j]); r[1] = i; q[1] = j; }
+  const ys = Object.keys(rows).map(Number), xs = Object.keys(cols).map(Number);
+  if (!ys.length) return;
+  const x0 = xs[0] * 2, x1 = xs[xs.length - 1] * 2, y0 = ys[0] * 2, y1 = ys[ys.length - 1] * 2, inside = (a, b) => a >= x0 && a <= x1 && b >= y0 && b <= y1;
+  for (const [right, low] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    if (!inside(right ? geo.W - inset : inset, low ? geo.H - inset : inset)) continue;
+    for (const j of ys) if (right) x.fillRect(rows[j][0] * 2, j * 2, geo.W, 2.2); else x.fillRect(0, j * 2, rows[j][1] * 2 + 2, 2.2);
+    for (const i of xs) if (low) x.fillRect(i * 2, cols[i][0] * 2, 2.2, geo.H); else x.fillRect(i * 2, 0, 2.2, cols[i][1] * 2 + 2);
+  }
+}
+
+// The border, left out wherever it comes within `gap` of a picture.
+function borderAround(ctx, geo, pictures, pics, gap, inset, draw) {
+  const near = pictures.filter((p) => p.cut !== false && pics.has(p.url));
+  if (!near.length) { draw(ctx); return; }
+  const t = ctx.getTransform(), k = Math.hypot(t.a, t.b) || 1, c = document.createElement('canvas');
+  c.width = Math.ceil(geo.W * k); c.height = Math.ceil(geo.H * k);
+  const x = c.getContext('2d');
+  x.scale(k, k);
+  draw(x);
+  x.globalCompositeOperation = 'destination-out';
+  for (const p of near) {
+    stampShape(x, geo, p, pics.get(p.url), gap);
+    clearCorner(x, geo, p, pics.get(p.url), gap, inset);
+  }
+  ctx.drawImage(c, 0, 0, c.width / k, c.height / k);
+  c.width = 0;
+}
+
+// The border of a page, as the book has it. pictures: those on that page.
+export function drawPageBorder(ctx, geo, book, pictures, pics, colour) {
+  const draw = (x) => drawBorder(x, book.border === 'around' ? 'line' : book.border, geo.W, geo.H, book.border_inset * 96, colour, book.border_weight);
+  if (stopsAtPictures(book)) borderAround(ctx, geo, pictures, pics, (book.border_gap * 96) / 72, book.border_inset * 96, draw); else draw(ctx);
+}
+
+// How far the border and pictures reach into a page's text from each side:
+// { top, height, left, right }: where text can start, how much height it has
+// from there, and the reach for every ROW pixels of that. null: nothing does. x0: where the text starts. around: the pictures text goes around.
+export const ROW = 3;
+export function reaches(geo, x0, book, { framed, pictures, around, pics }) {
+  const gap = (book.border_gap * 96) / 72, W = Math.ceil(geo.W / ROW), H = Math.ceil(geo.textH / ROW), sheet = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.setTransform(1 / ROW, 0, 0, 1 / ROW, 0, -geo.top / ROW); return x; };
+  const a = Math.max(0, Math.floor(x0 / ROW)), b = Math.min(W - 1, Math.floor((x0 + geo.textW) / ROW)), mid = Math.round((a + b) / 2), left = new Array(H).fill(0), right = new Array(H).fill(0);
+  // the innermost marks of each row, looking from `l` towards the left edge or from `r` towards the right one
+  const read = (x, l, r) => {
+    const d = x.getImageData(0, 0, W, H).data, seen = (i, j) => d[(j * W + i) * 4 + 3] > 40;
+    for (let j = 0; j < H; j++) {
+      if (l !== null) for (let i = l; i >= a; i--) if (seen(i, j)) { left[j] = Math.max(left[j], (i + 1) * ROW - x0); break; }
+      if (r !== null) for (let i = r; i <= b; i++) if (seen(i, j)) { right[j] = Math.max(right[j], x0 + geo.textW - i * ROW); break; }
+    }
+  };
+  for (const side of ['left', 'right']) {
+    const mine = around.filter((p) => pics.get(p.url) && (p.x + p.w / 2 < 0.5 ? 'left' : 'right') === side);
+    if (!mine.length) continue;
+    const x = sheet();
+    for (const p of mine) stampShape(x, geo, p, pics.get(p.url), gap);
+    if (side === 'left') read(x, b, null); else read(x, null, a);
+  }
+  if (framed && book.border_wrap) {
+    const c = document.createElement('canvas'), one = c.getContext('2d'), x = sheet();
+    c.width = Math.ceil(geo.W); c.height = Math.ceil(geo.H);
+    drawPageBorder(one, geo, { ...book, border_weight: Math.max(1.5, book.border_weight) }, pictures, pics, '#000');
+    for (let i = 0; i <= 16; i++) { const t = (i / 16) * TAU, q = i === 16 ? 0 : gap; for (const f of [0.5, 1]) x.drawImage(c, Math.cos(t) * q * f, Math.sin(t) * q * f); }
+    read(x, mid, mid);
+  }
+  if (!left.some((v) => v > 0) && !right.some((v) => v > 0)) return null;
+  // Rows with hardly any room between the two sides hold no text. At the top
+  // and bottom (a border's own lines, mostly) the page simply starts later or
+  // ends sooner; further in, both sides meet.
+  const shut = left.map((v, j) => v + right[j] > geo.textW - 70);
+  if (shut.filter(Boolean).length > H * 0.6) return null; // it covers the page: nothing to go around
+  let top = 0, bottom = H;
+  for (let j = 0; j < H * 0.35; j++) if (shut[j]) top = j + 1;
+  for (let j = H - 1; j > H * 0.65; j--) if (shut[j]) bottom = j;
+  const L0 = left.slice(top, bottom), R0 = right.slice(top, bottom);
+  L0.forEach((v, j) => { if (shut[top + j]) { L0[j] = geo.textW / 2; R0[j] = geo.textW / 2; } });
+  // both sides must fit beside each other
+  const wide = Math.max(...L0), R = Math.min(Math.max(...R0), Math.max(geo.textW / 2, geo.textW - wide)), L = Math.min(wide, geo.textW - R);
+  return { top: top * ROW, height: Math.min(bottom * ROW, geo.textH) - top * ROW, left: L0.map((v) => Math.min(L, v)), right: R0.map((v) => Math.min(R, v)) };
 }

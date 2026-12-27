@@ -22,6 +22,7 @@ export const ELEMENT_KINDS = [
   { key: 'event', label: 'Event cards', parts: ['bg', 'text', 'border'] },
   { key: 'map', label: 'Maps', parts: ['bg', 'text', 'border'] },
   { key: 'image', label: 'Pictures', parts: ['bg', 'text', 'border'] },
+  { key: 'figure', label: '3D figures', parts: ['bg', 'text', 'border'] },
   { key: 'link', label: 'Links', parts: ['bg', 'text', 'border'] },
   { key: 'pdf', label: 'Documents', parts: ['bg', 'text', 'border'] },
   { key: 'table', label: 'Tables', parts: ['bg', 'text', 'border'] },

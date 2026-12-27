@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { StickyNote, Heading, BookOpen, Clock, ZoomIn, ZoomOut, Maximize, Image as ImageIcon, Link2, Map as MapIcon, Columns3, Plus, FileText, Table2, Brush, Network } from 'lucide-react';
+import { StickyNote, Heading, BookOpen, Clock, ZoomIn, ZoomOut, Maximize, Image as ImageIcon, Link2, Map as MapIcon, Columns3, Plus, FileText, Table2, Brush, Network, PersonStanding } from 'lucide-react';
 
 export const ELEMENTS = {
   note: [StickyNote, 'Note', 'Free text: ideas, notes, questions'],
   heading: [Heading, 'Heading', 'A large title to label part of the board'],
   lore: [BookOpen, 'Lore card', 'Cards from any planet in this universe'],
   image: [ImageIcon, 'Picture', 'From your Images library, or upload one'],
+  figure: [PersonStanding, '3D figure', 'A character, a creature or a thing in 3D, to pose and turn'],
   link: [Link2, 'Link', 'A website, with a note'],
   map: [MapIcon, 'Map', 'A snapshot of one of this planet\'s maps'],
   event: [Clock, 'Event', 'Events from the timeline'],

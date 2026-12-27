@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Redo2, RotateCcw, Undo2, X } from 'lucide-react';
+import { Boxes, Download, Dumbbell, PersonStanding, Redo2, RotateCcw, Scissors, Shirt, Smile, Sparkles, Sword, Undo2, Users, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { base44 } from '@/api/base44Client';
 import { parseAppearance } from '@/lib/character/catalog';
 import useCharacterAssets from '@/hooks/useCharacterAssets';
 import useUndo from '@/hooks/useUndo';
 import CharacterViewport from './CharacterViewport';
+import { PictureDesk } from '@/hooks/usePictureDesk';
+import StartPanel from './panels/StartPanel';
 import BodyPanel from './panels/BodyPanel';
 import SpeciesPanel from './panels/SpeciesPanel';
 import FacePanel from './panels/FacePanel';
@@ -19,20 +21,21 @@ import { changesOf } from '@/lib/character/rig/pose';
 import { downloadFigure } from '@/lib/character/rig/exportRig';
 
 const TABS = [
-  { id: 'species', label: 'Species', Panel: SpeciesPanel },
-  { id: 'face', label: 'Face', Panel: FacePanel },
-  { id: 'body', label: 'Body', Panel: BodyPanel },
-  { id: 'hair', label: 'Hair', Panel: HairPanel },
-  { id: 'outfit', label: 'Outfits', Panel: OutfitPanel },
-  { id: 'gear', label: 'Gear', Panel: GearPanel },
-  { id: 'pose', label: 'Pose', Panel: PosePanel },
-  { id: 'models', label: '3D Models', Panel: MeshPanel },
+  { id: 'start', label: 'People', Icon: Users, Panel: StartPanel },
+  { id: 'species', label: 'Species', Icon: Sparkles, Panel: SpeciesPanel },
+  { id: 'face', label: 'Face', Icon: Smile, Panel: FacePanel },
+  { id: 'body', label: 'Body', Icon: Dumbbell, Panel: BodyPanel },
+  { id: 'hair', label: 'Hair', Icon: Scissors, Panel: HairPanel },
+  { id: 'outfit', label: 'Outfits', Icon: Shirt, Panel: OutfitPanel },
+  { id: 'gear', label: 'Gear', Icon: Sword, Panel: GearPanel },
+  { id: 'pose', label: 'Pose', Icon: PersonStanding, Panel: PosePanel },
+  { id: 'models', label: 'Models', Icon: Boxes, Panel: MeshPanel },
 ];
 const typing = (el) => el?.isContentEditable || el?.tagName === 'TEXTAREA' || (el?.tagName === 'INPUT' && !['checkbox', 'color', 'range', 'radio', 'button'].includes(el.type));
 
 export default function CharacterCreator({ entry, onClose, onSaved }) {
   const { value: a, set, undo, redo, canUndo, canRedo } = useUndo(() => parseAppearance(entry.appearance));
-  const [tab, setTab] = useState('species');
+  const [tab, setTab] = useState(entry.appearance ? 'face' : 'start');
   const [saving, setSaving] = useState(false), [error, setError] = useState(''), [leaving, setLeaving] = useState(false);
   const [part, setPart] = useState(null); // the body part being edited or posed (a bone id)
   const [body, setBody] = useState(null); // what can be posed (see CharacterViewport's onRig)
@@ -83,16 +86,16 @@ export default function CharacterCreator({ entry, onClose, onSaved }) {
         </div>
       </div>
       <aside className="flex min-h-0 flex-1 flex-col border-t border-border bg-card md:w-[380px] md:flex-none md:border-l md:border-t-0">
-        <div className="flex flex-wrap gap-0.5 border-b border-border p-2">
+        <div className="grid grid-cols-9 gap-0.5 border-b border-border p-1.5 md:grid-cols-5" role="tablist" aria-label="What to change">
           {TABS.map((t) => (
-            <button key={t.id} type="button" onClick={() => setTab(t.id)}
-              className={`whitespace-nowrap rounded-md px-2 py-1.5 text-sm font-medium ${tab === t.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>
-              {t.label}
+            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
+              className={`flex min-w-0 flex-col items-center gap-0.5 rounded-md px-0.5 py-1.5 text-[10px] font-medium md:text-xs ${tab === t.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>
+              <t.Icon className="h-4 w-4" /><span className="max-w-full truncate">{t.label}</span>
             </button>
           ))}
         </div>
         <div className="flex-1 overflow-y-auto p-4">
-          <Panel a={a} set={set} assets={assets} reloadAssets={reloadAssets} part={part} setPart={setPart} body={body} />
+          <PictureDesk><Panel a={a} set={set} assets={assets} reloadAssets={reloadAssets} part={part} setPart={setPart} body={body} /></PictureDesk>
         </div>
         <div className="space-y-2 border-t border-border p-3">
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

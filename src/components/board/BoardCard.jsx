@@ -1,26 +1,31 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { Trash2, Palette, Pencil, Type, X } from 'lucide-react';
+import { Camera, CopyPlus, Loader2, Palette, Pencil, PersonStanding, Trash2, Type, X } from 'lucide-react';
 import BoardColorSwatches from '@/components/board/BoardColorSwatches';
 import BoardCardContent from '@/components/board/BoardCardContent';
 import BoardNoteContent from '@/components/board/BoardNoteContent';
 import BoardExtraContent from '@/components/board/BoardExtraContent';
 import BoardTable from '@/components/board/BoardTable';
+import FigureFace from '@/components/board/figures/FigureFace';
 import FontSelect from '@/components/map/FontSelect';
 import { hexToHsl } from '@/lib/ThemeContext';
 import { ensureFont } from '@/lib/fonts';
 import { cardLook } from '@/lib/boardThemes';
 import { CATEGORY_COLORS } from '@/components/LoreCard';
 
-const WIDTHS = { note: 320, heading: 220, lore: 260, event: 260, image: 280, link: 280, map: 320, pdf: 220, column: 340 };
-const RESIZABLE = new Set(['note', 'image', 'link', 'map', 'pdf', 'column']);
-const EDITABLE = new Set(['note', 'heading', 'image', 'link', 'column', 'table']);
+const WIDTHS = { note: 320, heading: 220, lore: 260, event: 260, image: 280, link: 280, map: 320, pdf: 220, column: 340, figure: 300 };
+const RESIZABLE = new Set(['note', 'image', 'link', 'map', 'pdf', 'column', 'figure']);
+const EDITABLE = new Set(['note', 'heading', 'image', 'link', 'column', 'table', 'figure']);
+const ROUND = 'flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow hover:text-foreground';
 const DRAG_START = 4; // pixels the pointer must move before a press becomes a drag
 
 // `nested`: the card sits inside a column (stacked, as wide as the column).
 // `children`: for a column, the cards inside it.
+// `figures`: what can be done with 3D scenes (see hooks/useBoardFigures.js) · `staging`: this one is being posed.
+// `names`: the lore cards on this board, by id · `onAgain`, `onFigure`: add a card like this scene, or a scene with this character
 export default function BoardCard({
   card, zoom, lore, event, map, doc, universe, worldId, onMove, onDrop, onSize, onUpdate, onRemove, onStartLink, look = null,
   nested = false, onDetach = null, children = null, dropIndex = null, isDropTarget = false, onBodyScroll = null,
+  figures = null, staging = false, names = null, onAgain = null, onFigure = null,
 }) {
   const ref = useRef(null);
   const [panel, setPanel] = useState(null); // 'colors' | 'text' | null
@@ -48,7 +53,7 @@ export default function BoardCard({
   // the card's text (to edit it) and a plain click never moves or re-saves it.
   const down = (e) => {
     e.stopPropagation();
-    if (e.button !== 0 || e.target.closest('input,textarea,select,button,a,[data-no-drag]')) return;
+    if (staging || e.button !== 0 || e.target.closest('input,textarea,select,button,a,[data-no-drag]')) return;
     const start = { sx: e.clientX, sy: e.clientY, ox: card.x, oy: card.y, moving: false };
     const mv = (ev) => {
       if (!start.moving) {
@@ -136,11 +141,19 @@ export default function BoardCard({
         ...kindLook,
         ...(fill ? { background: fill } : {}),
         ...(isColumn && isDropTarget ? { borderColor: 'hsl(var(--primary))' } : {}),
-        ...accent, ...textStyle,
+        ...accent, ...textStyle, ...(staging ? { rotate: 'none' } : {}),
       }}>
 
       {/* hover actions */}
-      <div data-no-drag className={`absolute -top-3.5 right-2 z-10 items-center gap-1 ${panel ? 'flex' : isColumn ? 'hidden group-hover/col:flex' : 'hidden group-hover/card:flex'}`}>
+      <div data-no-drag className={`absolute -top-3.5 right-2 z-10 items-center gap-1 ${staging ? 'hidden' : panel ? 'flex' : isColumn ? 'hidden group-hover/col:flex' : 'hidden group-hover/card:flex'}`}>
+        {card.kind === 'figure' && figures && (
+          <>
+            <button onClick={() => figures.open(card.id)} title="Turn and pose" className={ROUND}><PersonStanding className="h-3.5 w-3.5" /></button>
+            {onAgain && <button onClick={() => onAgain(card)} title="Another pose: the same scene once more, on a card of its own" className={ROUND}><CopyPlus className="h-3.5 w-3.5" /></button>}
+            <button onClick={() => figures.toImages(card)} disabled={figures.busy.includes(card.id)} title="Save a picture of it to your Images" className={ROUND}>{figures.busy.includes(card.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}</button>
+          </>
+        )}
+        {card.kind === 'lore' && lore?.appearance && onFigure && <button onClick={() => onFigure(card, lore)} title={`Put ${lore.title} on the board in 3D, to pose`} className={ROUND}><PersonStanding className="h-3.5 w-3.5" /></button>}
         {EDITABLE.has(card.kind) && (
           <button onClick={() => setEditTick((t) => t + 1)} title="Edit text (or double-click it)"
             className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow hover:text-foreground"><Pencil className="h-3.5 w-3.5" /></button>
@@ -200,6 +213,11 @@ export default function BoardCard({
         </div>
       ) : card.kind === 'note' || isHeading
         ? <BoardNoteContent card={card} universeId={universe?.id} onSave={save} editTick={editTick} />
+        : card.kind === 'figure'
+          ? <>
+              <FigureFace card={card} lore={names || undefined} staging={staging} onOpen={figures?.open} />
+              <BoardExtraContent card={{ ...card, kind: 'caption' }} onSave={save} editTick={editTick} />
+            </>
         : ['image', 'link', 'map', 'pdf', 'column'].includes(card.kind)
           ? <BoardExtraContent card={card} map={map} doc={doc} worldId={worldId} onSave={save} editTick={editTick} />
           : <BoardCardContent card={card} lore={lore} event={event} universe={universe} />}
@@ -219,7 +237,7 @@ export default function BoardCard({
           )}
         </div>
       )}
-      {RESIZABLE.has(card.kind) && !nested && (
+      {RESIZABLE.has(card.kind) && !nested && !staging && (
         <div data-no-drag onPointerDown={startResize('both')} title="Drag to resize"
           className={`absolute -bottom-1.5 -right-1.5 z-10 hidden h-4 w-4 cursor-nwse-resize rounded-sm border-2 border-card bg-primary shadow ${isColumn ? 'group-hover/col:block' : 'group-hover/card:block'}`} />
       )}
@@ -235,8 +253,8 @@ export default function BoardCard({
           </div>
         </>
       )}
-      <button onPointerDown={(e) => { e.stopPropagation(); onStartLink(card.id, e); }} title="Drag to another card to draw an arrow"
-        className={`absolute -right-2.5 z-20 hidden h-5 w-5 cursor-crosshair ${isColumn ? 'top-2' : 'top-1/2 -translate-y-1/2'} rounded-full border-2 border-card bg-orange-500 shadow ${isColumn ? 'group-hover/col:block' : 'group-hover/card:block'}`} />
+      {!staging && <button onPointerDown={(e) => { e.stopPropagation(); onStartLink(card.id, e); }} title="Drag to another card to draw an arrow"
+        className={`absolute -right-2.5 z-20 hidden h-5 w-5 cursor-crosshair ${isColumn ? 'top-2' : 'top-1/2 -translate-y-1/2'} rounded-full border-2 border-card bg-orange-500 shadow ${isColumn ? 'group-hover/col:block' : 'group-hover/card:block'}`} />}
     </div>
   );
 }

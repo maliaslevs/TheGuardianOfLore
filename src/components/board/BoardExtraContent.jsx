@@ -22,6 +22,8 @@ function EditableText({ value, placeholder, onSave, className, multiline = false
   return <div onDoubleClick={() => setEditing(true)} className={className}>{value || <span className="text-muted-foreground">{placeholder}</span>}</div>;
 }
 
+const Caption = ({ card, onSave, editTick }) => <EditableText value={card.title} placeholder="Double-click to caption" onSave={(title) => onSave({ title })} editTick={editTick} className="board-title px-3 py-2 text-xs italic text-card-foreground" />;
+
 // Picture, web link, map snapshot and column cards on a board.
 export default function BoardExtraContent({ card, map, doc, worldId, onSave, editTick = 0 }) {
   if (card.kind === 'pdf') {
@@ -48,13 +50,14 @@ export default function BoardExtraContent({ card, map, doc, worldId, onSave, edi
         {card.image_url
           ? <img src={card.image_url} alt={card.title || ''} draggable={false} className="block w-full rounded-t-lg object-cover" />
           : <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">No picture</div>}
-        <EditableText value={card.title} placeholder="Double-click to caption" onSave={(title) => onSave({ title })} editTick={editTick} className="board-title px-3 py-2 text-xs italic text-card-foreground" />
+        <Caption card={card} onSave={onSave} editTick={editTick} />
         {card.map_id && card.url && (
           <RouterLink to={card.url} onPointerDown={(e) => e.stopPropagation()} className="block px-3 pb-2 text-xs font-medium text-primary hover:underline">Open in Map Studio</RouterLink>
         )}
       </div>
     );
   }
+  if (card.kind === 'caption') return <Caption card={card} onSave={onSave} editTick={editTick} />;
   if (card.kind === 'link') {
     const url = card.url ? normalise(card.url) : '';
     return (

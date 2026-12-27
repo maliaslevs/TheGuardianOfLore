@@ -13,7 +13,7 @@ export function createArtist({ next, onDraw, get }) {
     if (going) return; going = true;
     for (let x = next(); live && x; x = next()) {
       let url = '', made = null;
-      try { made = await bench.make(x, get()); if (live) { scene.add(made.object); lookAtIt(camera, made); renderer.render(scene, camera); url = renderer.domElement.toDataURL('image/webp', 0.85); } } catch (err) { console.warn('No picture of', x.label, err); }
+      try { made = await bench.make(x, get()); if (live) { scene.add(made.object); lookAtIt(camera, made); const t = x.kind === 'tile'; renderer.toneMapping = t ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = t ? 0.74 : 1; /* (skin as it is in the creator) */ renderer.render(scene, camera); url = renderer.domElement.toDataURL('image/webp', 0.85); } } catch (err) { console.warn('No picture of', x.label, err); }
       if (made) { scene.remove(made.object); made.free(); } if (live) onDraw(x, url, { bones: !!made?.bones }); await pause();
     }
     going = false; if (!live) close();

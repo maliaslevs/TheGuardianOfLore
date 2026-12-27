@@ -1,5 +1,6 @@
-import React, { useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import useBoardData from '@/hooks/useBoardData';
+import useBoardFigures from '@/hooks/useBoardFigures';
 import useBoardViewport from '@/hooks/useBoardViewport';
 import BoardToolbar, { AddElementMenu } from '@/components/board/BoardToolbar';
 import BoardCard from '@/components/board/BoardCard';
@@ -15,8 +16,13 @@ import { newTableData } from '@/components/board/BoardTable';
 import BoardDrawings, { DrawingStyleBar } from '@/components/board/BoardDrawings';
 import DrawBar from '@/components/board/DrawBar';
 import { simplify, bounds, hitsDrawing } from '@/lib/boardDrawing';
+import { readScene } from '@/lib/figures/scene';
+import { personId } from '@/lib/models/shelf';
 
-const DEFAULT_W = { note: 320, heading: 220, lore: 260, event: 260, image: 280, link: 280, map: 320, pdf: 220, column: 340 };
+// (what needs the 3D library is only fetched once a scene is worked on)
+const FigureEditor = lazy(() => import('@/components/board/figures/FigureEditor')), FigurePicker = lazy(() => import('@/components/board/figures/FigurePicker'));
+
+const DEFAULT_W = { note: 320, heading: 220, lore: 260, event: 260, image: 280, link: 280, map: 320, pdf: 220, column: 340, figure: 300 };
 
 // A freeform board: drag cards anywhere on a dotted grid, connect them with
 // (labelled) arrows, and group them in columns. Used for timeline boards and
@@ -29,6 +35,8 @@ export default function BoardCanvas({ universeId, worldId, universe, boardId = n
   const [picker, setPicker] = useState(null);
   const [pickingImages, setPickingImages] = useState(false);
   const [pickingDocs, setPickingDocs] = useState(false);
+  const [pickingFigure, setPickingFigure] = useState(false);
+  const figures = useBoardFigures(data, { universe_id: universeId || '', world_id: worldId || '' });
   const [selectedLink, setSelectedLink] = useState(null);
   const [draft, setDraft] = useState(null);
   // Where new elements go: the spot double-clicked, else the middle of the view.
@@ -63,6 +71,7 @@ export default function BoardCanvas({ universeId, worldId, universe, boardId = n
   const handleAdd = (kind, at = null) => {
     placeRef.current = at;
     setAddAt(null);
+    if (kind === 'figure') return setPickingFigure(true);
     if (kind === 'lore' || kind === 'event' || kind === 'map') return setPicker(kind);
     if (kind === 'image') return setPickingImages(true);
     if (kind === 'pdf') return setPickingDocs(true);
@@ -89,6 +98,20 @@ export default function BoardCanvas({ universeId, worldId, universe, boardId = n
     data.addCards(docs.map((record, i) => ({ kind: 'pdf', record, x: c.x + (i % 4) * 260, y: c.y + Math.floor(i / 4) * 340 })));
     placeRef.current = null;
   };
+
+  // ── 3D scenes ── while one is posed the board comes close to its card, with the panel beside it, and goes back afterwards
+  const PANEL = 340, before = useRef(null), staged = data.cards.find((c) => c.id === figures.on), shape = staged && readScene(staged.scene_data).shape;
+  const [stage, setStage] = useState(null); // { box: where the scene is shown, low: there is little room, so the board fills the whole screen and the panel is at its foot }
+  useLayoutEffect(() => {
+    const box = figures.on && layerRef.current?.querySelector(`[data-figure-box="${figures.on}"]`);
+    if (!box) { if (before.current) { setView(before.current); before.current = null; } setStage(null); return; }
+    before.current ||= view; const col = box.closest('[data-col-body]'); if (col) col.scrollTop += (box.getBoundingClientRect().top - col.getBoundingClientRect().top) / view.zoom - 12;
+    const r = box.getBoundingClientRect(), R = containerRef.current.getBoundingClientRect(), low = R.width < 720, W = low ? window.innerWidth : R.width - PANEL, H = low ? window.innerHeight * 0.52 : R.height, w = r.width / view.zoom, h = r.height / view.zoom, p = toWorld(r.left, r.top), zoom = Math.min(3, Math.max(0.2, Math.min((W - 40) / w, (H - 40) / h)));
+    setView({ zoom, x: (W - w * zoom) / 2 - p.x * zoom, y: (H - h * zoom) / 2 - p.y * zoom }); setStage({ box, low });
+  }, [figures.on, shape]); // eslint-disable-line react-hooks/exhaustive-deps
+  // free space beside a card, for one that belongs with it
+  const beside = (id, w, h) => { const b = boxes[id] || { x: 0, y: 0, w: 0 }, all = data.cards.filter((c) => !nestedIds.has(c.id) && c.kind !== 'drawing').map(boxOf), free = (x, y) => !all.some((o) => x < o.x + o.w + 16 && x + w + 16 > o.x && y < o.y + o.h + 16 && y + h + 16 > o.y); for (let k = 0; k < 9; k++) for (const [x, y] of [[b.x + b.w + 32 + k * (w + 32), b.y], [b.x - (k + 1) * (w + 32), b.y], [b.x, b.y + (k + 1) * (h + 32)]]) if (free(x, y)) return { x: Math.round(x), y: Math.round(y) }; return { x: b.x + 40, y: b.y + 40 }; };
+  const addFigure = (item, entry) => { setPickingFigure(false); const c = center(300, 440); placeRef.current = null; figures.add(item, c, entry); };
 
   const boxOf = (c) => ({ x: c.x, y: c.y, w: sizes[c.id]?.w || c.width || DEFAULT_W[c.kind] || 260, h: sizes[c.id]?.h || c.height || 100 });
 
@@ -312,6 +335,7 @@ export default function BoardCanvas({ universeId, worldId, universe, boardId = n
   };
   const toggleDraw = () => {
     setDrawMode((m) => !m);
+    figures.close();
     setSelectedDrawing(null);
     undoStack.current = [];
     setUndoCount(0);
@@ -370,6 +394,8 @@ export default function BoardCanvas({ universeId, worldId, universe, boardId = n
       lore={data.lore[c.lore_entry_id]} event={data.events[c.event_id]} map={data.maps[c.map_id]} doc={data.docs[c.document_id]}
       onMove={onMove} onDrop={onDrop} onDetach={onDetach} onUpdate={data.updateCard} onRemove={removeCard} onStartLink={startLink}
       onSize={(id, w, h) => setSizes((s) => (s[id]?.w === w && s[id]?.h === h ? s : { ...s, [id]: { w, h } }))}
+      {...(c.kind === 'figure' ? { figures, staging: c.id === figures.on, names: data.lore, onAgain: (card) => figures.again(card, beside(card.id, card.width || 300, sizes[card.id]?.h || 440)) } : {})}
+      {...(c.kind === 'lore' && (!kinds || kinds.includes('figure')) ? { onFigure: (card, entry) => figures.add({ id: personId(entry.id), label: entry.title }, beside(card.id, 300, 440)) } : {})}
       {...(c.kind === 'column' ? { dropIndex: dropHint?.col === c.id ? dropHint.index : null, isDropTarget: dropHint?.col === c.id, onBodyScroll: measureNested } : {})}>
       {c.kind === 'column' ? membersOf(c.id).map((m) => renderCard(m, true)) : null}
     </BoardCard>
@@ -379,16 +405,16 @@ export default function BoardCanvas({ universeId, worldId, universe, boardId = n
     <>
       <div ref={containerRef} className={`relative touch-none overflow-hidden rounded-2xl border border-border bg-muted ${pinned ? 'pinned' : ''} ${className || 'h-[calc(100vh-150px)] min-h-[480px]'}`}
         data-board-title-font={look.theme?.titleFont ? '' : undefined}
-        style={{ ...look.style, ...patternBackground(look.pattern, look.line, view.zoom, view.x, view.y) }}
+        style={{ ...look.style, ...patternBackground(look.pattern, look.line, view.zoom, view.x, view.y), ...(stage?.low ? { position: 'fixed', inset: 0, width: 'auto', height: 'auto', minHeight: 0, zIndex: 45, borderRadius: 0 } : {}) }}
         onPointerDown={(e) => { setSelectedLink(null); setAddAt(null); setSelectedDrawing(null); startPan(e); }} onPointerMove={movePan} onPointerUp={endPan}
         onDoubleClick={(e) => {
-          if (e.target.closest('[data-card-id]')) return;
+          if (figures.on || e.target.closest('[data-card-id]')) return;
           const r = containerRef.current.getBoundingClientRect();
           const p = toWorld(e.clientX, e.clientY);
           setAddAt({ sx: Math.min(e.clientX - r.left, r.width - 300), sy: Math.max(8, Math.min(e.clientY - r.top, r.height - 470)), x: p.x, y: p.y });
         }}>
-        <BoardToolbar onAdd={handleAdd} zoom={view.zoom} onZoom={zoomBy} onReset={reset} kinds={kinds} onDraw={toggleDraw} drawing={drawMode}
-          onFamilyLinks={(!kinds || kinds.includes('lore')) ? autoLinkFamily : null} />
+        {!figures.on && <BoardToolbar onAdd={handleAdd} zoom={view.zoom} onZoom={zoomBy} onReset={reset} kinds={kinds} onDraw={toggleDraw} drawing={drawMode}
+          onFamilyLinks={(!kinds || kinds.includes('lore')) ? autoLinkFamily : null} />}
         {drawMode && (
           <>
             <DrawBar tool={drawTool} color={drawColor} width={drawWidth} onTool={pickTool} onColor={setDrawColor} onWidth={setDrawWidth}
@@ -422,9 +448,16 @@ export default function BoardCanvas({ universeId, worldId, universe, boardId = n
             onUpdate={(id, d) => data.updateCard(id, { drawing_data: JSON.stringify(d) })}
             onRemove={(id) => { data.removeCard(id); setSelectedDrawing(null); }} />
         )}
+        {staged && stage && (
+          <Suspense fallback={null}>
+            <FigureEditor key={staged.id} title={staged.title} start={readScene(staged.scene_data)} box={stage.box} low={stage.low} zoom={view.zoom} lore={data.lore} universeId={universeId} worldId={worldId}
+              onKeep={(text) => figures.keep(staged.id, text)} onShot={(scene, canvas) => figures.shot(staged.id, scene, canvas)} onKnow={(entry) => data.know([entry])} onClose={figures.close} />
+          </Suspense>
+        )}
       </div>
       {pickingDocs && <DocumentPicker worldId={worldId} universeId={universeId} title="Add documents to the board" onPick={addDocs} onClose={() => { setPickingDocs(false); placeRef.current = null; }} />}
       {picker && <BoardItemPicker kind={picker} universeId={universeId} worldId={worldId} onAdd={addPicked} onClose={() => { setPicker(null); placeRef.current = null; }} />}
+      {pickingFigure && <Suspense fallback={null}><FigurePicker universeId={universeId} worldId={worldId} onPick={addFigure} onClose={() => { setPickingFigure(false); placeRef.current = null; }} /></Suspense>}
       <ImagePickerDialog open={pickingImages} onClose={() => { setPickingImages(false); setTimeout(() => { placeRef.current = null; }, 0); }} onPick={addImages}
         meta={{ universe_id: universeId || '', world_id: worldId || '' }} />
     </>

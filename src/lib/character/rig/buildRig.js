@@ -3,6 +3,7 @@ import { BONES, BONE, jointOffset, restJoints, baseOf } from './skeleton';
 import { allPartDims } from './bodyShape';
 import { procPart } from './procParts';
 import { lookOf } from '../face';
+import { neckOf } from '../face/sculpt';
 import { dressBody } from '../body';
 import { pieceFor, fitPiece } from './partKits';
 import { posable } from './posable';
@@ -52,7 +53,7 @@ export function buildRig(a, colorOf, kits = {}, { plain = false, rough = false }
 
   let shape = null;
   if (whole) {
-    const strong = a.features ?? 0.5, made = dressBody(a, dims, rest, joints, { neckTop: (0.0325 + 0.0145 * strong) * 1.1 * (dims.head.width / 0.22) * (dims.neck.width / (BONE.neck.width * (a.body.build ?? 1) * Math.sqrt(a.body.height ?? 1))) ** 0.8, look: lookOf(a), skip: fromFile, rough }); shape = made.shape;
+    const strong = a.features ?? 0.5, made = dressBody(a, dims, rest, joints, { neckTop: neckOf(strong) * 1.1 * (dims.head.width / 0.22) * (dims.neck.width / (BONE.neck.width * (a.body.build ?? 1) * Math.sqrt(a.body.height ?? 1))) ** 0.8, look: lookOf(a), skip: fromFile, rough }); shape = made.shape;
     for (const [id, g] of Object.entries(made.parts)) { g.traverse((o) => { o.userData.part = id; o.userData.bodyPart = true; }); (parts[id] || joints[id]).add(g); }
   }
 

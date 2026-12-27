@@ -1,18 +1,20 @@
 import React from 'react';
 import { HEADGEAR, TORSO, LEGS, FEET, PALETTES } from '@/lib/character/catalog';
-import OptionChips from '../controls/OptionChips';
+import PictureTiles from '../controls/PictureTiles';
 import ColorField from '../controls/ColorField';
 
+const on = (k) => (o) => ({ hair: 'short', [k]: o.id });
 export default function OutfitPanel({ a, set }) {
+  const tiles = (label, k, options, near) => <PictureTiles label={label} part={k} near={near} a={a} options={options} value={a[k]} look={on(k)} onChange={(v) => set({ [k]: v })} />;
   return (
     <div className="space-y-5">
-      <OptionChips label="Headwear" part="headgear" options={HEADGEAR} value={a.headgear} onChange={(v) => set({ headgear: v })} />
-      <OptionChips label="Torso" part="torso" options={TORSO} value={a.torso} onChange={(v) => set({ torso: v })} />
-      <OptionChips label="Legs" part="legs" options={LEGS} value={a.legs} onChange={(v) => set({ legs: v })} />
-      <OptionChips label="Feet" part="feet" options={FEET} value={a.feet} onChange={(v) => set({ feet: v })} />
       <ColorField label="Main cloth" value={a.primary} swatches={PALETTES.cloth} onChange={(v) => set({ primary: v })} />
       <ColorField label="Accent cloth" value={a.secondary} swatches={PALETTES.cloth} onChange={(v) => set({ secondary: v })} />
       <ColorField label="Metal" value={a.metal} swatches={PALETTES.metal} onChange={(v) => set({ metal: v })} />
+      {tiles('Torso', 'torso', TORSO, 'torso')}
+      {tiles('Legs', 'legs', LEGS, 'legs')}
+      {tiles('Feet', 'feet', FEET, 'feet')}
+      {tiles('Headwear', 'headgear', HEADGEAR, 'crown')}
     </div>
   );
 }

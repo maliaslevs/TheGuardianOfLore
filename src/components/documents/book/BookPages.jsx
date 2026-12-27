@@ -1,12 +1,24 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { layoutBook, layoutKey, pageGeometry } from '@/lib/book/layout';
+import { layoutBook, layoutKey, pageGeometry, textX } from '@/lib/book/layout';
 import { designPictures, paintPage, pictureOnPage } from '@/lib/book/paint';
 import { bookOf, isRight, spreadsOf } from '@/lib/book/settings';
 
+// What is at a place on a page (for its colour), the smallest thing first.
+function elementAt(layout, book, index, x, y) {
+  const { geo, pages } = layout, px = x - textX(geo, index), py = y - geo.top;
+  const hit = (pages[index]?.items || []).filter((it) => it.role && it.role !== 'paper' && it.w && px >= it.x - 3 && px <= it.x + it.w + 3 && py >= it.y - 3 && py <= it.y + (it.h || it.base * 1.25) + 3).sort((a, b) => a.w - b.w)[0];
+  if (hit) return hit.role;
+  const edge = Math.min(x, y, geo.W - x, geo.H - y);
+  if (book.border && Math.abs(edge - book.border_inset * 96) < 14) return 'border';
+  if (py < 0 && (book.head_left || book.head_right)) return 'head';
+  if (py > geo.textH && book.num_pos) return 'num';
+  return 'paper';
+}
+
 // One page, drawn when it comes into view. Decorations on it can be dragged
 // and resized.
-function Page({ layout, ps, title, index, pics, scale, selected, onSelect, onPicture, onPage }) {
+function Page({ layout, ps, title, index, pics, scale, selected, onSelect, onPicture, onPage, onElement }) {
   const { W, H } = layout.geo;
   const box = useRef(null);
   const canvas = useRef(null);
@@ -43,7 +55,8 @@ function Page({ layout, ps, title, index, pics, scale, selected, onSelect, onPic
 
   return (
     <div ref={box} data-page={index} className="relative shrink-0 overflow-hidden bg-white" style={{ width: W * scale, height: H * scale }}
-      onPointerDown={() => { onPage(index); onSelect(null); }}>
+      onPointerDown={() => { onPage(index); onSelect(null); }}
+      onDoubleClick={(e) => { const b = box.current.getBoundingClientRect(); onElement(elementAt(layout, book, index, (e.clientX - b.left) / scale, (e.clientY - b.top) / scale)); }}>
       {near && <canvas ref={canvas} role="img" aria-label={`Page ${index + 1}`} className="h-full w-full" />}
       {(book.pictures || []).filter((p) => pictureOnPage(p, index)).map((p) => {
         const pic = pics.get(p.url);
@@ -61,7 +74,7 @@ function Page({ layout, ps, title, index, pics, scale, selected, onSelect, onPic
 }
 
 // The finished pages of a written document, singly or as an open book.
-export default function BookPages({ body, ps, title, zoom, selected, onSelect, onPicture, onPage, onLayout }) {
+export default function BookPages({ body, ps, title, zoom, selected, onSelect, onPicture, onPage, onLayout, onElement }) {
   const [layout, setLayout] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
@@ -112,7 +125,7 @@ export default function BookPages({ body, ps, title, zoom, selected, onSelect, o
         <div key={r}>
           <div className="relative flex w-max shadow-[0_10px_30px_rgb(0_0_0/0.3)]" style={row[0] === null ? { marginLeft: w } : undefined}>
             {row.map((i, slot) => (i === null ? null : (
-              <Page key={`${i}-${slot}`} index={i} layout={layout} ps={ps} title={title} pics={pics} scale={zoom} selected={selected} onSelect={onSelect} onPicture={onPicture} onPage={onPage} />
+              <Page key={`${i}-${slot}`} index={i} layout={layout} ps={ps} title={title} pics={pics} scale={zoom} selected={selected} onSelect={onSelect} onPicture={onPicture} onPage={onPage} onElement={onElement} />
             )))}
             {book.spread && row[0] !== null && row[1] !== null && (
               <div className="pointer-events-none absolute top-0" style={{ left: w - 18 * zoom, width: 36 * zoom, height: h, background: 'linear-gradient(90deg, transparent, rgb(0 0 0 / 0.16) 48%, rgb(0 0 0 / 0.22) 50%, rgb(0 0 0 / 0.16) 52%, transparent)' }} />

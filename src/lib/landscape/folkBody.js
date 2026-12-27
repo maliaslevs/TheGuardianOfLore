@@ -46,7 +46,7 @@ const shapes = () => {
 // hair as a cap over the skull, open at the face
 function cap(front, thick, n) { const g = new THREE.SphereGeometry(0.5, n, n), p = g.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const face = Math.max(0, z * 2), low = Math.max(-0.2, Math.min(y, 0.5)), keep = y > front * face * 1.05 - 0.3 * (1 - face), k = keep ? 1 + thick * (1 + 0.35 * Math.sin(x * 23 + z * 17) * 0.3) : 0.86; if (!keep) y = Math.max(y, low); p.setXYZ(i, x * k * 0.95, y * k + 0.5, z * k * 0.97); } g.computeVertexNormals(); return clean(g); }
 
-const HAIR = { short: 'short', wild: 'long', long: 'long', braids: 'long', ponytail: 'tail', bun: 'tied', mohawk: 'crest', bob: 'long', wavy: 'long', curly: 'short', pixie: 'short' };
+const HAIR = { short: 'short', wild: 'long', long: 'long', braids: 'long', ponytail: 'tail', swept: 'tail', bun: 'tied', mohawk: 'crest', bob: 'long', wavy: 'long', curly: 'short', coily: 'short', fade: 'short', locs: 'long', box: 'long', pixie: 'short' };
 const OVER = { none: 'skin', tunic: 'primary', leather: 'secondary', chainmail: 'metal', plate: 'metal', robe: 'primary' }, ARMS = { ...OVER, leather: 'primary' }, LEGS = { none: 'skin', pants: 'secondary', skirt: 'skin', armored: 'metal' }, FEET = { bare: 'skin', greaves: 'metal' };
 const SHAPE = { pelvis: 'pelvis', stomach: 'stomach', chest: 'chest', neck: 'neck', head: 'head', upperArm: 'limb', lowerArm: 'limb', hand: 'hand', upperLeg: 'limb', lowerLeg: 'calf', foot: 'foot' };
 

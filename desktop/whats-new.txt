@@ -1,7 +1,6 @@
-- Everybody walks and stands like a person now: a natural walk and run, skirts and robes that move with the legs, and better posture. Uploaded people without a skeleton are given one, so they can walk and be posed too.
-- Copy, cut and paste doors, windows and furniture, on the floorplan and in 3D, between floors and buildings.
-- Bookshelves with real books, and bookcases you fill yourself.
-- The Lore Librarian opens beside documents, spreadsheets and PDFs.
-- The sea on the 3D map has the ocean colors you painted on the globe.
-- Railings you choose for stairs are kept, and stone and brick railings show their stones.
-- Characters no longer look jagged close up on the 3D map.
+- Documents have a chapters list: drag chapters into order with all their text, rename, copy, join or split them, group them into parts, and keep a status and private notes for each.
+- Every page of a book, and everything on it, can have its own colors: for the whole book, one chapter or a single page.
+- New book borders, including a vintage one and a thin line that stops at the pictures you place. Text goes around borders and pictures too.
+- More for your books: ornaments, title designs, decorated first letters, old papers, a page listing the chapters, and the Grimoire, Sea journal and Star atlas looks.
+- 3D figures on boards: put characters, uploaded models or anything from the 3D Models on a card, then turn and pose them.
+- Characters look better: softer and more varied faces, finer hair, more hairstyles, skin tones for every complexion, and a creator where you choose from pictures.

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
 import { snap } from '@/lib/boardGeometry';
 import steadySave from '@/lib/steadySave';
+import { peopleIn, readScene } from '@/lib/figures/scene';
 
 const Card = base44.entities.TimelineBoardCard;
 const Link = base44.entities.TimelineBoardLink;
@@ -25,7 +26,7 @@ export default function useBoardData({ universeId, worldId, boardId: givenId = n
       setLoading(true);
       try {
         const [c, l] = await Promise.all([Card.filter({ board_id: boardId }), Link.filter({ board_id: boardId })]);
-        const loreIds = c.filter((x) => x.lore_entry_id).map((x) => x.lore_entry_id);
+        const loreIds = [...new Set([...c.filter((x) => x.lore_entry_id).map((x) => x.lore_entry_id), ...c.filter((x) => x.kind === 'figure').flatMap((x) => peopleIn(readScene(x.scene_data)))])];
         const eventIds = c.filter((x) => x.event_id).map((x) => x.event_id);
         const mapIds = c.filter((x) => x.map_id).map((x) => x.map_id);
         const docIds = c.filter((x) => x.document_id).map((x) => x.document_id);
@@ -128,6 +129,9 @@ export default function useBoardData({ universeId, worldId, boardId: givenId = n
   };
   const dropMany = (ids) => ids.forEach((id) => dropCard(id));
 
+  // Lore cards that were just chosen for a scene.
+  const know = (entries) => setLore((m) => ({ ...m, ...toMap(entries) }));
+
   // Changes cards on screen only (saved later, e.g. when a drag ends).
   const setLocal = (id, patch) => setCards((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   // Saves changes to several cards: [{ id, patch }].
@@ -143,5 +147,5 @@ export default function useBoardData({ universeId, worldId, boardId: givenId = n
     await steadySave('TimelineBoardLink', id, { color }, 'Your change to the arrow');
   };
 
-  return { boardId, cards, links, lore, events, maps, docs, loading, addCards, moveCard, dropCard, moveMany, dropMany, setLocal, updateMany, updateCard, removeCard, addLink, addLinks, removeLink, recolorLink, relabelLink, setLinkFont, setLinkArrow };
+  return { boardId, cards, links, lore, events, maps, docs, loading, addCards, moveCard, dropCard, moveMany, dropMany, setLocal, updateMany, updateCard, removeCard, know, addLink, addLinks, removeLink, recolorLink, relabelLink, setLinkFont, setLinkArrow };
 }

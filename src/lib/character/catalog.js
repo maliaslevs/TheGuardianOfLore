@@ -5,7 +5,7 @@ import { DEFAULT_FACE, parseFace } from './face/spec';
 // Option lists for the character creator. Format: "id:Label,id:Label"
 const opts = (s) => s.split(',').map((p) => { const [id, label] = p.split(':'); return { id, label }; });
 
-export const HAIR_STYLES = opts('bald:Bald,short:Short,long:Long,ponytail:Ponytail,bun:Bun,mohawk:Mohawk,braids:Braids,wild:Wild,bob:Bob,wavy:Wavy,curly:Curly,pixie:Pixie');
+export const HAIR_STYLES = opts('bald:Bald,short:Short,long:Long,ponytail:Ponytail,swept:Swept ponytail,bun:Bun,mohawk:Mohawk,braids:Braids,wild:Wild,bob:Bob,wavy:Wavy,curly:Curly,coily:Coily,locs:Locs,box:Box braids,fade:Short coils,pixie:Pixie');
 export const FACIAL_HAIR = opts('none:None,moustache:Moustache,goatee:Goatee,beard:Beard,long_beard:Long beard');
 export const EARS = opts('round:Round,pointed:Pointed,long:Elven,beast:Beast');
 export const HORNS = opts('none:None,nubs:Nubs,spikes:Spikes,ram:Ram,demon:Demon,unicorn:Unicorn');
@@ -22,8 +22,9 @@ export const SLOTS = opts('body:Full body (replaces figure),head:Head,rightHand:
 export const PALETTES = {
   skin: ['#f6d7c3', '#e0ac8a', '#c68863', '#8d5524', '#5c3a21', '#6f8f4e', '#8fae5b', '#b04a4a', '#5b7fb5', '#9a8fb8', '#b8c2b0', '#3f7f73'],
   hair: ['#0f0d0c', '#3b2a1a', '#7b4a26', '#c58f4a', '#e8d39a', '#a33b20', '#d9d9d9', '#f5f5f5', '#4b6bd6', '#7c3aed', '#2f9e5b', '#db2777'],
-  eyes: ['#3b6ea5', '#5a8f4e', '#6b4423', '#8a8a8a', '#c9a227', '#b91c1c', '#7c3aed', '#22d3ee'],
+  eyes: ['#2b1a12', '#4a2c1a', '#6b4423', '#8f5f2e', '#a8772f', '#8a7a3c', '#6f7d3f', '#4f7a4a', '#3f7f73', '#5f7f98', '#3b6ea5', '#8a9199', '#c9a227', '#b91c1c', '#7c3aed', '#22d3ee'],
   lips: ['#c9766e', '#d9536f', '#b3263e', '#7d1f3a', '#8a4a78', '#6d5bb0', '#3f6fa8', '#2b2430'],
+  paint: ['#f5f5f5', '#1f2937', '#b3263e', '#1d4ed8', '#0e7490', '#15803d', '#c9a227', '#db2777'],
   cloth: ['#7c3aed', '#1d4ed8', '#15803d', '#b91c1c', '#a16207', '#3f3f46', '#f5f5f4', '#0f172a', '#9d174d', '#0e7490'],
   metal: ['#a8a29e', '#d4d4d8', '#c9a227', '#b87333', '#3f3f46', '#1f2937'],
   horn: ['#e8e0cc', '#a8a29e', '#1f1f1f', '#7f1d1d', '#c9a227'],
@@ -35,7 +36,7 @@ export const DEFAULT_APPEARANCE = {
   body: { height: 1, build: 1, torso: 1, head: 1, arms: 1, legs: 1, muscle: 0.35, fat: 0.25, ...REGIONS },
   shape: DEFAULT_SHAPE,
   joints: {}, hands: {}, aim: {}, stand: {}, free: false, // what was changed on top of the pose (see rig/pose.js)
-  skin: '#e0ac8a', eyes: '#3b6ea5', hair: 'short', hairColor: '#3b2a1a', facialHair: 'none',
+  skin: '#e0ac8a', eyes: '#6b4423', hair: 'short', hairColor: '#3b2a1a', facialHair: 'none',
   features: 0.5, skinLook: SKIN, // how strong the face is cut (0 soft – 1 strong), and what its skin is like (see skin.js)
   face: DEFAULT_FACE, traits: { ears: 1, horns: 1, wings: 1, tail: 1 }, // the shape of the face and what it expresses (see face/spec.js), and how large what a species has is
   hairLook: 'locks', hairTip: null, // in thick locks or 'fine', and the colour it goes over to at the ends

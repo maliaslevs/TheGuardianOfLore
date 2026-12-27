@@ -17,7 +17,7 @@ import { useAIEnabled } from '@/lib/aiSettings';
 import LoreLibrarian from '@/components/LoreLibrarian';
 import { confirmDialog } from '@/lib/dialogs';
 
-const ALL_KINDS = ['note', 'heading', 'lore', 'image', 'pdf', 'link', 'map', 'event', 'table', 'column'];
+const ALL_KINDS = ['note', 'heading', 'lore', 'image', 'figure', 'pdf', 'link', 'map', 'event', 'table', 'column'];
 
 // A planet's Boards: freeform canvases for lore cards, pictures, notes, links,
 // maps and events, grouped in columns and connected with labelled arrows.

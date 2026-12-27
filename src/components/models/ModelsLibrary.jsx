@@ -91,7 +91,7 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
   const wearers = (list) => entries.filter((e) => !e.source_record_id && list.some((x) => uses(e, x.asset.id)));
   const remove = async (list) => {
     const on = wearers(list), n = list.length, who = on.slice(0, 5).map((e) => `“${e.title}”`).join(', ');
-    const message = `${on.length ? `${who}${on.length > 5 ? ` and ${on.length - 5} more` : ''} ${on.length === 1 ? 'wears' : 'wear'} ${n === 1 ? 'it' : 'some of them'} and will lose ${n === 1 ? 'it' : 'them'}. ` : ''}Rooms where you placed ${n === 1 ? 'it keep it' : 'them keep them'}. This cannot be undone; archiving only takes ${n === 1 ? 'it' : 'them'} off your lists.`;
+    const message = `${on.length ? `${who}${on.length > 5 ? ` and ${on.length - 5} more` : ''} ${on.length === 1 ? 'wears' : 'wear'} ${n === 1 ? 'it' : 'some of them'} and will lose ${n === 1 ? 'it' : 'them'}. ` : ''}Rooms where you placed ${n === 1 ? 'it keep it' : 'them keep them'}. 3D scenes on boards keep their picture, but ${n === 1 ? 'it' : 'they'} can’t be posed there any more. This cannot be undone; archiving only takes ${n === 1 ? 'it' : 'them'} off your lists.`;
     if (!(await confirmDialog({ title: n === 1 ? `Delete “${list[0].label}”?` : `Delete ${n} models?`, message, confirmLabel: 'Delete', danger: true }))) return false;
     const gone = new Set();
     try { for (const x of list) { await base44.entities.CharacterAsset.delete(x.asset.id); gone.add(x.asset.id); } } catch (err) { oops(n === 1 ? 'It was not deleted' : 'Not all of them were deleted', err); }

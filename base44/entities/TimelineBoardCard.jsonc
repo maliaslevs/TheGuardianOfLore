@@ -27,7 +27,8 @@
         "column",
         "pdf",
         "table",
-        "drawing"
+        "drawing",
+        "figure"
       ],
       "default": "note",
       "title": "Card Kind"
@@ -62,6 +63,7 @@
     "url": { "type": "string", "title": "Web address (link cards)" },
     "drawing_data": { "type": "string", "title": "Drawing cards: a pen/highlighter stroke or shape (JSON: tool, points relative to x/y, color, width)" },
     "table_data": { "type": "string", "title": "Table cards: rows of cells with their text and colours (JSON)" },
+    "scene_data": { "type": "string", "title": "3D figure cards: who stands where and how, and where it is seen from (JSON). image_url is a picture of it" },
     "column_id": { "type": "string", "title": "Column card it sits inside (empty = loose on the board)" },
     "column_order": { "type": "number", "title": "Position inside its column (top first)" },
     "document_id": { "type": "string", "title": "PDF document (pdf cards)" },

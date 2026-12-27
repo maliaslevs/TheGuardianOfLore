@@ -22,7 +22,7 @@ function skinTile() {
   tile = new THREE.DataTexture(out, N, N); Object.assign(tile, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true }); return tile;
 }
 
-export const SKIN = { freckles: 0.08, blemishes: 0, shine: 0.36, pores: 0.3 }; // what everyone has, unless it is changed
+export const SKIN = { freckles: 0.08, blemishes: 0, shine: 0.26, pores: 0.38 }; // what everyone has, unless it is changed
 // Light in skin: for one lamp, how much of it is seen at a place, for red, green and blue apart
 const LIT = `
 	{ vec3 sl = directLight.direction; float a = dot( skinSoft, sl ), b = dot( geometryNormal, sl );
@@ -31,40 +31,65 @@ const LIT = `
 	float through = pow( saturate( dot( geometryViewDir, - normalize( sl + skinSoft * .35 ) ) ), 2.5 ) * skinThin + skinThin * saturate( - a ) * .3; reflectedLight.directDiffuse += through * directLight.color * material.diffuseColor * vec3( .5, .13, .07 );
 	float side = pow( 1. - saturate( dot( skinSoft, geometryViewDir ) ), 3.2 ); reflectedLight.directSpecular += side * skinDown * saturate( a * .6 + .4 ) * directLight.color * ( material.diffuseColor * .5 + .06 ); }
 `;
+// Marks and paint on a face, by the place on it. faceAt: beside and up to the eye, the foot of the nose, the mouth
+const FACE_PAINT = `
+float faceBlot( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f *= f * ( 3. - 2. * f ); vec4 a = vec4( skinDice( i ).x, skinDice( i + vec3( 1., 0., 0. ) ).x, skinDice( i + vec3( 0., 1., 0. ) ).x, skinDice( i + vec3( 1., 1., 0. ) ).x ), b = vec4( skinDice( i + vec3( 0., 0., 1. ) ).x, skinDice( i + vec3( 1., 0., 1. ) ).x, skinDice( i + vec3( 0., 1., 1. ) ).x, skinDice( i + 1. ).x ), c = mix( a, b, f.z ); vec2 d = mix( c.xy, c.zw, f.y ); return mix( d.x, d.y, f.x ); }
+float faceIn( float d, float r ) { return 1. - smoothstep( r - .0005, r + .0005, d ); }
+vec3 faceMarks( vec3 skin, vec3 p ) {
+	float front = smoothstep( .015, .035, p.z ), n = faceBlot( p / .011 + 4. ) * .65 + faceBlot( p / .0045 ) * .35; vec2 q = vec2( abs( p.x ), p.y );
+	if ( faceMark > .5 && faceMark < 1.5 ) { vec2 e = ( q - faceAt.xy ) / vec2( .034, .026 ), m = ( q - vec2( .008, faceAt.w ) ) / vec2( .034, .02 ); float v = .62 * faceBlot( vec3( q, p.z ) / .024 + 9. ) + .2 * n + .34 * max( exp( - dot( e, e ) ), exp( - dot( m, m ) ) ); skin = mix( skin, mix( skin, vec3( .88, .6, .47 ), .72 ), smoothstep( .57, .6, v ) ); }
+	else if ( faceMark > 1.5 && faceMark < 2.5 ) { float d = length( ( p.xy - vec2( - faceAt.x - .008, faceAt.z + .004 ) ) / vec2( 1.25, .9 ) ) + ( n - .5 ) * .013; skin *= mix( vec3( 1. ), vec3( .66, .4, .38 ), front * ( 1. - smoothstep( .0095, .0112, d ) ) ); }
+	else if ( faceMark > 2.5 ) skin = mix( skin, skin * vec3( .16, .1, .09 ), front * faceIn( length( p.xy - vec2( .0215, faceAt.w + .0125 ) ), .0013 ) );
+	float k = faceOn.w, on = 0.; if ( k > .5 ) {
+		vec2 c = q - vec2( faceAt.x + .006, faceAt.z + .008 ); float worn = .93 - .16 * n;
+		if ( k < 1.5 ) { float y = c.y - c.x * .32; on = faceIn( abs( abs( y ) - .0042 ), .0021 * ( 1. - .35 * abs( c.x ) / .015 ) ) * faceIn( abs( c.x ), .0155 ); }
+		else if ( k < 2.5 ) on = faceIn( abs( p.y - faceAt.y + .001 + ( n - .5 ) * .0018 ), .0125 ) * smoothstep( .0, .012, p.z );
+		else if ( k < 3.5 ) { for ( int i = 0; i < 4; i ++ ) { float t = float( i ) / 3. - .35; on = max( on, faceIn( length( q - vec2( faceAt.x + t * .024, faceAt.y - .0205 + t * t * .008 ) ), .0021 - .0006 * abs( t ) ) ); } for ( int i = 0; i < 3; i ++ ) on = max( on, faceIn( length( p.xy - vec2( 0., faceAt.y + .031 + float( i ) * .0068 ) ), .0019 ) ); }
+		else if ( k < 4.5 ) on = faceIn( abs( p.x ), .0024 ) * ( 1. - smoothstep( faceAt.y + .055, faceAt.y + .058, p.y ) );
+		else if ( k < 5.5 ) { vec2 f = p.xy - vec2( faceAt.x + .007, faceAt.z + .005 ); float r = length( f ), w = atan( f.y, f.x ); on = faceIn( r, .0108 * ( .42 + .58 * sqrt( abs( cos( w * 2.5 ) ) ) ) ) * smoothstep( .0021, .0027, r ); }
+		else { float d = faceAt.y - .013 - p.y; on = faceIn( abs( q.x - faceAt.x ), .0019 * ( 1. - .5 * saturate( d / .045 ) ) ) * smoothstep( 0., .002, d ) * ( 1. - smoothstep( .042, .044, d ) ); }
+		skin = mix( skin, faceOn.rgb, on * front * worn );
+	} return skin; }`;
 const lipOf = (hex) => { const c = new THREE.Color(hex || '#000000'); return new THREE.Vector4(c.r, c.g, c.b, hex ? 0.86 : 0); };
 const LAMBERT = 'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
 
 // o.zones: its corners say what each place is like (a head, an ear) · o.look: { freckles, blemishes, shine, pores } from 0 to 1 · o.tints: its corners have a colour of their own
 export function skinMaterial(color, { zones = false, tints = zones, look = {}, thin = 0 } = {}) {
-  const l = { ...SKIN, ...look }, plain = isPlain(), mat = new THREE.MeshStandardMaterial({ color, roughness: 0.56, metalness: 0, vertexColors: tints });
-  const U = { skinTile: { value: plain ? null : skinTile() }, skinLook: { value: new THREE.Vector4(l.freckles, l.blemishes, l.shine, l.pores) }, skinBase: { value: thin }, skinSeed: { value: l.seed || 0 }, skinBlush: { value: (l.blush ?? 0.5) * 1.8 }, skinLip: { value: lipOf(l.lip) }, skinLid: { value: lipOf(l.shade || '#8a4a78').setW((l.makeup || 0) * 0.8) } };
+  const l = { ...SKIN, ...look }, plain = isPlain(), mat = new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0, vertexColors: tints });
+  const U = { skinTile: { value: plain ? null : skinTile() }, skinLook: { value: new THREE.Vector4(l.freckles, l.blemishes, l.shine, l.pores) }, skinBase: { value: thin }, skinSeed: { value: l.seed || 0 }, skinBlush: { value: (l.blush ?? 0.5) * 1.8 }, skinLip: { value: lipOf(l.lip) }, skinLid: { value: lipOf(l.shade || '#8a4a78').setW((l.makeup || 0) * 0.8) },
+    faceOn: { value: new THREE.Vector4(...new THREE.Color(l.on?.color || '#ffffff').toArray(), l.on?.paint || 0) }, faceMark: { value: l.on?.mark || 0 }, faceAt: { value: new THREE.Vector4(...(l.on?.at || [0, 0, 0, 0])) } };
   mat.userData.skin = true; mat.customProgramCacheKey = () => `skin${zones ? 1 : 0}${plain ? 1 : 0}`;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-${zones ? 'attribute vec4 zone; varying vec4 vZone;' : ''} varying vec3 vSkinP, vSkinN;`).replace('#include <begin_vertex>', `#include <begin_vertex>
-vec3 skinSize = vec3( length( modelMatrix[0].xyz ), length( modelMatrix[1].xyz ), length( modelMatrix[2].xyz ) ); vSkinP = position * skinSize; vSkinN = normal / skinSize; ${zones ? 'vZone = zone;' : ''}`);
+${zones ? 'attribute vec4 zone; varying vec4 vZone; varying vec3 vFaceP;' : ''} varying vec3 vSkinP, vSkinN;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+vec3 skinSize = vec3( length( modelMatrix[0].xyz ), length( modelMatrix[1].xyz ), length( modelMatrix[2].xyz ) ); vSkinP = position * skinSize; vSkinN = normal / skinSize; ${zones ? 'vZone = zone; vFaceP = position;' : ''}`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D skinTile; uniform vec4 skinLook; uniform float skinBase, skinBlush; uniform vec4 skinLip, skinLid; uniform mat3 normalMatrix; varying vec3 vSkinP, vSkinN; ${zones ? 'varying vec4 vZone;' : ''}
-vec3 skinSoft, skinDeep = vec3( .42, .2, .14 ); float skinThin = 0., skinDown = .5, skinPore = 0.;
+uniform sampler2D skinTile; uniform vec4 skinLook; uniform float skinBase, skinBlush; uniform vec4 skinLip, skinLid; uniform mat3 normalMatrix; varying vec3 vSkinP, vSkinN; ${zones ? 'varying vec4 vZone; varying vec3 vFaceP; uniform vec4 faceOn, faceAt; uniform float faceMark;' : ''}
+vec3 skinSoft, skinDeep = vec3( .5, .34, .28 ); float skinRich = 0.; float skinThin = 0., skinDown = .5, skinPore = 0.;
 vec3 skinDice( vec3 p ) { p = fract( p * vec3( .1031, .1030, .0973 ) ); p += dot( p, p.yxz + 33.33 ); return fract( ( p.xxy + p.yxx ) * p.zyx ); }
 // a spot in some of the cells of a net: how much of it is here
 uniform float skinSeed;
 float skinSpots( vec3 p, float size, float many, float big ) { vec3 q = p / size + skinSeed, c = floor( q ), h = skinDice( c + 17. ), g = skinDice( c + 71. ); float r = big * ( .35 + .65 * g.x ); return step( g.y, many ) * smoothstep( r, r * .35, length( q - c - .25 - h * .5 ) ) * ( .4 + .6 * g.z ); }
+${zones ? FACE_PAINT : ''}
 vec4 skinAt( vec3 p, vec3 w ) { return texture2D( skinTile, p.zy ) * w.x + texture2D( skinTile, p.xz ) * w.y + texture2D( skinTile, p.xy ) * w.z; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+skinRich = 1. - smoothstep( .035, .3, dot( diffuseColor.rgb, vec3( .3, .59, .11 ) ) ); skinDeep = mix( skinDeep, vec3( .42, .37, .35 ), skinRich );
 vec4 sz = ${zones ? 'vZone' : 'vec4( 0. )'}; skinThin = sz.w + skinBase; vec3 sn = normalize( vSkinN ), sw = pow( abs( sn ), vec3( 6. ) ); sw /= sw.x + sw.y + sw.z;
-float lip = sz.z; diffuseColor.rgb *= mix( vec3( 1. ), vec3( 1.05, .74, .71 ), saturate( sz.x * skinBlush ) ); diffuseColor.rgb = mix( diffuseColor.rgb, skinLip.rgb, lip * skinLip.a ); diffuseColor.rgb = mix( diffuseColor.rgb, skinLid.rgb, saturate( - sz.x ) * skinLid.a );
+float lip = sz.z; ${zones ? 'diffuseColor.rgb = mix( faceMarks( diffuseColor.rgb, vFaceP ), diffuseColor.rgb, lip * .85 );' : ''} ${zones ? `{ float front = smoothstep( .02, .05, vFaceP.z ) * ( 1. - lip ), side = abs( vFaceP.x ); // the forehead a little more golden, the jaw cooler, thin skin below the eyes, warmth on nose and cheeks
+	float brow = smoothstep( .025, .05, vFaceP.y ), jaw = smoothstep( faceAt.w + .004, faceAt.w - .02, vFaceP.y ); vec2 u = ( vec2( side, vFaceP.y ) - faceAt.xy + vec2( .003, .0165 ) ) / vec2( .017, .0062 );
+	diffuseColor.rgb *= mix( vec3( 1. ), vec3( 1.012, 1.004, .94 ), front * brow ) * mix( vec3( 1. ), vec3( .965, .985, .99 ), front * jaw ) * mix( vec3( 1. ), vec3( .93, .885, .92 ), front * exp( - dot( u, u ) ) * .8 ) * mix( vec3( 1. ), vec3( 1.02, .93, .915 ), saturate( sz.x ) ); }` : ''}
+diffuseColor.rgb *= mix( vec3( 1. ), mix( vec3( 1.05, .8, .79 ), vec3( 1.16, .74, .78 ), skinRich ), saturate( sz.x * skinBlush ) ); diffuseColor.rgb = mix( diffuseColor.rgb, skinLip.rgb, lip * skinLip.a ); diffuseColor.rgb = mix( diffuseColor.rgb, skinLid.rgb, saturate( - sz.x ) * skinLid.a );
 ${plain ? '' : `float blot = skinAt( vSkinP / .15, sw ).a - .5, fine = skinAt( vSkinP / .043 + .31, sw ).a - .5; // never one even colour
-diffuseColor.rgb *= 1. + ( ( blot * vec3( .12, .34, .36 ) + fine * vec3( .16, .24, .25 ) ) * ( .3 + .7 * skinLook.w ) ) * ( 1. - lip * .5 );
+diffuseColor.rgb *= 1. + ( ( blot * vec3( .09, .22, .23 ) + fine * vec3( .08, .13, .14 ) ) * ( .3 + .7 * skinLook.w ) ) * ( 1. - lip * .5 );
 diffuseColor.rgb *= mix( vec3( 1. ), vec3( .97, .985, 1.03 ), saturate( - blot * 2.2 ) * skinLook.w );
 float freck = max( skinSpots( vSkinP, .0052, skinLook.x * .8, .3 ), skinSpots( vSkinP + 3.1, .0085, skinLook.x * .6, .24 ) ) * ( 1. - lip ) * ( .45 + .55 * sz.x + .3 * step( .001, skinBase ) );
-diffuseColor.rgb *= mix( vec3( 1. ), vec3( .74, .58, .48 ), freck );
+diffuseColor.rgb *= mix( vec3( 1. ), mix( vec3( .74, .58, .48 ), vec3( .6, .52, .5 ), skinRich ), freck );
 float mole = skinSpots( vSkinP + 7.7, .034, skinLook.y * .2, .05 ) * ( 1. - lip ), spot = skinSpots( vSkinP + 1.9, .021, skinLook.y * .34, .16 ) * ( 1. - lip );
 diffuseColor.rgb *= mix( vec3( 1. ), vec3( .42, .3, .26 ), mole ) * mix( vec3( 1. ), vec3( 1.04, .74, .72 ), spot );
-vec4 pore = skinAt( vSkinP / .03, sw ); skinPore = pore.b * skinLook.w * ( 1. - lip * .8 ); diffuseColor.rgb *= 1. - skinPore * vec3( .16, .24, .26 );`}`)
+vec4 pore = skinAt( vSkinP / .03, sw ); skinPore = pore.b * skinLook.w * ( 1. - lip * .8 ); diffuseColor.rgb *= 1. - skinPore * vec3( .08, .12, .13 );`}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp( roughnessFactor + .06 - sz.y * ( .06 + .34 * skinLook.z ) * ( 1. - lip * .25 ) - skinLook.z * .06 + skinPore * .22 ${plain ? '' : '+ blot * .16'}, .2, 1. ); skinDown = .55 * ( 1. - lip );`)
+roughnessFactor = clamp( roughnessFactor + .06 - sz.y * ( .06 + .34 * skinLook.z ) * ( 1. - lip * .25 ) - skinLook.z * .06 + skinPore * .22 ${plain ? '' : '+ blot * .16'}, .2, 1. ); skinDown = mix( .5, .85, skinRich ) * ( 1. - lip ); roughnessFactor = max( .2, roughnessFactor - skinRich * .07 );`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 skinSoft = normal;
 ${plain ? '' : `{ float near = 1. - smoothstep( .00012, .0009, length( fwidth( vSkinP ) ) ); if ( near > 0. ) { vec2 a = texture2D( skinTile, vSkinP.zy / .03 ).xy - .5, b = texture2D( skinTile, vSkinP.xz / .03 ).xy - .5, c = texture2D( skinTile, vSkinP.xy / .03 ).xy - .5;
