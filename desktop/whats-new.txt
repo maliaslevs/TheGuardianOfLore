@@ -1,4 +1,1 @@
-- New version numbers: 1.0.X is now called 0.0.X, because the app is still early. This is 0.0.9, and it follows 1.0.8. If your launcher still shows it as 1.0.9, install the newest version over it once to see the new numbers.
-- Paint any outside wall you can see from a yard, a balcony or a window, one at a time or all together.
-- Roads, canals and sea lanes can curve: a Curve slider for a whole road or a single point, from sharp corners to one sweeping curve, on the flat map and in 3D.
-- Roads show on the 3D map from any distance, load again by themselves after a hiccup, and a new one that can't be saved stays on screen.
+- Roads keep the shape you draw. Before, a road drawn close to the ground could snap straight when you finished it. Roads drawn earlier keep the shape they were saved with: drag their points, or draw them again.

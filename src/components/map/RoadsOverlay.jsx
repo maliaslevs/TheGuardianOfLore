@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X, Undo2, Mountain } from 'lucide-react';
-import { curveRoad, movedPoint, neatRoad, onRoad, pulledPoint, roadBends, roadCurve, roadD, roadLook, ROAD_STYLES } from '@/lib/roadPath';
+import { curveRoad, fine, movedPoint, neatRoad, onRoad, pulledPoint, roadBends, roadCurve, roadD, roadLook, ROAD_STYLES } from '@/lib/roadPath';
 import RoadCurve, { useNextCurve } from '@/components/map/RoadCurve';
 import { parseList } from '@/hooks/useRoads';
 
 const pts = (r) => { try { const p = JSON.parse(r.points || '[]'); return Array.isArray(p) ? p : []; } catch { return []; } };
-const r1 = (n) => Math.round(n * 10) / 10;
 
 /**
  * Roads and trade routes over the 2D map, inside the zoomed map container.
@@ -55,18 +54,18 @@ export default function RoadsOverlay({
   const addPoint = (e) => {
     const p = snap(toMap(e));
     setDraft((d) => {
-      if (!d.length) return [[r1(p[0]), r1(p[1])]];
+      if (!d.length) return [[fine(p[0]), fine(p[1])]];
       const last = d[d.length - 1];
       // Canals are dug straight; roads can follow the terrain.
       const seg = followTerrain && getPath && !ROAD_STYLES[drawStyle]?.straight ? getPath(last, p, drawStyle) : null;
-      const add = seg && seg.length > 1 ? seg.slice(1) : [[r1(p[0]), r1(p[1])]];
+      const add = seg && seg.length > 1 ? seg.slice(1) : [[fine(p[0]), fine(p[1])]];
       return [...d, ...add];
     });
   };
   const curved = (list) => (next.own === null ? list : curveRoad(list, next.own)); // the road being drawn, as curved as asked for
   const finishDraw = () => {
-    // a double-click adds the same point twice; drop near-duplicates
-    const clean = draft.filter((p, i) => i === 0 || Math.hypot(p[0] - draft[i - 1][0], p[1] - draft[i - 1][1]) > 0.8);
+    // a double-click adds the same point twice; drop near-duplicates (near for the eye: close by, a road may be that short)
+    const clean = draft.filter((p, i) => i === 0 || Math.hypot(p[0] - draft[i - 1][0], p[1] - draft[i - 1][1]) > Math.min(0.8, 3 / zoom));
     if (clean.length >= 2) onRoadDrawn?.(curved(clean));
     setDraft([]);
   };
@@ -98,7 +97,7 @@ export default function RoadsOverlay({
     const move = (e) => {
       const p = snap(toMap(e));
       const d = held.current; if (!d) return;
-      held.current = { ...d, moved: true, pts: d.pts.map((q, i) => (i === d.index ? movedPoint(q, [r1(p[0]), r1(p[1])]) : q)) }; setDrag(held.current);
+      held.current = { ...d, moved: true, pts: d.pts.map((q, i) => (i === d.index ? movedPoint(q, [fine(p[0]), fine(p[1])]) : q)) }; setDrag(held.current);
     };
     const up = () => { const d = held.current; held.current = null; setDrag(null); if (d?.moved) onRoadEdit?.(d.id, d.pts); };
     window.addEventListener('pointermove', move);
@@ -212,7 +211,7 @@ export default function RoadsOverlay({
               return (
                 <circle key={`m${i}`} cx={mx} cy={my} r={3.5 / zoom} fill="rgba(17,24,39,0.75)" stroke="#fde047" strokeWidth={1 / zoom}
                   style={{ pointerEvents: 'all', cursor: 'copy' }}
-                  onPointerDown={(e) => startDrag(e, sel.id, i + 1, [...selPts.slice(0, i + 1), pulledPoint(selPts, i + 1, [r1(mx), r1(my)], selStraight), ...selPts.slice(i + 1)])}>
+                  onPointerDown={(e) => startDrag(e, sel.id, i + 1, [...selPts.slice(0, i + 1), pulledPoint(selPts, i + 1, [fine(mx), fine(my)], selStraight), ...selPts.slice(i + 1)])}>
                   <title>Drag to curve the road here</title>
                 </circle>
               );

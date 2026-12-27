@@ -131,7 +131,7 @@ export function findRoadPath(display, seaLevel, W, H, a, b, style = 'dirt') {
     const q = pts[i - 1], r = pts[i + 1];
     return [(q[0] + 2 * p[0] + r[0]) / 4, (q[1] + 2 * p[1] + r[1]) / 4];
   });
-  return simplify(smooth, 1.2).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+  return simplify(smooth, 1.2).map(([x, y]) => [fine(x), fine(y)]);
 }
 
 // The line of a road: it goes exactly through every point it was drawn with. How much it curves is kept with each point,
@@ -162,7 +162,7 @@ export function onRoad({ pts, into, out }, i, t) {
 // the same as many short pieces, and as the path of an <svg>
 export function roadLine(points, straight = false, each = 14) { const r = roadBends(points, straight), out = r.pts.slice(0, 1); for (let i = 0; i < r.pts.length - 1; i++) { if (r.out) for (let k = 1; k < each; k++) out.push(onRoad(r, i, k / each)); out.push(r.pts[i + 1]); } return out; }
 export function roadD(points, straight = false) {
-  const { pts, into, out } = roadBends(points, straight), f = (v) => Math.round(v * 100) / 100; if (pts.length < 2) return '';
+  const { pts, into, out } = roadBends(points, straight), f = (v) => Math.round(v * 1e5) / 1e5; if (pts.length < 2) return '';
   return pts.slice(1).reduce((d, b, i) => { const a = pts[i]; return `${d}${out ? `C${f(a[0] + out[i][0] / 3)},${f(a[1] + out[i][1] / 3)} ${f(b[0] - into[i + 1][0] / 3)},${f(b[1] - into[i + 1][1] / 3)} ` : 'L'}${f(b[0])},${f(b[1])}`; }, `M${f(pts[0][0])},${f(pts[0][1])}`);
 }
 // how much a road curves, all of it (the ends have no say) or at one point · → the points with another curve there
@@ -171,7 +171,9 @@ export const curveRoad = (points, c, i = null) => points.map((p, k) => (i !== nu
 // a point moved, keeping its curve · one pulled out of the road between two others: a real bend, unless the road there has sharp corners
 export const movedPoint = (p, at) => (Number.isFinite(p?.[2]) ? [at[0], at[1], p[2]] : [at[0], at[1]]);
 export const pulledPoint = (points, i, at, straight = false) => { const near = [points[i - 1], points[i]].filter((_, k) => (k ? i < points.length - 1 : i > 1)); return (near.length && near.every((p) => curveAt(p, straight) === 0)) || (straight && !near.length) ? movedPoint(near[0], at) : [at[0], at[1], 1]; };
-export const neatRoad = (points, by = 100) => points.map((p) => movedPoint(p, [Math.round(p[0] * by) / by, Math.round(p[1] * by) / by]).map((v, k) => (k === 2 ? Math.round(v * 100) / 100 : v)));
+// (finely enough for a road between two houses: a map unit can be miles wide, so a hundredth of one would pull its bends straight)
+export const FINE = 1e6; export const fine = (v) => Math.round(v * FINE) / FINE;
+export const neatRoad = (points, by = FINE) => points.map((p) => movedPoint(p, [Math.round(p[0] * by) / by, Math.round(p[1] * by) / by]).map((v, k) => (k === 2 ? Math.round(v * 100) / 100 : v)));
 
 export const ROAD_STYLES = {
   dirt: { label: 'Dirt track' },
