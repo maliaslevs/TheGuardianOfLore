@@ -39,7 +39,7 @@ const resting = (id) => POSE[id]?.group === 'sit' || id === 'write' || id === 'r
 const BONES2 = [['pelvis', 'chest', 0.15], ['chest', 'neck', 0.14], ['upperArm_R', 'upperArm_L', 0.085], ['upperLeg_R', 'upperLeg_L', 0.11], ...['R', 'L'].flatMap((s) => [[`upperArm_${s}`, `lowerArm_${s}`, 0.055], [`lowerArm_${s}`, `hand_${s}`, 0.048], [`upperLeg_${s}`, `lowerLeg_${s}`, 0.085], [`lowerLeg_${s}`, `foot_${s}`, 0.062]])];
 const unseen = new THREE.MeshBasicMaterial({ visible: false });
 // the body as a few simple rods: what a click meets and what is measured, as a figure itself has hundreds of thousands of triangles
-const rodsOf = (rig) => {
+export const rodsOf = (rig) => {
   const k = rig.rest.head[1] / 1.6, rods = BONES2.map(([a, b, r]) => [rig.at(a), rig.at(b), r * k]), way = (id, v, l) => v.multiplyScalar(l * k).applyQuaternion(rig.frame(id)).add(rig.at(id));
   rods.push([way('head', V(0, 0.06, 0.01), rig.headUp || 1), way('head', V(0, 0.15, 0.01), rig.headUp || 1), 0.115 * k * (rig.headUp || 1)]);
   for (const s of ['R', 'L']) rods.push([rig.at(`hand_${s}`), way(`hand_${s}`, V(0, -0.11, 0), 1), 0.045 * k], [way(`foot_${s}`, V(0, -0.035, -0.03), 1), way(`foot_${s}`, V(0, -0.035, 0.13), 1), 0.04 * k]); return rods;
@@ -78,10 +78,10 @@ export function farPerson(it, body, alive, onReady) {
 }
 
 // ── sitting and lying down ──
-// seat: { p, yaw, dir, lie, how } where that is (see seatFor in use/index.js) · floor: how high the floor is there · ps: a pose to do it in
+// it: the piece, or { a: an appearance, s } for somebody who is none · seat: { p, yaw, dir, lie, how } where that is (see seatFor in use/index.js) · floor: how high the floor is there · ps: a pose to do it in
 //   → { p, r, ps } for the piece, or null where they can't be posed
 export function seated(it, rig, seat, floor, ps) {
-  const base = known(it.who).a; if (!base || !rig) return null; const s = it.s || 1, had = rig.pose, high = rig.height, k = rig.rest.head[1] / 1.6;
+  const base = it.a || known(it.who).a; if (!base || !rig) return null; const s = it.s || 1, had = rig.pose, high = rig.height, k = rig.rest.head[1] / 1.6;
   const lies = (id) => ['lieback', 'behindhead', 'asleep', 'belly'].includes(id), id = ps?.pose, start = ps && (ps.own || resting(id)) && (seat.lie || !lies(id)) ? ps : withPose(seat.lie ? 'lieback' : seat.how === 'grand' ? 'throne' : ['ride', 'bike'].includes(seat.how) ? 'ride' : 'sit');
   const a = asPosed(base, { ...start, stand: {} }), pose = poseOf(a); pose.stand = { ground: true, lift: 0, x: 0, z: 0 }; rig.set(pose, { quick: true }); let r, p;
   if (seat.lie && lies(a.pose)) { // the head where the pillow is

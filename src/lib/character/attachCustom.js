@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { steady } from './steady';
 import { loadCharacterMesh } from './loadCharacterMesh';
 import { modelRig, readBones } from './rig/modelRig';
 import { holdThings } from './buildFigure';
@@ -17,7 +18,7 @@ export async function attachCustom(item, asset) {
     m.castShadow = true;
     if (item.color) m.material = new THREE.MeshStandardMaterial({ color: item.color, roughness: 0.6 });
   });
-  const holder = new THREE.Group();
+  steady(o); const holder = new THREE.Group();
   holder.add(o);
   holder.rotation.set(rad(item.rotX || 0), rad(item.rotY || 0), 0);
   holder.scale.setScalar(((SLOT_SIZE[item.slot] || 0.5) * (item.scale || 1)) / maxDim);

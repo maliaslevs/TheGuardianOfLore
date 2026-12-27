@@ -12,7 +12,7 @@ export function faceAt(time, seed) {
 }
 export function alive(face, movers, balls, mood, seed) {
   const set = (o, f) => movers.forEach((m) => { if (!m.morphTargetInfluences) m.updateMorphTargets(); if (m.morphTargetInfluences) { m.morphTargetInfluences[0] = o.shut * f; m.morphTargetInfluences[1] = o.bright * (1 - o.shut); } }), turn = (l) => balls.forEach((b) => { b.rotation.set(-(mood.look[1] * 0.24 + l[1]), mood.look[0] * 0.34 + l[0], 0); b.children.forEach((c) => { c.visible = true; }); });
-  const calm = { shut: 0, bright: 0, look: [0, 0] }; set(calm, 1); turn(calm.look); let was = 0, quiet = still(), asked = 0;
-  face.onBeforeRender = () => { const now = performance.now() / 1000; if (now === was) return; was = now; if (now - asked > 1) { asked = now; const q = still(); if (q && !quiet) { set(calm, 1); turn(calm.look); } quiet = q; } if (quiet) return; const o = faceAt(now + seed * 7, seed); set(o, 1); turn(o.look); };
-  face.userData.express = (o) => { set(o, 1); turn(o.look || calm.look); }; // (for pictures)
+  const calm = { shut: 0, bright: 0, look: [0, 0] }; set(calm, 1); turn(calm.look); let was = 0, quiet = still(), asked = 0, slept = false;
+  face.onBeforeRender = () => { const now = performance.now() / 1000; if (now === was) return; was = now; const sleeps = !!face.userData.asleep; if (sleeps || slept) { if (sleeps !== slept) { slept = sleeps; set(sleeps ? { shut: 1, bright: 0 } : calm, 1); turn(calm.look); } if (sleeps) return; } if (now - asked > 1) { asked = now; const q = still(); if (q && !quiet) { set(calm, 1); turn(calm.look); } quiet = q; } if (quiet) return; const o = faceAt(now + seed * 7, seed); set(o, 1); turn(o.look); };
+  face.userData.express = (o) => { set(o, 1); turn(o.look || calm.look); }; // (for pictures; face.userData.asleep keeps the eyes shut)
 }

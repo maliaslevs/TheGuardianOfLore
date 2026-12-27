@@ -111,7 +111,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
   };
   const boxOf = (o) => { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); return o.geometry.boundingBox; };
   const point = (e) => {
-    aim(e); if (tool) return null;
+    aim(e); if (tool) return null; const who = room.folk?.touched(ray); if (who && who.d < 14 && (!room.decor || room.decor.clearWay(ray.ray.origin, ray.ray.direction, who.d) > who.d - 0.06)) return { person: who.id }; // somebody of the town, with nothing before them
     const hits = ray.intersectObjects([...ship.targets().filter((o) => !o.userData.gone), ...(room.decor?.hits() || [])], false), world = hits.find((x) => x.object.userData.world); if (world) return { world: world.object.userData.world }; // planets sit inside the table's reach, so they win
     const book = hits.find((x) => x.object.userData.book), page = hits.find((x) => x.object.userData.sheet), boxes = hits.filter((x) => !x.object.userData.book && !x.object.userData.sheet && !around(x, hits)); let hit = boxes[0]; for (const x of boxes.slice(1)) if (within(x.object, hit.object)) hit = x;
     const u = hit?.object.userData || {}, case_ = book?.object.userData.decor; // a book stands inside its shelf's reach
@@ -121,7 +121,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     const near = room.decor?.touched?.(ray); if (near && (!hit || near.d < hit.distance || boxOf(hit.object).containsPoint(hit.object.worldToLocal(MID.copy(near.p))))) { const own = u.decor && room.decor.feel(u.decor, ray.ray.origin, ray.ray.direction); if (!own || near.d < own.d + 0.004) return { piece: near.id, at: near.p, n: near.n, use: true }; }
     return !hit ? null : u.decor ? { piece: u.decor } : u.toggle ? { toggle: u.toggle } : { station: u.station, at: u.at };
   };
-  const setHover = (t) => { const s = t?.at && !t.piece && ship.stations.get(t.station), k = t ? (t.doc ? `d:${t.doc}` : t.piece ? `p:${t.piece}${t.sheet ? `:${t.sheet.m}${t.sheet.fl}:${spotName(t.sheet.spot)}` : ''}` : t.station && `${t.station}${s ? placesOf(s).indexOf(t.at) : ''}`) || (t.toggle ? `t:${t.toggle}` : `w:${t.world.id}`) : ''; if (k === hover) return; hover = k; if (s) takePlace(s, t.at); ship.highlight(t?.piece && !t.doc ? null : t?.station, t?.world?.id, t?.toggle, t?.doc); room.decor?.glow(t?.piece && !t.doc && !t.sheet ? t.piece : null); canvas.style.cursor = t ? 'pointer' : 'grab'; onHover(t); };
+  const setHover = (t) => { const s = t?.at && !t.piece && ship.stations.get(t.station), k = t ? (t.person ? `f:${t.person}` : t.doc ? `d:${t.doc}` : t.piece ? `p:${t.piece}${t.sheet ? `:${t.sheet.m}${t.sheet.fl}:${spotName(t.sheet.spot)}` : ''}` : t.station && `${t.station}${s ? placesOf(s).indexOf(t.at) : ''}`) || (t.toggle ? `t:${t.toggle}` : `w:${t.world.id}`) : ''; if (k === hover) return; hover = k; if (s) takePlace(s, t.at); ship.highlight(t?.piece && !t.doc ? null : t?.station, t?.world?.id, t?.toggle, t?.doc); room.decor?.glow(t?.piece && !t.doc && !t.sheet ? t.piece : null); canvas.style.cursor = t ? 'pointer' : 'grab'; onHover(t); };
   let drag = null; const fingers = new Map(); let pinch = 0;
   const down = (e) => { if (seat) return; canvas.setPointerCapture?.(e.pointerId); fingers.set(e.pointerId, e); if (tool && fingers.size === 1 && e.button === 0 && tool.down(aim(e), at)) { gripped = e.pointerId; cancel(); canvas.style.cursor = 'grabbing'; return; } drag = { x: e.clientX, y: e.clientY, moved: 0 }; pinch = 0; };
   const move = (e) => {
@@ -177,7 +177,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     resize();
     if (trip) { const j = trip; j.t += Math.min(250, raw); const k = ease(Math.min(1, j.t / j.ms)); for (const p of ['x', 'z', 'yaw', 'pitch']) me[p] = j.from[p] + (j.to[p] - j.from[p]) * k; if (j.t >= j.ms) { trip = null; j.done(true); } }
     held.forEach((k) => { const [f, s, t] = KEYS[k]; me.yaw += t * dt * 1.5; const k2 = fast ? RUN : 1; step(f * dt * 2.6 * k2, s * dt * 2.2 * k2); });
-    ship.update(dt, still); room.decor?.update(dt, still); room.surfaces?.update(dt); if (!still && space.update(dt, camera, (h * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360))) === true) sunny(room.daylight || 1);
+    ship.update(dt, still); room.decor?.update(dt, still); room.surfaces?.update(dt); room.folk?.update(dt, still); if (!still && space.update(dt, camera, (h * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360))) === true) sunny(room.daylight || 1);
     const sway = still || rays?.on ? 0 : Math.sin(now * 0.0006) * 0.006;
     const up = floorAt(me.x, me.z); rise = still || Math.abs(up - rise) < 0.002 ? up : rise + (up - rise) * (1 - Math.exp(-dt * 9)); camera.position.set(me.x, eyeAt(me.x, me.z) + rise + sway, me.z); camera.rotation.set(me.pitch, me.yaw, 0);
     walker?.frame(dt, camera, { x: me.x, z: me.z, floor: rise, yaw: me.yaw, pitch: me.pitch, on: following && !seat && !tool && !room.using?.active(), still, clear: room.decor?.clearWay }) && ++steps % 2 && (renderer.shadowMap.needsUpdate = true);
@@ -202,7 +202,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     // where someone who goes there ends up, with everything that is in the way · how high their eyes are there
     clear: (x, z) => { const was = { ...me }; me.x = x; me.z = z; keep(); const to = { x: me.x, z: me.z }; Object.assign(me, was); return to; }, eyeOver: (x, z) => eyeAt(x, z) + floorAt(x, z),
     ahead: () => { // what is in the middle of the picture, or else the nearest thing to it that is within reach
-      const r = canvas.getBoundingClientRect(), at = (x, y) => { const t = point({ clientX: r.left + r.width / 2 + x * r.height, clientY: r.top + r.height * (0.52 + y) }); return t && (t.piece || t.station) ? t : null; };
+      const r = canvas.getBoundingClientRect(), at = (x, y) => { const t = point({ clientX: r.left + r.width / 2 + x * r.height, clientY: r.top + r.height * (0.52 + y) }); return t && (t.piece || t.station || t.person) ? t : null; };
       const mid = at(0, 0); if (mid) return mid; for (const [R, n] of [[0.07, 6], [0.15, 8], [0.25, 10]]) for (let i = 0; i < n; i++) { const a = Math.PI / 2 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI * 2 / n), t = at(Math.cos(a) * R, Math.sin(a) * R); if (t) return t; }
       const f = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), v = new THREE.Vector3(); let best = null; for (const it of room.decor?.all() || []) { const P = room.decor.part(it.i); if (!P || !room.decor.purpose(it.i)) continue; P.box.getCenter(v).applyMatrix4(P.node.matrixWorld).sub(MID.set(me.x, 0, me.z)).setY(0); const d = v.length(), near = d - Math.max(P.size.x, P.size.z) / 2, c = d < 0.05 ? 1 : v.dot(f) / d; if (near > 1.7 || (c < 0.8 && near > 0.25)) continue; const k = near + (1 - c) * 2; if (!best || k < best.k) best = { k, piece: it.i, use: true }; } return best;
     },
@@ -222,6 +222,8 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     shadows: (own) => { shine.stale(own !== 'sun'); if (own !== 'sun') rays?.stale(); if (own !== 'sun' || !rays?.on) renderer.shadowMap.needsUpdate = true; if (!own) room.surfaces?.fresh(); },
     // who you walk as: made with createWalker's settings, or null for your own eyes · seen: from behind, not through their eyes
     walkAs(make) { walker?.drop(); walker = make ? make(scene) : null; renderer.shadowMap.needsUpdate = true; }, follow(seen) { following = seen; }, get walker() { return walker; },
+    // the people of the town who are in here (see indoorFolk.js), or null
+    scene, folk: null, setFolk(f) { room.folk?.drop(); room.folk = f; renderer.shadowMap.needsUpdate = true; },
     stirred() { renderer.shadowMap.needsUpdate = true; }, // someone moves
     // 0: none · 1: as fine as the computer can keep up with · 2: finer
     rays, eyes, grain, shine, setRays(k) { if (!rays || k === rays.level) return; rays.set(k); eyes.blink(); slow = 0; frames = 0; sharp = 0; renderer.shadowMap.needsUpdate = true; },
@@ -232,7 +234,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     tick: (ms) => { cancelAnimationFrame(raf); frame(last + ms); }, // one picture, that much later (for testing)
     setQuality, draw, state: () => ({ ...me, y: floorAt(me.x, me.z), eye: eyeAt(me.x, me.z), quality, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
     stop() {
-      dead = true; rays?.dispose(); grain?.dispose(); shine.dispose(); eyes?.dispose(); room.using?.dispose(); canvas.removeEventListener('webglcontextrestored', back); cancelAnimationFrame(raf); cancel(); room.surfaces?.dispose(); room.decor?.dispose();
+      dead = true; rays?.dispose(); grain?.dispose(); shine.dispose(); eyes?.dispose(); room.using?.dispose(); room.folk?.drop(); canvas.removeEventListener('webglcontextrestored', back); cancelAnimationFrame(raf); cancel(); room.surfaces?.dispose(); room.decor?.dispose();
       canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up); canvas.removeEventListener('pointerleave', leave);
       canvas.removeEventListener('wheel', wheel); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', letGo);
       space.dispose(); space.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); ship.dispose(); env.dispose(); envScene.dispose?.(); bloom.dispose(); composer.dispose(); renderer.dispose(); setTimeout(() => { if (!canvas.isConnected) renderer.forceContextLoss(); }, 0); // (browsers only allow a few at once)

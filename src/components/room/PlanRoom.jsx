@@ -5,6 +5,8 @@ import { BookOpen, DoorOpen } from 'lucide-react';
 import { toast } from '@/components/ui/use-toast';
 import RoomColours from '@/components/room/RoomColours';
 import RoomFrame from '@/components/room/RoomFrame';
+import TownLifePanel from '@/components/life/TownLifePanel';
+import useIndoorLife from '@/components/life/useIndoorLife';
 import { buildingType, FENCE_STYLE, FLOOR_MATERIALS, freeSpot, openingKind, pinBeside, PLAN_FULL, roomFor, sAtT, serializePlan, tAtS, wallSamples } from '@/lib/floorplan';
 import { roomFaceAt } from '@/lib/floorplanGeom';
 import { isLink, itemName, linkDirs } from '@/lib/floorplanItems';
@@ -46,10 +48,10 @@ const nextFloor = (plan, floor, to) => plan.floors.filter((f) => (to === 'down' 
 
 // One room of a floorplan, to walk about in and furnish. What stands on the
 // plan stands here, and everything changed here changes on the plan.
-//   sunk: it stands at the bottom of the sea
+//   sunk: it stands at the bottom of the sea · pin: the pin on the map it was entered by
 //   plan: as parsed, edited in place · onPlan(): it changed → false when it won't fit · go(floorId, roomId, from): to another room
 //   plot: the building's floorplan, a tab of Edit room (see RoomFrame) · library: the planet's sections, for furniture that opens them · cards: lore cards by id · sky: { bodies, worlds, mapsOf } the planets outside and on the tables, for a universe's own rooms · office: when the planet's control room is in this building, { stations, onAct(station, frame), links, panels } · leave(): back to the floorplan · stepOut(map, door): onto the 3D map it stands on
-export default function PlanRoom({ world, maps, moons, map, plan, floor, room, from, library, cards, onPlan, go, leave, stepOut, cross, onNoGraphics, office = null, plot, sky = null, sunk = false }) {
+export default function PlanRoom({ world, maps, moons, map, plan, floor, room, from, library, cards, onPlan, go, leave, stepOut, cross, onNoGraphics, office = null, plot, sky = null, sunk = false, pin = '' }) {
   const navigate = useNavigate(), type = buildingType(map.building_type).key, kind = isCaveRoom(floor, room, type) ? 'cave' : type, frame = useRef(null), stay = useRef(false), brush = useRef(false), stood = useRef(null), cover = useRef('');
   const [design, setDesign] = useState(() => lookOver(floor, room, type)), current = useRef(design); current.current = design;
   const [shape, setShape] = useState(0); // the room is built again when this changes
@@ -204,6 +206,7 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
 
   const skyward = !!room.open || design.ceil === 'sky'; // rain and snow come in, and the wind is all round
   const berth = type === 'starship' && !design.out; // in space, or on the land it was put down on
+  const folk = useIndoorLife({ world: sky ? null : world, map, maps, plan, type, room, S, live, clock: time.clock, pin, list, go: (f, r) => frame.current?.leave(null, () => go(f, r, '')) });
   if (!S || (berth && !place)) return null;
   const make = () => {
     const start = (o) => { const [x, y] = S.back(o.p[0], o.p[2]), f = footOf({ kind: o.q, x, y, w: o.w / S.M, h: o.d / S.M, d3: { wy: o.wy } }), p = S.at(...f); return { id: o.i, x: p[0], z: p[1], r: (o.tw || 0.9) / 2 }; }, things = list.filter((o) => o.k === 'plan' && o.q !== WINDING && o.p[1] < 0.3 && !['rug', 'stage', 'stage_round', 'stage_half', 'stepping_stones', 'gravel_path', 'flowers'].includes(o.q)).map((o) => ({ id: o.i, x: o.p[0], z: o.p[2], r: Math.max(o.w, o.d) * 0.4 })), links = list.filter((o) => o.go).map((o) => (o.q === WINDING && o.wy ? start(o) : { id: o.i, x: o.p[0], z: o.p[2], r: Math.max(o.w, o.d) / 2 }));
@@ -251,6 +254,6 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
           <WeatherFields design={design} onChange={change} out={out} clocked={time.follows} className={field} />
           {out === 'sea' && <label className="block">Movement of the sea<select value={design.sway} onChange={(e) => change({ sway: e.target.value })} className={field}>{SWAYS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
         </RoomColours>
-      )}>{office?.panels}</RoomFrame>
+      )} folk={folk.on ? { count: folk.here.length, said: folk.said, pick: folk.pick, open: folk.open, toggle: folk.toggle } : null}>{office?.panels}{folk.on && folk.open && <TownLifePanel t={folk.t} name={folk.town.name} clock={time.clock} worldId={world.id} />}</RoomFrame>
   </>);
 }

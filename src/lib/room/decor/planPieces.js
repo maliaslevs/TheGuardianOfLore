@@ -85,8 +85,8 @@ const roundStage = (b, L, o) => {
 };
 export const PLAN = {
   // ── furniture ──
-  bed: M('cloth', [0.78, 0.7], (b, w, d) => bedding(b, w, d, false), { back: true }),
-  bed_double: M('cloth', [0.62, 0.72], (b, w, d) => bedding(b, w, d, true), { back: true }),
+  bed: M('cloth', [0.86, 0.97], (b, w, d) => bedding(b, w, d, false), { back: true }),
+  bed_double: M('cloth', [0.74, 0.97], (b, w, d) => bedding(b, w, d, true), { back: true }),
   table: M('wood', [0.8, 0.66], (b, w, d) => { b.box('main', w, 0.055, d, { p: [0, 0.75, 0] }, 0.014); b.box('main', w - 0.2, 0.1, d - 0.2, { p: [0, 0.68, 0] }, 0.008); corners(w / 2 - 0.13, d / 2 - 0.13, (x, z) => b.add('main', lathe([[0.001, 0], [0.036, 0], [0.028, 0.07], [0.052, 0.17], [0.032, 0.37], [0.056, 0.56], [0.046, 0.68]], 16), { p: [x, 0, z] })); if (w > 1.7) b.box('main', w - 0.3, 0.05, 0.06, { p: [0, 0.16, 0] }, 0.01); }, { top: 0.78 }),
   table_round: M('wood', 0.66, (b, w, d) => borrow(b, 'roundtable', w, 0.765, d), { top: 0.765 }),
   chair: M('wood', 0.56, (b, w, d) => { b.box('main', w, 0.045, d, { p: [0, 0.45, 0] }, 0.015); corners(w / 2 - 0.035, d / 2 - 0.035, (x, z, s, t) => (t < 0 ? b.box('main', 0.045, 1, 0.045, { p: [x, 0.5, z], r: [-0.05, 0, 0] }, 0.01) : b.box('main', 0.045, 0.44, 0.045, { p: [x, 0.22, z] }, 0.01))); for (const y of [0.62, 0.76, 0.92]) b.box('dark', w - 0.08, y > 0.9 ? 0.1 : 0.05, 0.025, { p: [0, y, -d / 2 + 0.035 - (y - 0.5) * 0.05], r: [-0.05, 0, 0] }, 0.008); for (const s of [-1, 1]) b.box('main', 0.025, 0.03, d - 0.1, { p: [s * (w / 2 - 0.035), 0.2, 0] }, 0.006); }),

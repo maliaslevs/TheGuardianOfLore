@@ -2,7 +2,7 @@ import SaveButton from '@/components/SaveButton';
 import LoadingTale from '@/components/LoadingTale';
 import React, { Suspense, lazy, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, forwardRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Armchair, ArrowLeft, ChevronDown, Compass, Eye, EyeOff, LayoutGrid, Paintbrush, PencilRuler, Settings, Moon, Sun, SquarePen, Volume2, VolumeX, PersonStanding } from 'lucide-react';
+import { Armchair, ArrowLeft, ChevronDown, Compass, Eye, EyeOff, LayoutGrid, Paintbrush, PencilRuler, Settings, Moon, Sun, SquarePen, Volume2, VolumeX, PersonStanding, Users } from 'lucide-react';
 import DecorPanel from '@/components/room/DecorPanel';
 import PaintPanel from '@/components/room/PaintPanel';
 import RoomComputer from '@/components/room/RoomComputer';
@@ -62,6 +62,7 @@ const shelfLine = (s, on) => (s?.docs?.length > on ? { ...s, stat: `${s.stat} ·
 //   tool: { label, title, icon, hint, open (begin with it open), onOpen(on), render(close, style, room) } another tab of Edit room
 //   plot: { open, onOpen(on), render(close, style, frame) } and the one with its floorplan
 //   cover: a picture of the room as it was, shown while it is built again
+//   folk: { count, said(id) → { title, stat }, pick(id), open, toggle() } the people of the town who are in the building
 //   owner: { world, universe } whose room it is, by their ids
 //   a station with quiet: true is only opened by furniture, and isn't in the menu
 //   make(): { room, outside } · onAct(station, frame): anything that isn't a page
@@ -72,7 +73,7 @@ export default forwardRef(function RoomFrame(props, ref) {
   return <Room key={level} ref={ref} was={was.current} leave={leave} {...props} />;
 });
 
-const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, label, spot, place, make, stations: given, design, look, onDesign, colours, air, links, night, onNight, clock, timed, wakes = true, menuExtra, folds = false, settingsOpen, paintOpen, walls, paintLog, onRoom, canBack, classicTitle, onClassic, onAct, special, back, onWorld, onBackTo, onNoGraphics, onUsed, tool, plot, owner, cover: coverNow, children }, ref) {
+const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, label, spot, place, make, stations: given, design, look, onDesign, colours, air, links, night, onNight, clock, timed, wakes = true, menuExtra, folds = false, settingsOpen, paintOpen, walls, paintLog, onRoom, canBack, classicTitle, onClassic, onAct, special, back, onWorld, onBackTo, onNoGraphics, onUsed, tool, plot, owner, cover: coverNow, folk, children }, ref) {
   const cover = was?.cover || coverNow, [heavy, setHeavy] = useState(null); // heavy: the level to suggest, as it is slow here
   const navigate = useNavigate();
   const canvasRef = useRef(null), room = useRef(null), pc = useRef(null);
@@ -106,6 +107,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
   };
   // open a tab of Edit room (null: close it), beginning with one piece
   const toEdit = (tab, id = null) => {
+    if (tab && folk?.open) folk.toggle();
     const was = editing.current; editing.current = tab; if (tab !== was || id) { setFirst(id); setPiece(null); setSurface(null); }
     if ((tab === 'doors') !== (was === 'doors')) tool?.onOpen(tab === 'doors'); if ((tab === 'plot') !== (was === 'plot')) plot?.onOpen(tab === 'plot');
     if (tab) { setMenu(false); try { localStorage.setItem('gol-room-tab', tab); } catch { /* storage unavailable */ } } setEdit(tab);
@@ -152,7 +154,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
   const { level: rays } = useRays(); useEffect(() => { room.current?.setRays(rays); }, [rays, ready]);
   useEffect(() => { room.current?.using.dress({ ...HANDS, ...myHands }); }, [myHands, ready]);
   useEffect(() => { // E uses what is before you, Escape lets go · a colour of your hands being chosen
-    const key = (e) => { const u = room.current?.using; if (!u || editing.current || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], iframe')) return; if (e.key === 'Escape' && u.active()) { e.preventDefault(); u.leave(); } else if (e.key.toLowerCase() === 'e' && !act.seated) { const t = room.current.ahead(); if (t && (t.piece || t.station)) { e.preventDefault(); act.current?.(t); } } };
+    const key = (e) => { const u = room.current?.using; if (!u || editing.current || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], iframe')) return; if (e.key === 'Escape' && u.active()) { e.preventDefault(); u.leave(); } else if (e.key.toLowerCase() === 'e' && !act.seated) { const t = room.current.ahead(); if (t && (t.piece || t.station || t.person)) { e.preventDefault(); act.current?.(t); } } };
     const dress = (e) => room.current?.using.dress(e.detail); window.addEventListener('keydown', key); window.addEventListener('gol-hands', dress); return () => { window.removeEventListener('keydown', key); window.removeEventListener('gol-hands', dress); };
   }, []);
   useEffect(() => { const u = room.current?.using; if (!u || edit !== 'room') return undefined; u.show(); return () => u.unshow(); }, [edit, ready]); // (your hands, while you choose how they look)
@@ -238,7 +240,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
   act.flick = flick; act.seated = !!seat || !!opened;
   const allLamps = (on) => { const list = decor.map(({ ul: _, ...x }) => x).filter((x) => !(isOwn(x) && Object.keys(x).length < 3)); if (decor.some((x) => x.ul !== undefined) && !saveDecor(list)) return; onDesign({ lamps_off: on ? undefined : true }); };
   const decorate = (id) => toEdit('decorate', id), brush = (id) => toEdit('paint', id);
-  act.current = (t) => { if (t.piece && !t.doc) { const o = opens(t.piece); setHint(false); if (o?.choose) decorate(t.piece); else if (o?.table) lookAt(t.piece, t.sheet || (o.table[0] && { m: o.table[0].m, fl: o.table[0].fl })); else if (o?.special) approach(t.piece, o.special); else if (o?.map) { const it = room.current?.decor.item(t.piece); setViewing({ id: o.map, src: it?.k === 'picture' ? it.src : '' }); } else if (o?.s) open(o.s, o.doc?.id, t); else if (!o) { const D = room.current.decor; if (D.purpose(t.piece)) room.current.using.pick(t.piece, { at: t.at, name: nameOf(D.item(t.piece)) }); else flick(t.piece); } } else if (t.toggle) { setHint(false); fold([t.toggle], !folded.includes(t.toggle)); } else if (t.world) onWorld?.(t.world); else { const s = stations.find((x) => x.id === t.station); if (s) open(s, t.doc, t); } };
+  act.current = (t) => { if (t.person) { setHint(false); toEdit(null); folk?.pick(t.person); } else if (t.piece && !t.doc) { const o = opens(t.piece); setHint(false); if (o?.choose) decorate(t.piece); else if (o?.table) lookAt(t.piece, t.sheet || (o.table[0] && { m: o.table[0].m, fl: o.table[0].fl })); else if (o?.special) approach(t.piece, o.special); else if (o?.map) { const it = room.current?.decor.item(t.piece); setViewing({ id: o.map, src: it?.k === 'picture' ? it.src : '' }); } else if (o?.s) open(o.s, o.doc?.id, t); else if (!o) { const D = room.current.decor; if (D.purpose(t.piece)) room.current.using.pick(t.piece, { at: t.at, name: nameOf(D.item(t.piece)) }); else flick(t.piece); } } else if (t.toggle) { setHint(false); fold([t.toggle], !folded.includes(t.toggle)); } else if (t.world) onWorld?.(t.world); else { const s = stations.find((x) => x.id === t.station); if (s) open(s, t.doc, t); } };
 
   useEffect(() => { // keep the picture on its screen when the window changes size
     if (!seat) return undefined;
@@ -254,7 +256,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
   const pointed = hover?.station && shelfLine(stations.find((s) => s.id === hover.station), room.current?.ship.shelved?.());
   const onTable = (s, all) => { if (!s) return { title: 'Map table', stat: all.length ? 'Click a map to look closer, or to travel' : 'No map on it yet · click to choose one' }; const p = s.spot?.place, r = s.spot?.room; return r || p ? { title: r?.name || p.name || 'A place', stat: `${p?.map ? `${KIND_INFO[p.kind]?.label} · ` : ''}${s.name} · click to travel there` } : { title: s.name, stat: `${s.label} · click to look closer or travel` }; };
   const lamp = hover?.piece && !hover.doc && !held ? room.current?.decor.lamp(hover.piece) : null, purpose = hover?.piece && !hover.doc && !held ? room.current?.decor.purpose(hover.piece) : null;
-  const named = hover && (purpose && !(purpose.do === 'light' && lamp?.click) ? { title: nameOf(room.current.decor.item(hover.piece)), stat: `Click to ${sayUse(purpose)}` } : lamp?.click ? { title: nameOf(room.current.decor.item(hover.piece)), stat: !isOut(decor.find((x) => x.i === hover.piece), design) ? 'On · click to turn it off' : 'Off · click to turn it on' } : held?.choose ? { title: nameOf(room.current?.decor.item(hover.piece) || {}), stat: `${held.lost ? 'Its document no longer exists' : 'No document chosen yet'} · click to choose one` } : held?.table ? onTable(hover.sheet, held.table) : held?.special ? held.special : held?.map ? { title: nameOf(room.current?.decor.item(hover.piece) || {}), stat: 'A map · click to look at it' } : held?.s && !held.doc ? held.s : book ? { title: book.title || 'Untitled', stat: `${docLine(book)} · click to open` } : hover.world ? { title: hover.world.name || 'Unnamed', stat: 'Click for details' }
+  const named = hover && (hover.person ? folk?.said(hover.person) : purpose && !(purpose.do === 'light' && lamp?.click) ? { title: nameOf(room.current.decor.item(hover.piece)), stat: `Click to ${sayUse(purpose)}` } : lamp?.click ? { title: nameOf(room.current.decor.item(hover.piece)), stat: !isOut(decor.find((x) => x.i === hover.piece), design) ? 'On · click to turn it off' : 'Off · click to turn it on' } : held?.choose ? { title: nameOf(room.current?.decor.item(hover.piece) || {}), stat: `${held.lost ? 'Its document no longer exists' : 'No document chosen yet'} · click to choose one` } : held?.table ? onTable(hover.sheet, held.table) : held?.special ? held.special : held?.map ? { title: nameOf(room.current?.decor.item(hover.piece) || {}), stat: 'A map · click to look at it' } : held?.s && !held.doc ? held.s : book ? { title: book.title || 'Untitled', stat: `${docLine(book)} · click to open` } : hover.world ? { title: hover.world.name || 'Unnamed', stat: 'Click for details' }
     : hover.toggle ? { title: stations.find((s) => s.id === hover.toggle)?.title, stat: folded.includes(hover.toggle) ? 'Screen closed · click to open it' : 'Screen open · click to close it and see outside' }
       : pointed);
   const whose = useMemo(() => ({ world: owner?.world, universe: owner?.universe }), [owner?.world, owner?.universe]);
@@ -298,6 +300,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
               </div>
             )}
           </div>
+          {folk && <button className={btn} style={folk.open ? { ...panel, border: '1px solid #ffd24a' } : panel} aria-expanded={folk.open} onClick={() => { toEdit(null); setMenu(false); folk.toggle(); }} title="Who is in this building, and how the town is getting on"><Users className="h-3.5 w-3.5" /> {folk.count ? `${folk.count} here` : 'Nobody in'}</button>}
           <WalkAs as={as} home={whose} btn={btn} style={panel} />
           {folds && <button className={btn} style={panel} aria-pressed={clear} onClick={() => { setHint(false); fold(folding.map((s) => s.id), !clear); }} title={clear ? 'Open every screen again' : 'Close every screen and see out of the windows'}>{clear ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />} {clear ? 'Open screens' : 'Clear windows'}</button>}
           <SaveButton className={btn} style={panel} />

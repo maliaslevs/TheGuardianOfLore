@@ -11,7 +11,7 @@ export const adrift = (owner) => (owner ? { id: `adrift:${String(owner.id).repla
 // Lets a room follow the planet's clock: what the windows show moves with it, and the room knows whether it is day or night.
 //   world: the planet, or { id, name, adrift: true } for a room that is on none (see useWorldClock) · live: the running room · design, change: how it looks
 //   → { seen: the design to draw with · night, flip(): the dial · wakes: whether sleeping can bring the morning
-//       times, value, choose(v): the list of times to choose from · chip: the clock, for the top of the room }
+//       clock: the planet's own (see worldClock) · times, value, choose(v): the list of times to choose from · chip: the clock, for the top of the room }
 export default function useRoomClock({ world, live, design, change }) {
   const time = useWorldClock(world), { clock } = time, on = !!clock?.on, follows = on && !design.time_fixed, [, turned] = useState(''), part = follows ? clock.scene().part : null;
   const seen = useMemo(() => (part && part !== design.time ? { ...design, time: part } : design), [design, part]);
@@ -32,5 +32,5 @@ export default function useRoomClock({ world, live, design, change }) {
     <ClockChip world={world} {...time} className={className} style={style} panel={{ className: 'fixed right-4 top-16 z-20 max-h-[calc(100dvh-6rem)] w-[min(21rem,calc(100vw-2rem))] overflow-y-auto rounded-xl p-3 text-xs shadow-2xl', style: dockStyle }}>
       <Tick on={follows} onChange={(v) => change({ time_fixed: v ? undefined : true })}>This room follows it</Tick>
     </ClockChip>) : null;
-  return { seen, night, flip, wakes, follows, times: on ? [['planet', world?.adrift ? 'The clock: day and night pass' : 'The planet’s clock'], ...TIMES] : TIMES, value: follows ? 'planet' : design.time, choose, chip };
+  return { seen, night, flip, wakes, follows, times: on ? [['planet', world?.adrift ? 'The clock: day and night pass' : 'The planet’s clock'], ...TIMES] : TIMES, value: follows ? 'planet' : design.time, choose, chip, clock };
 }

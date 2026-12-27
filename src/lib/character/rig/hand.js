@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { handShape } from '@/lib/room/use/hands';
 import { skinMaterial } from '../skin';
+import { hold } from '../steady';
 
 // A hand with fingers that bend: the same one you see as your own in a room,
 // turned to hang from a wrist (palm to the thigh, thumb forward).
@@ -17,7 +18,7 @@ export function buildHand(side, dims, color, { plain = false, skin = null } = {}
   if (plain) { const s = new THREE.BufferGeometry(); s.setAttribute('position', geo.attributes.position); s.setAttribute('normal', geo.attributes.normal); s.setIndex(geo.index); mat.vertexColors = false; show(new THREE.Mesh(s, mat)); return g; }
   const m = show(new THREE.SkinnedMesh(geo, mat)), wrist = new THREE.Bone(), arm = new THREE.Bone(), bones = [wrist, arm], rest = [], line = V(); m.frustumCulled = false; wrist.add(arm);
   parts.forEach((b, i) => { const B = new THREE.Bone(), up = i % 3 ? parts[i - 1] : null; if (up) { B.position.set(0, 0, -up.len); bones[1 + i].add(B); } else { B.position.copy(b.from); B.quaternion.copy(b.q); wrist.add(B); } bones.push(B); rest.push(up ? new THREE.Quaternion() : b.q.clone()); });
-  m.add(wrist); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(bones));
+  m.add(wrist); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(bones)); hold(m.skeleton, [m]);
   // fingers: see pose.js · bent: how the hand is turned at the wrist, so that the wrist stays in line with the arm
   g.userData.hold = (fingers, bent) => {
     fingers.forEach((f, i) => { for (let j = 0; j < 3; j++) bones[2 + i * 3 + j].quaternion.copy(rest[i * 3 + j]).multiply(Q.setFromEuler(E.set(-f[j], j ? 0 : -(f[3] || 0), 0, 'XYZ'))); });

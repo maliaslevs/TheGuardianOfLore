@@ -56,17 +56,17 @@ export function tearDown(life, id) {
 export const asHouses = (life) => (life?.works || []).filter((w) => w.done >= 1 && w.k !== 'market').map((w) => ({ id: w.id, name: w.k === 'home' ? '' : BUILDS[w.k].name, plain: w.k === 'home', type: 'house', x: w.x, y: w.y, w: w.w, d: w.d, turn: w.turn, doors: [[0, w.d / 2, 0, 1]] }));
 export const asStalls = (life) => (life?.works || []).filter((w) => w.done >= 1 && w.k === 'market').map((w) => ({ x: w.x, y: w.y, r: w.size * 0.4, id: w.id, kind: 'stall', rot: w.turn }));
 
-// Once a day. add(person, from): they move in · tell(kind, facts)
+// Once a day (town.place is missing where the land isn't on show: then nothing new is laid out). add(person, from): they move in · tell(kind, facts)
 export function growOn(life, town, env, rnd, { add, tell }) {
   const grow = (life.grow ||= {}); if (!life.begun) { life.begun = true; put(life, 'wood', 12); put(life, 'stone', 5); put(life, 'bread', 10); }
   for (const p of life.people) if (isMade(p.id) && p.job === 'child' && p.born !== undefined && env.at - p.born > 80 * 24) { p.job = jobWanted(life, town); delete p.born; p.act = null; tell('grew', { p: p.id, j: p.job }); }
   if (grow.off || !life.people.length) return; const n = life.people.length; grow.from ??= n; const cap = capOf(life), beds = bedsIn(town), open = life.works.filter((w) => w.done < 1), food = foodDays(life), mood = life.people.reduce((q, p) => q + moodOf(p), 0) / n;
   for (const p of life.people) if (isMade(p.id) && p.job === 'none') p.job = jobWanted(life, town);
-  if (life.fields.length < Math.min(MOST_FIELDS, Math.ceil(n / 4)) && food < 14 && (!grow.dug || env.at - grow.dug > 60)) { const at = town.place?.(FIELD.w, FIELD.d); grow.dug = env.at; if (at) { life.fields.push(newField(`f${Math.floor(rnd() * 36 ** 5).toString(36)}`, ...at)); tell('dug', {}); return; } }
+  if (life.fields.length < Math.min(MOST_FIELDS, Math.ceil(n / 4)) && food < 14 && town.place && (!grow.dug || env.at - grow.dug > 60)) { const at = town.place?.(FIELD.w, FIELD.d); grow.dug = env.at; if (at) { life.fields.push(newField(`f${Math.floor(rnd() * 36 ** 5).toString(36)}`, ...at)); tell('dug', {}); return; } }
   if (!open.length && life.works.length < MOST_WORKS) {
     // where many houses stand already, every six who come have one built all the same
     let k = null; const homes = life.works.filter((w) => w.k === 'home').length; if ((n >= beds - 2 && n < cap) || homes < Math.floor((n - grow.from) / 6)) k = 'home'; else for (const [q, B] of Object.entries(BUILDS)) if (B.from && n >= B.from && !grow.not?.includes(q) && !town.sites.some((s) => s.kind === q || (q === 'market' && s.kind === 'shop')) && !life.works.some((w) => w.k === q)) { k = q; break; }
-    if (k && (!grow.full || env.at - grow.full > 240)) { const w = planBuild(life, town, k, rnd); if (w) tell('plan', { h: k }); else grow.full = env.at; } // (no free ground: they look again later)
+    if (k && town.place && (!grow.full || env.at - grow.full > 240)) { const w = planBuild(life, town, k, rnd); if (w) tell('plan', { h: k }); else grow.full = env.at; } // (no free ground: they look again later)
   }
   if (n < cap && n < beds && mood > 0.42 && (food > 2 || n < 6) && rnd() < 0.4) { const p = madeUp(life, rnd, { job: jobWanted(life, town) }); add(p); }
   // two townspeople who share a house and are close may have a child; never your own characters: that is for you to write

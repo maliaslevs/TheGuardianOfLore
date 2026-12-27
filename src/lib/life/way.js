@@ -14,6 +14,7 @@ export function createWays({ solid, streets, box }, { blocks = [], wet = null, m
   const g = new Float32Array(W * H), from = new Int32Array(W * H), seen = new Uint32Array(W * H); let round = 0;
   // → [[x, y]…] from just after a to b; straight there when no way is found
   const find = (ax, ay, bx, by) => {
+    if (![ax, ay, bx, by].every(Number.isFinite)) return []; // (the search below would never end)
     const s = free(cellOf(ax, ay)), t = free(cellOf(bx, by)); if (s === t) return [[bx, by]]; round++; const heap = [], tx = t % W, ty = (t / W) | 0, h = (k) => { const dx = Math.abs((k % W) - tx), dy = Math.abs(((k / W) | 0) - ty); return (Math.max(dx, dy) + 0.415 * Math.min(dx, dy)) * 0.5; };
     const push = (k, f) => { let i = heap.push([f, k]) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } }, pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; for (let i = 0; ;) { let m = i; for (const q of [2 * i + 1, 2 * i + 2]) if (q < heap.length && heap[q][0] < heap[m][0]) m = q; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
     g[s] = 0; seen[s] = round; from[s] = -1; push(s, h(s)); let ok = false;

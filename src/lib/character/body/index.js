@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { atNewDetail, byDetail, isPlain } from '@/lib/detailSetting';
 import { skinMaterial } from '../skin';
+import { hold } from '../steady';
 import { BONES } from '../rig/skeleton';
 import { bodyShape, clamp } from './shape';
 import { clothesFor, told } from './clothes';
@@ -67,10 +68,11 @@ export function dressBody(a, dims, rest, joints, { neckTop, look, skip = {}, rou
   const own = Object.fromEntries(BONES.map((b) => [b.id, a.shape.parts[b.id]?.color]).filter(([, c]) => c)), size = (d) => BONES.map((b) => ['len', 'width', 'depth', 'muscle', 'fat'].map((k) => +d[b.id][k].toFixed(4))), wear = [a.torso, a.legs, a.feet, dims.chest.ribs, dims.chest.bust, dims.pelvis.seat, curveOf(a).toFixed(3), neckTop.toFixed(4), rough], key = JSON.stringify([size(dims), wear]);
   const { layers, J, S } = keep(nets, key, () => netsOf(a, dims, rest, neckTop, rough), 5);
   const paint = JSON.stringify([key, a.primary, a.secondary, a.metal, own]), all = keep(done, paint, () => { const list = Object.fromEntries(clothesFor(a, S).map((o) => [o.key, o.paint])); return layers.flatMap((l) => cut(l, l.key === 'skin' ? () => null : (id) => shades(list[l.key], l.key === 'belt' ? null : own[id]))); }, 10, (l) => l.forEach((x) => x.geo.dispose()));
-  const skeleton = new THREE.Skeleton(BONES.map((b) => joints[b.id]), BONES.map((b) => J[b.id].matrixWorld.clone().invert())), parts = {}, mats = {}, same = new THREE.Matrix4();
+  const skeleton = new THREE.Skeleton(BONES.map((b) => joints[b.id]), BONES.map((b) => J[b.id].matrixWorld.clone().invert())), parts = {}, mats = {}, same = new THREE.Matrix4(), bent = [];
   for (const { id, key: k, look: l, geo } of all) {
     if (skip[id]) continue; const g = (parts[id] ||= new THREE.Group()), mat = k === 'skin' ? (mats[`skin${own[id] || ''}`] ||= skinMaterial(own[id] || a.skin, { tints: true, look, thin: 0.02 })) : (mats[k] ||= wornMaterial(l));
-    const m = new THREE.SkinnedMesh(geo, mat); m.bind(skeleton, same); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.proc = true; m.userData.layer = k; g.add(m);
+    const m = new THREE.SkinnedMesh(geo, mat); m.bind(skeleton, same); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.proc = true; m.userData.layer = k; g.add(m); bent.push(m);
   }
+  hold(skeleton, bent);
   return { parts, shape: S };
 }

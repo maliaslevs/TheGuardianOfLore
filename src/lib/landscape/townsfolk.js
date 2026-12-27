@@ -3,19 +3,18 @@ import { buildFigure } from '@/lib/character/buildFigure';
 import { disposeProc } from '@/lib/character/mesh';
 import { STAND } from '@/lib/character/rig/pose';
 import { byDetail } from '@/lib/detailSetting';
-import { sees, sitesOf } from '@/lib/life/sites';
-import { createWays, roomFor } from '@/lib/life/way';
+import { sees } from '@/lib/life/sites';
+import { roomFor } from '@/lib/life/way';
 import { iconOf, poseOfAct } from '@/lib/life/life';
 import { createCrowd, lookFor } from './folkBody';
 import { folkPose } from './folkPoses';
 import { createFarmstead } from './farmstead';
 import { createTownworks } from './townworks';
-import { asHouses, asStalls } from '@/lib/life/grow';
 import { TOWN_M } from './settlement';
+import { houseIn, shapeOf } from './townShape';
 
 // The people, fields and animals of one town at a time, on the 3D map: draws what lib/life says is so.
 const SIGHT = 520, TRUE = 13, DEG = Math.PI / 180, SEA = 0.0003;
-const HOMES = new Set('house longhouse tent minka courtyard yurt tipi pueblo rondavel riad villa roundhouse chalet igloo stilt burrow'.split(' ')); // (a town builds its houses as most of its houses are)
 const turnBy = (from, to, k) => from + (((((to - from + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI) * k;
 
 // near: the map seen close up (see closeUp) · layer: where to draw · tags: the element that names are written in
@@ -35,13 +34,8 @@ export function createTownsfolk({ near, layer, tags, person }) {
   const shapeSig = () => `${b.model.width}|${b.model.spots.length}|${b.model.middle}|${b.x}|${b.z}|${b.look.turn}|${b.kids.map((q) => `${q.id}:${q.kid.x}:${q.kid.y}:${q.look.turn}:${q.look.size}:${q.model.width}`)}|${(keeper?.life?.fields || []).concat(keeper?.life?.pens || []).map((f) => `${f.id}:${f.x}:${f.y}`)}|${(keeper?.life?.works || []).map((w) => `${w.id}:${w.done >= 1}`)}`;
   // what stands in the town and how to get about in it
   const survey = () => {
-    const [cx, cy] = b.model.middle.map((q) => q * TOWN_M), stamps = b.model.spots.map(([x, z, r, , kind, id, rot]) => ({ x: x + cx, y: z + cy, r, kind, id, rot })).filter((q) => q.kind && !wet(q.x, q.y));
-    const houses = b.kids.filter((q) => !q.ghost).map((q) => { const s = q.look.size || 1, { model } = q; return { id: q.kid.id, name: q.map.name, plain: !!q.map.shell, type: q.map.building_type, x: q.kid.x * TOWN_M, y: q.kid.y * TOWN_M, w: model.width * s, d: model.depth * s, turn: (q.look.turn || 0) * DEG, doors: (model.walk?.doors || []).filter((d) => !d.floor).map((d) => [d.x * s, d.z * s, d.nx, d.nz]) }; });
-    stamps.push(...asStalls(keeper.life)); houses.push(...asHouses(keeper.life)); b.built = (keeper.life?.works || []).filter((w) => w.done >= 1).flatMap((w) => { const r = Math.min(w.w, w.d) / 2, far = Math.max(w.w, w.d) / 2 - r, a2 = w.turn + (w.d > w.w ? Math.PI / 2 : 0), n = Math.ceil(far / (r * 0.8)); return Array.from({ length: 2 * n + 1 }, (_, i) => { const q = n ? ((i - n) / n) * far : 0; return [w.x - cx + Math.cos(a2) * q, w.y - cy + Math.sin(a2) * q, r / 0.85, 4]; }); }); // (one can't walk through them: see streetWalk.js)
-    const shape = sitesOf({ stamps, houses, streets: b.model.streets || [] }), life = keeper.life, blocks = life ? [...life.fields, ...life.pens, ...life.works.filter((w) => w.done < 1)] : [], lake = new Map(), damp = (x, y) => { const i = Math.round(x / 3), j = Math.round(y / 3), key = i * 100003 + j; let w = lake.get(key); if (w === undefined) lake.set(key, w = wet(i * 3, j * 3)); return w; };
-    const wall = b.model.spots.filter(([, , r, , kind]) => !kind && r > 0.15).map(([x, z, r]) => ({ x: x + cx, y: z + cy, r: r * 0.85 })), firm = { ...shape, solid: [...shape.solid, ...wall] }; // (the town's own wall: nothing is built into it, and people take the gates)
-    const kinds = {}; for (const q of stamps) if (HOMES.has(q.kind)) kinds[q.kind] = (kinds[q.kind] || 0) + 1; const style = Object.entries(kinds).sort((p, q) => q[1] - p[1])[0]?.[0] || 'house';
-    keeper.settle({ ...shape, firm, style, place: (w, d) => api.room(w, d), renew: () => { if (b) { shaped = shapeSig(); survey(); } }, byId: new Map(shape.sites.map((s) => [s.id, s])), ways: createWays(firm, { blocks, wet: damp }) });
+    const [cx, cy] = b.model.middle.map((q) => q * TOWN_M); b.built = (keeper.life?.works || []).filter((w) => w.done >= 1).flatMap((w) => { const r = Math.min(w.w, w.d) / 2, far = Math.max(w.w, w.d) / 2 - r, a2 = w.turn + (w.d > w.w ? Math.PI / 2 : 0), n = Math.ceil(far / (r * 0.8)); return Array.from({ length: 2 * n + 1 }, (_, i) => { const q = n ? ((i - n) / n) * far : 0; return [w.x - cx + Math.cos(a2) * q, w.y - cy + Math.sin(a2) * q, r / 0.85, 4]; }); }); // (one can't walk through them: see streetWalk.js)
+    keeper.settle({ ...shapeOf(b.model, b.kids.filter((q) => !q.ghost).map((q) => houseIn(q.kid, q.look, q.model)), keeper.life, wet), place: (w, d) => api.room(w, d), renew: () => { if (b) { shaped = shapeSig(); survey(); } } });
   };
   const lookOf = (id) => { const p = person(id), old = looks.get(id); if (old?.sig === p.sig) return old; const made = { sig: p.sig, name: p.name, L: lookFor(p.look, p.small), a: p.look, small: p.small, seed: [...id].reduce((q, ch) => (q * 31 + ch.charCodeAt(0)) % 997, 7) / 997 }; looks.set(id, made); return made; };
   const shut = (id) => { const f = figures.get(id); if (!f) return; group.remove(f.fig.group); disposeProc(f.fig.group); figures.delete(id); };
@@ -53,8 +47,8 @@ export function createTownsfolk({ near, layer, tags, person }) {
     show(next, keep = null) { if (next === b && keep === keeper) return; if (b && b !== next) b.built = null; b = next; keeper = keep; shaped = ground = ''; seen.clear(); [...figures.keys()].forEach(shut); labels.forEach((t) => t.el.remove()); labels.clear(); spots = []; group.visible = !!b; if (b) { place(); shaped = shapeSig(); survey(); } },
     // after a change of who lives there, or of their fields
     look() { groundAt = 0; },
-    // a picture of this moment · chosen: somebody picked out · walking: the eye is in the street → { near: whether anything moves in sight, laid: the ground was changed }
-    draw(now, camera, size, { chosen = null, calm = false } = {}) {
+    // a picture of this moment · chosen: somebody picked out · me: the one you walk as, who isn't there twice → { near: whether anything moves in sight, laid: the ground was changed }
+    draw(now, camera, size, { chosen = null, calm = false, me = '' } = {}) {
       const life = keeper?.life; if (!b || !life) return { near: false, laid: false }; if (!calm) place(); let laid = false;
       eye.copy(camera.position); eye.set((eye.x - b.x) / m, (eye.y - h0 * near.flat) / m, (eye.z - b.z) / m); const off = eye.length(), dt = Math.min(0.1, (now - was) / 1000); was = now; group.visible = off < 2600; if (!group.visible) { crowd.begin(); crowd.end(); api.write([], camera, size, null); return { near: false, laid: false }; }
       if (now - lookedAt > 700) { lookedAt = now; const s = shapeSig(); if (s !== shaped) { shaped = s; survey(); } }
@@ -62,7 +56,7 @@ export function createTownsfolk({ near, layer, tags, person }) {
       if (eye.distanceTo(eye0) > 0.02) { quietAt = now; eye0.copy(eye); }
       const t = now / 1000; crowd.begin(); spots = []; const people = [];
       if (off < SIGHT + 200) for (const p of life.people) {
-        if (p.act?.in && p.act.there) { seen.delete(p.id); continue; } const L = lookOf(p.id), [x, z] = at(p.x, p.y), far = Math.hypot(x - eye.x, z - eye.z); if (far > SIGHT) continue; let q = seen.get(p.id); const yaw = p.face - a; if (!q) seen.set(p.id, q = { x, z, face: yaw, step: L.seed * 6, pace: 0 });
+        if (p.id === me || (p.act?.in && p.act.there)) { seen.delete(p.id); continue; } const L = lookOf(p.id), [x, z] = at(p.x, p.y), far = Math.hypot(x - eye.x, z - eye.z); if (far > SIGHT) continue; let q = seen.get(p.id); const yaw = p.face - a; if (!q) seen.set(p.id, q = { x, z, face: yaw, step: L.seed * 6, pace: 0 });
         const gone = Math.hypot(x - q.x, z - q.z), v2 = dt > 0 ? gone / dt : 0; q.x = x; q.z = z; q.pace += (Math.min(4, v2) - q.pace) * Math.min(1, dt * 6); q.step += (Math.min(gone, 0.2) * 4.3) / L.L.scale; q.face = turnBy(q.face, yaw, Math.min(1, dt * 7)); people.push({ p, L, q, far, y: high(x, z) + 0.09 });
       }
       people.sort((u, w) => u.far - w.far); let fine = byDetail(0, 2, 4);

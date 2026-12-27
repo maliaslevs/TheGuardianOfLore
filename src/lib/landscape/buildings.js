@@ -43,6 +43,7 @@ const modelOf = (map, look = {}, inside = { kids: [] }, wet = false) => { // wet
   m = kind === 'kingdom' ? kingdomModel(castle) : town ? settlementModel(map, kind, inside.kids, wet ? look.sea || 'auto' : null) : planBuilding(map.canvas_data, map.building_type); models.set(key, m); while (models.size > 60) models.delete(models.keys().next().value); return m;
 };
 export const plainModel = (map, look = {}) => modelOf(map, { ...look, outer: null }); // a building as drawn, without a shape of its own outside
+plainModel.town = (map, inside) => modelOf(map, {}, inside); // a town by itself, with what stands in it (see insideOf)
 export const seenModel = (map, look = {}) => (map?.shell && outerOn(look, map.canvas_data) ? modelOf(map, look) : plainModel(map, look)); // …but a ready-made one just as it stands there
 export const coloursOf = (map) => (isSettlement(map) ? TOWN_COLOURS : placeKind(map) === 'kingdom' ? { ...usualColours('castle'), flag: FLAG } : map?.shell ? { ...mapColours(map), ...map.hues } : mapColours(map));
 
