@@ -241,12 +241,17 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
                   style={ps.landscape === v ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))', borderColor: 'transparent' } : { ...muted, ...border }}>{label}</button>
               ))}
             </div>
+            {ps.book?.margins ? (
+              <div className="text-[11px]" style={muted}>Margins: each side has its own, set in Book design.{' '}
+                <button type="button" className="underline" onClick={() => setPage((p) => ({ book: { ...(p.book || {}), margins: null } }))}>Use one for every side</button></div>
+            ) : (
             <label className="flex items-center justify-between gap-2 text-[11px]" style={muted}>Margins
               <span className="flex items-center gap-1.5">
-                <input type="range" min="0.25" max="2" step="0.25" value={ps.margin} onChange={(e) => { const v = Number(e.target.value); setPage((p) => ({ margin: v, book: { ...(p.book || {}), margins: null } })); }} className="w-24" />
+                <input type="range" min="0.25" max="2" step="0.25" value={ps.margin} onChange={(e) => { const v = Number(e.target.value); setPage({ margin: v }); }} className="w-24" />
                 <span className="w-10 tabular-nums">{ps.margin} in</span>
               </span>
             </label>
+            )}
           </div>
 
           <div className="space-y-2">

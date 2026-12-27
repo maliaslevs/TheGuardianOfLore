@@ -2,30 +2,31 @@ import * as THREE from 'three';
 import { BONES, BONE, jointOffset, restJoints, baseOf } from './skeleton';
 import { allPartDims } from './bodyShape';
 import { procPart } from './procParts';
+import { lookOf } from '../face';
+import { dressBody } from '../body';
 import { pieceFor, fitPiece } from './partKits';
-import { jointRotations } from './poses';
+import { posable } from './posable';
+import { quatOf } from './pose';
 
-// Builds the jointed body: one group per joint (named "joint:<boneId>",
-// rotated by the pose) holding its body part (named "<boneId>") and its child
-// joints. Returns the root, the joints (for the poser), the parts (for
-// picking), the outfit sockets and the body's measurements.
+// Builds the jointed body: one bone per joint (named "joint:<boneId>") holding
+// its body part (named "<boneId>") and its child joints. Returns the root, the
+// joints, the parts (for picking), the outfit sockets, the body's measurements,
+// and how to take a pose (see posable.js); until then it stands at rest.
 //
 // kits: { kitId: loaded kit } for the part files in use; a part whose file
 // isn't loaded (or has no piece for it) uses the built-in part.
-export function buildRig(a, colorOf, kits = {}) {
-  const dims = allPartDims(a);
+// plain: hands as simple shapes, without fingers that bend.
+export function buildRig(a, colorOf, kits = {}, { plain = false, rough = false } = {}) {
+  const dims = allPartDims(a); dims.stomach.bare = a.torso === 'none';
   const rest = restJoints((b) => dims[b.id]);
-  const rot = jointRotations(a);
   const root = new THREE.Group();
-  const joints = {}, parts = {}, fromFile = {};
+  const joints = {}, parts = {}, fromFile = {}, whole = !plain; // whole: one smooth body in its clothes (see body/)
 
   for (const bone of BONES) {
-    const j = new THREE.Group();
+    const j = new THREE.Bone();
     j.name = `joint:${bone.id}`;
     if (bone.parent) j.position.fromArray(jointOffset(bone, dims[bone.parent], dims[bone.id]));
     else j.position.fromArray(rest[bone.id]);
-    const r = rot[bone.id];
-    if (r) j.rotation.set(r[0], r[1], r[2]);
     (bone.parent ? joints[bone.parent] : root).add(j);
     joints[bone.id] = j;
 
@@ -38,13 +39,21 @@ export function buildRig(a, colorOf, kits = {}) {
       part = fitPiece(piece, bone, dims[bone.id]);
       if (p.color) part.traverse((m) => { if (m.isMesh) { m.material = new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.6 }); m.userData.ownMat = true; } });
       fromFile[bone.id] = true;
+    } else if (whole && !['head', 'hand'].includes(baseOf(bone.id)) && !(baseOf(bone.id) === 'foot' && a.feet === 'bare')) {
+      part = new THREE.Group(); // (filled below)
     } else {
-      part = procPart(bone.id, dims[bone.id], color);
+      part = procPart(bone.id, dims[bone.id], color, { plain, person: a, skin: !plain && colorOf.bare?.(bone.id) ? lookOf(a) : null });
     }
     part.name = bone.id;
     part.traverse((o) => { o.userData.part = bone.id; o.userData.bodyPart = true; });
     j.add(part);
     parts[bone.id] = part;
+  }
+
+  let shape = null;
+  if (whole) {
+    const strong = a.features ?? 0.5, made = dressBody(a, dims, rest, joints, { neckTop: (0.0325 + 0.0145 * strong) * 1.1 * (dims.head.width / 0.22) * (dims.neck.width / (BONE.neck.width * (a.body.build ?? 1) * Math.sqrt(a.body.height ?? 1))) ** 0.8, look: lookOf(a), skip: fromFile, rough }); shape = made.shape;
+    for (const [id, g] of Object.entries(made.parts)) { g.traverse((o) => { o.userData.part = id; o.userData.bodyPart = true; }); (parts[id] || joints[id]).add(g); }
   }
 
   // world-space measurements of the standing body (rest pose), used to fit
@@ -65,7 +74,8 @@ export function buildRig(a, colorOf, kits = {}) {
   // sockets: where outfits, gear and uploaded models attach
   const at = (id, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); joints[id].add(g); return g; };
   const headSock = at('head', 0, head.len / 2, 0);
-  const hand = (id) => { const g = at(id, 0, -dims[id].len * 0.5, 0); g.rotation.x = Math.PI / 2; return g; };
+  // the middle of a closed hand: +y points forward out of the fist, on the thumb's side, and +z along the fingers
+  const hand = (id) => { const g = at(id, 0, -dims[id].len * 0.41, 0); g.rotation.x = Math.PI / 2; return g; };
   const sockets = {
     root,
     head: headSock,
@@ -76,7 +86,27 @@ export function buildRig(a, colorOf, kits = {}) {
     waist: at('pelvis', 0, 0, 0),
     tail: at('pelvis', 0, -0.02, -dims.pelvis.depth * 0.45),
   };
-  return { group: root, joints, parts, sockets, dims: measure, partDims: dims, fromFile };
+
+  // the body as a few round rods, for cloth to fall over, and the points it can stand, sit or lie on
+  const d = dims, bars = [], points = [], V = (x, y, z) => new THREE.Vector3(x, y, z), pt = (id, x, y, z, r = 0) => points.push({ o: joints[id], p: V(x, y, z), r });
+  const bar = (id, a0, a1, r0, r1 = r0) => bars.push({ id, a: V(...a0), b: V(...a1), r0, r1 });
+  for (const s of ['L', 'R']) {
+    const ul = d[`upperLeg_${s}`], ll = d[`lowerLeg_${s}`], ft = d[`foot_${s}`], ha = d[`hand_${s}`], k = s === 'L' ? 1 : -1;
+    bar(`upperLeg_${s}`, [0, 0, 0], [0, -ul.len, 0], ul.width * 0.5, ul.width * 0.36); bar(`lowerLeg_${s}`, [0, 0, 0], [0, -ll.len, 0], ll.width * 0.45, ll.width * 0.3); bar(`foot_${s}`, [0, -ft.depth * 0.5, 0], [0, -ft.depth * 0.6, ft.len * 0.8], ft.depth * 0.5);
+    for (const id of ['stomach', 'chest']) bar(id, [k * Math.max(0, d[id].width - d[id].depth) * 0.45, d[id].len * 0.1, 0], [k * Math.max(0, d[id].width - d[id].depth) * 0.45, d[id].len * 0.86, 0], d[id].depth * 0.48);
+    for (const x of [-0.4, 0.4]) { pt(`foot_${s}`, ft.width * x, -ft.depth, 0); pt(`foot_${s}`, ft.width * x, -ft.depth * 0.98, ft.len * 0.78); } pt(`foot_${s}`, 0, -ft.depth * 0.6, ft.len * 0.86, ft.depth * 0.36);
+    pt(`lowerLeg_${s}`, 0, 0, 0, ll.width * 0.42); pt(`upperLeg_${s}`, 0, 0, 0, ul.width * 0.45); pt(`upperArm_${s}`, 0, 0, 0, d[`upperArm_${s}`].width * 0.5); pt(`lowerArm_${s}`, 0, 0, 0, d[`lowerArm_${s}`].width * 0.45);
+    pt(`hand_${s}`, 0, 0, 0, ha.depth * 0.6); pt(`hand_${s}`, 0, -ha.len * 0.5, 0, ha.depth * 0.42); pt(`hand_${s}`, 0, -ha.len * 0.93, 0, ha.depth * 0.22);
+    pt('chest', k * chest.width * 0.22, chest.len * 0.72, 0, chest.depth * 0.5); pt('pelvis', k * d.pelvis.width * 0.2, d.pelvis.len * 0.35, 0, d.pelvis.depth * 0.5);
+  }
+  const w = Math.max(0, d.pelvis.width - d.pelvis.depth) * 0.5; bar('pelvis', [-w, d.pelvis.len * 0.35, 0], [w, d.pelvis.len * 0.35, 0], d.pelvis.depth * 0.5);
+  pt('stomach', 0, d.stomach.len * 0.5, 0, d.stomach.depth * 0.42); pt('head', 0, head.len * 0.5, 0, head.len * 0.5);
+  return posable({
+    kind: 'figure', group: root, joints, parts, sockets, dims: measure, partDims: dims, fromFile, shape, rest, points, bars,
+    hips(x, y, z) { joints.pelvis.position.set(rest.pelvis[0] + x, y, rest.pelvis[2] + z); },
+    turn(pose) { for (const b of BONES) quatOf(b.id, pose.joints[b.id], joints[b.id].quaternion); },
+    fingers(pose) { for (const s of ['R', 'L']) parts[`hand_${s}`].userData.hold?.(pose.hands[s], joints[`hand_${s}`].quaternion); },
+  });
 }
 
 // Every body part's bone id, for menus.

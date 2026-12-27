@@ -18,6 +18,14 @@
       "type": "string",
       "title": "Usual colour of its roof (hex)"
     },
+    "wall_made": {
+      "type": "string",
+      "title": "What its walls are made of (empty: as suits it)"
+    },
+    "roof_made": {
+      "type": "string",
+      "title": "What its roof is made of (empty: as suits it)"
+    },
     "source_map_id": {
       "type": "string",
       "title": "The floorplan it was saved from"

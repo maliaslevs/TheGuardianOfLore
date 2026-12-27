@@ -1,21 +1,21 @@
 import * as THREE from 'three';
+import { atNewDetail, isFinest, isPlain } from '@/lib/detailSetting';
 
 // Things one looks at from close by are drawn finer than furniture: rounder where they bend, and with their edges taken off, as made things have.
 // A shape is only ever drawn again if it is still just as it was made; anything bent or pulled into another form is left alone.
 //   sag: how far a flat side may lie from the true curve, in metres · most: nothing that is wider than this changes
 //   room: a room itself, or something large in it. What is seen from further off may be further from its curve, and only edges that show are taken off.
 export const detail = { fine: null }; // what is being made now, for the few shapes that are bent as they are made
-const FINE = [{ sag: 0.00025, most: 9 }, { sag: 0.0008, most: 9 }, null], MOST = 60000;
+const FINE = [{ sag: 0.00025, most: 9 }, { sag: 0.0008, most: 9 }, null], MOST = 60000, MOST_BEST = 160000;
 export const FURNITURE = [{ sag: 0.001, most: 9, room: true }, { sag: 0.003, most: 9, room: true }, null]; // (what is made of hundreds of little parts, like a string of beads, stays coarser)
 const ROOM = { sag: 0.0015, most: 30, room: true };
-export const MAP = { sag: 0.01, most: 60, room: true, map: true }; // a building on the 3D map, with the eye near it (its edges stay as they are)
+const MAP = { sag: 0.01, most: 60, room: true, map: true }; // a building on the 3D map, with the eye near it (its edges stay as they are)
 
-// Phones, small tablets, computers with little to spare, and any that had trouble drawing a room before, are given the plainer shapes.
-const SLOW = 'gol-plain-shapes', WEEK = 7 * 864e5; let plain = null;
-export const isPlain = () => { if (plain === null) { try { const n = navigator, few = (v, k) => v > 0 && v <= k; plain = few(n.deviceMemory, 3) || few(n.hardwareConcurrency, 3) || (!!window.matchMedia?.('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820) || Date.now() - (Number(localStorage.getItem(SLOW)) || 0) < WEEK; } catch { plain = false; } } return plain; };
-// → from the next room on, for a week (see RoomFrame.jsx)
-export const drawPlainer = () => { try { localStorage.setItem(SLOW, String(Date.now())); } catch { /* it is only for this visit then */ } plain = true; };
-export const roomLevel = () => (isPlain() ? null : ROOM);
+// How finely is chosen by whoever sits at the device (see lib/detailSetting.js). At the finest, sides lie twice as near their curve.
+export { isPlain };
+const best = new Map(); export const chosen = (level) => { if (!level || !isFinest()) return level; let l = best.get(level); if (!l) best.set(level, (l = { ...level, sag: level.sag / 2, best: true })); return l; };
+export const roomLevel = () => (isPlain() ? null : chosen(ROOM));
+export const mapLevel = () => chosen(MAP);
 export const more = (n, k = 1.7) => (detail.fine ? Math.round(n * k) : n);
 
 const { PI } = Math, TAU = PI * 2, kept = new Map(), clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -74,14 +74,14 @@ function finerCurve(list, was, k, sagOf) {
 }
 const bends = (s) => [s, ...(s.holes || [])].some((c) => c.curves.length > 9 || c.curves.some((x) => x.type !== 'LineCurve'));
 
-export function finer(g, m, { sag: near, most, room = false, map = false }) {
+export function finer(g, m, { sag: near, most, room = false, map = false, best: top = false }) {
   const P = g.parameters, pos = g.attributes.position; if (!P || pos.version > 0 || g.attributes.normal?.version > 0) return g;
-  const e = m.elements, sx = col(e, 0), sy = col(e, 4), sz = col(e, 8), sr = Math.max(sx, sz), all = Math.max(sr, sy), sagOf = (r) => (room ? Math.max(near, r * FAR) : near), up = (was, r, k = 2.4, part = 1) => Math.max(was, Math.min(Math.ceil(was * k), Math.ceil(sides(r, sagOf(r), room ? 90 : 60) * part)));
+  const e = m.elements, sx = col(e, 0), sy = col(e, 4), sz = col(e, 8), sr = Math.max(sx, sz), all = Math.max(sr, sy), sagOf = (r) => (room ? Math.max(near, r * (top ? FAR / 2 : FAR)) : near), lots = top ? 1.5 : 1, up = (was, r, k = 2.4, part = 1) => Math.max(was, Math.min(Math.ceil(was * k * lots), Math.ceil(sides(r, sagOf(r), (room ? 90 : 60) * lots) * part)));
   const own = (n, r) => room && !map && r > 0.5 && n <= 16; // (a large thing with few sides, like a tower's floor, is as its maker meant it)
   switch (g.type) {
     case 'SphereGeometry': {
       const { radius: r, widthSegments: w, heightSegments: h, phiStart: a, phiLength: al, thetaStart: t, thetaLength: tl } = P; if (w < 5 || r * all > most || (tl < 3 && own(w * (TAU / al), r * all))) return g; // (a dome sits on walls with as many sides)
-      const w2 = up(w, r * all, 2.4, al / TAU), h2 = Math.max(h, Math.min(Math.ceil(h * 2.4), Math.ceil(sides(r * all, sagOf(r * all)) * 0.55 * (tl / PI)))); if (w2 === w && h2 === h) return g;
+      const w2 = up(w, r * all, 2.4, al / TAU), h2 = Math.max(h, Math.min(Math.ceil(h * 2.4 * lots), Math.ceil(sides(r * all, sagOf(r * all), 60 * lots) * 0.55 * (tl / PI)))); if (w2 === w && h2 === h) return g;
       const make = (i, j) => () => new THREE.SphereGeometry(r, i, j, a, al, t, tl), key = `s${r},${a},${al},${t},${tl},`; return same(g, keep(key + w + ',' + h, make(w, h))) ? keep(key + w2 + ',' + h2, make(w2, h2)) : g;
     }
     case 'ConeGeometry': case 'CylinderGeometry': {
@@ -159,5 +159,6 @@ export function coarser(g) {
 
 // → a Builder that holds something, made with make(b) as finely as it can be without being too much to draw
 export function finely(Builder, make, levels = FINE) {
-  if (isPlain()) levels = levels.slice(1); for (const f of levels) { const b = new Builder(f), was = detail.fine; detail.fine = f; try { make(b); } finally { detail.fine = was; } let n = 0; for (const l of Object.values(b.parts)) for (const g of l) n += g.attributes.position.count / 3; if (!f || n <= MOST) return b; for (const l of Object.values(b.parts)) for (const g of l) g.dispose(); }
+  levels = isPlain() ? levels.slice(1) : isFinest() ? [chosen(levels[0]), ...levels] : levels; for (const f of levels) { const b = new Builder(f), was = detail.fine; detail.fine = f; try { make(b); } finally { detail.fine = was; } let n = 0; for (const l of Object.values(b.parts)) for (const g of l) n += g.attributes.position.count / 3; if (!f || n <= (f.best ? MOST_BEST : MOST)) return b; for (const l of Object.values(b.parts)) for (const g of l) g.dispose(); }
 }
+atNewDetail(() => kept.clear());

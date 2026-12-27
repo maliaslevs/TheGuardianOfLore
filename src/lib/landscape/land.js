@@ -1,3 +1,6 @@
+import { fineReader, finestAt } from './fineLand';
+import { fill, fits, lakeFinder } from './lakes';
+import { LIFT, warpUp } from './landHeight';
 import { loadMapTerrain } from '@/lib/loadMapTerrain';
 import { bilinearSample, curvedSample, getBiome, heightZones, smoothFlat, smoothGrid } from '@/lib/noise';
 import { cliffWarp } from './cliffs';
@@ -114,6 +117,13 @@ export async function loadLand(map, { eraPaint = null, biomeLookup = null, river
   // sheer cliffs (see cliffs): near one, the ground is read at `w1` instead
   const CLIFF = (3 * MW) / (cols - 1), xy = [0, 0, 0, 0, 0], w1 = [0, 0]; let cliffAt = null;
   const warped = (gx, gy, least = 0) => { if (cliffAt && cliffAt((gx / (cols - 1)) * MW, (gy / (rows - 1)) * MH, xy, least)) { w1[0] = (xy[0] / MW) * (cols - 1); w1[1] = (xy[1] / MH) * (rows - 1); return true; } w1[0] = gx; w1[1] = gy; return false; };
+  // what was shaped finer than the grid, and where that is too steep for anything to grow
+  const fine = fineReader(trees.fine), upM = LIFT * Math.min(0.12, 16 / (LIFT * (MW / TABLE_W) * (kmPerUnit > 0 ? kmPerUnit : 1))) * (MW / TABLE_W) * (kmPerUnit > 0 ? kmPerUnit : 1);
+  const steep = (gx, gy) => {
+    if (!trees.fine.count) return false; const x = (gx / (cols - 1)) * MW, y = (gy / (rows - 1)) * MH, d = finestAt(trees.fine, x, y); if (!d) return false;
+    return (Math.hypot(fine(x + d, y) - fine(x - d, y), fine(x, y + d) - fine(x, y - d)) * upM) / (2 * d * (kmPerUnit > 0 ? kmPerUnit : 1)) > 1.1;
+  };
+  let lakeOn = null, wetNow = null; // the lakes above the sea (see lakes) · wetNow: the one a brush is digging
   let shoreline = null, sowing = null, sowingOf = null;
   // paint as it looks: the colour each biome has here, crisp between spots or, where it was blended, running from one into the next
   let tones = new Map(), tonesOf = null; const five = [0, 0, 0, 0, 0], ks = [0, 0, 0, 0], fs = [0, 0, 0, 0];
@@ -139,11 +149,30 @@ export async function loadLand(map, { eraPaint = null, biomeLookup = null, river
     map, cols, rows, sea, terrain: t, under, own, trees, biomes: biomeLookup, rivers: riverLines(rivers),
     // height above the sea: 0 at the shore, 1 at the highest possible peak; negative under water
     // (plains roll gently; mountains, and anything that clearly stands out or cuts in, keep their detail)
-    up: (gx, gy, least = 0) => (cliffAt && warped(gx, gy, least) ? broad(w1[0], w1[1]) : broad(gx, gy)) + knolls(gx, gy),
+    up: (gx, gy, least = 0) => land.base(gx, gy, least) + land.finer(gx, gy),
+    // that without what was shaped finer than the grid (see fineLand), and that alone
+    base: (gx, gy, least = 0) => (cliffAt && warped(gx, gy, least) ? broad(w1[0], w1[1]) : broad(gx, gy)) + knolls(gx, gy),
+    finer: (gx, gy) => (trees.fine.count ? fine((gx / (cols - 1)) * MW, (gy / (rows - 1)) * MH) : 0), refine() { fine.forget(); },
+    // the small bumps that break up a shore, and how much of them a spot has: the gentler the shore, the smaller they are, or it would be all puddles
+    bumps: (gx, gy, near) => { let v = 0; for (let q = 0, f = 1.1; q < near; q++, f *= 2.6) v += (soft(gx * f + 11, gy * f) - 0.5) * (0.02 / f); return v; },
+    bumpy: (gx, gy, up = land.base(gx, gy)) => (up > 0.09 || up < -0.09 ? 0 : (1 - Math.abs(up) / 0.09) * Math.min(1, Math.hypot(land.base(gx + 1, gy) - up, land.base(gx, gy + 1) - up) / 0.016)),
+    // the small roughness of hills, as much as `near` shows of it; it is drawn on top of the rest (x, z: on the table, TABLE_W wide)
+    rough(x, z, near, up, crag) { let v = 0; for (let q = 0, l = 0.9; q < near + 1; q++, l /= 2.7) v += (soft(x / l + 31, z / l) - 0.5) * l * 0.34 * Math.min(4, (3 / l) ** 0.17); return (v * (0.09 * (0.3 + 0.7 * crag) + Math.max(0, Math.min(0.36, (up - 0.12) * 1.2)) * crag) * Math.min(1, up / 0.04)) / LIFT; },
+    roughAt: (gx, gy, near, up = land.up(gx, gy), crag = land.crag(gx, gy)) => (up > 0 ? land.rough((gx / (cols - 1) - 0.5) * TABLE_W, (gy / (rows - 1) - 0.5) * TABLE_W * (rows / cols), near, up, crag) : 0),
+    // the height as it is drawn, all told: what water goes by
+    seen(gx, gy, near = 5) { const b = land.base(gx, gy), k = land.bumpy(gx, gy, b), g = b + (k > 0 ? land.bumps(gx, gy, near) * k : 0), up = g + land.finer(gx, gy); if (up <= 0) return up; const crag = land.crag(gx, gy); return warpUp(up, g > 0 ? land.rugged(g, gx, gy, crag) : 0) + land.roughAt(gx, gy, near, up, crag); },
+    // the lake that may cover a spot; it does where the ground lies lower than its water, lake.at (see lakes)
+    lake: (gx, gy) => { if (!lakeOn && !wetNow) return null; const x = (gx / (cols - 1)) * MW, y = (gy / (rows - 1)) * MH; return (wetNow?.hit(x, y) && wetNow) || lakeOn?.(x, y) || null; },
+    lakeDepth(gx, gy, near = 5) { const l = land.lake(gx, gy); return l ? Math.max(0, l.at - land.seen(gx, gy, near)) : 0; },
+    // the lakes changed
+    relake(now = null) { lakeOn = lakeFinder(trees.lakes); wetNow = now; },
+    perUnit: (kmPerUnit > 0 ? kmPerUnit : 1) * 1000, metre: (m) => m / (upM * 1000), // (metres in a map unit; what a metre of height is)
+    // how much its crags add to the height it is drawn with (see landHeight)
+    rugged: (up, gx, gy, crag = land.crag(gx, gy)) => (Math.max(0, up - 0.16) * (soft(gx * 0.55, gy * 0.55) - 0.42) * 0.5 + up * (soft(gx * 1.6, gy * 1.6) - 0.5) * 0.035) * crag,
     // how much the ground rises over `look` cells here, not counting the face of a cliff close by
-    rise(gx, gy, look) { warped(gx, gy); const [x, y] = w1, b = broad(x, y), k = knolls(gx, gy); return Math.hypot(broad(x + look, y) + knolls(gx + look, gy) - b - k, broad(x, y + look) + knolls(gx, gy + look) - b - k); },
+    rise(gx, gy, look) { warped(gx, gy); const [x, y] = w1, b = broad(x, y), own = (u, v) => knolls(u, v) + land.finer(u, v), k = own(gx, gy); return Math.hypot(broad(x + look, y) + own(gx + look, gy) - b - k, broad(x, y + look) + own(gx, gy + look) - b - k); },
     // on the face of a cliff or within `r` map units of it, where nothing grows
-    sheer: (gx, gy, r = 0, least = 0) => !!cliffAt && warped(gx, gy, least) && xy[2] <= r,
+    sheer: (gx, gy, r = 0, least = 0) => (!!cliffAt && warped(gx, gy, least) && xy[2] <= r) || steep(gx, gy),
     // how far the ground falls at a cliff within `r` map units (0: none there)
     drop(gx, gy, r = 0, least = 0) { if (!cliffAt || !warped(gx, gy, least) || xy[2] > r) return 0; const [ax, ay] = xy, [, , , bx, by] = xy, h = (x, y) => Math.max(0, broad((x / MW) * (cols - 1), (y / MH) * (rows - 1))); return Math.abs(h(ax, ay) - h(bx, by)); },
     // the cliffs changed (see landEditor)
@@ -223,7 +252,7 @@ export async function loadLand(map, { eraPaint = null, biomeLookup = null, river
     // map units (where pins, roads and labels live) ↔ grid cells
     cell: (x, y) => [(x / (map.width || 800)) * (cols - 1), (y / (map.height || 600)) * (rows - 1)],
   };
-  land.reknoll(); land.recliff();
+  land.reknoll(); land.recliff(); if (trees.lakes.length) { trees.lakes = trees.lakes.map((l) => (fits(land, l) ? l : fill(land, l, l.deep * 0.02))).filter(Boolean); land.relake(); }
   return land;
 }
 

@@ -10,6 +10,7 @@ import { formatUniversalStardate } from '@/lib/universalStardate';
 import { newEraSlot, insertEra, reflowEras } from '@/lib/eraStretch';
 import useDragSort, { moveItem } from '@/hooks/useDragSort';
 import DragHandle from '@/components/DragHandle';
+import { confirmDelete } from '@/lib/dialogs';
 
 const PRESET_COLORS = ['#7C3AED', '#06B6D4', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#3B82F6'];
 
@@ -40,6 +41,8 @@ export default function EraManager({ universeId, worldId, eras, worlds, onClose,
   const [newPos, setNewPos] = useState('end'); // where a new era goes: 'end', 'start' or after an era's id
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [universe, setUniverse] = useState(null); // for its own name for the stardate
+  useEffect(() => { if (universeId) base44.entities.Universe.get(universeId).then(setUniverse).catch(() => {}); }, [universeId]);
 
   const currentWorldId = worldId || (selectedScope === 'universe' ? undefined : selectedScope);
 
@@ -109,7 +112,10 @@ export default function EraManager({ universeId, worldId, eras, worlds, onClose,
   };
 
   const handleDelete = async (eraId) => {
+    const inEra = await base44.entities.TimelineEvent.filter({ era_id: eraId }).catch(() => []);
+    if (!(await confirmDelete(`the era “${eraList.find(e => e.id === eraId)?.name || ''}”`, `${inEra.length ? `${inEra.length} event${inEra.length === 1 ? '' : 's'} in it will stay on the timeline at the same date, with no era. ` : ''}Places, roads and maps set to begin or end in it lose that setting, and borders and painting made only for it stop showing. This cannot be undone.`))) return;
     try {
+      for (let i = 0; i < inEra.length; i += 200) await base44.entities.TimelineEvent.bulkUpdate(inEra.slice(i, i + 200).map(e => ({ id: e.id, era_id: '' })));
       await base44.entities.Era.delete(eraId);
       setEraList(eraList.filter(e => e.id !== eraId));
       if (onUpdate) onUpdate();
@@ -150,7 +156,8 @@ export default function EraManager({ universeId, worldId, eras, worlds, onClose,
       const updated = await base44.entities.Era.update(eraId, {
         name: editName.trim(),
         abbreviation: editAbbrev.trim().toUpperCase(),
-        start_stardate: editStart === '' ? undefined : Number(editStart) || 0,
+        // Left empty: the first era starts where the calendar does, a later one right after the era before it.
+        start_stardate: editStart.trim() === '' ? (editSlot?.after ? editSlot.start : null) : Number(editStart) || 0,
         color: editColor,
       });
       setEraList(prev => prev.map(e => e.id === eraId ? updated : e));
@@ -205,9 +212,9 @@ export default function EraManager({ universeId, worldId, eras, worlds, onClose,
                     </div>
                     <div>
                       <Label className="text-xs">Era Start Stardate</Label>
-                      <Input type="number" step="0.01" value={editStart} onChange={e => setEditStart(e.target.value)} className="mt-1 h-8 text-sm tabular-nums" placeholder={String(editSlot?.start ?? '')} />
+                      <Input type="number" step="0.01" value={editStart} onChange={e => setEditStart(e.target.value)} className="mt-1 h-8 text-sm tabular-nums" placeholder={editSlot?.after ? String(editSlot.start) : 'Where the calendar starts'} />
                       <p className="mt-0.5 text-[11px]" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                        Universal Stardate at this era's Year 0.{editSlot?.after ? ` A year after the last event in ${editSlot.after.name}: ${formatUniversalStardate(editSlot.start)}. An earlier start moves back to that, and later eras move along if this one runs into them.` : ''}
+                        Universal Stardate at this era's Year 0.{editSlot?.after ? ` A year after the last event in ${editSlot.after.name}: ${formatUniversalStardate(editSlot.start, universe)}. An earlier start moves back to that, and later eras move along if this one runs into them. Leave it empty to follow straight on.` : ` Leave it empty to start where the calendar does (${formatUniversalStardate(calendar?.epoch_stardate || 0, universe)}).`}
                       </p>
                     </div>
                     <div className="flex gap-1">
@@ -229,7 +236,7 @@ export default function EraManager({ universeId, worldId, eras, worlds, onClose,
                       </div>
                       {era.start_stardate != null && (
                         <p className="text-[10px] tabular-nums" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                          Starts {formatUniversalStardate(era.start_stardate)}
+                          Starts {formatUniversalStardate(era.start_stardate, universe)}
                         </p>
                       )}
                     </div>
@@ -267,7 +274,7 @@ export default function EraManager({ universeId, worldId, eras, worlds, onClose,
                 ))}
               </div>
               <span className="text-[11px] tabular-nums" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                Begins {formatUniversalStardate(suggestedStart)}
+                Begins {formatUniversalStardate(suggestedStart, universe)}
               </span>
             </div>
             <p className="mt-1 text-[11px]" style={{ color: 'hsl(var(--muted-foreground))' }}>

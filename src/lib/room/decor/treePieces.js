@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { atNewDetail } from '@/lib/detailSetting';
 import { TREES, treeParts } from '@/lib/landscape/trees';
 import { TREE_KINDS, barkKey, treeKey, treeSize } from '@/lib/treeItems';
 
 // The 3D map's trees and bushes as pieces of a room: the same shapes, made to fit
 // the space they take on the plan. Under a ceiling they are made smaller to fit under it.
-const made = new Map();
+const made = new Map(); atNewDetail(() => made.clear());
 const partsOf = (kind) => {
   if (!made.has(kind)) {
     const bark = [], leaf = [];

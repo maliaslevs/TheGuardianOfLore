@@ -1,4 +1,4 @@
-import wheelTurn, { isZoom, turnBy } from '@/lib/wheelTurn';
+import wheelTurn, { isZoom, turnBy, wheelOn } from '@/lib/wheelTurn';
 import DoorLinkDialog from '@/components/room/DoorLinkDialog';
 import ToolMenu from '@/components/ui/tool-menu';
 import { useMarkSpot } from '@/lib/tutorialSpot';
@@ -65,6 +65,9 @@ import Catalogue from '@/components/map/Catalogue';
 import usePicks from '@/hooks/usePicks';
 import usePictures from '@/hooks/usePictures';
 import { OBJECTS, OBJECT_SECTIONS, OPENINGS, OPENING_SECTIONS } from '@/lib/catalogue';
+import useModelShelf from '@/hooks/useModelShelf';
+import { openId, shelve } from '@/lib/models/shelf';
+import { STYLES } from '@/lib/kinds';
 
 const PlanOuter = React.lazy(() => import('@/components/map/PlanOuter'));
 
@@ -185,8 +188,8 @@ function PickerButton({ title, label, face, last, value, onPick, children }) {
 
 // The door and window picker in the toolbar.
 function DoorPicker({ value, onChange, unitLabel, home }) {
-  const picks = usePicks('openings'), size = (k) => `${+(unitLabel === 'm' ? k.width : k.width / 0.3048).toFixed(1)} ${unitLabel}`;
-  const sections = useMemo(() => OPENING_SECTIONS.map((s) => ({ ...s, parts: s.parts.map(([g, l]) => [g, l.map((k) => ({ ...k, sub: size(k) }))]) })), [unitLabel]);
+  const picks = usePicks('openings'), { shelf } = useModelShelf(), size = (k) => `${+(unitLabel === 'm' ? k.width : k.width / 0.3048).toFixed(1)} ${unitLabel}`;
+  const sections = useMemo(() => shelve(OPENING_SECTIONS, shelf, { idOf: (k) => openId(k.id) }).map((s) => ({ ...s, parts: s.parts.map(([g, l]) => [g, l.map((k) => ({ ...k, sub: size(k) }))]) })), [unitLabel, shelf]);
   const last = picks.used.map((id) => OPENINGS.find((k) => k.id === id)).filter(Boolean).slice(0, 5).map((k) => ({ ...k, picture: <OpeningIcon kind={k.id} w={32} h={32} home={home} /> }));
   return (
     <PickerButton title="Which door or window to put in" label={openingKind(value).label} face={<OpeningIcon kind={value} w={40} h={34} home={home} />} last={last} value={value} onPick={onChange}>
@@ -198,11 +201,11 @@ function DoorPicker({ value, onChange, unitLabel, home }) {
 
 // The object picker in the toolbar: each as it is in 3D, with how it is drawn on the plan in its corner.
 function ObjectPicker({ value, onChange }) {
-  const picks = usePicks('things'), [shown, setShown] = useState([]), pictureOf = usePictures(shown);
+  const picks = usePicks('things'), { shelf } = useModelShelf(), sections = useMemo(() => shelve(OBJECT_SECTIONS, shelf), [shelf]), [shown, setShown] = useState([]), pictureOf = usePictures(shown);
   const last = picks.used.map((id) => OBJECTS.find((x) => x.id === id)).filter(Boolean).slice(0, 5).map((x) => ({ ...x, picture: <span className="block rounded" style={{ background: '#efe6d2' }}><ItemIcon kind={x.id} size={30} /></span> }));
   return (
     <PickerButton title="Which object to place" label={itemDef(value).label} face={<span className="rounded" style={{ background: '#efe6d2' }}><ItemIcon kind={value} size={26} /></span>} last={last} value={value} onPick={onChange}>
-      {(close) => <Catalogue side focus name="kinds" sections={OBJECT_SECTIONS} picks={picks} value={value} placeholder="Search furniture, stairs and everything else…" cols="grid-cols-3 sm:grid-cols-5" onShown={setShown} onEscape={close}
+      {(close) => <Catalogue side focus name="kinds" styles={STYLES} sections={sections} picks={picks} value={value} placeholder="Search furniture, stairs and everything else…" cols="grid-cols-3 sm:grid-cols-5" onShown={setShown} onEscape={close}
         onPick={(x) => { onChange(x.id); close(); }} picture={(x) => { const url = pictureOf(x.id); return (
           <span className="relative block h-16 w-full rounded" style={{ background: '#d9d2c2' }}>{url ? <><img src={url} alt="" className="mx-auto h-16 w-16 object-contain" /><span className="absolute bottom-0.5 left-0.5 rounded-sm" style={{ background: '#efe6d2' }}><ItemIcon kind={x.id} size={20} /></span></> : <span className="flex h-16 items-center justify-center"><ItemIcon kind={x.id} size={44} /></span>}</span>); }} />}
     </PickerButton>
@@ -377,7 +380,9 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
   };
   // Change the plan: fn edits it in place; the walls are tidied, rooms found
   // again, and the change remembered and saved. (fn may give the ids of things it moved.)
+  const spunTimer = useRef(null), spunDone = () => { if (!spunTimer.current) return; clearTimeout(spunTimer.current); spunTimer.current = null; turnFrom.current = null; remember(); }; // a chosen object turned with the wheel: one step to undo, once it rests
   const change = (fn, { tidy = true } = {}) => {
+    spunDone();
     const p = planRef.current, before = histRef.current.list[histRef.current.index];
     const moved = fn(p, curFloor()); followMounts(curFloor().items);
     if (!tidy && curFloor().dock) settleDock(curFloor());
@@ -406,6 +411,7 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
   // A change while dragging a slider: shown and saved, remembered on release.
   const live = (fn) => { fn(planRef.current, curFloor()); followMounts(curFloor().items); scheduleSave(); force(); };
   const undoRedo = (step) => {
+    spunDone();
     const h = histRef.current;
     const i = h.index + step;
     if (i < 0 || i >= h.list.length) return;
@@ -1055,6 +1061,7 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
 
   // ── mouse ──
   const onPointerDown = (e) => {
+    spunDone();
     if (!planRef.current) return;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not a live pointer */ }
     const p = toPlan(e);
@@ -1508,7 +1515,7 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
     if (ids[0]) setSel({ kind: 'room', id: ids[0] });
   };
 
-  const turning = useRef(null); turning.current ||= wheelTurn();
+  const turning = useRef(null), onChosen = useRef(null); turning.current ||= wheelTurn(); onChosen.current ||= wheelOn();
   const onWheel = (e) => {
     const d = dragRef.current; // the object you are dragging turns
     if (d?.kind === 'item' && !isZoom(e)) {
@@ -1518,6 +1525,9 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
       d.moved = true; if (!it.d3?.on) followMounts(fl.items); redraw(); return;
     }
     if (stamp && tool === 'object' && !isZoom(e)) { const by = turning.current(e); if (by) setStamp((s) => s && { ...s, rot: turnBy(s.rot, by) }); return; } // and a copy about to be put down
+    if (!d && sel?.kind === 'item' && !isZoom(e) && onChosen.current(e, () => { const it = hitItemAt(toPlan(e)); return it?.id === sel.id && it.kind !== WINDING; })) { // and the chosen object, with the pointer on it
+      const by = turning.current(e), it = by && (curFloor().items || []).find((x) => x.id === sel.id); if (!it) return; liveItem({ rot: turnBy(it.rot, by) }, e.altKey); clearTimeout(spunTimer.current); spunTimer.current = setTimeout(spunDone, 700); return;
+    }
     const r = canvasRef.current.getBoundingClientRect();
     const v = viewRef.current;
     const k = Math.exp(-e.deltaY * 0.0015);
@@ -1752,8 +1762,8 @@ export default function FloorplanCanvas({ map, parent, onSave, onRemote, onUpdat
     const ids = stuckIn(); let big = null, n = 0; change((p, fl) => { for (const it of fl.items) { if (!ids.includes(it.id)) continue; const at = placeClear(fl, it); if (at.fits) { it.x = at.x; it.y = at.y; n++; } else big ||= it; } }, { tidy: false }); if (big) { setTool('select'); setSel({ kind: 'item', id: big.id }); }
     toast({ title: `${n} ${n === 1 ? 'thing' : 'things'} moved out of the walls`, description: big ? `${itemName(big)} is bigger than the space it is in, so it was left alone. Make it smaller, turn it, or make the room bigger.` : 'Undo puts them back.' });
   };
-  const liveItem = (patch) => live((p, fl) => {
-    const it = (fl.items || []).find((x) => x.id === sel.id); if (!it) return; if (!('rot' in patch)) { Object.assign(it, patch); return; }
+  const liveItem = (patch, through = false) => live((p, fl) => {
+    const it = (fl.items || []).find((x) => x.id === sel.id); if (!it) return; if (!('rot' in patch) || through) { Object.assign(it, patch); return; }
     const from = turnFrom.current?.id === it.id ? turnFrom.current : (turnFrom.current = { ...it }), to = changeClear(fl, from, { ...from, ...patch }); if (!to.stopped) Object.assign(it, patch, { x: to.it.x, y: to.it.y }); // (always from where it was when the slider was taken, so it doesn't creep away from the wall)
   });
   // how high the rooms on either side of a wall are: { tall, most } for its doors and windows

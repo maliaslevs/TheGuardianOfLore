@@ -38,6 +38,10 @@
       "type": "string",
       "title": "Fields added to this card as a dropdown of lore cards (JSON object: field name -> {kind: 'card', from: [category or 'custom:<name>'], multi})"
     },
+    "removed_fields": {
+      "type": "string",
+      "title": "Built-in fields taken off this card (JSON list of names)"
+    },
     "ingredients": {
       "type": "string",
       "title": "Food recipe ingredients / spell or ritual components (JSON array of {quantity, name, type, good_id, note}; type is an ingredient category, good_id a TradeGood)"

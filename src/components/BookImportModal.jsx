@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { invokeLLM } from '@/lib/llm';
 
-const LORE_CATEGORIES = ['character', 'location', 'faction', 'artifact', 'event', 'history', 'religion', 'deity', 'species', 'magic_system', 'recipe', 'spell', 'custom'];
+const LORE_CATEGORIES = ['character', 'location', 'faction', 'artifact', 'event', 'religion', 'deity', 'species', 'magic_system', 'recipe', 'spell', 'custom'];
 
 const CATEGORY_COLORS = {
   character: '#8b5cf6', location: '#22c55e', faction: '#f59e0b', artifact: '#06b6d4',
@@ -74,7 +74,7 @@ Be thorough — extract as many entries as the source contains. Only include rea
         },
       });
       const lore = (res?.lore_entries || []).filter(e => e && e.title).map((e, i) => ({
-        ...e, _id: i, category: LORE_CATEGORIES.includes(e.category) ? e.category : 'custom',
+        ...e, _id: i, category: e.category === 'history' ? 'event' : LORE_CATEGORIES.includes(e.category) ? e.category : 'custom', // (history and events are one category)
       }));
       const events = (res?.timeline_events || []).filter(e => e && e.title).map((e, i) => ({
         ...e, _id: i,

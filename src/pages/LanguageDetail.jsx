@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTheme } from '@/lib/ThemeContext';
+import { applyWorldTheme } from '@/lib/applyWorldTheme';
 import LexiconPanel from '@/components/lexicon/LexiconPanel';
 import GrammarPanel from '@/components/lexicon/GrammarPanel';
 import PhonologyPanel from '@/components/lexicon/PhonologyPanel';
@@ -38,7 +39,8 @@ const TABS = [
 export default function LanguageDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { setThemeName, theme } = useTheme();
+  const themeApi = useTheme();
+  const { theme } = themeApi;
   const [language, setLanguage] = useState(null);
   const [lexemes, setLexemes] = useState([]);
   const [affixes, setAffixes] = useState([]);
@@ -51,7 +53,6 @@ export default function LanguageDetail() {
 
   usePageLabel(language?.name);
   useEffect(() => {
-    setThemeName('cosmic');
     loadData();
   }, [id]);
 
@@ -59,6 +60,12 @@ export default function LanguageDetail() {
     try {
       const lang = await base44.entities.Language.get(id);
       setLanguage(lang);
+      // the look of the planet it is spoken on, or of its universe
+      const [world, universe] = await Promise.all([
+        lang.world_id ? base44.entities.World.get(lang.world_id).catch(() => null) : null,
+        lang.universe_id ? base44.entities.Universe.get(lang.universe_id).catch(() => null) : null,
+      ]);
+      applyWorldTheme(themeApi, world, universe);
       setMeta({ name: lang.name, description: lang.description || '' });
       const lex = await base44.entities.Lexeme.filter({ language_id: id }, 'word', 5000);
       setLexemes(lex);
@@ -81,6 +88,8 @@ export default function LanguageDetail() {
     setEditMeta(false);
   };
 
+  // where the other languages are listed: its universe's own library
+  const home = language?.universe_id ? `/universe/${language.universe_id}/library?view=languages` : '/multiversal?view=languages';
   const partsOfSpeech = safeParse(language?.parts_of_speech, []);
   const phonology = safeParse(language?.phonology, null);
   const grammar = safeParse(language?.grammar, []);
@@ -108,7 +117,7 @@ export default function LanguageDetail() {
       <div className="flex flex-col items-center justify-center min-h-screen">
         <LanguagesIcon className="mb-4 h-16 w-16 opacity-20" />
         <p className="text-lg" style={{ color: 'hsl(var(--muted-foreground))' }}>Language not found.</p>
-        <Button onClick={() => navigate('/multiversal')} className="mt-4">Back to Library</Button>
+        <Button onClick={() => navigate(home)} className="mt-4">Back to Library</Button>
       </div>
     );
   }
@@ -116,7 +125,7 @@ export default function LanguageDetail() {
   return (
     <div className="min-h-screen" style={{ background: theme?.bgGradient || 'hsl(var(--background))' }}>
       <div className="mx-auto max-w-6xl px-6 py-8">
-        <div className="mb-4"><BackLink fallback="/multiversal" fallbackLabel="Multiversal Library" className="text-sm hover:opacity-70" /></div>
+        <div className="mb-4"><BackLink fallback={home} fallbackLabel="Languages" className="text-sm hover:opacity-70" /></div>
 
         <div className="mb-6 flex items-start justify-between gap-4">
           <div className="flex items-start gap-4">
@@ -156,7 +165,7 @@ export default function LanguageDetail() {
             <ConfirmDialog title={`Delete ${language.name}?`}
               message="Its words, affixes, writing systems and fonts are deleted too. This cannot be undone."
               onCancel={() => setConfirmDelete(false)}
-              onConfirm={async () => { await deleteLanguage(language.id); navigate('/multiversal'); }} />
+              onConfirm={async () => { await deleteLanguage(language.id); navigate(home); }} />
           )}
         </div>
 

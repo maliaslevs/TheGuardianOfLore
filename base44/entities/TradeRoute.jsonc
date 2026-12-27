@@ -12,5 +12,17 @@
     "until_era_id": { "type": "string", "title": "Closes in era (empty = still running)" },
     "notes": { "type": "string", "title": "Notes" }
   },
-  "required": ["world_id", "map_id"]
+  "required": ["world_id", "map_id"],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
 }

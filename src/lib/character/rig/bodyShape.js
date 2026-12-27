@@ -7,6 +7,9 @@ import { BONES, BONE, baseOf, mirrorId, isPaired } from './skeleton';
 // A part's own muscle and fat replace the whole body's when set.
 // With a.shape.link on, both sides of a pair are edited together.
 
+// Places of the body with a size of their own, on top of all that: a.body.shoulders and so on, 1 being usual.
+export const REGIONS = { neck: 1, shoulders: 1, bust: 1, waist: 1, hips: 1, glutes: 1, arm: 1, hands: 1, thighs: 1, calves: 1, feet: 1 };
+
 export const PART_KEYS = ['len', 'width', 'depth', 'muscle', 'fat'];
 export const DEFAULT_SHAPE = { link: true, kit: 'builtin', limbs: { arm: { thick: 1 }, leg: { thick: 1 } }, parts: {} };
 
@@ -43,8 +46,15 @@ export function partDims(bone, body, shape) {
   };
 }
 
+// The built-in figure is drawn with story-game proportions: a soft face goes with narrower shoulders, a strong one with broad ones.
 export function allPartDims(a) {
-  return Object.fromEntries(BONES.map((b) => [b.id, partDims(b, a.body, a.shape)]));
+  const k = 0.76 + 0.24 * (a.features ?? 0.5), d = Object.fromEntries(BONES.map((b) => [b.id, partDims(b, a.body, a.shape)]));
+  const q = { ...REGIONS, ...a.body }, wider = (id, w, deep = w, long = 1) => { d[id].width *= w; d[id].depth *= deep; d[id].len *= long; };
+  if ((a.shape.kit || 'builtin') === 'builtin') { d.chest.width *= k; d.neck.len *= 0.8; }
+  wider('chest', q.shoulders, 1); wider('stomach', q.waist); wider('pelvis', q.hips, 0.5 + 0.5 * q.hips); wider('neck', q.neck);
+  for (const s of ['L', 'R']) { wider(`upperArm_${s}`, q.arm); wider(`lowerArm_${s}`, q.arm); wider(`hand_${s}`, q.hands, q.hands, q.hands); wider(`upperLeg_${s}`, q.thighs); wider(`lowerLeg_${s}`, q.calves); wider(`foot_${s}`, q.feet, 1, q.feet); }
+  Object.assign(d.chest, { ribs: q.shoulders ** -0.55, bust: q.bust }); d.pelvis.seat = q.glutes; // (the ribs widen less than the shoulders do)
+  return d;
 }
 
 // The bones an edit to `boneId` reaches: its pair too when sides are linked.

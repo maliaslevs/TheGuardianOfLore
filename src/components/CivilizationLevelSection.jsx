@@ -5,6 +5,7 @@ import { Pencil, Plus, Sparkles, ClipboardList } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import EvolutionLevelEditor from '@/components/EvolutionLevelEditor';
 import { DEFAULT_EVOLUTION_LEVELS } from '@/lib/evolutionDefaults';
+import { askDeleteLevel } from '@/lib/planetLevels';
 
 export default function CivilizationLevelSection({ world }) {
   const [levels, setLevels] = useState([]);
@@ -35,8 +36,8 @@ export default function CivilizationLevelSection({ world }) {
     load();
   };
   const remove = async (lvl) => {
-    await base44.entities.EvolutionLevel.delete(lvl.id);
-    if (levelId === lvl.id) await assign('');
+    if (!(await askDeleteLevel(lvl))) return;
+    if (levelId === lvl.id) setLevelId('');
     setEditing(undefined);
     load();
   };

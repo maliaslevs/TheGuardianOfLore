@@ -114,23 +114,26 @@ export function generateMonths(daysPerYear, count, style = 'planetary', seasonNa
 }
 
 /**
- * Redistribute days across existing months to match a new days-per-year total.
- * Preserves month names; only adjusts the day count per month.
+ * Fit existing months to a new days-per-year total, keeping their names and
+ * how long they are beside each other: a month twice as long stays twice as long.
  * @param {{name: string, days: number}[]} months
  * @param {number} daysPerYear
  * @returns {{name: string, days: number}[]}
  */
 export function redistributeMonths(months, daysPerYear) {
   if (!months || months.length === 0) return months;
-  const total = Math.round(daysPerYear || 365);
-  const count = months.length;
-  const base = Math.floor(total / count);
-  const remainder = total - base * count;
-  return months.map((m, i) => ({
-    name: m.name,
-    days: base + (i < remainder ? 1 : 0),
-    ...(m.season ? { season: m.season } : {}),
-  }));
+  const total = Math.max(months.length, Math.round(daysPerYear || 365));
+  const was = months.map((m) => Math.max(0, Number(m.days) || 0));
+  const sum = was.reduce((s, d) => s + d, 0);
+  // every month keeps at least a day; the rest is shared out in proportion
+  const spare = total - months.length;
+  const share = was.map((d) => (sum > 0 ? Math.max(0, (d / sum) * total - 1) : spare / months.length));
+  const shares = share.reduce((s, d) => s + d, 0) || 1;
+  const exact = share.map((d) => (d / shares) * spare);
+  const days = exact.map((d) => Math.floor(d + 1e-9));
+  const left = spare - days.reduce((s, d) => s + d, 0);
+  exact.map((d, i) => [d - days[i], i]).sort((x, y) => (Math.abs(y[0] - x[0]) > 1e-6 ? y[0] - x[0] : x[1] - y[1])).slice(0, left).forEach(([, i]) => { days[i] += 1; });
+  return months.map((m, i) => ({ name: m.name, days: days[i] + 1, ...(m.season ? { season: m.season } : {}) }));
 }
 
 // The seasons once round the year, each a run of months side by side.

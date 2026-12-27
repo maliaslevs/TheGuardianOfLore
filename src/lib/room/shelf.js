@@ -106,7 +106,7 @@ function drawSpine(x, w, h, b, d, style) {
 export function createShelf({ rows: all, style, fixed = false }) {
   const eye = 1.4; let rows = all, kept = '[]', shown = null, pins = {}; rows.forEach((r, i) => { r.src = i; const e = r.m.elements; r.rank = Math.round(Math.abs(e[13] + r.h / 2 - eye) * 20) * 100 + (r.bay || 0); }); // fills from eye level, left to right
   const group = new THREE.Group(), canvas = document.createElement('canvas'), tex = new THREE.CanvasTexture(canvas); canvas.width = canvas.height = 4; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const skin = new THREE.MeshStandardMaterial({ map: tex, roughness: style === 'ancient' ? 0.92 : style === 'tower' ? 0.5 : 0.68 }), page = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+  const skin = new THREE.MeshStandardMaterial({ map: tex, roughness: style === 'ancient' ? 0.92 : style === 'tower' ? 0.5 : 0.68, userData: { stuff: 'leather' } }), page = new THREE.MeshStandardMaterial({ roughness: 0.95 });
   const covers = new THREE.Mesh(new THREE.BufferGeometry(), skin), pages = new THREE.Mesh(new THREE.BufferGeometry(), page); for (const m of [covers, pages]) { m.castShadow = m.receiveShadow = true; m.visible = false; m.frustumCulled = false; group.add(m); }
   let books = [], key = '', known = null, hovered = null, left = 0;
   covers.userData.book = (hit) => books.find((b) => hit.faceIndex >= b.f0 && hit.faceIndex < b.f1)?.d.id;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { feel } from '@/lib/grain/feel';
 import { hasBold } from '@/lib/fonts';
 import { seeded } from './builder';
 
@@ -19,19 +20,19 @@ export function woodGrain(seed = 3, planks = 0) {
     if (planks) { x.fillStyle = 'rgba(20,14,10,.75)'; x.fillRect(p * w, 0, 3, 1024); x.fillRect(p * w, Math.floor(r() * 1000), w, 3); }
     x.restore();
   }
-  return texture(c, true);
+  const t = texture(c, true); t.userData.mean = 0.72; return feel(t, 'wood', planks ? 'v' : 'free'); // (see lib/grain: which way it runs, or that each piece may have a grain of its own)
 }
 export function marbleStone(seed = 9, tiles = false) {
   const c = canvas(1024, 1024), x = c.getContext('2d'), r = seeded(seed); x.fillStyle = '#fbfafa'; x.fillRect(0, 0, 1024, 1024);
   const vein = (px, py, a, len, w, k) => { x.strokeStyle = `rgba(120,98,148,${k})`; x.beginPath(); x.moveTo(px, py); for (let i = 0; i < len; i++) { a += (r() - 0.5) * 0.7; px += Math.cos(a) * 16; py += Math.sin(a) * 16; x.lineTo(px, py); if (r() < 0.06 && w > 1) vein(px, py, a + (r() - 0.5) * 1.8, len * 0.5, w * 0.5, k * 0.8); } x.lineWidth = w; x.stroke(); };
   for (let i = 0; i < 16; i++) { x.shadowColor = 'rgba(130,110,160,.5)'; x.shadowBlur = 22; vein(r() * 1024, r() * 1024, 0.7 + r() * 0.5, 50 + r() * 40, 1 + r() * 4, 0.1 + r() * 0.24); } x.shadowBlur = 0;
   if (tiles) { x.strokeStyle = 'rgba(110,100,120,.35)'; x.lineWidth = 3; x.strokeRect(0, 0, 1024, 1024); }
-  return texture(c, true);
+  return feel(texture(c, true), '');
 }
 export function weave(seed = 4, shag = false) {
   const c = canvas(512, 512), x = c.getContext('2d'), r = seeded(seed); x.fillStyle = '#e6e6e6'; x.fillRect(0, 0, 512, 512);
   for (let i = 0; i < (shag ? 16000 : 22000); i++) { const v = 170 + r() * 85, a = r() * 6.3, l = shag ? 9 : 3; x.strokeStyle = `rgba(${v},${v},${v},.55)`; x.lineWidth = shag ? 2.2 : 1.2; const px = r() * 512, py = r() * 512; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke(); }
-  return texture(c, true);
+  return feel(texture(c, true), shag ? 'pile' : 'cloth');
 }
 export function patternedRug() {
   const c = canvas(1024, 740), x = c.getContext('2d'), W = 1024, H = 740; x.fillStyle = '#dcdcdc'; x.fillRect(0, 0, W, H);

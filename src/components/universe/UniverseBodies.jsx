@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Plus, Pencil, Trash2, AlertTriangle, Coins, GitBranch, LayoutTemplate, Sparkles, Orbit, Rocket } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus, Pencil, Trash2, AlertTriangle, Coins, GitBranch, LayoutTemplate, Sparkles, Rocket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { base44 } from '@/api/base44Client';
 import BodyTreeRow from '@/components/BodyTreeRow';
@@ -10,7 +10,6 @@ import { syncSystemNames } from '@/lib/systemNames';
 import { moveBody } from '@/lib/moveBody';
 import SolarSystemModal from '@/components/SolarSystemModal';
 import GlobalTradeManager from '@/components/GlobalTradeManager';
-import PresetTemplatesSection from '@/components/universe/PresetTemplatesSection';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -21,7 +20,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // sit right on the rows they act on.
 export default function UniverseBodies({
   universeId, universeName, solarSystems = [], worlds = [], galaxies = [],
-  onChanged, onNewGalaxy, onNewSystem, onNewBody, onEditBody, onEditGalaxy, onBranch, onGalaxyTemplates,
+  onChanged, onNewGalaxy, onNewSystem, onNewBody, onEditBody, onEditGalaxy, onBranch, onTemplates,
   renderBodyExtra,
 }) {
   const [closed, setClosed] = useState({}); // key -> true when folded
@@ -30,7 +29,6 @@ export default function UniverseBodies({
   const [confirm, setConfirm] = useState(null); // { kind: 'system' | 'galaxy', id }
   const [saving, setSaving] = useState(false);
   const [showTrade, setShowTrade] = useState(false);
-  const [showTemplates, setShowTemplates] = useState(false);
 
   const registryNames = useMemo(() => buildRegistryNames(worlds), [worlds]);
   const bodiesOf = (sysId) => worlds.filter((w) => (w.system_id || '') === sysId);
@@ -58,14 +56,14 @@ export default function UniverseBodies({
     const along = await moveBody(body, worlds, systemId);
     const to = solarSystems.find((s) => s.id === systemId)?.name;
     toast({ title: `“${body.name}” ${to ? `moved to ${to}` : 'taken out of its solar system'}`, description: `${along.length ? `${along.length === 1 ? `${along[0].name} went` : `The ${along.length} bodies around it went`} along. ` : ''}It now goes around the middle of ${to || 'the universe'}.` });
-    await syncSystemNames(universeId);
+    await syncSystemNames(universeId, { was: [body.name] });
   });
   const deleteBody = async (body) => {
     try {
       if (!(await confirmDeletePlanet(body))) return;
       setSaving(true);
       await deletePlanet(body.id);
-      await syncSystemNames(universeId);
+      await syncSystemNames(universeId, { was: [body.name] });
     } catch (err) {
       console.error(err);
       toast({ title: `“${body.name}” was not fully deleted`, description: 'Please try again in a moment.', variant: 'destructive' });
@@ -189,17 +187,10 @@ export default function UniverseBodies({
         {onNewSystem && <Button variant="outline" size="sm" className="gap-1" onClick={onNewSystem}><Plus className="h-3 w-3" /> New Solar System</Button>}
         {onNewBody && <Button variant="outline" size="sm" className="gap-1" onClick={onNewBody}><Plus className="h-3 w-3" /> New Body</Button>}
         <span className="mx-1 hidden w-px self-stretch sm:block" style={{ background: 'hsl(var(--border))' }} />
-        <Button variant="ghost" size="sm" className="gap-1" onClick={() => setShowTemplates((v) => !v)}><LayoutTemplate className="h-3.5 w-3.5" /> Templates</Button>
-        {onGalaxyTemplates && <Button variant="ghost" size="sm" className="gap-1" onClick={onGalaxyTemplates}><Orbit className="h-3.5 w-3.5" /> Galaxy templates</Button>}
+        {onTemplates && <Button variant="ghost" size="sm" className="gap-1" onClick={onTemplates}><LayoutTemplate className="h-3.5 w-3.5" /> Space Templates</Button>}
         <Button variant="ghost" size="sm" className="gap-1" onClick={() => setShowTrade(true)}><Coins className="h-3.5 w-3.5" /> Trade Manager</Button>
         {onBranch && <Button variant="ghost" size="sm" className="gap-1" onClick={onBranch}><GitBranch className="h-3.5 w-3.5" /> Branch Universe</Button>}
       </div>
-
-      {showTemplates && (
-        <div className="rounded-xl border p-4" style={{ borderColor: 'hsl(var(--border))' }}>
-          <PresetTemplatesSection universeId={universeId} galaxies={galaxies} onChanged={onChanged} />
-        </div>
-      )}
 
       {worlds.length === 0 && solarSystems.length === 0 && galaxies.length === 0 && (
         <p className="text-sm" style={muted}>Nothing here yet. Start with a galaxy, a solar system or a body.</p>

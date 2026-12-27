@@ -20,6 +20,31 @@
         "stl"
       ],
       "title": "File Format"
+    },
+    "area": {
+      "type": "string",
+      "enum": [
+        "",
+        "character",
+        "decor"
+      ],
+      "title": "What it is for",
+      "description": "Characters or rooms. Empty on older ones until it is known."
+    },
+    "category": {
+      "type": "string",
+      "title": "Category"
+    },
+    "archived": {
+      "type": "boolean",
+      "default": false,
+      "title": "Archived",
+      "description": "No longer offered when adding models. Where it is in use, it stays."
+    },
+    "picture": {
+      "type": "string",
+      "title": "Small Picture",
+      "description": "A small picture of it, as a data address."
     }
   },
   "required": [

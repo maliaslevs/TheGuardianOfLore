@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import MadeOf from '@/components/map/MadeOf';
 import { DoorOpen, ListX, LocateFixed, Move, PencilLine, Trash2, Undo2 } from 'lucide-react';
 import useOwnHouses from '@/hooks/useOwnHouses';
 import { askRenameHouse, askRetireHouse } from '@/lib/saveHouseDialog';
@@ -11,11 +12,11 @@ const muted = { color: 'hsl(var(--muted-foreground))' }, line = { borderColor: '
 const btn = 'flex h-8 items-center justify-center gap-1.5 rounded-md border px-2 font-medium hover:bg-[hsl(var(--muted))] disabled:opacity-40';
 const metresOf = (m, metric) => (metric ? `${m < 10 ? m.toFixed(1) : Math.round(m)} m` : `${Math.round(m / 0.3048)} ft`);
 
-// How the next house will look: { vary, turn, anyTurn, size, wall, roof } → the look of one
+// How the next house will look: { vary, turn, anyTurn, size, wall, roof, wm, rm } → the look of one
 export const HOUSE_WAY = { vary: true, anyTurn: false, turn: 0, size: 1, wall: '', roof: '' };
 export const nextLook = (key, way) => {
   const l = way.vary ? variedLook(key) : { shell: key }, size = Math.round((l.size || 1) * way.size * 100) / 100, turn = way.anyTurn ? Math.floor(Math.random() * 24) * 15 : way.turn;
-  return { ...l, ...(way.wall ? { wall: way.wall } : {}), ...(way.roof ? { roof: way.roof } : {}), ...(size !== 1 ? { size } : { size: undefined }), ...(turn ? { turn } : {}) };
+  return { ...l, ...(way.wall ? { wall: way.wall } : {}), ...(way.roof ? { roof: way.roof } : {}), ...(way.wm ? { wm: way.wm } : {}), ...(way.rm ? { rm: way.rm } : {}), ...(size !== 1 ? { size } : { size: undefined }), ...(turn ? { turn } : {}) };
 };
 
 // Choose a ready-made house. way: how they are placed (see above) · onUndo: takes the last one placed away again
@@ -42,6 +43,7 @@ const Hues = ({ look, usual, onLook }) => (
   <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
     {[['wall', 'Walls'], ['roof', 'Roof']].map(([k, label]) => <label key={k} className="flex items-center gap-2">{label}<input type="color" value={look[k] || usual[k]} onChange={(e) => onLook({ [k]: e.target.value })} className="h-7 w-10 cursor-pointer rounded border bg-transparent" style={line} /></label>)}
     {(look.wall || look.roof) && <button onClick={() => onLook({ wall: '', roof: '' })} className="underline" style={muted}>Reset</button>}
+    <div className="w-full"><MadeOf look={look} onLook={onLook} /></div>
   </div>);
 
 // A house that stands on the map: turn, size, colours, move, remove, or make a floorplan of it.
@@ -58,7 +60,7 @@ export function HouseCard({ look, metric = true, onLook, onMove, onVisit, onRemo
         <button onClick={onRemove} className={btn} style={{ ...line, color: 'hsl(var(--destructive))' }}><Trash2 className="h-3.5 w-3.5" /> Remove</button>
       </div>
       <label className="block">What it is
-        <select value={look.shell} onChange={(e) => onLook({ shell: e.target.value })} className="mt-1 h-8 w-full truncate rounded-md border px-2" style={{ ...line, background: 'hsl(var(--popover))' }}>{kind.retired && <option value={kind.key}>{kind.label}</option>}{groups.map(([g, list]) => <optgroup key={g} label={g}>{list.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</optgroup>)}</select></label>
+        <select value={look.shell} onChange={(e) => onLook({ shell: e.target.value })} className="mt-1 h-8 w-full truncate rounded-md border px-2" style={{ ...line, background: 'hsl(var(--popover))' }}>{!groups.some(([, l]) => l.some((s) => s.key === kind.key)) && <option value={kind.key}>{kind.label}</option>}{groups.map(([g, list]) => <optgroup key={g} label={g}>{list.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</optgroup>)}</select></label>
       <label className="block"><span className="flex justify-between">Turn <span style={muted}>{Math.round(look.turn)}°</span></span><input type="range" min="0" max="359" value={look.turn} onChange={(e) => onLook({ turn: Number(e.target.value) })} className="mt-1 w-full" /></label>
       <label className="block"><span className="flex justify-between">Size <span style={muted}>{look.size === 1 ? 'usual' : `${look.size}×`}</span></span><input type="range" min="0.5" max="5" step="0.05" value={look.size} onChange={(e) => onLook({ size: Number(e.target.value) })} className="mt-1 w-full" /></label>
       <Hues look={look} usual={coloursOf(map)} onLook={onLook} />

@@ -69,6 +69,10 @@
       "type": "string",
       "title": "Border Display (JSON {showBorders, showLabels, labelSize, lineWidth, fill})"
     },
+    "life": {
+      "type": "string",
+      "title": "Town life (JSON: who lives here, their needs, habits and friendships, the fields, animals, stores and diary; see src/lib/life/life.js)"
+    },
     "canvas_data": {
       "type": "string",
       "title": "Canvas Data (JSON)"

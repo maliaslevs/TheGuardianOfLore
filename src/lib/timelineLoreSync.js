@@ -2,6 +2,7 @@ import { base44 } from '@/api/base44Client';
 import { makeLoreDate } from '@/lib/loreDates';
 import { syncPlacesToCard } from '@/lib/placeSync';
 import { deleteEventSnapshots } from '@/lib/cosmicDates';
+import { confirmDelete } from '@/lib/dialogs';
 
 const parseFields = (e) => { try { return JSON.parse(e.structured_fields || '{}'); } catch { return {}; } };
 
@@ -41,11 +42,17 @@ export async function syncTimelineToLore(world) {
   }
 }
 
-// Deleting a timeline event also removes the Event lore entry it is synced with.
-export async function deleteTimelineEvent(ev) {
+// Asks, then deletes a timeline event. Its lore card is kept unless the person
+// ticks the box to delete that too. Resolves true when the event was deleted.
+export async function askDeleteEvent(ev) {
+  const card = ev.source_lore_entry_id ? await base44.entities.LoreEntry.get(ev.source_lore_entry_id).catch(() => null) : null;
+  const own = card && (card.category === 'event' || card.category === 'history');
+  const answer = await confirmDelete(`the event “${ev.title}”`, card
+    ? `It is linked to the lore card “${card.title}”. The card stays, and its date puts the event back on the timeline the next time you save the card.`
+    : 'It is taken off the timeline. This cannot be undone.', own ? { tick: { label: 'Delete its lore card too', hint: 'With everything written on it. This cannot be undone.' } } : {});
+  if (!answer) return false;
   await base44.entities.TimelineEvent.delete(ev.id);
   await deleteEventSnapshots(ev.id);
-  if (!ev.source_lore_entry_id) return;
-  const entry = await base44.entities.LoreEntry.get(ev.source_lore_entry_id).catch(() => null);
-  if (entry && (entry.category === 'event' || entry.category === 'history')) await base44.entities.LoreEntry.delete(entry.id);
+  if (own && answer.ticked) await base44.entities.LoreEntry.delete(card.id);
+  return true;
 }

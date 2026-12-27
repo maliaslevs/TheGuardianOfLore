@@ -10,4 +10,8 @@ export default function wheelTurn() {
     const way = Math.sign(sum); sum = 0; stepped = now; return way * (e.shiftKey ? 5 : 15);
   };
 }
+// A piece that is only chosen turns while the pointer is on it. Whether it is gets asked when a scroll begins, and holds for
+// all of that scroll: so zooming or walking towards something never turns into turning it halfway.
+//   on = wheelOn(); on(event, () => is the pointer on the piece?)
+export function wheelOn() { let at = -1e9, x = 0, y = 0, mine = false; return (e, ask) => { const now = e.timeStamp || Date.now(); if (now - at > 400 || (Math.hypot(e.clientX - x, e.clientY - y) > 12 && !mine)) { mine = !!ask(); x = e.clientX; y = e.clientY; } at = now; return mine; }; }
 export const turnBy = (deg, by) => ((((deg || 0) + by) % 360) + 360) % 360;

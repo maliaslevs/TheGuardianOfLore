@@ -24,7 +24,7 @@ import SpeciesProducts from '@/components/lore/SpeciesProducts';
 import { findIncomingLinks } from '@/lib/incomingLoreLinks';
 import CharacterAppearanceSection from '@/components/character/CharacterAppearanceSection';
 import ImmediateFamilyTree from '@/components/character/ImmediateFamilyTree';
-import { speciesKind } from '@/lib/loreTemplates';
+import { speciesKind, parseRemoved, withoutRemoved } from '@/lib/loreTemplates';
 import { parsePlanetTemplates, parseFieldTypes, resolveFieldConfig, cardFields } from '@/lib/planetTemplates';
 import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
@@ -156,7 +156,8 @@ export default function LoreEntryDetail() {
   const fieldConfig = (k) => resolveFieldConfig({ templates: planetTemplates, category: entry?.category, customCategory: entry?.custom_category, field: k,
     speciesKind: speciesKind(entry?.species_subtype || 'animal', !!entry?.is_sentient), fieldTypes: cardFieldTypes });
   // laid out by the planet's lore card template as it is now
-  const fields = cardFields(planetTemplates, entry?.category, entry?.custom_category, (() => { try { return entry?.structured_fields ? JSON.parse(entry.structured_fields) : {}; } catch { return {}; } })(), { subtype: entry?.species_subtype || 'animal', sentient: !!entry?.is_sentient });
+  const storedFields = (() => { try { return JSON.parse(entry?.structured_fields || '{}') || {}; } catch { return {}; } })();
+  const fields = withoutRemoved(cardFields(planetTemplates, entry?.category, entry?.custom_category, storedFields, { subtype: entry?.species_subtype || 'animal', sentient: !!entry?.is_sentient }), parseRemoved(entry?.removed_fields), storedFields);
 
   return (
     <div className="flex h-screen" style={{ background: 'var(--bg-gradient, hsl(var(--background)))' }}>

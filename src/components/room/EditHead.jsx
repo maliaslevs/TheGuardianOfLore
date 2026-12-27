@@ -19,8 +19,8 @@ export default function EditHead({ steps, undo, redo, onClose }) {
           <button className={icon} disabled={!steps[1]} onClick={redo} title="Redo" aria-label="Redo"><Redo2 className="h-4 w-4" /></button></>}
         <button className={icon} onClick={onClose} title="Finish editing" aria-label="Finish editing"><X className="h-4 w-4" /></button>
       </div>
-      {tabs && <div role="tablist" aria-label="What to edit" onKeyDown={step} className="flex gap-1 rounded-lg bg-white/5 p-1">
-        {tabs.list.map(([id, label, Icon, title]) => <button key={id} ref={tabs.at === id ? here : null} role="tab" aria-selected={tabs.at === id} tabIndex={tabs.at === id ? 0 : -1} title={title} onClick={() => tabs.go(id)} className={`flex flex-1 flex-col items-center gap-1 rounded-md py-1.5 ${tabs.at === id ? 'bg-white/20 font-bold' : 'hover:bg-white/10'}`}><Icon className="h-4 w-4" />{label}</button>)}
+      {tabs && <div role="tablist" aria-label="What to edit" onKeyDown={step} className="flex gap-0.5 rounded-lg bg-white/5 p-1">
+        {tabs.list.map(([id, label, Icon, title]) => <button key={id} ref={tabs.at === id ? here : null} role="tab" aria-selected={tabs.at === id} tabIndex={tabs.at === id ? 0 : -1} title={title} onClick={() => tabs.go(id)} className={`flex flex-auto flex-col items-center gap-1 rounded-md px-0.5 py-1.5 text-[11px] ${tabs.at === id ? 'bg-white/20 font-bold' : 'hover:bg-white/10'}`}><Icon className="h-4 w-4" />{label}</button>)}
       </div>}
     </div>
   );

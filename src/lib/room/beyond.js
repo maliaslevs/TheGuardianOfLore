@@ -8,13 +8,15 @@ import { inPoly } from '@/lib/floorplanGeom';
 import { planRoofs } from '@/lib/landscape/planBuilding';
 import { boxUv } from './builder';
 import { isOut } from './lampSwitch';
-import { about, buildPiece, buildPlan, createPaints, stretchOf, tonesOf } from './decor';
+import { about, buildPiece, buildPlan, createPaints, putOf, stretchOf, tonesOf } from './decor';
+import { pieceOf } from './decor/pieces';
 import { MAP_TABLE, buildMapTable } from './decor/mapTable';
 import { buildCase } from './decor/bookcase';
 import { buildLabel } from './decor/labels';
 import { lookOver } from './sharedRoof';
 import { hangs } from './planLook';
 import { itemsHere, stairsOf, toDecor } from './planSync';
+import { windowGlass } from '@/lib/grain/glass';
 
 // What can be seen past a room of a floorplan: which other rooms, what stands
 // in them, and the roofs of the whole building.
@@ -45,7 +47,8 @@ export const givesLight = (it) => !!about(it.kind === 'decor' ? { ...it.d3 } : {
 //   rooms: measured from the middle of this room, nearest first; up: how much higher that floor is
 // floorOf(Q): the floor of one of them, as it is drawn
 export function furnish(rooms, floorOf = () => null, most = 700000, facesOf = () => null) { // facesOf(Q): its walls, to keep furniture out of
-  const group = new THREE.Group(), paints = createPaints(), sets = new Map(), extra = new Set(), own = (o) => { extra.add(o); return o; }; let tris = 0, dead = false, pictures = 0; group.name = 'beyond'; const lights = []; // [{ p, k, c, Q }]: the lamps among it
+  const group = new THREE.Group(), paints = createPaints(), sets = new Map(), extra = new Set(), own = (o) => { extra.add(o); return o; }, rest = []; let tris = 0, dead = false, pictures = 0; // rest: what has to be fetched or needs the library (see the end of decor/index.js)
+   group.name = 'beyond'; const lights = []; // [{ p, k, c, Q }]: the lamps among it
   const M4 = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0), turn = new THREE.Quaternion();
   const far = (Q) => Math.max(0, Q.area.inside(0, 0) ? 0 : Q.area.near(0, 0)?.d || 0);
   const take = (made, m4) => made.updateMatrixWorld(true) || made.traverse((m) => {
@@ -59,22 +62,24 @@ export function furnish(rooms, floorOf = () => null, most = 700000, facesOf = ()
   };
   for (const Q of rooms) {
     const d = lookOver(Q.floor, Q.room, Q.type), tones = tonesOf(d, 'plan'), away = far(Q); let list = []; try { list = toDecor(Q, itemsHere(Q, Q.floor.items || []), undefined, facesOf(Q)); } catch (err) { console.error('The furniture of another room could not be drawn', err); }
+    const big = (it) => Math.max(it.w || 0.4, it.d || 0.4) * (it.s || 1); list.sort((a, b) => big(b) - big(a)); // (if there is too much of it, small things are left out first)
     for (const one of list) {
       const L = about(one).light, out = !!L && isOut(one, d), it = L ? { ...one, ul: out ? 1 : 0 } : one; if (L && !out) { const s = it.s || 1, a = it.r || 0; lights.push({ p: [it.p[0] + (L[0] * Math.cos(a) + L[2] * Math.sin(a)) * s, it.p[1] + (Q.up || 0) + L[1] * s * (it.sy || 1), it.p[2] + (L[2] * Math.cos(a) - L[0] * Math.sin(a)) * s], k: L[3] * Math.min(2.5, s), c: about(it).main === 'glow' ? it.c || tones.glow : tones.light, Q }); }
-      if (tris > most) break; const size = Math.max(it.w || 0.4, it.d || 0.4) * (it.s || 1); if (away > 14 && size < 0.35) continue; // too small to make out from here
+      if (tris > most) break; const size = big(it); if (away > 14 && size < 0.35) continue; // too small to make out from here
       const m4 = new THREE.Matrix4().compose(new THREE.Vector3(it.p[0], it.p[1] + (Q.up || 0), it.p[2]), turn.setFromAxisAngle(up, it.r || 0), new THREE.Vector3(1, stretchOf(it), 1).multiplyScalar(it.s || 1));
+      const later = it.k === 'room' || it.k === 'model' || it.k === 'person' || (it.k === 'case' && it.bk?.some((l) => l?.length)), P = pieceOf(it.k); if (later || (P?.words && it.k !== 'label') || (P?.doc && it.o)) rest.push({ it, m4, put: putOf(it), design: d, tones, out: !!isOut(one, d) }); if (later) continue;
       try {
         if (it.k === 'plan') take(print(it, buildPlan(it, { high: Q.H, hung: Q.rock || Q.curve || Q.solid ? 0 : hangs(d.ceil), open: Q.open, wet: isBerth(Q.type, Q.room), top: Q.top, floor: it.fl ? floorOf(Q) : null, rockMat: floorOf(Q, true), stairTheme: stairsOf(Q) }, tones, paints), m4), m4);
         else if (it.k === 'case') { const c = buildCase(it, { tones, design: d, theme: 'plan', paints, own, papers: new Map() }); take(c.group, m4); c.shelf?.dispose(); } else if (it.k === MAP_TABLE) { const T = buildMapTable(it, { tones, paints, own, font: it.ft || d.font_title, far: true, alive: () => !dead, onMaps: (sheets) => sheets.forEach((m) => { m.updateMatrix(); m.applyMatrix4(m4); m.userData = { world: true }; group.add(m); }) }); take(T.group, m4); } else if (it.k === 'label') { const l = buildLabel(it, { tones, own, font: it.ft || d.font_title }); take(l.group, m4); } else if (it.k === 'picture') {
           if (!it.src || pictures++ > 16) continue; const ar = it.ar || 1, w = ar >= 1 ? 0.8 : 0.8 * ar, h = ar >= 1 ? 0.8 / ar : 0.8, g = new THREE.Group(), pad = it.f === 'plain' || it.f === 'pinned' ? 0 : 0.05, back = new THREE.Mesh(own(new THREE.BoxGeometry(w + pad * 2, h + pad * 2, 0.03)), paints.get(it.f === 'gold' ? 'gold' : 'wood', it.c || (it.f === 'gold' ? tones.gold : tones.wood))); back.position.z = 0.012; g.add(back); take(g, m4);
           const face = new THREE.Mesh(own(new THREE.PlaneGeometry(w, h)), own(new THREE.MeshStandardMaterial({ roughness: 0.7, visible: false }))); face.applyMatrix4(m4.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.03))); group.add(face); new THREE.TextureLoader().setCrossOrigin('anonymous').load(it.src, (t) => { if (dead) { t.dispose(); return; } t.colorSpace = THREE.SRGBColorSpace; face.material.map = own(t); face.material.visible = true; face.material.needsUpdate = true; }, undefined, () => {});
-        } else if (it.k !== 'model' && it.k !== 'room' && about(it).make) take(print(it, buildPiece(it.k, it, tones, paints), m4), m4);
+        } else if (about(it).make) take(print(it, buildPiece(it.k, it, tones, paints), m4), m4);
       } catch (err) { console.error('A piece in another room could not be drawn', it.k, it.q, err); }
     }
   }
   for (const [m, { list, cast }] of sets) { const g = own(mergeGeometries(list)); list.forEach((x) => x.dispose()); const mesh = new THREE.Mesh(g, m); mesh.castShadow = cast; mesh.receiveShadow = true; group.add(mesh); }
   group.traverse((o) => { o.userData.world = true; }); // (nothing here can be painted, moved or stood on)
-  return { group, tris, lights, dispose() { dead = true; paints.dispose(); extra.forEach((o) => o.dispose()); } };
+  return { group, tris, lights, rest, dispose() { dead = true; paints.dispose(); extra.forEach((o) => o.dispose()); } };
 }
 
 // Next door's eaves must not come through the wall of a higher room: what would be inside it is left out.
@@ -100,7 +105,7 @@ export function roofsOf(plan, type, { bare, rooms, at, base, tex }) {
   for (const [k, part] of Object.entries(r.parts)) {
     const { pos, col } = outOf(rooms, part, [dx, dz], base); if (!pos.length) continue;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2)); g.computeVertexNormals(); boxUv(g, k === 'roof' ? 0.9 : 2.4);
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, map: k === 'roof' ? tex.roof() : k === 'walls' ? tex.wall() : null }); if (k === 'roof') m.color.set(r.colours.roof).multiplyScalar(1.25); if (k === 'glass') m.color.set('#efe6d2'); mats[k] = m;
+    const m = k === 'glass' && type !== 'ship' ? windowGlass({ solid: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, map: k === 'roof' ? tex.roof() : k === 'walls' ? tex.wall() : null }); if (k === 'roof') m.color.set(r.colours.roof).multiplyScalar(1.25); if (k === 'glass' && type === 'ship') m.color.set('#efe6d2'); mats[k] = m;
     const mesh = new THREE.Mesh(g, m); mesh.name = 'beyond'; mesh.castShadow = mesh.receiveShadow = true; mesh.userData.world = true; group.add(mesh);
   }
   return { group, mats };

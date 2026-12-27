@@ -6,6 +6,7 @@ import ReactQuill from 'react-quill';
 import useDragSort, { moveItem } from '@/hooks/useDragSort';
 import DragHandle from '@/components/DragHandle';
 import 'react-quill/dist/quill.snow.css';
+import { confirmDelete } from '@/lib/dialogs';
 
 export default function GrammarPanel({ sections, onUpdate }) {
   const [editingIdx, setEditingIdx] = useState(null);
@@ -22,7 +23,8 @@ export default function GrammarPanel({ sections, onUpdate }) {
     onUpdate(next);
   };
 
-  const removeSection = (idx) => {
+  const removeSection = async (idx) => {
+    if (!(await confirmDelete(`“${sections[idx]?.title || 'Untitled Section'}”`, 'Everything written in this section is deleted too. This cannot be undone.'))) return;
     onUpdate(sections.filter((_, i) => i !== idx));
     setEditingIdx(null);
   };

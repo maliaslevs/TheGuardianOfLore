@@ -1,4 +1,5 @@
 import LoadingTale from '@/components/LoadingTale';
+import '@/lib/motion';
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
@@ -15,6 +16,7 @@ import GlobalIconTooltip from '@/components/GlobalIconTooltip';
 import { ThemeProvider } from '@/lib/ThemeContext';
 import Home from './pages/Home';
 import MultiversalLibrary from './pages/MultiversalLibrary';
+import UniverseLibrary from './pages/UniverseLibrary';
 import MultiverseTree from './pages/MultiverseTree';
 import BackupPage from './pages/BackupPage';
 import UniverseView from './pages/UniverseView';
@@ -74,7 +76,7 @@ const AuthenticatedApp = () => {
       <Route path="/about" element={<AboutPage />} />
       <Route path="/universe/:id" element={<UniverseView />} />
       <Route path="/universe/:id/home" element={<UniverseHome />} />
-      <Route path="/universe/:id/library" element={<MultiversalLibrary />} />
+      <Route path="/universe/:id/library" element={<UniverseLibrary />} />
       <Route path="/universe/:id/timeline" element={<TimelinePage />} />
       <Route path="/universe/:id/settings" element={<Settings />} />
       <Route path="/universe/:id/registry" element={<PlanetaryRegistry />} />

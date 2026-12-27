@@ -6,6 +6,7 @@ import { createShelf } from './shelf';
 import { bodyCanvas, canvasTexture } from './space';
 import { drawPapers, drawPlate, drawSign, sheet, texture, weave, woodGrain } from './officeArt';
 import { drawBanner, drawNotices, ashlar, drawShield, drawSkyClock, drawTome, flagstones, paintCrown, paintDome, paintFrieze, paintRug, repaint } from './towerArt';
+import { windowGlass } from '@/lib/grain/glass';
 
 // A planet's medieval tower, built from code: twelve walls in a ring under a
 // dome, entered through an arch. Metres; the great windows are towards −z.
@@ -25,7 +26,7 @@ export function createTower({ look = 'dome', width = 8, depth = 8, free = false,
   const mats = {
     wall: std({ map: block, bumpMap: block, bumpScale: 1.4, roughness: 0.92 }), stone: std({ map: blockTile, roughness: 0.9 }), carve: std({ roughness: night ? 0.42 : 0.72, metalness: night ? 0.12 : 0 }), shaft: std({ roughness: 0.3, metalness: 0.08 }), floor: std({ map: flag, bumpMap: flag, bumpScale: 0.8, roughness: night ? 0.45 : 0.62 }),
     wood: std({ map: grain, roughness: 0.48 }), top: std({ map: grain, roughness: 0.3 }), metal: std({ roughness: 0.3, metalness: 0.92 }), iron: std({ color: '#26231f', roughness: 0.55, metalness: 0.6 }), seat: std({ map: cloth, roughness: 0.6 }), fabric: std({ map: cloth, roughness: 0.95, side: THREE.DoubleSide }), pillow: std({ map: cloth, roughness: 0.95 }),
-    glass: new THREE.MeshBasicMaterial({ color: '#e8f2ff', transparent: true, opacity: 0.05, depthWrite: false }), flame: new THREE.MeshBasicMaterial(), wax: std({ color: '#efe3c4', roughness: 0.6, emissive: '#5a3a12', emissiveIntensity: 0.5 }), marble: std({ color: '#b3a995', roughness: 0.55 }), page: std({ roughness: 0.92 }), leather: std({ roughness: 0.5 }), dark: std({ color: '#1a1512', roughness: 0.6 }), gold: std({ color: '#e0b34c', roughness: 0.28, metalness: 0.9 }),
+    glass: windowGlass(), flame: new THREE.MeshBasicMaterial(), wax: std({ color: '#efe3c4', roughness: 0.6, emissive: '#5a3a12', emissiveIntensity: 0.5 }), marble: std({ color: '#b3a995', roughness: 0.55 }), page: std({ roughness: 0.92 }), leather: std({ roughness: 0.5 }), dark: std({ color: '#1a1512', roughness: 0.6 }), gold: std({ color: '#e0b34c', roughness: 0.28, metalness: 0.9 }),
   };
   const TILE = { floor: 2.6, stone: 2.4, wood: 1.3, top: 1.4, seat: 0.7, pillow: 0.6 };
 
@@ -136,7 +137,7 @@ export function createTower({ look = 'dome', width = 8, depth = 8, free = false,
   const CASE = { [DOCS]: 'documents', [-3]: 'lore', [-4]: 'lore2' }; CASES.forEach((k) => kit.make(CASE[k], k === DOCS ? 'Documents bookcase' : k === -3 ? 'Lore bookcase' : 'Second lore bookcase', { face: -k * STEP, back: true }, () => bookcase(k)));
   const shelf = createShelf({ rows: docRows, style: 'tower' }); kit.on('documents', () => group.add(shelf.group)); kit.all.get('documents').shelf = shelf;
   const signs = [[DOCS, 'documents', 'Documents'], [-3, 'lore', 'Lore Library'], [-4, 'lore', 'Lore Library']].map(([k, id, word]) => kit.on(CASE[k], () => { const s = sheet(0.74, 0.19, 740), m = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.19), std({ map: s.tex, roughness: 0.45 })); m.position.copy(spot(k, 0, shelfTop, 0.475)); m.rotation.y = -k * STEP; group.add(m); on(wallAt(k), () => b.box('metal', 0.78, 0.23, 0.03, { p: [0, shelfTop, 0.455] }, 0.008)); return { ...s, id, word }; }));
-  const box1 = new THREE.BoxGeometry(1, 1, 1), bindings = std({ roughness: 0.55 }), loreBooks = [-3, -4].map((k) => {
+  const box1 = new THREE.BoxGeometry(1, 1, 1), bindings = std({ roughness: 0.55, userData: { stuff: 'leather' } }), loreBooks = [-3, -4].map((k) => {
     const mine = books.filter((x) => x.k === k), mesh = new THREE.InstancedMesh(box1, bindings, mine.length), upright = mine.filter((x) => x.band), ties = new THREE.InstancedMesh(box1, mats.metal, upright.length * 2); // gilt bands on the spines
     mine.forEach((x, i) => { mesh.setMatrixAt(i, x.m); x.at = [mesh, i]; }); mesh.castShadow = mesh.receiveShadow = true;
     upright.forEach((x, i) => [-0.3, 0.32].forEach((y, j) => ties.setMatrixAt(i * 2 + j, x.m.clone().multiply(new THREE.Matrix4().compose(V(0, y, 0.5), q0, V(1.02, 0.03, 0.03)))))); kit.on(CASE[k], () => group.add(mesh, ties)); return mesh;

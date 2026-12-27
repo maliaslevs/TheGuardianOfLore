@@ -38,6 +38,7 @@ async function readParts(oldId) {
       if (by.includes('u')) lists.push(await fetchAll(E[name], { universe_id: oldId }));
       if (by.includes('w')) for (let i = 0; i < worldIds.length; i += 100) lists.push(await fetchAll(E[name], { world_id: { $in: worldIds.slice(i, i + 100) } }));
     }
+    if (name === 'MapPin') for (let maps = found.WorldMap.map((m) => m.id), i = 0; i < maps.length; i += 100) lists.push(await fetchAll(E.MapPin, { map_id: { $in: maps.slice(i, i + 100) } })); // (older pins don't say which planet they are on)
     found[name] = [...new Map(lists.flat().map((r) => [r.id, r])).values()]; if (name === 'World') worldIds = [ownerOf(oldId), ...found.World.map((w) => w.id)];
   }
   return found;

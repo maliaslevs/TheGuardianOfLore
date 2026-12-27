@@ -139,7 +139,7 @@ diffuseColor.rgb = mix(stoneOf(r.w, light, broad, .1), soilOf(r.w, light) * 1.25
       // the sun reaches in at the mouth, the light of the sky a little further; whoever goes in carries a lamp
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 float eyeFar = length(vViewPosition), lit = lamp > 0. ? 1. / (1. + pow(eyeFar / lamp, 2.) * 6.) : 0.; reflectedLight.directDiffuse *= smoothstep(.12, .6, day); reflectedLight.directSpecular *= smoothstep(.12, .6, day);
-reflectedLight.indirectDiffuse *= .3 + .7 * day; reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.62, .57, .5) * (.18 + .82 * day) * (.55 + .45 * dot(normal, normalize(vViewPosition))); /* (what bounces about in there) */ reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25, .86, .5) * lit * (.25 + .75 * max(0., dot(normal, normalize(vViewPosition)))) * (1. - day * .8);`);
+reflectedLight.indirectDiffuse *= .3 + .7 * day; reflectedLight.indirectSpecular *= day; reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.62, .57, .5) * (.18 + .82 * day) * (.55 + .45 * dot(normal, normalize(vViewPosition))); /* (what bounces about in there) */ reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25, .86, .5) * lit * (.25 + .75 * max(0., dot(normal, normalize(vViewPosition)))) * (1. - day * .8);`);
   };
   mat.customProgramCacheKey = () => 'cave';
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat); mesh.visible = false; mesh.frustumCulled = false; mesh.receiveShadow = true; group.add(mesh);

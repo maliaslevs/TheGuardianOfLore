@@ -30,11 +30,11 @@ function copyOf(map, look) {
 // look: how the floorplan looks where it stands, if it does · over: the key of the one it takes the place of
 export async function saveHouse({ map, look = null, name, universeId = '', over = null }) {
   await readOwnHouses(); const canvas_data = copyOf(map, look); if (!canvas_data) throw new Error('empty');
-  const data = { name, building_type: map.building_type || 'house', wall: look?.wall || '', roof: look?.roof || '', source_map_id: map.id, from_universe: universeId || '', canvas_data }, E = base44.entities.SavedHouse;
+  const data = { name, building_type: map.building_type || 'house', wall: look?.wall || '', roof: look?.roof || '', wall_made: look?.wm || '', roof_made: look?.rm || '', source_map_id: map.id, from_universe: universeId || '', canvas_data }, E = base44.entities.SavedHouse;
   const was = over && ownHouse(over), rec = was ? await E.update(was.id, data) : await E.create({ ...data, retired: false }), id = was?.id || rec.id;
   keepOwn([{ ...data, id, retired: false }]); return ownHouse(`my-${id}`);
 }
-const change = async (key, patch) => { const h = ownHouse(key); if (!h) return; await base44.entities.SavedHouse.update(h.id, patch); keepOwn([{ id: h.id, name: h.label, building_type: h.type, wall: h.wall, roof: h.roof, source_map_id: h.source, from_universe: h.universe, retired: h.retired, canvas_data: h.canvas, ...patch }]); };
+const change = async (key, patch) => { const h = ownHouse(key); if (!h) return; await base44.entities.SavedHouse.update(h.id, patch); keepOwn([{ id: h.id, name: h.label, building_type: h.type, wall: h.wall, roof: h.roof, wall_made: h.wm, roof_made: h.rm, source_map_id: h.source, from_universe: h.universe, retired: h.retired, canvas_data: h.canvas, ...patch }]); };
 export const renameHouse = (key, name) => change(key, { name });
 export const retireHouse = (key, retired = true) => change(key, { retired });
 // the floorplan of one, to make a map of. Links to lore cards only go along inside their own universe.

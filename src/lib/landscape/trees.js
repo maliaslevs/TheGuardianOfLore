@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { atNewDetail } from '@/lib/detailSetting';
 import { CROPS } from './crops';
 import { DREAM, REAL } from './morePlants';
 import { LEAF, UP, UPSIDE, WOOD, clump, cone, detail, firs, frond, limb, making, piece, round, spray, trunk } from './plantKit';
@@ -55,7 +56,7 @@ export const partsOf = (kind) => TREES[kind]?.parts || [T, L];
 // how tall one stands, in metres, at its usual size
 export const metresOf = (kind) => { treeShape(kind); return Math.round(shapes[kind].high * 13 * 10) / 10; };
 
-const shapes = {};
+const shapes = {}; atNewDetail(() => { for (const k of Object.keys(shapes)) delete shapes[k]; });
 // the pieces of a kind, at the size it grows to
 export const treeParts = (kind, far = false, lush = !far, close = lush) => making(far ? false : close || 'mid', () => { detail.lush = lush; const { make, tall = 1 } = TREES[kind], list = make(); if (tall !== 1) list.forEach((g) => g.scale(tall, tall, tall)); return list; });
 // the shape of a kind, kept for as long as the app is open (`dispose` only frees what the graphics card holds); far: a plainer one · close: with every leaf, for the few right by the eye

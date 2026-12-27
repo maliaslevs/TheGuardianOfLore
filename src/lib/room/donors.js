@@ -34,7 +34,7 @@ const paintedAs = (theme, design, t, look) => {
 };
 
 export function createDonors({ ship, home, scope, switches }) {
-  const rooms = new Map([[home, { room: ship, here: true }]]), fed = { sections: null, planet: null, system: null }, twins = new Set(), queue = new Map(); let look = null, dead = false, count = 0;
+  const rooms = new Map([[home, { room: ship, here: true }]]), fed = { sections: null, planet: null, system: null }, twins = new Set(), queue = new Map(), wanted = new Set(), held = new Map(); let look = null, dead = false, count = 0;
   const give = (e, names = Object.keys(fed)) => { for (const n of names) { if (!fed[n]) continue; if (n === 'sections') e.room.setContent(Object.fromEntries(fed.sections.map((s) => [slotOf(e.theme, scope, s.role), s]).filter(([id]) => id))); else e.room[n === 'planet' ? 'setPlanet' : 'setSystem']?.(...fed[n]); } };
   const paint = (e, theme, from) => { const d = paintedAs(theme, look.design, look.tones, from.split('/')[1]), key = JSON.stringify([d, document.fonts?.check?.(`20px ${d.font_title}`), document.fonts?.check?.(`20px ${d.font_text}`)]); if (key !== e.key) { e.key = key; e.room.setDesign(d); } };
   const build = (from) => {
@@ -43,10 +43,11 @@ export function createDonors({ ship, home, scope, switches }) {
     const e = { room, theme }; rooms.set(from, e); if (look) paint(e, theme, from); give(e); room.group.updateMatrixWorld(true); return e;
   };
   // one room is made at a time, so this one keeps moving
-  const get = (from) => { if (rooms.has(from)) return Promise.resolve(rooms.get(from)); if (!queue.has(from)) queue.set(from, new Promise((done) => { setTimeout(() => { queue.delete(from); let e = null; if (!dead) try { e = build(from); } catch (err) { console.error('This room’s furniture could not be made', from, err); } done(e); }, 30 + 60 * queue.size); })); return queue.get(from); };
+  //   brief: only to look at (its picture), so it can be let go of again with drop()
+  const get = (from, brief = false) => { if (!brief) wanted.add(from); else held.set(from, (held.get(from) || 0) + 1); if (rooms.has(from)) return Promise.resolve(rooms.get(from)); if (!queue.has(from)) queue.set(from, new Promise((done) => { setTimeout(() => { queue.delete(from); let e = null; if (!dead) try { e = build(from); } catch (err) { console.error('This room’s furniture could not be made', from, err); } done(e); }, 30 + 60 * queue.size); })); return queue.get(from); };
 
-  const copyOf = (o) => {
-    if (o.isSprite && o.userData.halo) return null;
+  const copyOf = (o, far) => {
+    if (far && o.isLight) return new THREE.Group(); if (o.isSprite && o.userData.halo) return null;
     if (o.isInstancedMesh) { const m = new THREE.InstancedMesh(o.geometry, o.material, 1); m.instanceMatrix = o.instanceMatrix; m.instanceColor = o.instanceColor; m.count = o.count; return m; }
     if (o.isMesh) return [].concat(o.material)[0]?.visible === false ? null : new THREE.Mesh(o.geometry, o.material);
     if (o.isPoints) return new THREE.Points(o.geometry, o.material); if (o.isLineSegments) return new THREE.LineSegments(o.geometry, o.material); if (o.isLine) return new THREE.Line(o.geometry, o.material); if (o.isSprite) return new THREE.Sprite(o.material);
@@ -58,17 +59,17 @@ export function createDonors({ ship, home, scope, switches }) {
     if (from.geometry && to.geometry !== from.geometry) to.geometry = from.geometry; const m = from.material && litPaint(from); if (m && to.userData.base) to.userData.base = m; /* painted in this room: that stays */ else if (m && to.material !== m) to.material = m; if (from.isInstancedMesh) { to.count = from.count; to.instanceMatrix = from.instanceMatrix; to.instanceColor = from.instanceColor; }
   };
   const sizeOf = (o) => { let n = 0; o.traverse(() => { n++; }); return n; };
-  // → { group, box, name, put, back, lights, books } : `group` goes wherever the piece is wanted
-  const twin = (e, id) => {
+  // → { group, box, name, put, back, lights, books } : `group` goes wherever the piece is wanted · far: it stands in another room, to be looked at only
+  const twin = (e, id, far = false) => {
     const f = e?.room.furniture?.all.get(id); if (!f?.ready) return null; const group = new THREE.Group(), t = { group, box: f.box, name: f.name, put: f.put, back: f.back, lights: [], books: [], pairs: [], size: 0 };
-    const grow = (from, into) => { const to = copyOf(from); if (!to) return; to.name = from.name; to.castShadow = !!from.castShadow && !to.isLight; to.receiveShadow = from.receiveShadow; to.renderOrder = from.renderOrder; to.frustumCulled = from.frustumCulled; to.onBeforeRender = from.onBeforeRender; if (from.userData.loose) to.userData.loose = true; if (from.userData.book) { to.userData.book = from.userData.book; t.books.push(to); } if (to.isLight) t.lights.push(to); match(from, to); t.pairs.push([from, to]); into.add(to); for (const c of from.children) grow(c, to); };
+    const grow = (from, into) => { const to = copyOf(from, far); if (!to) return; if (far) to.userData.world = true; to.name = from.name; to.castShadow = !!from.castShadow && !to.isLight; to.receiveShadow = from.receiveShadow; to.renderOrder = from.renderOrder; to.frustumCulled = from.frustumCulled; to.onBeforeRender = from.onBeforeRender; if (from.userData.loose) to.userData.loose = true; if (from.userData.book && !far) { to.userData.book = from.userData.book; t.books.push(to); } if (to.isLight) t.lights.push(to); match(from, to); t.pairs.push([from, to]); into.add(to); for (const c of from.children) grow(c, to); };
     t.make = () => { group.clear(); t.lights.length = t.books.length = t.pairs.length = 0; grow(f.inner, group); t.size = sizeOf(f.inner); };
     t.sync = () => { t.pairs.forEach(([a, b]) => match(a, b)); if (t.out) switches.piece(group, true, false); };
     t.check = () => { if (sizeOf(f.inner) === t.size) return false; t.make(); return true; }; // something in it was made anew
     t.free = () => { twins.delete(t); group.clear(); }; t.make(); twins.add(t); return t;
   };
   return {
-    get, twin, home,
+    get, twin, home, drop(from) { const n = (held.get(from) || 1) - 1, e = rooms.get(from); held.set(from, n); if (n || !e || e.here || wanted.has(from)) return; rooms.delete(from); e.room.dispose(); },
     feed(name, value) { fed[name] = value; rooms.forEach((e) => { if (!e.here) give(e, [name]); }); },
     setDesign(design, tones) { look = { design, tones }; rooms.forEach((e, from) => { if (!e.here) paint(e, e.theme, from); }); },
     // → true when a piece has been made anew

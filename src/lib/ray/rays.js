@@ -10,9 +10,10 @@ import { FLAT, LAMPS, OCT, WIDE, blendShader, smoothShader, traceShader } from '
 // shadows, from every lamp, light that comes in at the windows and bounces off the walls, and true reflections.
 //   root: the room · scene: where its lights are · sky(): { top, low, ground (colours), k, glow, wide }: the sky out of the windows
 export const canTrace = (renderer) => { const gl = renderer.getContext(); return !!gl.drawBuffers && !!renderer.extensions.get('EXT_color_buffer_float') && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 4096; };
-// how fine: the share of the picture's own points that get rays, how many pictures are laid over one another
-export const LEVELS = [null, { keep: 220 }, { keep: 500 }];
-const SHARES = [0.2, 0.27, 0.34, 0.42, 0.5, 0.62], NONE = new THREE.MeshBasicMaterial({ visible: false }), noop = () => {}, V = () => new THREE.Vector3();
+// how fine: how many pictures are laid over one another · SHARES: how wide the rays' own picture is, beside the one on screen
+// (sending rays is nearly all the work, gathering them hardly any: so of each four points only one has its turn, and they take turns)
+export const LEVELS = [null, { keep: 320 }, { keep: 700 }];
+const SHARES = [0.4, 0.5, 0.6, 0.72, 0.86, 1], TURNS = [[0, 0], [1, 1], [1, 0], [0, 1]], NONE = new THREE.MeshBasicMaterial({ visible: false }), noop = () => {}, V = () => new THREE.Vector3();
 
 // what the eye sees: which way it faces, how far off, how rough
 function eyeMaterial(m) {
@@ -26,13 +27,13 @@ const numbers = (data, per) => { const n = Math.ceil(data.length / 4), h = Math.
 export function createRays({ renderer, camera, scene, root, sky }) {
   if (!canTrace(renderer)) return null;
   const blank = numbers(new Float32Array(16), 1), quad = new FullScreenQuad(), eyes = new WeakMap(), lists = new WeakMap(), stage = new THREE.Scene();
-  const trace = flat(traceShader(), { boxTex: blank, triTex: blank, some: false, eyeTex: null, size: { x: 1, y: 1 }, eye: camera.matrixWorld, reach: new THREE.Vector2(), count: 0, shine: 15, sunDir: V(), sunHue: V(), sunWide: 0.02, sunGlow: 0, skyTop: V(), skyLow: V(), skyGround: V(), lampN: 0, lampP: Array.from({ length: LAMPS }, () => new THREE.Vector4()), lampC: Array.from({ length: LAMPS }, () => new THREE.Vector4()), airUp: V(), airDown: V(), airFar: 1.3 });
-  const blend = flat(blendShader(), { eyeTex: null, wasEye: null, nowA: null, nowB: null, hisA: null, hisB: null, hisN: null, size: { x: 1, y: 1 }, eye: camera.matrixWorld, reach: new THREE.Vector2(), was: new THREE.Matrix4(), wasAt: V(), wasReach: new THREE.Vector2(), most: 32, same: false, afresh: true });
-  const smooth = flat(smoothShader(), { eyeTex: null, inA: null, inB: null, hisN: null, size: { x: 1, y: 1 }, eye: camera.matrixWorld, reach: new THREE.Vector2(), stride: 1 });
-  let level = 0, share = 3, T = null, dead = false, ready = false, mats = [], lights = [], seenAt = -1e9, n = 0, run = 0, due = 0, busy = null, parts = [], leave = new Set(), checked = 0, moving = new Map(), sig = '', tris = 0, tookMs = 0, since = 999, compiled = false, used = 1, open = 0; // used: the more sky there is, the less of it is needed
+  const trace = flat(traceShader(), { boxTex: blank, triTex: blank, some: false, eyeTex: null, size: { x: 1, y: 1 }, off: new THREE.Vector2(), eye: camera.matrixWorld, reach: new THREE.Vector2(), count: 0, shine: 15, sunDir: V(), sunHue: V(), sunWide: 0.02, sunGlow: 0, skyTop: V(), skyLow: V(), skyGround: V(), lampN: 0, lampP: Array.from({ length: LAMPS }, () => new THREE.Vector4()), lampC: Array.from({ length: LAMPS }, () => new THREE.Vector4()), airUp: V(), airDown: V(), airFar: 1.3 });
+  const blend = flat(blendShader(), { eyeTex: null, wasEye: null, nowA: null, nowB: null, nowC: null, hisA: null, hisB: null, hisN: null, size: { x: 1, y: 1 }, wasSize: new THREE.Vector2(), off: new THREE.Vector2(), eye: camera.matrixWorld, reach: new THREE.Vector2(), was: new THREE.Matrix4(), wasPlace: new THREE.Matrix4(), wasReach: new THREE.Vector2(), most: 32, same: false, afresh: true });
+  const smooth = flat(smoothShader(), { eyeTex: null, inA: null, inB: null, inV: null, size: { x: 1, y: 1 }, eye: camera.matrixWorld, reach: new THREE.Vector2(), stride: 1, first: true });
+  let level = 0, share = 3, T = null, dead = false, ready = false, mats = [], lights = [], seenAt = -1e9, n = 0, run = 0, due = 0, busy = null, parts = [], leave = new Set(), checked = 0, moving = new Map(), sig = '', tris = 0, tookMs = 0, since = 999, compiled = false, used = 1, open = 0, tooFine = 9, again = 0, wait = 20000; // used: the more sky there is, the less of it is needed
   const target = (w, h, count, type = THREE.HalfFloatType) => { const t = new THREE.WebGLRenderTarget(w, h, { count, type, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: false }); return t; };
-  const free = () => { if (!T) return; for (const t of [T.eye, T.was, T.now, T.a, T.b, T.s1, T.s2]) t.dispose(); T = null; PLUG.raysOn.value.set(0, 0, 0, 0); };
-  const make = (w, h) => { free(); const eye = () => { const t = target(w, h, 1, THREE.FloatType); t.depthBuffer = true; return t; }; T = { w, h, eye: eye(), was: eye(), now: target(w, h, 2), a: target(w, h, 3), b: target(w, h, 3), s1: target(w, h, 2), s2: target(w, h, 2) }; n = 0; };
+  const drop = (t) => { for (const q of [t.eye, t.was, t.now, t.a, t.b, t.s1, t.s2]) q.dispose(); }, free = () => { if (!T) return; drop(T); T = null; PLUG.raysOn.value.set(0, 0, 0, 0); };
+  const make = (w, h) => { const eye = () => { const t = target(w, h, 1, THREE.FloatType); t.depthBuffer = true; return t; }; T = { w, h, eye: eye(), was: eye(), now: target(w / 2, h / 2, 3), a: target(w, h, 3), b: target(w, h, 3), s1: target(w, h, 3), s2: target(w, h, 3) }; };
   const pass = (m, to, name) => { quad.material = m; renderer.setRenderTarget(to); api.probe?.begin(name); quad.render(renderer); api.probe?.end(); };
 
   // ── what there is ──
@@ -50,7 +51,7 @@ export function createRays({ renderer, camera, scene, root, sky }) {
       const { nodes, order, pos } = b, N = order.length, tri = new Float32Array(N * 12); for (let i = 0; i < N; i++) { const s = order[i] * 9, d = i * 12, q = order[i] * 3; for (let k = 0; k < 3; k++) { tri[d + k] = pos[s + k]; tri[d + 4 + k] = pos[s + 3 + k] - pos[s + k]; tri[d + 8 + k] = pos[s + 6 + k] - pos[s + k]; } tri[d + 3] = got.more[q]; tri[d + 7] = got.more[q + 1]; tri[d + 11] = got.more[q + 2]; }
       trace.uniforms.boxTex.value = numbers(nodes, 4); trace.uniforms.triTex.value = numbers(tri, 3); trace.uniforms.some.value = true;
     }
-    used = b.sky < 0.06 ? 1 + (0.06 - b.sky) * 9 : 1 / (1 + Math.max(0, (b.sky || 0) - 0.1) * 7); open = b.sky || 0; ready = true; n = Math.min(n, 6); tookMs = performance.now() - t0;
+    used = b.sky < 0.06 ? 1 + (0.06 - b.sky) * 9 : 1 / (1 + Math.max(0, (b.sky || 0) - 0.1) * 7); open = b.sky || 0; ready = true; n = Math.min(n, 12); tookMs = performance.now() - t0;
   };
   const yieldAll = (it) => { let r; do r = it.next(); while (!r.done); return r.value; };
   // what has moved: once, and it is found again where it is now; what never keeps still casts no shadow, rather than one that stays behind
@@ -85,29 +86,29 @@ export function createRays({ renderer, camera, scene, root, sky }) {
   const last = { m: new THREE.Matrix4(), p: new THREE.Matrix4() }, reach = new THREE.Vector2();
   const api = {
     get on() { return level > 0; }, get level() { return level; }, get settled() { return !!T && ready && n >= LEVELS[level]?.keep && since > 80; }, get busy() { return !!busy || !!due || !compiled; }, info: () => ({ level, ready, tris, tookMs: Math.round(tookMs), share: SHARES[share], size: T && [T.w, T.h], n, lamps: trace.uniforms.lampN.value, left: leave.size, mats: mats.length, open: +open.toFixed(3) }),
-    set(k) { k = LEVELS[k] ? k : 0; if (k === level) return; level = k; n = 0; if (!k) { free(); parts = []; return; } share = k === 2 ? 4 : 1; look(); seenAt = performance.now(); if (!ready && !busy) build(); if (!compiled) warm(); },
+    set(k) { k = LEVELS[k] ? k : 0; if (k === level) return; level = k; n = 0; if (!k) { free(); parts = []; return; } share = k === 2 ? 4 : 0; tooFine = 9; look(); seenAt = performance.now(); if (!ready && !busy) build(); if (!compiled) warm(); },
     // the room has changed: its furniture, a wall, a lamp
     stale() { if (level && !due) due = performance.now() + 250; else if (!level) ready = false; seenAt = -1e9; },
     // the computer is too slow, or has time to spare → whether anything could be changed
-    ease(by) { const s = Math.max(0, Math.min(level === 2 ? 5 : 4, share + by)); if (s === share) return false; share = s; return true; },
+    ease(by, surely) { const s = Math.max(0, Math.min(level === 2 ? 5 : 4, share + by)); if (s === share) return false; if (surely) { share = s; return true; } if (by > 0 && !(ready && compiled && n > 60)) return false; if (by < 0) { tooFine = share; again = performance.now() + (wait = Math.min(600000, wait * 2)); } else if (s >= tooFine && performance.now() < again) return false; share = s; return true; }, // (how fast it is says nothing until there are rays; what was too fine isn't tried again at once, and each time it is a longer while)
     // before the picture is drawn. w, h: its size in dots
     draw(w, h) {
       if (!level || dead) return; const now = performance.now(); if (now - seenAt > 400) { seenAt = now; look(); } watch(now); if (due && now > due && !busy) build();
       for (const m of mats) { const u = renderer.properties.get(m).uniforms; if (u && u.raysOn !== PLUG.raysOn) Object.assign(u, PLUG); }
-      if (!ready || !compiled) return; const tw = Math.max(2, Math.round(w * SHARES[share])), th = Math.max(2, Math.round(h * SHARES[share])); if (!T || T.w !== tw || T.h !== th) make(tw, th);
-      camera.updateMatrixWorld(); const keep = LEVELS[level].keep, still = last.m.equals(camera.matrixWorld) && last.p.equals(camera.projectionMatrix), jump = light(); if (jump) since = 0; else since++; if (still && n >= keep && since > 80) return;
-      const old = renderer.getRenderTarget(), P = camera.projectionMatrix.elements; if (jump > 0.25) n = Math.min(n, 4); reach.set(1 / P[0], 1 / P[5]);
+      if (!ready || !compiled) return; const tw = Math.max(2, Math.round(w * SHARES[share] / 2) * 2), th = Math.max(2, Math.round(h * SHARES[share] / 2) * 2); let old = null; if (!T || T.w !== tw || T.h !== th) { old = T; make(tw, th); if (!old) n = 0; } // (what was gathered before it became finer or coarser is still good)
+      camera.updateMatrixWorld(); const keep = LEVELS[level].keep, still = !old && last.m.equals(camera.matrixWorld) && last.p.equals(camera.projectionMatrix), jump = light(); if (jump) since = 0; else since++; if (still && n >= keep && since > 80) return;
+      const onto = renderer.getRenderTarget(), P = camera.projectionMatrix.elements; if (jump > 0.25) n = Math.min(n, 8); reach.set(1 / P[0], 1 / P[5]);
       [T.eye, T.was] = [T.was, T.eye]; api.probe?.begin('eye'); see(); api.probe?.end(); run = (run + 1) % 4096;
       for (const m of [trace, blend, smooth]) { m.uniforms.size.value = T.sz ||= new THREE.Vector2(T.w, T.h); m.uniforms.eyeTex.value = T.eye.texture; m.uniforms.reach.value.copy(reach); }
-      trace.uniforms.count.value = run; pass(trace, T.now, 'trace');
-      const B = blend.uniforms; B.nowA.value = T.now.textures[0]; B.nowB.value = T.now.textures[1]; B.hisA.value = T.a.textures[0]; B.hisB.value = T.a.textures[1]; B.hisN.value = T.a.textures[2]; B.wasEye.value = T.was.texture; B.was.value.copy(last.m).invert(); B.wasAt.value.setFromMatrixPosition(last.m); B.wasReach.value.set(1 / last.p.elements[0], 1 / last.p.elements[5]); B.same.value = still; B.afresh.value = n === 0; B.most.value = jump > 0.25 ? 4 : still && since > 40 ? keep : 40;
-      pass(blend, T.b, 'blend'); [T.a, T.b] = [T.b, T.a]; n = still ? n + 1 : Math.min(n + 1, 10);
-      const S = smooth.uniforms; S.hisN.value = T.a.textures[2]; let A = T.a, to2 = T.s1, other = T.s2; for (const s of n < 40 ? [1, 2, 4, 8] : n < 150 ? [1, 2, 4] : [1, 2]) { S.stride.value = s; S.inA.value = A.textures[0]; S.inB.value = A.textures[1]; pass(smooth, to2, `smooth${s}`); A = to2; [to2, other] = [other, to2]; }
-      renderer.setRenderTarget(old); last.m.copy(camera.matrixWorld); last.p.copy(camera.projectionMatrix);
+      const turn = TURNS[run & 3], hold = old || T, his = hold.a; trace.uniforms.off.value.set(turn[0], turn[1]); blend.uniforms.off.value.set(turn[0], turn[1]); trace.uniforms.count.value = run >> 2; pass(trace, T.now, 'trace');
+      const B = blend.uniforms; B.nowA.value = T.now.textures[0]; B.nowB.value = T.now.textures[1]; B.nowC.value = T.now.textures[2]; B.hisA.value = his.textures[0]; B.hisB.value = his.textures[1]; B.hisN.value = his.textures[2]; B.wasEye.value = (old ? old.eye : T.was).texture; B.wasSize.value.set(hold.w, hold.h); B.was.value.copy(last.m).invert(); B.wasPlace.value.copy(last.m); B.wasReach.value.set(1 / last.p.elements[0], 1 / last.p.elements[5]); B.same.value = still; B.afresh.value = n === 0; B.most.value = jump > 0.25 ? 1 : still && since > 40 ? keep : still ? 16 : 9; // (in rays: each point has one every fourth picture)
+      pass(blend, T.b, 'blend'); [T.a, T.b] = [T.b, T.a]; n = still ? n + 1 : Math.min(n + 1, 12);
+      const S = smooth.uniforms; let A = T.a, to2 = T.s1, other = T.s2; for (const s of [1, 2, 5, 12]) { S.stride.value = s; S.first.value = s === 1; S.inA.value = A.textures[0]; S.inB.value = A.textures[1]; S.inV.value = A.textures[2]; pass(smooth, to2, `smooth${s}`); A = to2; [to2, other] = [other, to2]; }
+      renderer.setRenderTarget(onto); if (old) drop(old); last.m.copy(camera.matrixWorld); last.p.copy(camera.projectionMatrix);
       PLUG.raysA.value = A.textures[0]; PLUG.raysB.value = A.textures[1]; PLUG.raysG.value = T.eye.texture; PLUG.raysOn.value.set(T.w, T.h, w, h); PLUG.raysEye.value.setFromMatrixPosition(camera.matrixWorld);
     },
     // for a picture taken now: as good as it gets
-    finish(w, h, times = 60) { if (!level || !ready || !compiled) return; for (let i = 0; i < times && n < LEVELS[level].keep; i++) api.draw(w, h); },
+    finish(w, h, times = 90) { if (!level || !ready || !compiled) return; for (let i = 0; i < times && n < LEVELS[level].keep; i++) api.draw(w, h); },
     dispose() { dead = true; free(); PLUG.raysA.value = PLUG.raysB.value = PLUG.raysG.value = null; for (const m of mats) if (m.defines && 'USE_RAYS' in m.defines) { delete m.defines.USE_RAYS; m.needsUpdate = true; } for (const t of [trace.uniforms.boxTex.value, trace.uniforms.triTex.value, blank]) t.dispose(); [trace, blend, smooth].forEach((m) => m.dispose()); quad.dispose(); parts = []; leave.clear(); },
   };
   api.trace = trace; if (import.meta.env?.DEV) window.__rays = api; return api;

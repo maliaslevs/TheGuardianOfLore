@@ -2,10 +2,11 @@ import { litPaint } from './lampSwitch';
 import * as THREE from 'three';
 import { areaOf, boxUv, isWall } from './builder';
 import { finishOf, patternOf } from './finishes';
+import { canMark, kindFor, stuffOf } from '@/lib/grain/wear';
 
 // Lets every surface of a room be painted: its walls one by one, its floor and
 // ceiling, and each material of each piece of furniture. Kept in the settings as
-//   skin: { [look]: { [key]: { c: colour, f: pattern ('pic': a picture, src, ar), z: pattern size, r: shine, m: metal, o: how solid (0: hidden), g: glow } } }
+//   skin: { [look]: { [key]: { c: colour, f: pattern ('pic': a picture, src, ar), z: pattern size, r: shine, m: metal, o: how solid (0: hidden), g: glow, k: what it feels like (see lib/grain), w: how worn, u: how much dust, t: how many fingerprints } } }
 //   key: 'piece/material', with nothing before the / for the room itself and '*' for everything made of it,
 //   and for a wall '/wall@90' (the way it faces) or '/wall^' (overhead)
 const WALLS = new Set(['wall', 'hull', 'r0|wall']), V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -18,6 +19,11 @@ const pictures = new Map(), pictureOf = (src, done) => { let e = pictures.get(sr
 
 // a paint's colour, as a swatch shows it (lights are brighter than white)
 const plainHue = (m) => { const c = m.color ? m.color.clone() : new THREE.Color('#ccc'); return `#${c.multiplyScalar(1 / Math.max(1, c.r, c.g, c.b)).getHexString()}`; };
+
+// how solid something is once painted: clear glass takes enough of the paint to show it, until a see-through is chosen
+export const solidAs = (o, s) => (s?.o !== undefined ? s.o : o < 0.3 && (s?.c || s?.f) ? (s.f && s.f !== 'plain' ? 0.9 : 0.3) : o);
+
+const ELSEWHERE = /^(r[1-9]\d*|o\d+)\||^roofs$/; // other rooms of the building, as seen from this one
 
 export function createSurfaces({ room, look, nameOf }) {
   const root = room.ship.group, made = new Map(), maps = new Map(), changed = new Set(), overlay = new THREE.MeshBasicMaterial({ color: '#ffd24a', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), none = new THREE.MeshBasicMaterial({ visible: false });
@@ -38,15 +44,15 @@ export function createSurfaces({ room, look, nameOf }) {
   };
 
   // ── what there is ──
-  const skip = (o, m) => !m || o.isSprite || o.isPoints || o.isLine || m.isShaderMaterial || m.blending === THREE.AdditiveBlending || m.colorWrite === false || o.userData.station || o.userData.world || o.userData.toggle || o.userData.loose || o.userData.decor || o.userData.halo || o.userData.straw || o.userData.overlay;
+  const skip = (o, m) => !m || o.isSprite || o.isPoints || o.isLine || m.isShaderMaterial || m.blending === THREE.AdditiveBlending || m.colorWrite === false || o.userData.station || o.userData.world || o.userData.toggle || o.userData.loose || o.userData.decor || o.userData.halo || o.userData.straw || o.userData.overlay || o.userData.person;
   const info = (o) => { // → { pid, name } the piece it is part of and what it is made of
     let pid = ''; for (let q = o; q && q !== root; q = q.parent) { if (q.userData.item) { pid = q.userData.item; break; } if (q.userData.piece) { pid = `own:${q.userData.piece}`; break; } }
     if (!o.name && !o.userData.tag) { const m = [].concat(o.material)[0]; if (o.geometry?.type === 'PlaneGeometry' && m.map) o.userData.tag = '-'; else if (pid) { let q = o; while (q.parent && !q.userData.item && !q.userData.piece) q = q.parent; let k = 0; q.traverse((x) => { if (x.isMesh && !x.name && x.userData.tag?.startsWith('~')) k++; }); o.userData.tag = `~${k}`; o.userData.word = o.isInstancedMesh && /lore|documents/i.test(pid) ? 'Books' : m.map ? 'Picture' : ''; } else o.userData.tag = `~${unnamed++}`; }
     if (o.userData.word) words.set(`${pid}/${o.userData.tag}`, o.userData.word); return { pid, name: o.name || o.userData.tag };
   };
-  const meshes = () => { const list = []; root.traverse((o) => { if (!o.isMesh) return; const base = o.userData.base || litPaint(o); if (o.userData.overlay || Array.isArray(base)) return; const { pid, name } = info(o); if (skip(o, base) || (!o.userData.base && base.visible === false)) return; if (name === '-' || /^(r[1-9]\d*|o\d+)\||^roofs$/.test(name)) return; if (!pid && o.name && !/^(r0\|)?(roof|ceil|dome|canopy|floor|glass|pane|tint|art|beam|metal|iron|gold|frame|led|light|wood|top|rope|dark)/.test(name) && !o.isInstancedMesh && !o.userData.whole) split(o, WALLS.has(name) || ownWall(name)); list.push({ o, pid, name }); }); return list; };
+  const meshes = () => { const list = []; root.traverse((o) => { if (!o.isMesh) return; const base = o.userData.base || litPaint(o); if (o.userData.overlay || Array.isArray(base)) return; const { pid, name } = info(o); if (skip(o, base) || (!o.userData.base && base.visible === false)) return; if ((name === '-' && !pid) || ELSEWHERE.test(name)) return; if (!pid && o.name && !/^(r0\|)?(roof|ceil|dome|canopy|floor|glass|pane|tint|art|beam|metal|iron|gold|frame|led|light|wood|top|rope|dark)/.test(name) && !o.isInstancedMesh && !o.userData.whole) split(o, WALLS.has(name) || ownWall(name)); list.push({ o, pid, name }); }); return list; };
   const keysOf = ({ o, pid, name }) => (o.userData.zones || [null]).map((z) => `${pid}/${name}${z?.tag || ''}`);
-  const said = (key) => { const [, pid, name, tag] = /^([^/]*)\/([^@^]*)(.*)$/.exec(key), piece = pid && pid !== '*' ? nameOf?.(pid) || 'Piece' : '', what = tag === '^' ? (WALLS.has(name) || lids < 2 ? 'Ceiling' : `Ceiling, ${wordOf(name).toLowerCase()}`) : tag ? `Wall, ${SIDES[Math.round((Number(tag.slice(1)) % 360) / 45) % 8]}` : words.get(`${pid}/${name}`) || (name.startsWith('~') ? `Other part ${Number(name.slice(1)) + 1}` : wordOf(name)); return { key, pid, name, tag, piece, what, wide: `*/${name}`, label: piece ? `${piece} · ${what.toLowerCase()}` : what }; };
+  const said = (key) => { const [, pid, name, tag] = /^([^/]*)\/([^@^]*)(.*)$/.exec(key), piece = pid && pid !== '*' ? nameOf?.(pid) || 'Piece' : '', what = tag === '^' ? (WALLS.has(name) || lids < 2 ? 'Ceiling' : `Ceiling, ${wordOf(name).toLowerCase()}`) : tag ? `Wall, ${SIDES[Math.round((Number(tag.slice(1)) % 360) / 45) % 8]}` : words.get(`${pid}/${name}`) || (name === '-' ? 'Picture or writing' : name.startsWith('~') ? `Other part ${Number(name.slice(1)) + 1}` : wordOf(name)); return { key, pid, name, tag, piece, what, wide: `*/${name}`, label: piece ? `${piece} · ${what.toLowerCase()}` : what }; };
 
   // ── painting ──
   const styleOf = (pid, name, tag) => { const s = { ...(tag === '^' ? null : skin[`*/${name}`]), ...skin[`${pid}/${name}`], ...(tag ? skin[`${pid}/${name}${tag}`] : null) }; return Object.keys(s).length ? s : null; };
@@ -56,12 +62,13 @@ export function createSurfaces({ room, look, nameOf }) {
   };
   const plainly = () => {};
   const paint = (id, base, s, own) => {
-    const was = made.get(id); let m = was?.m; if (!m || m.type !== base.type) { m?.dispose(); m = base.clone(); } else m.copy(base); m.onBeforeCompile = base.userData.moss && s.f ? plainly : base.onBeforeCompile; m.customProgramCacheKey = m.onBeforeCompile === plainly ? THREE.Material.prototype.customProgramCacheKey : base.customProgramCacheKey; /* a pattern covers a cave's bare rock */ const lit = m.isMeshStandardMaterial;
+    const was = made.get(id); let m = was?.m; if (!m || m.type !== base.type) { m?.dispose(); m = base.clone(); } else m.copy(base); m.onBeforeCompile = (base.userData.moss || base.userData.ownRock) && s.f ? plainly : base.onBeforeCompile; m.customProgramCacheKey = m.onBeforeCompile === plainly ? THREE.Material.prototype.customProgramCacheKey : base.customProgramCacheKey; /* a pattern covers a cave's bare rock */ const lit = m.isMeshStandardMaterial;
     if (s.f) { const map = mapOf(s, own); m.map = map; if (lit) { const deep = map && s.f !== 'pic' ? finishOf(s.f)?.[3] || 0 : 0; m.bumpMap = deep ? map : null; m.bumpScale = deep || 1; m.normalMap = m.emissiveMap = null; } if (!s.c) { if (s.f === 'pic') m.color.set('#ffffff'); else m.color.setRGB(Math.min(1, m.color.r), Math.min(1, m.color.g), Math.min(1, m.color.b)); } }
     if (s.c) { m.color.set(s.c); if (!lit && !m.transparent) m.color.multiplyScalar(Math.max(1, Math.min(2.4, Math.max(base.color.r, base.color.g, base.color.b)))); else if (lit && base.emissiveIntensity > 0 && base.emissive.getHex() && !base.emissiveMap) m.emissive.set(s.c); }
     if (lit && s.r !== undefined) m.roughness = 1 - s.r * 0.97; if (lit && s.m !== undefined) m.metalness = s.m;
     if (s.g && lit) { m.emissive.copy(m.color); m.emissiveIntensity = s.g * 1.6; if (s.f && m.map) m.emissiveMap = m.map; } else if (s.g) m.color.multiplyScalar(1 + s.g * 2);
-    if (s.o !== undefined) { m.opacity = s.o; m.transparent = s.o < 0.99; m.depthWrite = s.o >= 0.99; m.visible = s.o > 0.01; }
+    if (s.o !== undefined) { m.opacity = s.o; m.transparent = s.o < 0.99; m.depthWrite = s.o >= 0.99; m.visible = s.o > 0.01; } else if (base.transparent) m.opacity = solidAs(base.opacity, s);
+    if (s.k !== undefined && s.k !== 'auto') m.userData.stuff = s.k; else if (s.f) m.userData.stuff = stuffOf(s.f); if (s.w !== undefined) m.userData.worn = s.w; if (s.u !== undefined) m.userData.dusty = s.u; if (s.t !== undefined) m.userData.touched = s.t;
     const sig = [m.onBeforeCompile === plainly, !!m.onBeforeCompile.yearly, !!m.map, !!m.bumpMap, !!m.emissiveMap, m.transparent].join(); if (sig !== was?.sig) m.needsUpdate = true; made.set(id, { m, sig }); return m;
   };
   // metres instead of the shape's own texture coordinates, where a pattern was chosen; a picture is never back to front
@@ -74,9 +81,9 @@ export function createSurfaces({ room, look, nameOf }) {
     if (dead) return; soon = 0; const any = Object.keys(skin).length; if (!any && !changed.size) return; const used = new Set();
     for (const { o, pid, name } of meshes()) {
       const zones = o.userData.zones || [null], styles = zones.map((z) => styleOf(pid, name, z?.tag || '')), own = !!o.isInstancedMesh;
-      if (!styles.some(Boolean)) { if (o.userData.base) { o.material = o.userData.base; delete o.userData.base; if (o.userData.uv0) measure(o, zones.map(() => false)); if (o.userData.cast !== undefined) o.castShadow = o.userData.cast; } changed.delete(o); continue; }
-      if (!o.userData.base) { o.userData.base = litPaint(o); o.userData.cast = o.castShadow; } const base = o.userData.base; changed.add(o); if (!own) measure(o, styles.map((s) => (s?.f === 'pic' ? 'pic' : !!s?.f && s.f !== 'plain')));
-      const list = styles.map((s, i) => { if (!s) return base; const id = `${o.uuid} ${i}`; used.add(id); return paint(id, base, s, own); }); o.material = o.userData.zones ? list : list[0]; o.castShadow = o.userData.cast && styles.every((s) => (s?.o ?? 1) > 0.4);
+      if (!styles.some(Boolean)) { if (o.userData.base) { o.material = o.userData.base; delete o.userData.base; if (o.userData.uv0) measure(o, zones.map(() => false)); if (o.userData.cast !== undefined) o.castShadow = o.userData.cast; o.userData.onPaint?.(); } changed.delete(o); continue; }
+      if (!o.userData.base) { o.userData.base = litPaint(o); o.userData.cast = o.castShadow; o.userData.onPaint?.(); } const base = o.userData.base; changed.add(o); if (!own) measure(o, styles.map((s) => (s?.f === 'pic' ? 'pic' : !!s?.f && s.f !== 'plain')));
+      const list = styles.map((s, i) => { if (!s) return base; const id = `${o.uuid} ${i}`; used.add(id); return paint(id, base, cutOut({ o, name }) ? { ...s, f: undefined } : s, own); }); /* (a pattern would hide its outline) */ o.material = o.userData.zones ? list : list[0]; o.castShadow = o.userData.cast && styles.every((s) => (s?.o ?? 1) > 0.4);
     }
     made.forEach((e, id) => { if (!used.has(id)) { e.m.dispose(); made.delete(id); } }); changed.forEach((o) => { let q = o; while (q.parent) q = q.parent; if (!q.isScene) { changed.delete(o); if (o.geometry.userData.mine) o.geometry.dispose(); } }); room.shadows(true);
     room.decor?.switchAll(); // a painted lamp that is out stays out
@@ -84,9 +91,16 @@ export function createSurfaces({ room, look, nameOf }) {
   const later = () => { if (!soon && !dead) soon = requestAnimationFrame(apply); };
 
   // ── pointing at them ──
-  let seen = null; const targets = () => (seen ||= meshes().filter(({ o }) => { for (let q = o; q && q !== root; q = q.parent) if (!q.visible) return false; return true; }));
-  const at = (ray) => { const by = new Map(targets().map((t) => [t.o, t])), hits = ray.intersectObjects([...by.keys()], false); for (const h of hits) { const t = by.get(h.object), i = t.o.userData.zones ? t.o.userData.zones.findIndex((z) => h.faceIndex * 3 >= z.from && h.faceIndex * 3 < z.from + z.count) : 0, m = Array.isArray(t.o.material) ? t.o.material[i] : t.o.material; if (i < 0 || !m || m.visible === false) continue; return { ...t, i, key: keysOf(t)[i], far: h.distance }; } return null; };
-  const show = (t) => { if (shown) { shown.parent?.remove(shown); if (shown.userData.own) shown.geometry.dispose(); shown = null; } if (!t || t.o.isInstancedMesh) return; shown = new THREE.Mesh(t.o.geometry, t.o.userData.zones ? t.o.userData.zones.map((_, i) => (i === t.i ? overlay : none)) : overlay); shown.userData.overlay = shown.userData.loose = true; shown.raycast = () => {}; shown.renderOrder = 5; t.o.add(shown); };
+  let seen = null; const inSight = (o) => { for (let q = o.userData.onPaint ? o.parent : o; q && q !== root; q = q.parent) if (!q.visible) return false; return true; }; // (onPaint: it only shows once it is painted, in place of something that can't be)
+  const targets = () => (seen ||= meshes().filter(({ o }) => inSight(o)));
+  // screens and signs of the room itself: they have colours of their own, and what is behind them is not meant
+  const signs = () => { const l = []; root.traverse((o) => { if (!o.isMesh || o.name || o.userData.tag !== '-') return; const m = [].concat(o.material)[0]; if (m.visible && m.opacity > 0.3 && !skip(o, m) && !info(o).pid && inSight(o)) l.push(o); }); return l; };
+  const cutOut = ({ o, name }) => { const m = [].concat(o.userData.base || o.material)[0]; return name === '-' && (m.transparent || m.alphaTest > 0); }; // a picture with its own outline
+  // the other rooms, seen through a door or a window: they are painted from inside, and nothing behind them is meant either
+  const beyond = () => { const l = []; root.traverse((o) => { if (!o.isMesh || !ELSEWHERE.test(o.name)) return; const m = [].concat(o.material)[0]; if (m?.visible && m.opacity > 0.3 && !skip(o, m) && inSight(o)) l.push(o); }); return l; };
+  let shut = ''; // the last thing pointed at was one of those: 'sign' | 'room'
+  const at = (ray) => { shut = ''; const by = new Map(targets().map((t) => [t.o, t])), hits = ray.intersectObjects([...by.keys(), ...signs(), ...beyond()], false); for (const h of hits) { const t = by.get(h.object); if (!t) { const far = ELSEWHERE.test(h.object.name); if (far && hits.some((x) => by.has(x.object) && Math.abs(x.distance - h.distance) < 0.06)) continue; shut = far ? 'room' : 'sign'; return null; } const i = t.o.userData.zones ? t.o.userData.zones.findIndex((z) => h.faceIndex * 3 >= z.from && h.faceIndex * 3 < z.from + z.count) : 0, m = Array.isArray(t.o.material) ? t.o.material[i] : t.o.material; if (i < 0 || !m || m.visible === false) continue; if (cutOut(t) && !t.o.userData.sheets && hits.some((x) => x !== h && x.distance >= h.distance && x.distance < h.distance + 0.15 && by.get(x.object)?.pid === t.pid && by.get(x.object).name !== '-')) continue; /* (writing with nothing round it: what it is written on is meant) */ return { ...t, i, key: keysOf(t)[i], far: h.distance }; } return null; };
+  const show = (t) => { if (shown) { shown.parent?.remove(shown); if (shown.userData.own) shown.geometry.dispose(); shown = null; } if (!t || t.o.isInstancedMesh) return; shown = new THREE.Mesh(t.o.geometry, t.o.userData.zones ? t.o.userData.zones.map((_, i) => (i === t.i ? overlay : none)) : overlay); shown.userData.overlay = shown.userData.loose = true; shown.raycast = () => {}; shown.renderOrder = 5; if (t.o.visible) t.o.add(shown); else { t.o.updateMatrix(); t.o.matrix.decompose(shown.position, shown.quaternion, shown.scale); t.o.parent.add(shown); } };
   const find = (key) => { for (const t of targets()) { const i = keysOf(t).indexOf(key); if (i >= 0) return { ...t, i, key }; } return null; };
   // a wall of the plan, where there is one: { id, edges: [[x, z], [x, z]] …, high }
   const lit = new THREE.MeshBasicMaterial().copy(overlay), showWall = (w) => { show(null); const p = w.edges.flatMap(([a, b]) => [[a, 0], [b, 0], [b, w.high], [a, 0], [b, w.high], [a, w.high]].flatMap(([q, y]) => [q[0], y, q[1]])), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); shown = new THREE.Mesh(g, lit); shown.userData.overlay = shown.userData.loose = shown.userData.own = true; shown.raycast = () => {}; shown.renderOrder = 5; root.add(shown); };
@@ -98,10 +112,12 @@ export function createSurfaces({ room, look, nameOf }) {
     over: (ray) => { const t = at(ray); if (t?.key !== over) { over = t?.key || null; if (!(flash > 0)) show(t); listener?.over(t ? said(t.key) : null); } return t ? 'crosshair' : null; },
     click: (ray) => { // the wall that was clicked too, unless a piece of furniture, the floor or the ceiling is in front of it
       const t = at(ray), w = listener?.wall?.(ray) || null, flat = t && (t.pid || /^(r0\|)?(floor|roof|ceil|dome|canopy|beam|rug)/.test(t.name) || t.key.endsWith('^'));
-      if (w && t && t.far > w.far + 0.45) choose(null, w, true); else if (t) choose(t.key, w && !flat && w.far < t.far + 0.45 ? w : null, true); else if (w) choose(null, w, true); return true; },
+      if (shut) { listener?.shut?.(shut); return true; }
+      const rock = t && !w?.fence && (t.o.userData.base || [].concat(t.o.material)[0])?.userData?.moss; // a cave's rock swells far out from the line its wall is drawn on
+      if (w && t && !rock && t.far > w.far + 0.45) choose(null, w, true); else if (t) choose(t.key, w && !flat && w.far < t.far + 0.45 ? w : null, true); else if (w) choose(null, w, true); return true; },
   };
   // the colour, shine and so on it has now
-  const usual = (key) => { const t = find(key) || targets().find((x) => `*/${x.name}` === key); if (!t) return null; const b = t.o.userData.base || litPaint(t.o), c = plainHue(b); return { c, r: b.roughness === undefined ? null : Math.max(0, (1 - b.roughness) / 0.97), m: b.metalness ?? null, o: b.transparent ? b.opacity : 1 }; };
+  const usual = (key) => { const t = find(key) || targets().find((x) => `*/${x.name}` === key); if (!t) return null; const b = t.o.userData.base || litPaint(t.o), c = plainHue(b); return { c, r: b.roughness === undefined ? null : Math.max(0, (1 - b.roughness) / 0.97), m: b.metalness ?? null, o: b.transparent ? b.opacity : 1, k: b.isMeshStandardMaterial ? kindFor(b, t.o) || '' : null, marks: canMark(b, t.o) }; };
   return {
     apply, later, choose, usual, said,
     set(d) { design = d; skin = design.skin?.[look] || {}; seen = null; apply(); },

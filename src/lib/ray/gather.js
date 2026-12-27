@@ -33,15 +33,16 @@ const kindOf = (m, o) => {
 // A piece at a time, so the page never waits: run it until it is done. → { pos, more (colour, light given, flags of each triangle), parts: [{ o, m: where it stood }] }
 //   leave: things that never stand still, which cast nothing · most: triangles
 export function* gather(root, { leave = null, most = 1400000 } = {}) {
-  let room = 1 << 16, n = 0, pos = new Float32Array(room * 9), more = new Float32Array(room * 3); const parts = [], list = [], lamps = new Set(), size = new THREE.Vector3();
+  let room = 1 << 16, n = 0, pos = new Float32Array(room * 9), more = new Float32Array(room * 3); const parts = [], list = [], folk = [], lamps = new Set(), size = new THREE.Vector3();
   const need = (k) => { if (n + k <= room) return; while (n + k > room) room *= 2; const p = new Float32Array(room * 9), q = new Float32Array(room * 3); p.set(pos); q.set(more); pos = p; more = q; };
   // a lamp's own shade and stand: whatever belongs to the same piece as a point of light
   root.traverse((o) => { if (!o.isPointLight) return; for (let q = o.parent; q && q !== root; q = q.parent) if (q.userData.piece || q.userData.item) { lamps.add(q); return; } });
-  const walk = (o, lamp) => { if (!o.visible) return; const l = lamp || lamps.has(o); if (o.isMesh && o.layers.isEnabled(0) && !o.isSkinnedMesh && !leave?.has(o) && !o.userData.station && !o.userData.halo && !o.userData.overlay && !o.userData.turns && o.geometry?.attributes.position) list.push([o, l]); o.children.forEach((c) => walk(c, l)); }; walk(root, false);
+  const walk = (o, lamp) => { if (!o.visible) return; const l = lamp || lamps.has(o); if (o.isMesh && o.layers.isEnabled(0) && !o.isSkinnedMesh && !leave?.has(o) && !o.userData.station && !o.userData.halo && !o.userData.overlay && !o.userData.turns && o.geometry?.attributes.position) (o.userData.person ? folk : list).push([o, l]); o.children.forEach((c) => walk(c, l)); }; walk(root, false); for (const x of folk) list.push(x); // (your characters last: they are made of so many triangles that the furniture must not go short)
   const M = new THREE.Matrix4(), own = new THREE.Matrix4(), hue = new THREE.Color(), v = new Float32Array(9); let since = 0;
   for (const [o, lamp] of list) {
     const g = o.geometry, p = g.attributes.position, uv = g.attributes.uv, vc = g.attributes.color, ix = g.index, all = ix ? ix.count : p.count, mats = Array.isArray(o.material) ? o.material : null, runs = mats ? g.groups.map((q) => [q.start, Math.min(all, q.start + q.count), mats[q.materialIndex]]) : [[0, all, o.material]], times = o.isInstancedMesh ? o.count : 1; if (!times || !all) continue;
-    if (!g.boundingSphere) g.computeBoundingSphere(); const each = all / 3; if (o.isInstancedMesh && n + each * times > most) continue; if (n + each * times > most * 1.3) continue; // (too much to look through: what is made of the most little parts is left out)
+    if (!g.boundingSphere) g.computeBoundingSphere(); const each = all / 3; if (o.userData.person && n + each * times > most * 0.75) continue; // (a crowd would take too long to prepare: some of it casts only the usual shadows)
+    if (o.isInstancedMesh && n + each * times > most) continue; if (n + each * times > most * 1.3) continue; // (too much to look through: what is made of the most little parts is left out)
     parts.push({ o, m: o.matrixWorld.clone() });
     for (const [from, to, m] of runs) {
       const K = kindOf(m, o); if (!K) continue; const T = K.map ? tintOf(K.map) : WHITE, E = K.glowMap ? tintOf(K.glowMap) : WHITE, U = K.map?.matrix.elements || K.glowMap?.matrix.elements, coloured = vc && m.vertexColors, flags = K.flags | (lamp ? LAMP : 0); if (K.map?.matrixAutoUpdate) K.map.updateMatrix(); if (K.glowMap?.matrixAutoUpdate) K.glowMap.updateMatrix();

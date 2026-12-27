@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Plus, Loader2, Layers, RotateCcw, Trash2, Copy, EyeOff, Briefcase, X } from 'lucide-react';
+import { Search, Plus, Loader2, Layers, RotateCcw, Trash2, Copy, Briefcase, X } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import CareerEditor from '@/components/careers/CareerEditor';
+import CareerCard, { CareerAction, CareerSection } from '@/components/careers/CareerCard';
 import CareerGroupManager from '@/components/careers/CareerGroupManager';
 import {
   loadCareers, loadOrSeedCareers, addDefaultCareers, DEFAULT_GROUPS, sortGroups, sortCareers,
@@ -227,81 +228,20 @@ export default function CareersPanel({ world, goods }) {
         <p className="py-10 text-center text-sm" style={muted}>No career matches. Try a shorter word or another filter.</p>
       ) : (
         <div className="space-y-8">
-          {sections.map(({ g, items }) => {
-            const tint = g.color || 'hsl(var(--primary))';
-            return (
-              <section key={g.id || 'loose'}>
-                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b pb-2" style={{ borderColor: 'hsl(var(--border))' }}>
-                  <div className="min-w-0">
-                    <h3 className="flex items-center gap-2 text-base font-semibold" style={fg}>
-                      {g.icon && <span>{g.icon}</span>}{g.name}
-                      <span className="text-sm font-bold tabular-nums" style={{ color: tint }}>{items.length}</span>
-                      {g.hidden && <EyeOff className="h-3.5 w-3.5" style={muted} />}
-                    </h3>
-                    {g.description && <p className="text-xs" style={muted}>{g.description}</p>}
-                  </div>
-                  <button onClick={() => setEditing({ groupId: g.id.startsWith('shared:') ? `name:${g.name}` : g.id })} className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium hover:bg-[hsl(var(--muted))]" style={{ color: 'hsl(var(--primary))' }}>
-                    <Plus className="h-3 w-3" /> Add here
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {items.map((c) => {
-                    const duties = parseList(c.duties);
-                    const p = pay(c);
-                    return (
-                      <div key={c.id} role="button" tabIndex={0} onClick={() => setEditing({ career: c })}
-                        onKeyDown={(e) => { if (e.key === 'Enter') setEditing({ career: c }); }}
-                        className="group cursor-pointer rounded-xl border p-4 text-left transition-shadow hover:shadow-lg"
-                        style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--card))', opacity: c.hidden ? 0.55 : 1 }}>
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-3">
-                            {c.image_url
-                              ? <img src={c.image_url} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
-                              : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xl" style={{ background: 'hsl(var(--muted))' }}>{c.icon || '💼'}</span>}
-                            <div className="min-w-0">
-                              <h4 className="truncate font-semibold" style={{ color: 'hsl(var(--card-foreground))' }}>{c.name}</h4>
-                              {c.kind && (
-                                <span className="text-[11px] font-medium" style={{ color: c.kind === 'fictional' ? tint : 'hsl(var(--muted-foreground))', fontStyle: c.kind === 'fictional' ? 'italic' : 'normal' }}>
-                                  {kindLabel(c.kind)}
-                                </span>
-                              )}
-                              {c._shared ? (
-                                <span className="block text-[11px]" style={muted}>🪐 From {planetName(c.world_id)}</span>
-                              ) : parseList(c.planet_ids).length > 0 && (
-                                <span className="block text-[11px]" style={muted}>🪐 Also on {parseList(c.planet_ids).map(planetName).join(', ')}</span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                            {c._shared ? (
-                              <button title={`Stop showing it on ${world?.name || 'this planet'}`} onClick={(e) => { e.stopPropagation(); unshare(c); }} className="rounded p-1 hover:bg-[hsl(var(--muted))]" style={muted}><X className="h-3.5 w-3.5" /></button>
-                            ) : (<>
-                              <button title="Duplicate" onClick={(e) => { e.stopPropagation(); duplicate(c); }} className="rounded p-1 hover:bg-[hsl(var(--muted))]" style={muted}><Copy className="h-3.5 w-3.5" /></button>
-                              <button title="Delete" onClick={(e) => { e.stopPropagation(); setDeleting(c); }} className="rounded p-1 hover:bg-[hsl(var(--muted))]" style={{ color: 'hsl(var(--destructive))' }}><Trash2 className="h-3.5 w-3.5" /></button>
-                            </>)}
-                          </div>
-                        </div>
-                        {c.description && <p className="mt-2 line-clamp-3 text-xs" style={muted}>{c.description}</p>}
-                        {duties.length > 0 && (
-                          <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs" style={fg}>
-                            {duties.slice(0, 3).map((d, i) => <li key={i} className="line-clamp-1">{d}</li>)}
-                            {duties.length > 3 && <li className="list-none text-[11px]" style={muted}>+{duties.length - 3} more duties</li>}
-                          </ul>
-                        )}
-                        {(c.social_status || c.danger || p) && (
-                          <div className="mt-3 flex flex-wrap gap-1 border-t pt-2" style={{ borderColor: 'hsl(var(--border))' }}>
-                            {c.social_status && <span className="rounded-full px-2 py-0.5 text-[10px]" style={{ background: 'hsl(var(--muted))', ...muted }}>{c.social_status}</span>}
-                            {c.danger && <span className="rounded-full px-2 py-0.5 text-[10px]" style={{ background: 'hsl(var(--muted))', ...muted }}>{c.danger}</span>}
-                            {p && <span className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: 'hsl(var(--muted))', ...fg }}>{p}</span>}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
+          {sections.map(({ g, items }) => (
+              <CareerSection key={g.id || 'loose'} group={g} count={items.length} onAdd={() => setEditing({ groupId: g.id.startsWith('shared:') ? `name:${g.name}` : g.id })}>
+                {items.map((c) => (
+                  <CareerCard key={c.id} career={c} tint={g.color} pay={pay(c)} onOpen={() => setEditing({ career: c })}
+                    note={c._shared ? `🪐 From ${planetName(c.world_id)}` : parseList(c.planet_ids).length ? `🪐 Also on ${parseList(c.planet_ids).map(planetName).join(', ')}` : ''}
+                    actions={c._shared ? (
+                      <CareerAction icon={X} title={`Stop showing it on ${world?.name || 'this planet'}`} onClick={() => unshare(c)} />
+                    ) : (<>
+                      <CareerAction icon={Copy} title="Duplicate" onClick={() => duplicate(c)} />
+                      <CareerAction icon={Trash2} title="Delete" danger onClick={() => setDeleting(c)} />
+                    </>)} />
+                ))}
+              </CareerSection>
+          ))}
         </div>
       )}
 

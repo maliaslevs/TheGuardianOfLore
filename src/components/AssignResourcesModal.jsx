@@ -2,21 +2,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { base44 } from '@/api/base44Client';
 import { X, Search, Check, Loader2, Coins, MapPin, Download, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-
-const CATEGORIES = [
-  { key: 'all', label: 'All', icon: '🌍' },
-  { key: 'grain', label: 'Grain', icon: '🌾' },
-  { key: 'jewel', label: 'Jewel', icon: '💎' },
-  { key: 'metal', label: 'Metal', icon: '⚒️' },
-  { key: 'spice', label: 'Spice', icon: '🧂' },
-  { key: 'textile', label: 'Textile', icon: '🧵' },
-  { key: 'livestock', label: 'Livestock', icon: '🐄' },
-  { key: 'timber', label: 'Timber', icon: '🪵' },
-  { key: 'beverage', label: 'Beverage', icon: '🍺' },
-  { key: 'material', label: 'Material', icon: '📦' },
-  { key: 'currency', label: 'Currency', icon: '🪙' },
-  { key: 'custom', label: 'Custom', icon: '✨' },
-];
+import ResourceCategoryChips from '@/components/ResourceCategoryChips';
+import { matchesResourceCategory, resourceCopy, sameResource } from '@/lib/resourceCategories';
+import { confirmDialog } from '@/lib/dialogs';
 
 const RARITY_COLORS = {
   common: '#9ca3af',
@@ -57,15 +45,14 @@ export default function AssignResourcesModal({ world, onClose, onAssigned }) {
 
   const isAssigned = (globalGood) => {
     return worldGoods.some(wg =>
-      wg.name === globalGood.name &&
-      wg.category === globalGood.category &&
+      sameResource(wg, globalGood) &&
       (!targetSettlement || wg.settlement_id === targetSettlement)
     );
   };
 
   const filtered = useMemo(() => {
     let result = globalGoods;
-    if (category !== 'all') result = result.filter(g => g.category === category);
+    result = result.filter(g => matchesResourceCategory(g, category));
     if (search.trim()) {
       const q = search.toLowerCase();
       result = result.filter(g =>
@@ -77,36 +64,31 @@ export default function AssignResourcesModal({ world, onClose, onAssigned }) {
     return result;
   }, [globalGoods, search, category]);
 
+  const copiesOf = (good) => worldGoods.filter(wg => sameResource(wg, good) && (!targetSettlement || wg.settlement_id === targetSettlement));
+
   const handleToggle = async (good) => {
     if (assigning.has(good.id)) return;
+    const copies = isAssigned(good) ? copiesOf(good) : [];
+    if (copies.length) {
+      const at = [...new Set(copies.map(c => settlements.find(s => s.id === c.settlement_id)?.title).filter(Boolean))];
+      if (!(await confirmDialog({
+        title: `Remove “${good.name}” from ${world.name}?`, danger: true, confirmLabel: 'Remove',
+        message: `This deletes ${copies.length === 1 ? 'the planet’s own copy' : `all ${copies.length} of the planet’s copies`}${at.length ? ` (${at.length > 3 ? `${at.slice(0, 3).join(', ')} and ${at.length - 3} more` : at.join(', ')})` : ''}, with any changes made to ${copies.length === 1 ? 'it' : 'them'} here. The universe’s resource stays, so it can be assigned again.`,
+      }))) return;
+    }
     setAssigning(prev => new Set(prev).add(good.id));
     try {
       if (isAssigned(good)) {
-        // Remove matching world goods
-        const toDelete = worldGoods.filter(wg =>
-          wg.name === good.name &&
-          wg.category === good.category &&
-          (!targetSettlement || wg.settlement_id === targetSettlement)
-        );
-        for (const wd of toDelete) {
-          await base44.entities.TradeGood.delete(wd.id);
-        }
-        setWorldGoods(prev => prev.filter(wg => !toDelete.find(d => d.id === wg.id)));
+        for (const wd of copies) await base44.entities.TradeGood.delete(wd.id);
+        setWorldGoods(prev => prev.filter(wg => !copies.find(d => d.id === wg.id)));
       } else {
         // Assign (create copy in this world)
         await base44.entities.TradeGood.create({
           universe_id: universeId,
           world_id: worldId,
           settlement_id: targetSettlement || '',
-          name: good.name,
-          category: good.category,
-          subcategory: good.subcategory || '',
-          description: good.description || '',
-          base_value: good.base_value ?? 1,
-          unit: good.unit || 'unit',
-          rarity: good.rarity || 'common',
-          icon: good.icon || '📦',
-          image_url: good.image_url || '',
+          ...resourceCopy(good),
+          source_species_id: good.source_species_id || '',
           is_custom: false,
         });
         const refreshed = await base44.entities.TradeGood.filter({ world_id: worldId });
@@ -166,15 +148,7 @@ export default function AssignResourcesModal({ world, onClose, onAssigned }) {
         </div>
 
         <div className="flex flex-wrap gap-1.5 border-b px-6 py-3" style={{ borderColor: 'hsl(var(--border))' }}>
-          {CATEGORIES.map(c => (
-            <button key={c.key} onClick={() => setCategory(c.key)}
-              className="rounded-lg px-2.5 py-1 text-xs font-medium transition-colors"
-              style={category === c.key
-                ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }
-                : { background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}>
-              {c.icon} {c.label}
-            </button>
-          ))}
+          <ResourceCategoryChips goods={globalGoods} active={category} onChange={setCategory} pickOnly />
           <div className="ml-auto flex items-center gap-2">
             <span className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
               {filtered.filter(g => isAssigned(g)).length} assigned · {filtered.length} shown

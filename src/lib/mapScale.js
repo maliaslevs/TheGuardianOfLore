@@ -20,7 +20,7 @@ export function kmPerMapUnit(map, maps = [], radiusKm = EARTH_RADIUS_KM, depth =
   return (1.2 * (map.globe_scale ?? 0.5) * radius) / (map.height || 600);
 }
 
-const toUnit = (km, units) => (units === 'km' ? km : km / KM_PER_MILE);
+export const toUnit = (km, units) => (units === 'km' ? km : km / KM_PER_MILE);
 const unitLabel = (units) => (units === 'km' ? 'km' : 'mi');
 
 const nice = (v) => {

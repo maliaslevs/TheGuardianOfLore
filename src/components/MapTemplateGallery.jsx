@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
 import { X, Bookmark, Search, Trash2, Upload, Loader2 } from 'lucide-react';
+import { confirmDelete } from '@/lib/dialogs';
 
 export default function MapTemplateGallery({ universeId, worldId, onClose, onApply }) {
   const [templates, setTemplates] = useState([]);
@@ -40,12 +41,12 @@ export default function MapTemplateGallery({ universeId, worldId, onClose, onApp
     setFiltered(result);
   }, [search, scope, templates, worldId]);
 
-  const handleApply = (template) => {
-    onApply(template);
-    onClose();
+  const handleApply = async (template) => {
+    if (await onApply(template)) onClose();
   };
 
   const handleDelete = async (template) => {
+    if (!(await confirmDelete(`the template “${template.name}”`, 'Maps it was used on are not changed. This cannot be undone.'))) return;
     try {
       await base44.entities.MapTemplate.delete(template.id);
       setTemplates(prev => prev.filter(t => t.id !== template.id));

@@ -3,6 +3,7 @@ import { base44 } from '@/api/base44Client';
 import { X, Bookmark, Trash2, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { confirmDelete } from '@/lib/dialogs';
 
 export default function SavedThemesPanel({ colors, onApply, onColorsChange }) {
   const [themes, setThemes] = useState([]);
@@ -37,6 +38,7 @@ export default function SavedThemesPanel({ colors, onApply, onColorsChange }) {
 
   const handleDelete = async (e, themeId) => {
     e.stopPropagation();
+    if (!(await confirmDelete(`the theme “${themes.find(t => t.id === themeId)?.name || ''}”`, 'Places already using its colours keep them. This cannot be undone.'))) return;
     try {
       await base44.entities.CustomTheme.delete(themeId);
       setThemes(prev => prev.filter(t => t.id !== themeId));

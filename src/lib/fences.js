@@ -44,7 +44,7 @@ const SCI = new Set(FENCES.filter((f) => f.sci).map((f) => f.key));
 // what lets light through or gives it, which is painted differently from the rest
 export const FENCE_LIT = new Set(['lumen', 'field', 'alarm']), FENCE_CLEAR = new Set(['pane', 'field']);
 // What the outside of a wall, or a courtyard's wall, can be made of instead of what the building is: [key, label, colour]
-export const OUTER_WALLS = [['stone', 'Stone blocks', '#b3ab9e'], ['brick', 'Brick', '#a2563f'], ['plaster', 'Plaster', '#e3dac6'], ['planks', 'Planks', '#9c7850'], ['logs', 'Logs', '#84613f'], ['rock', 'Rough rock', '#a0978a'], ['fitted', 'Fitted stone (Inca)', '#a8a297'], ['chevron', 'Chevron stonework (Great Zimbabwe)', '#a39884'], ['adobe', 'Adobe (Pueblo and Sahel)', '#bd9068'], ['painted', 'Painted bands (southern Africa)', '#d8c4a2'], ['starred', 'Star tiles (Morocco)', '#8fbcbc']];
+export const OUTER_WALLS = [['stone', 'Stone blocks', '#b3ab9e'], ['brick', 'Brick', '#a2563f'], ['concrete', 'Concrete', '#aaa8a2'], ['stucco', 'Stucco', '#dccbb0'], ['plaster', 'Plaster', '#e3dac6'], ['planks', 'Planks', '#9c7850'], ['logs', 'Logs', '#84613f'], ['rock', 'Rough rock', '#a0978a'], ['fitted', 'Fitted stone (Inca)', '#a8a297'], ['chevron', 'Chevron stonework (Great Zimbabwe)', '#a39884'], ['adobe', 'Adobe (Pueblo and Sahel)', '#bd9068'], ['painted', 'Painted bands (southern Africa)', '#d8c4a2'], ['starred', 'Star tiles (Morocco)', '#8fbcbc']];
 export const outerOf = (style) => OUTER_WALLS.find(([k]) => k === style?.outer) || null;
 export const FENCE_MIN = 0.4, FENCE_MAX = 5;
 const PLAIN = new Set(['#6b4a2b', '#2d2722']); // the colours a fence or a wall starts with: nobody chose them
@@ -52,7 +52,7 @@ export const isFence = (style) => style?.dash === 'fence';
 export const fenceOf = (style) => FENCES.find((f) => f.key === style?.fence) || FENCES[0];
 const FORTS = new Set(['castle', 'tower', 'dungeon']), STONE = new Set([...FORTS, 'temple']);
 export const stoneHome = (home) => STONE.has(home);
-export const stoneWall = (style, at) => (outerOf(style) ? ['stone', 'rock', 'fitted', 'chevron', 'adobe'].includes(style.outer) : stoneHome(at?.home));
+export const stoneWall = (style, at) => (outerOf(style) ? ['stone', 'rock', 'fitted', 'chevron', 'adobe', 'concrete'].includes(style.outer) : stoneHome(at?.home));
 export const fenceUsual = (style, at = {}) => { const f = fenceOf(style); return f.key ? f.high : at.inner ? 0.9 : at.up || at.roofed ? 1.1 : FORTS.has(at.home) ? 2.6 : f.high; };
 export const fenceHigh = (style, at) => Math.max(FENCE_MIN, Math.min(FENCE_MAX, Number(style?.fh) || fenceUsual(style, at)));
 export const fenceOwn = (style) => (/^#[0-9a-f]{6}$/i.test(style?.color || '') && !PLAIN.has(style.color.toLowerCase()) ? style.color : ''); // a colour somebody chose

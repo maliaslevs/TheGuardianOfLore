@@ -1,3 +1,4 @@
+import { feel } from '@/lib/grain/feel';
 import { hasBold } from '@/lib/fonts';
 import { seeded } from './builder';
 import { texture } from './officeArt';
@@ -25,13 +26,13 @@ export function planking(seed = 4, boards = 6, worn = 1) {
     x.fillStyle = 'rgba(255,250,235,.22)'; x.fillRect(0, y + 4, N, 2); x.fillStyle = 'rgba(14,9,5,.85)'; x.fillRect(0, y, N, 4); x.fillStyle = 'rgba(20,12,6,.25)'; x.fillRect(0, y + h - 5, N, 5); x.restore();
   }
   for (let i = 0; i < 9000 * worn; i++) { const v = r() < 0.5 ? 255 : 40; x.fillStyle = `rgba(${v},${v},${v},.05)`; x.fillRect(r() * N, r() * N, 3 + r() * 22, 1 + r() * 2); }
-  return texture(c, true);
+  return feel(texture(c, true), 'wood', 'u');
 }
 // Laid rope, for a tube: the strands wind round it.
 export function ropeTwist() {
   const c = canvas(64, 64), x = c.getContext('2d'); x.fillStyle = '#e9e4da'; x.fillRect(0, 0, 64, 64); x.lineCap = 'round';
   for (let i = -3; i < 5; i++) { x.strokeStyle = 'rgba(70,52,30,.62)'; x.lineWidth = 5; x.beginPath(); x.moveTo(i * 32 - 12, 76); x.lineTo(i * 32 + 44, -12); x.stroke(); x.strokeStyle = 'rgba(255,252,240,.6)'; x.lineWidth = 4; x.beginPath(); x.moveTo(i * 32 + 2, 76); x.lineTo(i * 32 + 58, -12); x.stroke(); }
-  return texture(c, true);
+  return feel(texture(c, true), 'cloth');
 }
 // Carved scrollwork with shells and leaves; light and shade only. Repeats along its length.
 export function carving() {
@@ -43,7 +44,7 @@ export function carving() {
     cut(() => { x.beginPath(); x.moveTo(-w / 2, 0); x.bezierCurveTo(-w * 0.3, -72, w * 0.06, -76, w * 0.12, -14); x.bezierCurveTo(w * 0.14, 34, -w * 0.12, 40, -w * 0.1, 2); x.stroke(); x.beginPath(); x.moveTo(w * 0.11, -26); x.bezierCurveTo(w * 0.2, 50, w * 0.36, 44, w / 2, 0); x.stroke(); });
     for (const [px, py, a] of [[-0.34, -0.12, -0.5], [-0.2, -0.27, 0.1], [0.24, 0.2, 0.5], [0.36, 0.08, -0.3], [0.02, 0.17, 1.2]]) cut(() => { x.beginPath(); x.ellipse(w * px, H * py, 21, 8, a, 0, TAU); x.fill(); }); x.restore();
   }
-  return texture(c, true);
+  return feel(texture(c, true), 'wood', 'u');
 }
 
 const speckle = (x, W, H, n, r, dark = '80,50,20') => { for (let i = 0; i < n; i++) { const px = r() * W, py = r() * H, s = W * (0.02 + r() * 0.09), g = x.createRadialGradient(px, py, 0, px, py, s); g.addColorStop(0, `rgba(${dark},.12)`); g.addColorStop(1, `rgba(${dark},0)`); x.fillStyle = g; x.fillRect(px - s, py - s, s * 2, s * 2); } };

@@ -3,7 +3,7 @@
 // Currency category). A currency's base value is what one of it is worth in
 // base value, so prices in different currencies can be compared. A place's
 // own currency is the one its card's Primary Currency field names, else a
-// currency assigned to it (the currency's settlement) in the Economic Bank.
+// currency assigned to it (the currency's settlement) in the Resource Bank.
 
 export const isCurrency = (g) => g?.category === 'currency';
 

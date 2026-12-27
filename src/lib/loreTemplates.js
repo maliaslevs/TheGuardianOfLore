@@ -84,4 +84,11 @@ export function withoutTaxonomy(category, fields = {}) {
   return Object.fromEntries(Object.entries(fields).filter(([k]) => !TAXON_FIELDS.includes(k)));
 }
 
+// Built-in fields the person took off this card (kept on it as removed_fields).
+// They stay off unless something is written in them again.
+export const parseRemoved = (raw) => { try { const l = JSON.parse(raw || '[]'); return Array.isArray(l) ? l.map(String) : []; } catch { return []; } };
+export const withoutRemoved = (fields, removed, stored = null) => (removed?.length
+  ? Object.fromEntries(Object.entries(fields).filter(([k]) => !removed.includes(k) || (stored && k in stored)))
+  : fields);
+
 export const templateFieldsJson = (category, fields, opts) => JSON.stringify(withTemplate(category, fields, opts));

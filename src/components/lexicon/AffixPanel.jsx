@@ -4,6 +4,7 @@ import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { confirmDelete } from '@/lib/dialogs';
 
 const AFFIX_TYPES = [
   { value: 'prefix', label: 'Prefix', placeholder: 'ka-' },
@@ -45,6 +46,8 @@ export default function AffixPanel({ affixes, setAffixes, languageId, universeId
   };
 
   const deleteAffix = async (id) => {
+    const a = affixes.find(x => x.id === id);
+    if (!(await confirmDelete(`the affix “${a?.form || a?.name || ''}”`, 'Words already built with it are not changed. This cannot be undone.'))) return;
     try {
       await base44.entities.Affix.delete(id);
       setAffixes(prev => prev.filter(a => a.id !== id));

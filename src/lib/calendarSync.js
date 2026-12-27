@@ -10,8 +10,9 @@ import {
 
 /**
  * Sync a world's planetary calendar to match its current orbital physics.
- * Recalculates solar day, days per year, and redistributes month days
- * (preserving any custom month names the user set).
+ * Recalculates solar day, days per year, and fits the months to a new
+ * year length, only when the year length changed (names and month lengths the
+ * user set are kept).
  *
  * Does nothing if the world has no orbital data or no existing calendar.
  *
@@ -33,9 +34,11 @@ export async function syncPlanetaryCalendarFromWorld(worldId) {
   const cal = await getWorldCalendar(worldId);
   if (!cal) return null;
   const existingMonths = parseMonths(cal.months);
-  const months = existingMonths.length > 0
-    ? redistributeMonths(existingMonths, daysPerYear)
-    : generateMonths(daysPerYear, 8, 'planetary');
+  // The year is as long as before (or the calendar never followed the orbit): its months are the user's own
+  const sameYear = cal.orbital_period_days == null || (Number(cal.orbital_period_days) === Number(orbitalPeriod) && !!cal.retrograde === retrograde);
+  const months = existingMonths.length === 0
+    ? generateMonths(daysPerYear, 8, 'planetary')
+    : sameYear ? existingMonths : redistributeMonths(existingMonths, daysPerYear);
 
   const totalDays = months.reduce((s, m) => s + m.days, 0);
 

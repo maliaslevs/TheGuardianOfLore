@@ -47,7 +47,7 @@ const TUTORIAL_STEPS = [
   },
   {
     id: 'creator', title: 'Character creator (3D)',
-    description: 'A character card has an Appearance section that opens the 3D creator: body, face, hair, outfit and gear. The body is jointed, and every part can be sized on its own (both sides together or apart) with its own muscle, fat and colour. Bring your own 3D part models from Blender, and download the character as a .glb file.',
+    description: 'A character card has an Appearance section that opens the 3D creator, with a tab each for species, face, body, hair, outfits, gear and pose. Start from one of twelve species (human, elf, demon, fairy, orc and more) with its own ears, horns, tusks, wings or tail. Under Face, choose a face shape, eyes, brows, nose, lips and an expression, adjust each with sliders, and add blush, lip color or eye shadow; Style goes from natural to storybook. Under Body, set height, softness, muscle and the size of every part, from shoulders to feet: clothes follow, and Reset proportions takes you back. In the Pose tab, start from one of more than ninety ready-made poses, then pull the dots on the figure or turn a joint with its rings or sliders, shape the hands, and keep poses of your own for any character. The body is jointed, and every part can be sized on its own (both sides together or apart) with its own muscle, fat and colour. Bring your own 3D part models from Blender, or a whole character with bones inside (from Mixamo, Blender, Unreal, VRoid…), which takes the same poses and holds the same gear, and download the character as a .glb file.',
     tip: 'Open Aria Thornwood’s card and press Create appearance in its Appearance section.',
   },
   {
@@ -87,27 +87,32 @@ const TUTORIAL_STEPS = [
   },
   { part: 'Maps',
     id: 'map3d', title: 'Map Studio: the 3D map', match: /^\/world\/[^/]+\/map/, spot: 'map3d',
-    description: 'Landmasses open in 3D Relief. Drag to move, right-drag to turn, scroll to zoom right down to the doorsteps. The tools are along the bottom: Travel flies to a spot, Roads lays roads, and Measure gives distance, area, a landmass’s size, or the climb. Every place has a pin; click it for its panel, with Go to it and Walk there. Layers shows and hides things. The list on the left holds landmasses, islands and floating islands, with the kingdoms, cities, towns and buildings on each.',
+    description: 'Landmasses open in 3D Relief. Drag to move, right-drag to turn, scroll to zoom right down to the doorsteps. The tools are along the bottom: Travel flies to a spot, Roads lays roads, and Measure gives distance, area, a landmass’s size, or the climb. Every place has a pin; click it for its panel, with Go to it and Walk there. Close to the ground, grass, earth, sand, snow, rock and bark each have their own texture, and far hills fade into the haze; if that is slow on your device, set 3D detail to Plain. Layers shows and hides things. The list on the left holds landmasses, islands and floating islands, with the kingdoms, cities, towns and buildings on each.',
     tip: 'Click The Gilded Stag’s pin and press Go to it to fly down to the inn.',
   },
   {
     id: 'land', title: 'Shaping the land',
-    description: 'Land, on the 3D map, has three tabs. Sculpt raises, lowers and smooths, and makes mountains, canyons, lakes, islands, beaches, cliffs of the height you choose, caves dug into the side of the rock (hold to go deeper, move to steer; Walk takes you inside), and terraces with a step height. Paint lays down biomes; unpainted land picks its own by height and climate. Trees plants woods, single trees and crops in rows, with a Blend brush for the edges, and saves your own brushes. Each biome grows its own trees, which you can choose, and painting one over a wood you planted replaces those trees. Undo is always there.',
+    description: 'Land, on the 3D map, has three tabs. Sculpt raises, lowers and smooths, and makes mountains, canyons, lakes, islands, beaches, cliffs of the height you choose, caves dug into the side of the rock (hold to go deeper, move to steer; Walk takes you inside), and terraces with a step height. It works at any size: zoom in and make the brush small to level the ground for a village, cut a lane or a harbor, or raise a single hill. The Lake brush also works high up: Dig makes a pond or mountain lake, Fill puts water in a hollow or valley, and Drain lets it out. Cut through the bank and the water runs down. Paint lays down biomes; unpainted land picks its own by height and climate. Trees plants woods, single trees and crops in rows, with a Blend brush for the edges, and saves your own brushes. Each biome grows its own trees, which you can choose, and painting one over a wood you planted replaces those trees. Undo is always there.',
     tip: 'Choose Land › Sculpt › Cliff, set a height, and draw a line near the shore.',
   },
   {
+    id: 'explore', title: 'Exploring the whole planet', spot: 'explore3d',
+    description: 'Globe, at the top of Map Studio, has three views: View, Arrange and Explore. Explore is the whole planet in 3D, with every landmass where your globe has it and the sea in the colors you painted, from space down to the waves. It is only for looking, so nothing can be changed by accident. Drag to turn the planet and scroll to go down, on land or at sea; Go there takes you to any spot you click. Fly keeps you moving: hold and drag to steer, or use W A S D, with Shift to go faster. The higher you fly, the faster you travel, so climb to cross an ocean. Go to finds any land, sea or place. Layers has the names, borders, roads and the height of the mountains. Open, at the top, takes you to that landmass’s own 3D map at the same spot, to walk there or change something.',
+    tip: 'Choose Globe › Explore, press Fly, and cross the sea from one landmass to another.',
+  },
+  {
     id: 'map', title: 'Map Studio: the 2D map', spot: 'map2d',
-    description: 'Edit in 2D, or the 2D switch at the top, opens the flat map. Its modes are along the bottom: Review to look, Sculpt for the land and rivers, Elements for pins, landforms, portals and biomes, Borders for kingdoms, Roads for roads, canals and trade routes, Labels for curved names, and Measure. Display and Generate are menus. Eras, at the top, let the map change over time. Everything you do here shows on the 3D map, and the other way round.',
+    description: 'Edit in 2D, or the 2D switch at the top, opens the flat map. Its modes are along the bottom: Review to look, Sculpt for the land and rivers, Elements for pins, landforms, portals and biomes, Borders for kingdoms, Roads for roads, canals and trade routes, Labels for curved names, and Measure. In Labels, Name the coast finds the bays, straits, capes and islands you have drawn and suggests a name for each; you keep, change or skip them. Display and Generate are menus. Eras, at the top, let the map change over time. Click a pin to give its place a Founding date and a Fall date: it shows in every era from the one to the other. Everything you do here shows on the 3D map, and the other way round; volcanoes, caves, waterfalls and other landforms stand there at their true size, and show on the globe too. Zoom in on a coast or a river in 3D to see the water move.',
     tip: 'Choose Elements › Place and put down a volcano, then switch to 3D Relief to see it.',
   },
   {
     id: 'towns', title: 'Buildings, towns and kingdoms', spot: 'town',
-    description: 'Build, on the 3D map, places things at their true size. Ready-made has 190 designs, from cottages and castles to windmills and ships; any of them can become a floorplan with rooms. Scroll while you place or move a building to turn it. New hamlet, town, city and kingdom each get a map of their own. Border draws round a piece of land and makes a town or kingdom of what stands inside. On a town’s map, lay out streets, fill them with houses, and add walls. A town whose pin stands in the sea is built under water.',
+    description: 'Build, on the 3D map, places things at their true size. Ready-made has 190 designs, from cottages and castles to windmills and ships; any of them can become a floorplan with rooms. Scroll while you place or move a building to turn it, or with the pointer on one you have chosen; Shift turns it finer. Go close and its stone, boards, bricks, tiles or thatch show; choose what its walls and roof are made of beside their colours, and how much grime and rain have marked it. New hamlet, town, city and kingdom each get a map of their own. Border draws round a piece of land and makes a town or kingdom of what stands inside. On a town’s map, lay out streets, fill them with houses, and add walls. A town whose pin stands in the sea is built under water.',
     tip: 'Choose Build › Ready-made, pick a cottage, and set it down beside the inn.',
   },
   {
     id: 'walk', title: 'Walking, the clock and seasons',
-    description: 'Walk puts you on the ground at true size: W A S D to walk, Shift to run, drag to look round, and walk into a door to go inside. Time runs by itself: the sun rises, crosses the sky and sets, and the moon and stars come out. Seasons come from the planet’s own calendar, with snow, blossom, falling leaves and fields that ripen. Clock jumps to sunrise, noon, sunset or night, or to a date, plays a whole day in under a minute with Watch a day, and pauses or turns time off. A day takes 24 minutes unless you choose otherwise.',
+    description: 'Walk puts you on the ground at true size: W A S D to walk, Shift to run, drag to look round, and walk into a door to go inside. With Walk as you go about as one of your characters, seen from behind; V switches to their eyes. It works in the rooms too. Time runs by itself: the sun rises, crosses the sky and sets, and the moon and stars come out. Seasons come from the planet’s own calendar, with snow, blossom, falling leaves and fields that ripen. Clock jumps to sunrise, noon, sunset or night, or to a date, plays a whole day in under a minute with Watch a day, and pauses or turns time off. A day takes 24 minutes unless you choose otherwise.',
     tip: 'Click The Gilded Stag’s pin, press Walk there, and go in by its front door.',
   },
   { part: 'Buildings and rooms',
@@ -116,13 +121,18 @@ const TUTORIAL_STEPS = [
     tip: 'Open The Gilded Stag from the map list, choose a room, and press Enter this room in 3D.',
   },
   {
+    id: 'townlife', title: 'Town life, farms and animals', match: /^\/world\/[^/]+\/map/, spot: 'map3d',
+    description: 'On the 3D map, click a city, town or village and choose Town life. Let characters move in, or let four settlers make a start: each finds a house, takes up their work, and then lives by themselves while the clock runs. They work, eat, sleep, talk and make friends. Woodcutters, miners, bakers, weavers and smiths make goods for the town, merchants trade with your other towns, and as more people come builders put up houses, a market and more. The Town tab shows all of that, and you can switch growing and trading off there. Add fields for the farmers to plough, sow and harvest, and paddocks with cows, sheep, goats, pigs, hens and horses. The Diary tells what happened.',
+    tip: 'Click somebody to ask them to do something, send them to a spot, or give them habits such as “When it rains: read at home”. Tick “Under my control” and they wait for you; untick it and they go back to their own life.',
+  },
+  {
     id: 'rooms', title: 'Walking through a building', match: /^\/world\/[^/]+\/room\//,
-    description: 'Any room on a floorplan can be entered in 3D, and what you change here changes on the plan. Click a door or stairs to go through, and click things to use them: sit, sleep, cook, light a lamp. Edit room has the tabs: Decorate moves and adds furniture, Paint colours any surface and changes what one wall is made of, Doors adds doors and windows. A door can also lead to another building, planet or pocket dimension. Rooms can have curved, A-frame or glass ceilings. Stairs are made to match the room they lead to; choose some to change that, or to give them another railing or none.',
+    description: 'Any room on a floorplan can be entered in 3D, and what you change here changes on the plan. Click a door or stairs to go through, and click things to use them: sit, sleep, cook, light a lamp. Edit room has the tabs: Decorate moves and adds furniture, set out by what it is for, with Style to see only one look. Characters puts your own characters in the room: choose what they sit or lie on, choose a pose, or press Pose by hand and pull the dots. Paint colours any surface, chooses what it feels like up close (wood, cloth, stone, brushed metal and more), how worn and dusty it is and how many fingerprints are on it, and changes what one wall is made of, Doors adds doors and windows. A door can also lead to another building, planet or pocket dimension. Rooms can have curved, A-frame or glass ceilings. Stairs are made to match the room they lead to; choose some to change that, or to give them another railing or none.',
     tip: 'Open Edit room › Paint, click one wall, and make it greenhouse glass.',
   },
   {
     id: 'control', title: 'Planetary Control Room', spot: 'control',
-    description: 'A 3D room where the furniture opens your lore. The bookcase opens as real books with pages to turn, the timeline unrolls as a scroll, maps unroll, and boards hang on the wall. Under Edit room › Room, choose from 20 kinds: an office, a medieval tower, a sea ship, a treehouse, a dragon’s hoard and more, each with its own looks. Daylight comes in at the windows as the day goes by, and Ray tracing, on the same tab, sets how real the light, shadows and reflections are. Decorate adds and moves anything (scroll while you drag a piece to turn it) and sets what a piece opens. Floorplan adds more rooms to walk into. Build out… turns it into a building, to put on your map. Classic view goes back to the plain page.',
+    description: 'A 3D room where the furniture opens your lore. The bookcase opens as real books with pages to turn, the timeline unrolls as a scroll, maps unroll, and boards hang on the wall. Under Edit room › Room, choose from 20 kinds: an office, a medieval tower, a sea ship, a treehouse, a dragon’s hoard and more, each with its own looks. Daylight comes in at the windows as the day goes by, and Ray tracing, on the same tab, sets how real the light, shadows and reflections are. 3D detail, beside it, is Plain, Balanced or Finest: how finely rooms, maps, planets and people are drawn on this device. It is under Layers on the 3D map too, and in the universe’s settings. Materials up close, further down the tab, has sliders for fine scratches, fingerprints, dust, grime, worn edges and highlights, and for the reflections and tint of window glass, or choose Like new, A little worn, or Old and dusty. Weather outside, there too, brings rain, storms, snow, mist or shooting stars to the windows. The Sound button turns on the room’s own sounds and the weather’s; Sound and movement has the volume, and Less stops what sways or falls, all through the app. Decorate adds and moves anything: pick a type of furniture, or search, and choose a Style if you only want one look (scroll while you drag a piece, or with the pointer on the chosen one, to turn it) and sets what a piece opens. Floorplan adds more rooms to walk into. Build out… turns it into a building, to put on your map. Classic view goes back to the plain page.',
     tip: 'Click the bookcase, then try another kind of room under Edit room › Room.',
   },
   { part: 'Everything else',
@@ -131,9 +141,14 @@ const TUTORIAL_STEPS = [
     tip: 'Open Lore Card Templates and add a field to Location cards.',
   },
   {
-    id: 'multiversal', title: 'Multiversal Library', match: /^\/(multiversal|universe\/[^/]+\/library)/,
-    description: 'Everything across all your universes in one place: lore cards, the economy, languages, boards, documents and images. Add, edit, delete and select several at once, copy cards and resources into another universe, and filter by universe.',
-    tip: 'Open the Languages tab and make a new language.',
+    id: 'library', title: 'A universe’s own library', match: /^\/universe\/[^/]+\/library/,
+    description: 'Everything on all the planets of one universe, laid out like a planet’s own pages: Lore Library, Resource Bank, Languages, Boards, Documents and Images, with links between them at the foot of the left column. Choose a planet at the top of that column to see only what is there. Something new goes on the chosen planet; with all planets showing, you are asked which one.',
+    tip: 'Open the Lore Library from Universe Tools and choose Verdania in the Planet list.',
+  },
+  {
+    id: 'multiversal', title: 'Multiversal Library', match: /^\/multiversal/,
+    description: 'Everything across all your universes in one place: lore cards, the economy, languages, boards, documents, images and 3D models. Add, edit, delete and select several at once, copy cards and resources into another universe, and filter by universe. The 3D Models tab has every character model, piece of furniture, plant, building, door and window: turn any of them round, upload your own, make categories, and archive what you don’t use so the pickers stop offering it.',
+    tip: 'Open the 3D Models tab, choose Decor, and make a category for your favourite furniture.',
   },
   {
     id: 'languages', title: 'Languages', match: /^\/language\//,
@@ -147,7 +162,7 @@ const TUTORIAL_STEPS = [
   },
 ];
 // test specific pages before general ones
-const MATCH_ORDER = ['card', 'lore', 'import', 'settings', 'map3d', 'rooms', 'boards', 'documents', 'timeline', 'economy', 'taxonomy', 'registry', 'home', 'universe', 'world', 'multiversal', 'languages', 'backup'];
+const MATCH_ORDER = ['card', 'lore', 'import', 'settings', 'map3d', 'rooms', 'boards', 'documents', 'timeline', 'economy', 'taxonomy', 'registry', 'home', 'universe', 'world', 'library', 'multiversal', 'languages', 'backup'];
 
 const STORAGE_KEY = 'cosmolore_tutorial_progress';
 const OPEN_KEY = 'cosmolore_tutorial_open';

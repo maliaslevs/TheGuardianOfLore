@@ -25,12 +25,11 @@ import UniverseSearchBar from '@/components/UniverseSearchBar';
 import LoreLibrarian from '@/components/LoreLibrarian';
 import GalaxyTreeItem from '@/components/GalaxyTreeItem';
 import SystemTreeRow from '@/components/SystemTreeRow';
-import GalaxyTemplateModal from '@/components/GalaxyTemplateModal';
 import SpaceTemplatesModal from '@/components/SpaceTemplatesModal';
 import BranchUniverseModal from '@/components/BranchUniverseModal';
 import { useUniverseTradeRoutes } from '@/hooks/useTradeRoutes';
 import { buildRegistryNames } from '@/lib/registryNames';
-import { getCurrentStardate, ensureStardateAnchor, makeStardateAnchorUpdate } from '@/lib/universalStardate';
+import { formatUniversalStardate, getCurrentStardate, ensureStardateAnchor, makeStardateAnchorUpdate } from '@/lib/universalStardate';
 import { useAIEnabled } from '@/lib/aiSettings';
 import { usePageLabel } from '@/lib/navHistory';
 import { planetsOnly } from '@/lib/pocketUniverses';
@@ -98,7 +97,6 @@ export default function UniverseView() {
   }, [momentId]);
   const [speedMultiplier, setSpeedMultiplier] = useState(1);
   const [showTradeManager, setShowTradeManager] = useState(false);
-  const [showGalaxyTemplates, setShowGalaxyTemplates] = useState(false);
   const [spaceTemplatesTab, setSpaceTemplatesTab] = useState(null);
   const [showBranch, setShowBranch] = useState(false);
   const [collapsedSections, setCollapsedSections] = useState({});
@@ -219,8 +217,14 @@ export default function UniverseView() {
 
   const handleDeleteGalaxy = async (galaxyId) => {
     try {
+      // its solar systems stay in the universe, outside any galaxy
+      const inside = solarSystems.filter((s) => s.galaxy_id === galaxyId);
+      if (inside.length) await base44.entities.SolarSystem.bulkUpdate(inside.map((s) => ({ id: s.id, galaxy_id: '' })));
+      const rings = galaxies.filter((g) => g.parent_galaxy_id === galaxyId);
+      if (rings.length) await base44.entities.Galaxy.bulkUpdate(rings.map((g) => ({ id: g.id, parent_galaxy_id: '' })));
       await base44.entities.Galaxy.delete(galaxyId);
-      setGalaxies((prev) => prev.filter((g) => g.id !== galaxyId));
+      setSolarSystems((prev) => prev.map((s) => (s.galaxy_id === galaxyId ? { ...s, galaxy_id: '' } : s)));
+      setGalaxies((prev) => prev.filter((g) => g.id !== galaxyId).map((g) => (g.parent_galaxy_id === galaxyId ? { ...g, parent_galaxy_id: '' } : g)));
       setEditingGalaxy(null);
     } catch (err) {
       console.error(err);
@@ -547,7 +551,7 @@ export default function UniverseView() {
             <div className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium backdrop-blur-md"
               style={{ background: 'hsl(var(--popover))', color: 'hsl(var(--popover-foreground))', border: '1px solid hsl(var(--border))' }}>
               <Star className="h-3 w-3" style={{ color: 'hsl(var(--primary))' }} />
-              {manualStardate != null ? `Manual · SD ${manualStardate.toFixed(2)}` : 'Frozen alignment'}
+              {manualStardate != null ? `Manual · ${formatUniversalStardate(manualStardate, universe)}` : 'Frozen alignment'}
             </div>
           )}
           {frozenSnapshot && (
@@ -636,15 +640,6 @@ export default function UniverseView() {
             solarSystems={solarSystems}
             galaxies={galaxies}
             onClose={() => setSpaceTemplatesTab(null)}
-            onChanged={loadData}
-          />
-        )}
-        {showGalaxyTemplates && (
-          <GalaxyTemplateModal
-            universeId={id}
-            galaxies={galaxies}
-            solarSystems={solarSystems}
-            onClose={() => setShowGalaxyTemplates(false)}
             onChanged={loadData}
           />
         )}

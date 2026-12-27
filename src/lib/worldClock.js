@@ -23,7 +23,7 @@ export function readAt(at, calendar, year = yearOf(calendar)) {
   const L = year.hours * 3600, all = (at - year.epoch) / L, abs = Math.floor(all + 1e-7), share = Math.max(0, all - abs), months = year.months, dated = months.length > 0;
   const day = dated ? ((abs % year.days) + year.days) % year.days : 0, s = seasonAt(year, day + share), lit = daylight(year.lean, s.look), sun = sunAt(share, lit), h = share * year.hours, spell = spellAt(abs + share);
   const date = dated ? absoluteDayToDate(abs, months) : null;
-  return { at, abs, share, day, date, ...s, lit, sun, spell, part: partOf(sun), sky: skyAt(sun, s.look, year.lean, spell), time: timeWords(h), when: date ? formatDate(date.year, date.month, date.day, { ...calendar, months }) : `Day ${(abs + 1).toLocaleString('en-US')}` };
+  return { at, abs, share, day, date, ...s, lit, lean: year.lean, sun, spell, part: partOf(sun), sky: skyAt(sun, s.look, year.lean, spell), time: timeWords(h), when: date ? formatDate(date.year, date.month, date.day, { ...calendar, months }) : `Day ${(abs + 1).toLocaleString('en-US')}` };
 }
 export const timeWords = (hours) => { const m = Math.floor(hours * 60 + 1e-6); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 

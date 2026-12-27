@@ -21,7 +21,7 @@ function GoodChip({ g, worldId, onRemove }) {
         <span className="text-[11px]" style={muted}>{g.base_value ?? 1}/{g.unit || 'unit'}</span>
       </Link>
       {onRemove && (
-        <button type="button" onClick={onRemove} title="No longer from here (the resource stays in the Economic Bank)" className="-ml-1 mr-1 rounded-full p-0.5 hover:bg-[hsl(var(--muted))]">
+        <button type="button" onClick={onRemove} title="No longer from here (the resource stays in the Resource Bank)" className="-ml-1 mr-1 rounded-full p-0.5 hover:bg-[hsl(var(--muted))]">
           <X className="h-3 w-3" style={muted} />
         </button>
       )}
@@ -43,7 +43,7 @@ function AssignPicker({ goods, entry, onClose, onAssigned }) {
           <h2 className="text-lg font-bold" style={{ color: 'hsl(var(--card-foreground))' }}>Goods from {entry.title}</h2>
           <button type="button" onClick={onClose} className="rounded-md p-1 hover:bg-[hsl(var(--muted))]"><X className="h-5 w-5" style={muted} /></button>
         </div>
-        <p className="mb-2 text-xs" style={muted}>Pick resources from this planet's Economic Bank that come from here. A resource comes from one place, so one made elsewhere moves here.</p>
+        <p className="mb-2 text-xs" style={muted}>Pick resources from this planet's Resource Bank that come from here. A resource comes from one place, so one made elsewhere moves here.</p>
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search resources…"
           className="mb-2 w-full rounded-lg border px-3 py-2 text-sm" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--background))', color: 'hsl(var(--foreground))' }} />
         <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">

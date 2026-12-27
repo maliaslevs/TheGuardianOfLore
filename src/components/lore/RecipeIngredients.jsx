@@ -5,7 +5,7 @@ import { base44 } from '@/api/base44Client';
 import { INGREDIENT_CATEGORY_LIST, OTHER_CATEGORY_LIST, RESOURCE_CATEGORIES, isUserCategory, resourceIsIngredient } from '@/lib/resourceCategories';
 
 // A recipe card's ingredients: each a quantity and an ingredient picked from
-// the planet's resources (Economic Bank), grouped by type — or typed in, with
+// the planet's resources (Resource Bank), grouped by type — or typed in, with
 // a type chosen for it. Stored on the card as JSON:
 // [{ quantity, name, type, good_id, note }].
 //
@@ -115,11 +115,11 @@ function IngredientPicker({ value, goods, onPick, kind = 'food' }) {
               </div>
             ))}
             {!groups.length && !typed && (
-              <p className="px-2 py-3 text-xs" style={muted}>{kind === 'spell' ? 'This planet has no resources yet. Add reagents and other materials in the Economic Bank, or type one here.' : 'This planet has no ingredients yet. Add them in the Economic Bank, or type one here.'}</p>
+              <p className="px-2 py-3 text-xs" style={muted}>{kind === 'spell' ? 'This planet has no resources yet. Add reagents and other materials in the Resource Bank, or type one here.' : 'This planet has no ingredients yet. Add them in the Resource Bank, or type one here.'}</p>
             )}
             {typed && !exact && (
               <div className="mt-1 space-y-1.5 border-t px-2 pb-1 pt-2" style={border}>
-                <p className="text-xs" style={muted}>Not in the Economic Bank. Add “{typed}” as</p>
+                <p className="text-xs" style={muted}>Not in the Resource Bank. Add “{typed}” as</p>
                 <div className="flex gap-1">
                   <select value={newType} onChange={(e) => setNewType(e.target.value)} className="h-7 min-w-0 flex-1 rounded border bg-transparent px-1 text-xs" style={{ ...border, ...fg }}>
                     {TYPES.map((c) => <option key={c.key} value={c.key}>{c.icon} {c.label}</option>)}

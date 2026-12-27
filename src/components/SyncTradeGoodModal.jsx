@@ -3,6 +3,7 @@ import { base44 } from '@/api/base44Client';
 import { X, Coins, Check, ChevronRight, Globe2, Rocket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { bodyColor } from '@/lib/planetTextures';
+import { resourceCopy } from '@/lib/resourceCategories';
 
 export default function SyncTradeGoodModal({ good, universes, worlds, onClose, onSynced }) {
   const [selectedUniverse, setSelectedUniverse] = useState(null);
@@ -23,15 +24,7 @@ export default function SyncTradeGoodModal({ good, universes, worlds, onClose, o
         universe_id: selectedUniverse.id,
         world_id: selectedWorld.id,
         settlement_id: '',
-        name: good.name,
-        category: good.category,
-        subcategory: good.subcategory || '',
-        description: good.description || '',
-        base_value: good.base_value ?? 1,
-        unit: good.unit || 'unit',
-        rarity: good.rarity || 'common',
-        icon: good.icon || '',
-        image_url: good.image_url || '',
+        ...resourceCopy(good),
         is_custom: true,
         is_multiversal_copy: true,
         source_record_id: good.id,

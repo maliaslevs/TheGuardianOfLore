@@ -1,10 +1,16 @@
-import React, { useMemo } from 'react';
-import { swatchOf } from '@/lib/room/finishes';
+import React from 'react';
+import useSwatch from '@/hooks/useSwatch';
 import { LETTERING, MATERIALS, SHAPES, SIZE, labelColour, letterColour } from '@/lib/room/decor/labels';
+
+// a material: its pattern in its colour
+function Patch({ colour, pattern }) {
+  const src = useSwatch(pattern || '');
+  return <span className="mx-auto mb-0.5 block h-7 w-full rounded" style={{ backgroundColor: colour, backgroundImage: src ? `url(${src})` : 'linear-gradient(135deg, rgba(255,255,255,.45), rgba(255,255,255,0) 45%, rgba(0,0,0,.18))', backgroundBlendMode: src ? 'multiply' : 'normal' }} />;
+}
 
 // What a wall label is made of, its shape and size, and how its words are written.
 export default function LabelFields({ it, tones, edit, className }) {
-  const swatches = useMemo(() => Object.fromEntries(MATERIALS.map(([k, , pattern]) => [k, pattern ? swatchOf(pattern) : ''])), []), mt = it.mt || 'wood';
+  const mt = it.mt || 'wood';
   const colour = (k, label, base, word) => (
     <label className="flex items-center justify-between gap-2">{label}
       <span className="flex items-center gap-1.5">{it[k] ? <button type="button" className="underline opacity-80 hover:opacity-100" onClick={() => edit({ [k]: undefined })}>Usual</button> : <span className="opacity-60">{word}</span>}
@@ -14,9 +20,9 @@ export default function LabelFields({ it, tones, edit, className }) {
   return (
     <>
       <div role="group" aria-label="Material"><span className="mb-1 block">Material</span>
-        <div className="grid max-h-44 grid-cols-4 gap-1 overflow-y-auto pr-1">{MATERIALS.map(([k, name]) => (
+        <div className="grid max-h-44 grid-cols-4 gap-1 overflow-y-auto pr-1">{MATERIALS.map(([k, name, pattern]) => (
           <button key={k} type="button" aria-pressed={mt === k} onClick={() => edit({ mt: k === 'wood' ? undefined : k, c: undefined })} className={`rounded-md border p-1 text-center text-[10px] leading-tight ${mt === k ? 'border-amber-300 bg-white/20' : 'border-white/10 hover:border-white/50'}`}>
-            <span className="mx-auto mb-0.5 block h-7 w-full rounded" style={{ backgroundColor: labelColour({ mt: k }, tones), backgroundImage: swatches[k] ? `url(${swatches[k]})` : 'linear-gradient(135deg, rgba(255,255,255,.45), rgba(255,255,255,0) 45%, rgba(0,0,0,.18))', backgroundBlendMode: swatches[k] ? 'multiply' : 'normal' }} />{name}
+            <Patch colour={labelColour({ mt: k }, tones)} pattern={pattern} />{name}
           </button>))}</div>
       </div>
       {colour('c', 'Material colour', labelColour(it, tones), 'as it comes')}

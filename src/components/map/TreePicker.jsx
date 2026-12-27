@@ -1,5 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Search } from 'lucide-react';
+import useModelShelf from '@/hooks/useModelShelf';
+import { shelveGroups, treeId } from '@/lib/models/shelf';
 import { TREES, TREE_GROUPS, metresOf, partsOf, treePictures } from '@/lib/landscape/trees';
 
 // The parts for choosing trees and bushes, shared by the tree brushes and the biome editor.
@@ -42,7 +44,8 @@ export const TreeColours = ({ recent = [] }) => <datalist id="tree-colours">{[..
 
 // Every kind there is, to search and choose from.
 export function TreeGrid({ picked, onPick, lookOf, shot, scale, units }) {
-  const [q, setQ] = useState(''), term = q.trim().toLowerCase(), groups = TREE_GROUPS.map((g, i) => [g, Object.keys(TREES).filter((k) => TREES[k].group === i && (!term || `${TREES[k].name} ${TREES[k].also || ''} ${g}`.toLowerCase().includes(term)))]).filter(([, l]) => l.length);
+  const { shelf } = useModelShelf(), all = useMemo(() => shelveGroups(TREE_GROUPS.map((g, i) => [g, Object.keys(TREES).filter((k) => TREES[k].group === i)]), shelf, treeId), [shelf]);
+  const [q, setQ] = useState(''), term = q.trim().toLowerCase(), groups = all.map(([g, l]) => [g, l.filter((k) => !term || `${TREES[k].name} ${TREES[k].also || ''} ${g}`.toLowerCase().includes(term))]).filter(([, l]) => l.length);
   return (
         <>
           <label className="flex h-8 items-center gap-2 rounded-md border px-2" style={line}><Search className="h-3.5 w-3.5 shrink-0" style={muted} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search trees and bushes…" aria-label="Search trees and bushes" className="w-full bg-transparent outline-none" /></label>

@@ -8,8 +8,19 @@ import { base44 } from '@/api/base44Client';
 const cache = new Map();
 const plain = () => new THREE.MeshStandardMaterial({ color: '#b8aa98', roughness: 0.7 });
 
+// A VRM avatar says itself which of its bones is which → { ourId: node }
+const VRM = { hips: 'pelvis', neck: 'neck', head: 'head', UpperArm: 'upperArm', LowerArm: 'lowerArm', Hand: 'hand', UpperLeg: 'upperLeg', LowerLeg: 'lowerLeg', Foot: 'foot', Toes: 'toe' };
+function humanBones(json) {
+  const now = json?.extensions?.VRMC_vrm?.humanoid?.humanBones, old = json?.extensions?.VRM?.humanoid?.humanBones, list = now ? Object.entries(now).map(([bone, v]) => [bone, v.node]) : (old || []).map((v) => [v.bone, v.node]), out = {};
+  for (const [bone, node] of list) { const side = /^(left|right)/.exec(bone)?.[1], id = VRM[side ? bone.slice(side.length) : bone]; if (id && Number.isInteger(node)) out[side ? `${id}_${side === 'left' ? 'L' : 'R'}` : id] = node; } return out;
+}
+
 async function parse(format, url) {
-  if (format === 'glb' || format === 'gltf') return (await new GLTFLoader().loadAsync(url)).scene;
+  if (format === 'glb' || format === 'gltf') {
+    const file = await new GLTFLoader().loadAsync(url), human = humanBones(file.parser.json);
+    for (const [id, node] of Object.entries(human)) human[id] = (await file.parser.getDependency('node', node))?.name;
+    file.scene.userData.human = human; return file.scene;
+  }
   if (format === 'fbx') return new FBXLoader().loadAsync(url);
   if (format === 'obj') {
     const o = await new OBJLoader().loadAsync(url);

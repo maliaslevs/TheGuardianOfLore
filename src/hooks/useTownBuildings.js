@@ -1,4 +1,4 @@
-import wheelTurn, { turnBy } from '@/lib/wheelTurn';
+import wheelTurn, { turnBy, wheelOn } from '@/lib/wheelTurn';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSaver } from '@/lib/saveHub';
 import { TOWN_M } from '@/lib/landscape/settlement';
@@ -22,7 +22,7 @@ export default function useTownBuildings({ W, H, pins, maps, houses, onChange, o
   const saved = useOwnVersion(), mapId = place?.id, byId = useMemo(() => new Map(maps.map((m) => [m.id, m])), [maps]);
   const list = useMemo(() => pins.map((pin) => { const map = standsOn(pin, byId); return map && placeKind(map) === 'floorplan' ? { pin, map } : null; }).filter(Boolean), [pins, byId, saved]);
   const [house, setHouseRaw] = useState(null), [plan, setPlan] = useState(null), [way, setWay] = useState(() => ({ ...HOUSE_WAY, ...read() })), [chosen, setChosen] = useState(null);
-  const over = useRef(new Map()), drag = useRef(null), at = useRef(null), next = useRef(null), waiting = useRef(null), turning = useRef(null), planTurn = useRef(0); turning.current ||= wheelTurn(); // over: how something looks while it is being changed
+  const over = useRef(new Map()), drag = useRef(null), at = useRef(null), next = useRef(null), waiting = useRef(null), turning = useRef(null), planTurn = useRef(0); turning.current ||= wheelTurn(); const onOne = useRef(null); onOne.current ||= wheelOn(); // over: how something looks while it is being changed
   const past = useRef({ list: [], at: 0 }), ids = useRef(new Map()), [, tick] = useState(0), told = () => tick((n) => n + 1);
   const now = (pin) => ({ ...pin, ...over.current.get(pin.id) }), real = (id) => { let k = id; while (ids.current.has(k)) k = ids.current.get(k); return k; };
   const setHouse = (k) => { setPlan(null); setChosen(null); setHouseRaw(k); next.current = k && nextLook(k, way); render(); };
@@ -60,9 +60,11 @@ export default function useTownBuildings({ W, H, pins, maps, houses, onChange, o
     at.current = [x, y]; const d = drag.current; if (d) { if (!d.moved && Math.hypot(x - d.x, y - d.y) < 3) return; d.moved = true; const [a, b] = spot(x + d.dx, y + d.dy); over.current.set(d.pin.id, { ...over.current.get(d.pin.id), x: a, y: b }); }
     if (d || placing) render();
   };
-  // the wheel turns the building you are dragging, or the one about to be put down → true when it did
-  const wheel = (e) => {
-    const d = drag.current; if (!active || (!d && !placing)) return false; const by = turning.current(e); if (!by) return true;
+  // the wheel turns the building you are dragging, the one about to be put down, or the chosen one with the pointer (x, y) on it → true when it did
+  const wheel = (e, x, y) => {
+    const d = drag.current; if (!active) return false;
+    if (!d && !placing) { if (!one || one.pin.id.startsWith('tmp-') || !onOne.current(e, () => hitAt(x, y)?.pin.id === chosen)) return false; const by = turning.current(e); if (by) setLook({ turn: turnBy(parseLook(waiting.current?.after.id === chosen ? waiting.current.after.building_look : one.pin.building_look).turn, by) }); return true; }
+    const by = turning.current(e); if (!by) return true;
     if (d) { const p = now(d.pin); d.moved = d.spun = true; over.current.set(d.pin.id, { ...over.current.get(d.pin.id), x: p.x, y: p.y, building_look: JSON.stringify(tidy({ ...parseLook(p.building_look), turn: turnBy(parseLook(p.building_look).turn, by) })) }); } else if (house) next.current = { ...next.current, turn: turnBy(next.current?.turn, by) }; else planTurn.current = turnBy(planTurn.current, by);
     render(); return true;
   };

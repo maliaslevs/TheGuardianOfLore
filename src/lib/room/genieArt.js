@@ -1,3 +1,4 @@
+import { feel } from '@/lib/grain/feel';
 import { hasBold } from '@/lib/fonts';
 import { seeded } from './builder';
 import { texture } from './officeArt';
@@ -15,14 +16,14 @@ export function starTiles(seed = 4, n = 4, deep = 1) {
   const N = 1024, c = canvas(N, N), x = c.getContext('2d'), r = seeded(seed), g = N / n; x.fillStyle = '#b9b4ab'; x.fillRect(0, 0, N, N);
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const X = i * g, Y = j * g, v = 214 + ((i % n) * 31 + (j % n) * 17) % 34; x.fillStyle = `rgb(${v},${v},${v})`; star(x, X, Y, g * 0.53, 8, 0.7654, 0); x.fill(); x.lineWidth = 5 * deep; x.strokeStyle = 'rgba(30,20,10,.5)'; x.stroke(); star(x, X, Y, g * 0.33, 8, 0.7654, TAU / 16); x.lineWidth = 4 * deep; x.stroke(); x.fillStyle = 'rgba(70,50,30,.32)'; x.fill(); star(x, X, Y, g * 0.17, 8, 0.45); x.fillStyle = '#fff'; x.fill(); }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const X = (i + 0.5) * g, Y = (j + 0.5) * g; x.strokeStyle = 'rgba(30,20,10,.4)'; x.lineWidth = 4 * deep; star(x, X, Y, g * 0.17, 4, 0.5); x.stroke(); x.fillStyle = 'rgba(255,255,255,.5)'; x.fill(); }
-  for (let i = 0; i < 16000; i++) { const v = r() < 0.5 ? 255 : 50; x.fillStyle = `rgba(${v},${v},${v},.05)`; x.fillRect(r() * N, r() * N, 1 + r() * 4, 1 + r() * 3); } return texture(c, true);
+  for (let i = 0; i < 16000; i++) { const v = r() < 0.5 ? 255 : 50; x.fillStyle = `rgba(${v},${v},${v},.05)`; x.fillRect(r() * N, r() * N, 1 + r() * 4, 1 + r() * 3); } return feel(texture(c, true), 'clay');
 }
 // Cloth woven with teardrops and small flowers, pale. Repeats.
 export function brocade(seed = 6) {
   const N = 512, c = canvas(N, N), x = c.getContext('2d'), r = seeded(seed); x.fillStyle = '#c6c6c6'; x.fillRect(0, 0, N, N); x.lineCap = 'round';
   const drop = (cx, cy, k, s) => { x.save(); x.translate(cx, cy); x.scale(k * s, k); x.fillStyle = 'rgba(255,255,255,.82)'; x.strokeStyle = 'rgba(60,60,60,.45)'; x.lineWidth = 3; x.beginPath(); x.moveTo(20, -78); x.bezierCurveTo(-10, -52, 56, -4, 36, 38); x.bezierCurveTo(18, 74, -40, 62, -42, 18); x.bezierCurveTo(-44, -22, 2, -34, 0, -62); x.quadraticCurveTo(4, -78, 20, -78); x.fill(); x.stroke(); x.fillStyle = 'rgba(80,80,80,.4)'; x.beginPath(); x.ellipse(-2, 18, 20, 25, 0.3, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; x.beginPath(); x.arc(-2 + Math.cos(a) * 10, 18 + Math.sin(a) * 12, 4, 0, TAU); x.fill(); } x.restore(); };
   for (const [a, b, s] of [[0.25, 0.27, 1], [0.75, 0.77, -1]]) drop(a * N, b * N, 1.2, s); for (const [a, b] of [[0.75, 0.25], [0.25, 0.75]]) { x.save(); x.translate(a * N, b * N); for (let i = 0; i < 8; i++) { x.rotate(TAU / 8); x.fillStyle = i % 2 ? 'rgba(255,255,255,.8)' : 'rgba(80,80,80,.35)'; x.beginPath(); x.ellipse(0, -30, 9, 22, 0, 0, TAU); x.fill(); } x.fillStyle = '#fff'; x.beginPath(); x.arc(0, 0, 10, 0, TAU); x.fill(); x.restore(); }
-  for (let y = 0; y < N; y += 3) { x.fillStyle = `rgba(0,0,0,${0.04 + r() * 0.07})`; x.fillRect(0, y, N, 1); } for (let i = 0; i < N; i += 3) { x.fillStyle = `rgba(255,255,255,${r() * 0.09})`; x.fillRect(i, 0, 1, N); } return texture(c, true);
+  for (let y = 0; y < N; y += 3) { x.fillStyle = `rgba(0,0,0,${0.04 + r() * 0.07})`; x.fillRect(0, y, N, 1); } for (let i = 0; i < N; i += 3) { x.fillStyle = `rgba(255,255,255,${r() * 0.09})`; x.fillRect(i, 0, 1, N); } return feel(texture(c, true), 'cloth');
 }
 // The great cloth stretched over the ceiling: a sun of petals within borders.
 export function paintCanopy(c, d) {

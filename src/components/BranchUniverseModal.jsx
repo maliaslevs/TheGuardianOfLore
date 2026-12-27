@@ -29,7 +29,7 @@ export default function BranchUniverseModal({ sourceUniverse, universe, onClose,
       if (onBranched) onBranched(created);
     } catch (e) {
       console.error(e);
-      setError('Branching failed. Please try again.');
+      setError(e?.message || 'Branching failed. Please try again.');
     }
     setBranching(false);
   };

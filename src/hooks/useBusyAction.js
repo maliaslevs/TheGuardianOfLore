@@ -8,7 +8,9 @@ export default function useBusyAction() {
     setBusy(key);
     try {
       const result = await fn();
-      if (successMsg) toast({ title: typeof successMsg === 'function' ? successMsg(result) : successMsg });
+      // a message, or { title, description }; nothing when there is nothing to say
+      const say = typeof successMsg === 'function' ? successMsg(result) : successMsg;
+      if (say) toast(typeof say === 'string' ? { title: say } : say);
     } catch (err) {
       toast({ title: 'Something went wrong', description: err.message, variant: 'destructive' });
     }

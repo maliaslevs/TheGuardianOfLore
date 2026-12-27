@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { groundColour, repaint, rockOf, soft } from './land';
+import { LIFT, warpUp } from './landHeight';
+import { lakeTone } from './lakes';
 import { TREE, TREE_KM, closeUp } from './closeUp';
 import { parseLook } from './planBuilding';
 import { loadShapes } from './realShapes';
@@ -11,12 +13,14 @@ import { hangSteps, hangingRock, skySteps } from './underside';
 import { islandShadowTexture } from '@/lib/relief3d';
 
 export const TABLE_WIDTH = 40;
-const LIFT = 4.6, DEEP = 0.9;
+const DEEP = 0.9;
 const pause = () => new Promise((r) => setTimeout(r, 0));
 export const readPoints = (v) => { let p = v; if (typeof p === 'string') { try { p = JSON.parse(p); } catch { p = []; } } return (Array.isArray(p) ? p : []).map((q) => (Array.isArray(q) ? q : [q.x, q.y])).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y)); };
 
 // A map as a model on a table: relief, sea, trees, settlements, roads and borders.
-export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, pins = [], maps = [], roads = [], trades = [], territories = [], borders = {}, kmPerUnit = 1, worldPins = [], alive = () => true }) {
+// open: for a planet that is explored as a whole (see world3d/planet): the sea past the land is drawn there, nothing is cut off at the edge of the map,
+//   and it is built a little at a time, so that one can fly on meanwhile. { flat(d): how flat it lies (see closeUp), sea(x, z, k): the colour of the sea there, k: how shallow }
+export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, pins = [], maps = [], roads = [], trades = [], territories = [], borders = {}, kmPerUnit = 1, worldPins = [], alive = () => true, open = null }) {
   await loadShapes(); if (!alive()) return null; // (what stands in the open is drawn as it is)
   const { cols, rows } = land, W = TABLE_WIDTH, D = W * (rows / cols), floating = floatHeight > 0;
   const group = new THREE.Group(), layers = { trees: new THREE.Group(), rivers: new THREE.Group(), trade: new THREE.Group(), roads: new THREE.Group(), borders: new THREE.Group(), places: new THREE.Group() };
@@ -24,7 +28,8 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
   const toCell = (x, z) => [(x / W + 0.5) * (cols - 1), (z / D + 0.5) * (rows - 1)];
   // (heights in table units)
   const shore = (v) => { const k = Math.min(1, v / 0.03); return k * k * (3 - 2 * k); };
-  const lift = (up, gx, gy, crag = up > 0 ? land.crag(gx, gy) : 0) => (up <= 0 ? Math.max(-0.5, up * 0.9 - 0.04 * shore(-up)) : (up ** 1.12 + (Math.max(0, up - 0.16) * (soft(gx * 0.55, gy * 0.55) - 0.42) * 0.5 + up * (soft(gx * 1.6, gy * 1.6) - 0.5) * 0.035) * crag) * LIFT * exaggeration + 0.02 * shore(up));
+  const crags = (ground, gx, gy, crag) => (ground > 0 ? land.rugged(ground, gx, gy, crag) : 0); // (what was shaped finer than the land's grid leaves its crags where they are)
+  const lift = (up, gx, gy, crag = up > 0 ? land.crag(gx, gy) : 0) => (up <= 0 ? Math.max(-0.5, up * 0.9 - 0.04 * shore(-up)) : warpUp(up, crag && crags(up - land.finer(gx, gy), gx, gy, crag)) * LIFT * exaggeration + 0.02 * shore(up));
   const bare = (x, z) => { const [gx, gy] = toCell(x, z); return lift(land.up(gx, gy), gx, gy); };
   const onTable = (px, py) => { const [gx, gy] = land.cell(px, py); return { x: (gx / (cols - 1) - 0.5) * W, z: (gy / (rows - 1) - 0.5) * D }; };
   // places stand on levelled ground
@@ -37,7 +42,9 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
     const t = townEdge(v.sub), k0 = (TOWN_M * size) / (kmPerTable * 1000); if (t) return v.inside.kids.flatMap((k) => { const dx = (k.x - t.at[0]) * k0, dz = (k.y - t.at[1]) * k0; return pad(k.map, k.look, x + dx * Math.cos(a) - dz * Math.sin(a), z + dx * Math.sin(a) + dz * Math.cos(a), k.inside); }); // (inside a border the land keeps its shape; only the buildings are levelled)
     return [...pad(v.sub, q.building_look, x, z, v.inside), ...(v.kind === 'kingdom' ? v.inside.kids.flatMap((k) => { const dx = k.d[0] * unit * size, dz = k.d[1] * unit * size; return pad(k.map, k.look, x + dx * Math.cos(a) - dz * Math.sin(a), z + dx * Math.sin(a) + dz * Math.cos(a), k.inside); }) : [])];
   });
-  const heightAt = (x, z) => { let y = bare(x, z); if (y > 0) for (const q of pads) { const d = Math.hypot(x - q.x, z - q.z) / q.r; if (d < 2) { const k = d < 1 ? 1 : 1 - (d - 1) * (d - 1) * (3 - 2 * (d - 1)); y += (q.y - y) * k; } } return y; };
+  const lakeOver = (gx, gy) => { const l = land.lake(gx, gy); return l && lift(land.up(gx, gy), gx, gy) + land.roughAt(gx, gy, 2) * LIFT * exaggeration < l.at * LIFT * exaggeration + 0.02 ? l : null; }; // the lake whose water covers this
+  const heightAt = (x, z) => { const y = dry(x, z), l = y > 0 && land.lake(...toCell(x, z)); return l ? Math.max(y, l.at * LIFT * exaggeration + 0.02) : y; };
+  const dry = (x, z) => { let y = bare(x, z); if (y > 0) for (const q of pads) { const d = Math.hypot(x - q.x, z - q.z) / q.r; if (d < 2) { const k = d < 1 ? 1 : 1 - (d - 1) * (d - 1) * (3 - 2 * (d - 1)); y += (q.y - y) * k; } } return y; };
   const onMap = (mx, my) => { const [gx, gy] = land.cell(mx, my), x = (gx / (cols - 1) - 0.5) * W, z = (gy / (rows - 1) - 0.5) * D; return new THREE.Vector3(x, Math.max(0, heightAt(x, z)), z); };
 
   let round = null; if (floating) { const steps = skySteps(land); let q = steps.next(); while (!q.done) q = steps.next(); round = q.value; }
@@ -45,16 +52,18 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
 
   // the land
   const SX = 460, SY = Math.round(SX * (rows / cols)), geo = new THREE.PlaneGeometry(W, D, SX, SY); geo.rotateX(-Math.PI / 2);
-  const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, groundAt(p.getX(i), p.getZ(i)));
+  let since = performance.now(); const rest = async () => { if (open && performance.now() - since > 7) { await pause(); since = performance.now(); } return alive(); };
+  const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { p.setY(i, groundAt(p.getX(i), p.getZ(i))); if (open && i % 400 === 399 && !(await rest())) return null; }
   geo.computeVertexNormals(); geo.computeBoundingSphere(); geo.boundingSphere.radius += 8; await pause(); if (!alive()) return null;
   const TW = 1280, TH = Math.round(TW * (rows / cols)), c = document.createElement('canvas'), sc = document.createElement('canvas'); c.width = sc.width = TW; c.height = sc.height = TH;
   const ctx = c.getContext('2d'), img = ctx.createImageData(TW, TH), sctx = sc.getContext('2d'), sea = sctx.createImageData(TW, TH), step = (cols - 1) / TW;
   const landDot = (x, y, d, i) => {
     const gx = (x / (TW - 1)) * (cols - 1), gy = (y / (TH - 1)) * (rows - 1), up = land.up(gx, gy); d[i + 3] = 255; if (floating && up <= 0) { if (sky(gx, gy)) d[i + 3] = 0; else seaDot(x, y, d, i); return; } if (up <= -0.08) { d[i] = 112; d[i + 1] = 104; d[i + 2] = 94; return; } // rock, for cliffs that plunge into deep water
+    const lake = up > 0 && lakeOver(gx, gy); if (lake) { const k = lakeTone(lake, land.seen(gx, gy, 2) - lake.at); d[i] = 34 + k * 88; d[i + 1] = 72 + k * 86; d[i + 2] = 108 + k * 56; return; }
     const [r, g, b] = groundColour(land, gx, gy, 0, 0, up, step); d[i] = r; d[i + 1] = g; d[i + 2] = b; // (bare rock is added as it is drawn, by how steep the ground looks from there: see closeUp)
   };
   const rockDot = (x, y, d, i) => { // steepness, how steep it must be for rock, how much then
-    const gx = (x / (TW - 1)) * (cols - 1), gy = (y / (TH - 1)) * (rows - 1), up = land.up(gx, gy); d[i + 3] = 255; if (up <= -0.08) { d[i] = d[i + 1] = d[i + 2] = 0; return; }
+    const gx = (x / (TW - 1)) * (cols - 1), gy = (y / (TH - 1)) * (rows - 1), up = land.up(gx, gy); d[i + 3] = 255; if (up <= -0.08 || (up > 0 && lakeOver(gx, gy))) { d[i] = d[i + 1] = d[i + 2] = 0; return; }
     const slope = Math.hypot(land.up(gx + step * 2, gy) - up, land.up(gx, gy + step * 2) - up) * LIFT * (TW / (W * 2)) * 0.9, [from, much] = rockOf(land, gx, gy, up); d[i] = Math.min(1, slope / 6) ** 0.5 * 255; d[i + 1] = from * 160; d[i + 2] = much * 255;
   };
   const rc = document.createElement('canvas'); rc.width = TW; rc.height = TH; const rctx = rc.getContext('2d'), rock = rctx.createImageData(TW, TH);
@@ -64,8 +73,8 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
     d[i] = 34 + cloud + k * 92 + foam * 90; d[i + 1] = 72 + cloud + k * 88 + foam * 70; d[i + 2] = 108 + cloud + k * 56 + foam * 50; d[i + 3] = 255;
   };
   for (let y = 0; y < TH; y++) {
-    if (y % 80 === 79) { await pause(); if (!alive()) return null; }
-    for (let x = 0; x < TW; x++) { const i = (y * TW + x) * 4; landDot(x, y, img.data, i); rockDot(x, y, rock.data, i); seaDot(x, y, sea.data, i); }
+    if (open ? !(await rest()) : y % 80 === 79) { if (open) return null; await pause(); if (!alive()) return null; }
+    for (let x = 0; x < TW; x++) { const i = (y * TW + x) * 4; landDot(x, y, img.data, i); rockDot(x, y, rock.data, i); if (!open || floating) seaDot(x, y, sea.data, i); }
   }
   rctx.putImageData(rock, 0, 0); const rockMap = new THREE.CanvasTexture(rc); ctx.putImageData(img, 0, 0); sctx.putImageData(sea, 0, 0);
   const tex = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
@@ -75,8 +84,8 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
   let water = null, under = null, shade = null;
   if (floating) {
     under = hangingRock(land, { W, D, lift, sky, most: floatHeight * 0.85 }); group.add(under);
-    shade = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ map: islandShadowTexture(land.terrain), color: 0, transparent: true, opacity: 0.5, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.position.y = -floatHeight + 0.02; group.add(shade);
-  } else {
+    shade = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ map: islandShadowTexture(land.terrain), color: 0, transparent: true, opacity: 0.5, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.position.y = -floatHeight + 0.02; if (!open) group.add(shade);
+  } else if (!open) {
     water = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ map: tex(sc), roughness: 0.55, metalness: 0.05 })); water.rotation.x = -Math.PI / 2; water.receiveShadow = true; group.add(water);
     // the cut edge of the model
     const v = [], idx = [], edge = [];
@@ -132,7 +141,7 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
     return () => { for (const q of [p, nor, ...moved]) q.needsUpdate = true; };
   }
 
-  const near = closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend, sky, under, round: floating && {
+  const near = closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend, sky, under, open, round: floating && {
     // the outline may have changed: where the sky is now; what turned from lake to sky, or back, is drawn again too
     *sky(r) {
       const was = round.wide, next = yield* skySteps(land); let x0 = cols, x1 = -1, y0 = rows, y1 = -1;
@@ -148,10 +157,10 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
 
   // The land was shaped or painted between these grid cells: bring what is drawn there up to date.
   // `live`: a brush is still at work, so sketch it; the rest is drawn once it is lifted.
-  const touch = ({ x0, y0, x1, y1 }, { shape = false, live = false, trees = false, caved = false } = {}) => {
+  const touch = ({ x0, y0, x1, y1 }, { shape = false, live = false, trees = false, caved = false, fine = false } = {}) => { // fine: only what is finer than the land's grid
     const r = { x0: (x0 / (cols - 1) - 0.5) * W, z0: (y0 / (rows - 1) - 0.5) * D, x1: (x1 / (cols - 1) - 0.5) * W, z1: (y1 / (rows - 1) - 0.5) * D };
     if (caved) { near.carve(r, live); return; }
-    if (shape && !live) { land.reshore(); const far = ((land.beachWide + 2) / (cols - 1)) * W; r.x0 -= far; r.z0 -= far; r.x1 += far; r.z1 += far; } // the beach moves with the shore
+    if (shape && !live && !fine) { land.reshore(); const far = ((land.beachWide + 2) / (cols - 1)) * W; r.x0 -= far; r.z0 -= far; r.x1 += far; r.z1 += far; } // the beach moves with the shore
     if (shape) {
       for (const q of pads) { if (q.x < r.x0 - q.r * 2 || q.x > r.x1 + q.r * 2 || q.z < r.z0 - q.r * 2 || q.z > r.z1 + q.r * 2) continue; q.y = Math.max(0.0012, bare(q.x, q.z)); q.ys = null; r.x0 = Math.min(r.x0, q.x - q.r * 2); r.x1 = Math.max(r.x1, q.x + q.r * 2); r.z0 = Math.min(r.z0, q.z - q.r * 2); r.z1 = Math.max(r.z1, q.z + q.r * 2); }
     }

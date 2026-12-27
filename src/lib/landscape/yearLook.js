@@ -138,9 +138,9 @@ if (yearB.w > .001) { float up = smoothstep(.22, .55, yrUp); diffuseColor.rgb = 
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (yearNight > .01 && distance(vColor.rgb, vec3(${PANE})) < .006 && fract(sin(dot(floor(vSpotY.xz * .25), vec2(12.9898, 78.233))) * 43758.5453) > .25) totalEmissiveRadiance += vec3(1., .56, .2) * 1.15 * yearNight;`);
     }),
-    // the ground of the view from a window, or of a yard and what stands about it · bare: nothing green grows there · fine: seen from close by
-    ground: (m, { bare = false, fine = false } = {}) => chain(m, `yearground${bare ? 0 : 1}${fine ? 1 : 0}`, (s) => {
-      wear(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vYrAt; varying float vYrUp;').replace('#include <project_vertex>', '#include <project_vertex>\nvYrAt = (modelMatrix * vec4(position, 1.)).xz; vYrUp = normalize(mat3(modelMatrix) * normal).y;');
+    // the ground of the view from a window, or of a yard and what stands about it · bare: nothing green grows there · fine: seen from close by · goes: it goes by, as from a train
+    ground: (m, { bare = false, fine = false, goes = false } = {}) => chain(m, `yearground${bare ? 0 : 1}${fine ? 1 : 0}${goes ? 1 : 0}`, (s) => {
+      wear(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vYrAt; varying float vYrUp;').replace('#include <project_vertex>', `#include <project_vertex>\nvYrAt = ${goes ? 'position' : '(modelMatrix * vec4(position, 1.))'}.xz; vYrUp = normalize(mat3(modelMatrix) * normal).y;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vYrAt; varying float vYrUp;\n${GROUND_PARS}\n${NOISE}`)
         .replace('#include <color_fragment>', `#include <color_fragment>\nif (yearB.w > .001) diffuseColor.rgb = yearGround(diffuseColor.rgb, clamp(vYrUp, 0., 1.), ${bare ? '1.' : '0.'}, yearHere(vYrAt), ${fine ? 'yrSoft(vYrAt * .7) * .55 + yrSoft(vYrAt * 2.9) * .45' : 'yrSoft(vYrAt * .11) * .65 + yrSoft(vYrAt * .43) * .35'});`);
     }),
@@ -159,8 +159,8 @@ if (yearB.w > .001) { vec3 c = diffuseColor.rgb; vec2 land = yearHere(vYrAt); fl
   ${falls ? 'vec3 gold = mix(mix(vec3(.62, .34, .04), vec3(.58, .19, .03), smoothstep(.3, .5, h)), vec3(.42, .075, .028), smoothstep(.55, .75, h)); c = mix(c, gold * sh, smoothstep(n * .5, n * .5 + .5, yearA.y * g) * .93); c = mix(c, vec3(.2, .12, .055) * sh, yearA.z * g * .92);' : low ? 'c = mix(c, vec3(.4, .3, .13) * sh, max(yearA.z * .75, yearA.y * .45) * g * .85);' : ''}
   c = mix(c, vec3(.19, .18, .175), yearB.z * (.35 + .5 * top)); diffuseColor.rgb = mix(c, vec3(.82, .86, .93), yearLies(land.g) * top * smoothstep(.1, .5, n + top * .4) * .92); }`);
     }),
-    // glass that is lit from within shines out at night
-    glass: (m) => chain(m, 'yearglass', (s) => { wear(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float yearNight;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1. + yearNight * 1.9;'); }),
+    // glass that is lit from within shines out at night · dark: and by day not at all
+    glass: (m, dark = false) => chain(m, `yearglass${dark ? 1 : 0}`, (s) => { wear(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float yearNight;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${dark ? '.03 + yearNight * 2.9' : '1. + yearNight * 1.9'};`); }),
     get solidShade() { return (bakedShade ||= shade('baked')); },
     dispose() { chart?.tex.dispose(); blank.dispose(); bakedShade?.dispose(); },
   };

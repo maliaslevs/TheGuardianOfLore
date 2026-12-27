@@ -10,8 +10,8 @@ const SHARED = ['CharacterAsset', 'LoreCategory', 'ResourceCategory', 'RecipeTem
 // Left out on purpose: MapPart and DocumentPart (pieces of large maps and documents, which are
 // saved whole here), RestoredRecords, User and AppSetting. (A new entity belongs in one of these lists.)
 export const TYPES = ['Universe', ...UNIVERSE_PARTS.map(([t]) => t), ...SHARED];
-const EVERYONES = ['GalaxyTemplate', 'MapTemplate', 'SpaceTemplate', 'WorldTemplate']; // the server also shows other people's
-const BY_PLANET = ['MapLabel', 'Road', 'TradeRoute']; // …or doesn't say whose they are, so they are asked for by planet
+const EVERYONES = ['GalaxyTemplate', 'MapTemplate', 'SpaceTemplate', 'WorldTemplate']; // until 27 December 2026 the server also showed other people's…
+const BY_PLANET = ['MapLabel', 'Road', 'TradeRoute']; // …and these too, so they are asked for by planet
 const PAGE = { WorldMap: 40, SavedHouse: 40, Document: 60, MapTemplate: 60, GalaxyTemplate: 60, LoreEntry: 250 }; // the ones with long texts, fewer at a time
 export const LONG = ['body', 'sheet_data', 'text_content', 'annotations']; // a document's texts
 
@@ -36,7 +36,7 @@ export async function steady(fn, reading = false) {
 }
 export async function pool(list, width, fn) { const queue = [...list]; await Promise.all(Array.from({ length: width }, async () => { while (queue.length) await fn(queue.shift()); })); }
 
-const readAll = async (type, query, onPage) => {
+export const readAll = async (type, query, onPage) => {
   const out = new Map(); let cursor = null;
   do {
     const page = await steady(() => base44.entities[type].filter(query, { limit: PAGE[type] || 500, ...(cursor ? { cursor } : {}) }), true);

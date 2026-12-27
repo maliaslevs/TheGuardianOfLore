@@ -160,8 +160,6 @@ export const OUTSIDE = [['land', 'The land'], ['sea', 'The open sea'], ['space',
 export const outsideOf = (d, scope) => (OUTSIDE.some(([v]) => v === d.out) ? d.out : d.theme === 'sea' ? 'sea' : WORLD_DESIGNS[d.theme]?.out ? WORLD_DESIGNS[d.theme].out : d.theme === 'ship' || scope === 'universe' ? 'space' : 'land');
 // These belong to the planet or universe, whichever room it has.
 const SHARED = ['view', 'window_world', 'table_system', 'annex', 'inside'];
-// What a ready-made look leaves alone.
-export const keptByPresets = (d) => Object.fromEntries(Object.entries(d).filter(([k]) => [...SHARED, 'theme', 'others', 'decor', 'inside_look', 'out', 'sway', 'folded', 'tall', 'wide', 'deep', 'daylight', 'skin', ...(d.theme === 'ship' ? ['time', 'font_title', 'font_text', 'font_size'] : [])].includes(k) || k.startsWith('banner')));
 const parse = (value, usual) => { let v = value; if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } } v = v && typeof v === 'object' ? v : {}; const theme = themeOf(v, usual); return { ...THEMES[theme], ...v, theme }; };
 export const parseOffice = (value) => parse(value, 'office'); // World.room_design
 export const parseDesign = (value) => parse(value, 'ship'); // Universe.room_design

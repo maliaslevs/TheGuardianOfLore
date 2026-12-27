@@ -54,7 +54,9 @@
   ],
   "rls": {
     "create": true,
-    "read": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
     "update": {
       "created_by": "{{user.email}}"
     },

@@ -1,3 +1,4 @@
+import { feel } from '@/lib/grain/feel';
 import { hasBold } from '@/lib/fonts';
 import { seeded } from './builder';
 import { texture } from './officeArt';
@@ -13,7 +14,7 @@ export function mossyPaving(seed = 5, moss = 1) {
   const N = 1024, c = canvas(N, N), x = c.getContext('2d'), r = seeded(seed), rows = [0, 0.27, 0.5, 0.76, 1]; x.fillStyle = moss ? '#5f6b46' : '#8a8578'; x.fillRect(0, 0, N, N);
   for (let j = 0; j < 4; j++) { const y = rows[j] * N, h = (rows[j + 1] - rows[j]) * N, cuts = [0, 0.28 + r() * 0.12, 0.6 + r() * 0.12, 1], off = (j % 2) * 0.17 * N; for (let i = 0; i < 3; i++) { const w = (cuts[i + 1] - cuts[i]) * N, v = 186 + r() * 58, X = cuts[i] * N + off; for (const wrap of [0, -N]) { x.fillStyle = `rgb(${v},${v - 3},${v - 9})`; x.beginPath(); x.roundRect(X + wrap + 6, y + 6, w - 12, h - 12, 14); x.fill(); x.strokeStyle = 'rgba(255,255,255,.28)'; x.lineWidth = 3; x.stroke(); } } }
   for (let i = 0; i < 24000; i++) { const v = r() < 0.5 ? 255 : 60; x.fillStyle = `rgba(${v},${v},${v},.06)`; x.fillRect(r() * N, r() * N, 1 + r() * 5, 1 + r() * 4); }
-  for (let i = 0; i < 900 * moss; i++) { const j = Math.floor(r() * 4), edge = r() < 0.6, px = r() * N, py = edge ? rows[j] * N + (r() - 0.5) * 46 : r() * N, s = 3 + r() * (edge ? 15 : 9); x.fillStyle = `rgba(${84 + r() * 40},${104 + r() * 46},${50 + r() * 22},${0.16 + r() * 0.4})`; x.beginPath(); x.arc(px, (py + N) % N, s, 0, TAU); x.fill(); } return texture(c, true);
+  for (let i = 0; i < 900 * moss; i++) { const j = Math.floor(r() * 4), edge = r() < 0.6, px = r() * N, py = edge ? rows[j] * N + (r() - 0.5) * 46 : r() * N, s = 3 + r() * (edge ? 15 : 9); x.fillStyle = `rgba(${84 + r() * 40},${104 + r() * 46},${50 + r() * 22},${0.16 + r() * 0.4})`; x.beginPath(); x.arc(px, (py + N) % N, s, 0, TAU); x.fill(); } return feel(texture(c, true), 'stone');
 }
 const LEAD = '#1c2420';
 const glazed = (x, col, path, a = 0.8) => { x.beginPath(); path(); x.closePath(); x.globalAlpha = a; x.fillStyle = col; x.fill(); x.globalAlpha = 1; x.strokeStyle = LEAD; x.stroke(); };

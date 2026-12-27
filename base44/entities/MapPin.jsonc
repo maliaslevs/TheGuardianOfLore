@@ -89,6 +89,14 @@
     "until_era_id": {
       "type": "string",
       "title": "Era from which the place no longer exists"
+    },
+    "founded_date": {
+      "type": "string",
+      "title": "Founding date (year-month-day@Era), when no place card holds it"
+    },
+    "fall_date": {
+      "type": "string",
+      "title": "Fall date (year-month-day@Era), when no place card holds it"
     }
   },
   "required": [

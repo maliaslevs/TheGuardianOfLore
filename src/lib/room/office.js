@@ -5,6 +5,7 @@ import { createFurniture, createStations, hitsOf, placesOf } from './furniture';
 import { createShelf } from './shelf';
 import { bodyCanvas, canvasTexture } from './space';
 import { drawClock, drawLaptop, drawName, drawPapers, drawPinboard, drawPlate, drawSign, drawPrint, marbleStone, patternedRug, sheet, weave, woodGrain } from './officeArt';
+import { windowGlass } from '@/lib/grain/glass';
 
 // A planet's office, built from code. Metres; the windows are towards −z.
 //   study: walnut shelves, an arched window, leather and brass
@@ -20,7 +21,7 @@ export function createOffice({ look = 'study', width = 8, depth = 8 } = {}) {
   const mats = {
     wall: std({ map: weave(2), roughness: 0.92 }), trim: std({ roughness: 0.6 }), wood: std({ map: lux ? null : wood, roughness: 0.42 }), top: std({ map: wood, roughness: lux ? 0.12 : 0.35 }), floor: std({ map: floorTex, roughness: lux ? 0.12 : 0.38, metalness: lux ? 0.05 : 0 }),
     metal: std({ roughness: 0.26, metalness: 0.92 }), dark: std({ color: '#17161a', roughness: 0.42, metalness: 0.35 }), seat: std({ map: cloth, roughness: lux ? 0.55 : 0.48 }), fabric: std({ map: cloth, roughness: 0.95, side: THREE.DoubleSide }), pale: std({ map: cloth, color: '#efe8da', roughness: 0.95 }),
-    sheer: std({ color: '#fff', transparent: true, opacity: 0.32, roughness: 1, side: THREE.DoubleSide, depthWrite: false }), glass: new THREE.MeshBasicMaterial({ color: '#dff0ff', transparent: true, opacity: 0.04, depthWrite: false }),
+    sheer: std({ color: '#fff', transparent: true, opacity: 0.32, roughness: 1, side: THREE.DoubleSide, depthWrite: false }), glass: windowGlass(),
     led: new THREE.MeshBasicMaterial(), leaf: std({ color: '#4c7440', roughness: 0.75, side: THREE.DoubleSide }), pot: std({ roughness: 0.5 }), petal: std({ roughness: 0.8, side: THREE.DoubleSide }), page: std({ roughness: 0.9 }), gold: std({ color: '#e0b34c', roughness: 0.3, metalness: 0.9 }), leather: std({ roughness: 0.5 }),
   };
   const TILE = { wall: 1.6, floor: lux ? 1.5 : 1.6, wood: 1.3, top: 1.5, seat: 0.7, fabric: 0.7, pale: 0.7 };
@@ -83,7 +84,7 @@ export function createOffice({ look = 'study', width = 8, depth = 8 } = {}) {
     else if (i % 5 === 3) for (let k = 0; k < 3; k++) b.box(['leather', 'fabric', 'page'][k], 0.19 - k * 0.02, 0.032, 0.15 - k * 0.01, { p: [x, y + 0.017 + k * 0.034, z], r: [0, k * 0.2 - 0.15, 0] }, 0.004);
     else { b.box('metal', 0.02, 0.2, 0.15, { p: [x, y + 0.105, z], r: [0, 0, 0.12] }, 0.006); b.box('page', 0.022, 0.16, 0.11, { p: [x + 0.004, y + 0.105, z], r: [0, 0, 0.12] }, 0.003); }
   });
-  const bookMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std({ roughness: 0.62 }), books.length), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion();
+  const bookMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std({ roughness: 0.62, userData: { stuff: 'leather' } }), books.length), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion();
   books.forEach((k, i) => bookMesh.setMatrixAt(i, M4.compose(new THREE.Vector3(k.x, k.y, k.z), Q.setFromEuler(new THREE.Euler(k.tilt, 0, 0)), new THREE.Vector3(k.w, k.h, k.d)))); bookMesh.castShadow = bookMesh.receiveShadow = true; group.add(bookMesh);
   // ivy over the top shelf
   if (!lux) for (let v = 0; v < 5; v++) { let y = H - 0.36, z = S0 + bw * (0.2 + v * 0.42); const drop = 0.7 + rnd() * 1.1; while (y > H - 0.36 - drop) { b.add('leaf', new THREE.SphereGeometry(0.034, 6, 4), { p: [sx + 0.22 + rnd() * 0.05, y, z], s: [0.35, 1, 0.9], r: [rnd() * 6, rnd(), rnd() * 2] }); y -= 0.035; z += (rnd() - 0.45) * 0.045; } } kit.end();
@@ -133,7 +134,7 @@ export function createOffice({ look = 'study', width = 8, depth = 8 } = {}) {
   for (const s of [-1, 1]) b.box('page', 0.15, 0.016, 0.21, { p: [OX + s * 0.073, 0.482, OZ], r: [0, 0, s * 0.11] }, 0.004); b.box('leather', 0.31, 0.008, 0.225, { p: [OX, 0.469, OZ] }, 0.002);
 
   // rug
-  kit.start('rug', 'Rug', { put: 'flat' }); const rug = lux ? new THREE.Mesh(new THREE.CircleGeometry(1, 56), std({ map: shag, color: '#f2ece2', roughness: 1 })) : new THREE.Mesh(new THREE.PlaneGeometry(1, 1), std({ map: patternedRug(), roughness: 1 }));
+  kit.start('rug', 'Rug', { put: 'flat' }); const rug = lux ? new THREE.Mesh(new THREE.CircleGeometry(1, 56), std({ map: shag, color: '#f2ece2', roughness: 1 })) : new THREE.Mesh(new THREE.PlaneGeometry(1, 1), std({ map: patternedRug(), roughness: 1 })); rug.userData.tag = 'rug';
   if (lux) rug.material.map.repeat.set(4, 3); else rug.name = 'rug'; /* so that it can be coloured */ rug.scale.set(...(lux ? [Math.min(2.6, hw - 1), 1.75, 1] : [Math.min(4, width - 3), 2.9, 1])); rug.rotation.x = -Math.PI / 2; rug.position.set(0.35, 0.012, lux ? 0.9 : 0.85); group.add(rug); kit.end();
 
   // tall plants

@@ -7,7 +7,9 @@ import { valueNoise } from '@/lib/noise';
 // (`orig`), so going back over the same spot in one stroke doesn't dig twice;
 // a new stroke over it digs deeper.
 
-export const SHAPE_BRUSHES = ['canyon', 'valley', 'glacier', 'cliff', 'mesa', 'dunes', 'beach', 'fjord', 'lagoon', 'archipelago', 'lake'];
+export const SHAPE_BRUSHES = ['canyon', 'valley', 'glacier', 'cliff', 'mesa', 'dunes', 'beach', 'fjord', 'lagoon', 'archipelago', 'lake', 'tarn'];
+export const tarnDepth = (strength) => clamp(strength * 0.3, 0.01, 0.12), TARN_BANK = 5; // how deep it is dug, and how many times that high the bank may be
+export const TARN_REACH = 1.75; // how far the bank round a high lake runs, in brush radii
 // Water and coast (Phase 1E): Fjord, Lagoon, Archipelago and Lake.
 // Brushes that also paint a biome over what they make.
 export const SHAPE_BIOME = { glacier: 'glacier', dunes: 'dunes', beach: 'beach' }; // dunes: the Sand dunes biome (sand with ridges)
@@ -140,8 +142,8 @@ function cutCliff(heightmap, cols, rows, { seg, radius, seaLevel, orig, stroke, 
 //   orig      the heightmap as the stroke began (snapshotHeights)
 //   drop      how tall a cliff is, as a share of the highest peak (its `radius` only says how fine a turn counts)
 //   stroke    per-stroke state the brush keeps: { wind, top }
-export function sculptShape(heightmap, cols, rows, { tool, seg, radius, strength, seaLevel, orig, stroke, hardness = 0.35, drop = 0.1, seed = 'map' }) {
-  const wobble = (x, y, scale, amp) => (valueNoise(x * scale, y * scale, `${seed}-${tool}`) - 0.5) * amp;
+export function sculptShape(heightmap, cols, rows, { tool, seg, radius, strength, seaLevel, orig, stroke, hardness = 0.35, drop = 0.1, seed = 'map', top: most = 1, from: [ax, ay] = [0, 0] }) {
+  const wobble = (x, y, scale, amp) => (valueNoise((x + ax) * scale, (y + ay) * scale, `${seed}-${tool}`) - 0.5) * amp;
   const dryFloor = seaLevel + 0.012; // cuts stay above the sea (draw a river along them)
 
   if (tool === 'canyon' || tool === 'valley' || tool === 'glacier') {
@@ -172,7 +174,7 @@ export function sculptShape(heightmap, cols, rows, { tool, seg, radius, strength
       if (uu < 0.66) target = top;
       else if (uu < 0.78) target = top + (o - top) * smooth((uu - 0.66) / 0.12);
       else target = o + (top - o) * 0.12 * Math.max(0, 1 - (uu - 0.78) / 0.22);
-      if (target > heightmap[y][x]) heightmap[y][x] = Math.min(1, target);
+      if (target > heightmap[y][x]) heightmap[y][x] = Math.min(most, target);
     });
     return;
   }
@@ -217,7 +219,7 @@ export function sculptShape(heightmap, cols, rows, { tool, seg, radius, strength
       const o = orig[y][x];
       if (o >= seaLevel) return;
       let target = Math.max(o, shallow);
-      const inlet = valueNoise(x * 0.09, y * 0.09, `${seed}-inlet`) > 0.78;
+      const inlet = valueNoise((x + ax) * 0.09, (y + ay) * 0.09, `${seed}-inlet`) > 0.78;
       if (u < 0.16 && !inlet) target = bar - 0.004 * (u / 0.16);
       if (target > heightmap[y][x]) heightmap[y][x] = target;
     });
@@ -232,11 +234,25 @@ export function sculptShape(heightmap, cols, rows, { tool, seg, radius, strength
     eachNear(cols, rows, seg, radius, (x, y, u) => {
       const o = orig[y][x];
       if (o >= seaLevel) return;
-      const n = 0.65 * valueNoise(x * scale, y * scale, `${seed}-isles`) + 0.35 * valueNoise(x * scale * 2.3, y * scale * 2.3, `${seed}-isles2`);
+      const n = 0.65 * valueNoise((x + ax) * scale, (y + ay) * scale, `${seed}-isles`) + 0.35 * valueNoise((x + ax) * scale * 2.3, (y + ay) * scale * 2.3, `${seed}-isles2`);
       const t = threshold + u * u * 0.18; // fewer, smaller islands toward the edge
       if (n <= t) return;
       const target = seaLevel + 0.004 + (n - t) * 0.5;
-      if (target > heightmap[y][x]) heightmap[y][x] = Math.min(1, target);
+      if (target > heightmap[y][x]) heightmap[y][x] = Math.min(most, target);
+    });
+    return;
+  }
+
+  if (tool === 'tarn') {
+    // A lake where the ground is, high above the sea (`seaLevel` is how high its water stands): a basin is hollowed out,
+    // and on the low side a bank is thrown up round it, like the moraine a glacier leaves.
+    const deep = tarnDepth(strength), floor = seaLevel - deep, over = deep * (most > 1 ? 0.3 : 0.45), // (the land's own grid is smoothed, which wears the bank down)
+      near = stroke.near ||= new Float32Array(cols * rows).fill(1e6);
+    eachNear(cols, rows, seg, radius * TARN_REACH, (x, y, far) => {
+      const i = y * cols + x, d = far * TARN_REACH; if (d >= near[i]) return; near[i] = d;
+      const o = orig[y][x], u = d + wobble(x, y, 0.13, 0.2) * smooth(d / 0.5), bank = o + clamp(seaLevel + over - o, 0, deep * TARN_BANK) * (u < 1.2 ? 1 : smooth((TARN_REACH - d) / (TARN_REACH - 1.2)));
+      if (u >= 1) { heightmap[y][x] = stroke.open?.(x, y) ? o : bank; return; } // (none is thrown up in a lake that is there already)
+      const dug = bank + (floor - bank) * (u < 0.45 ? 1 : smooth((1 - u) / 0.55)); heightmap[y][x] = o < floor || (o < dug && stroke.open?.(x, y)) ? o : dug;
     });
     return;
   }
@@ -270,18 +286,18 @@ export function sculptShape(heightmap, cols, rows, { tool, seg, radius, strength
     eachNear(cols, rows, seg, radius, (x, y, u) => {
       const o = orig[y][x];
       if (o <= seaLevel + 0.004) return;
-      const phase = (x * wind[0] + y * wind[1]) / wave + wobble(x, y, 0.07, 1.4);
+      const phase = ((x + ax) * wind[0] + (y + ay) * wind[1]) / wave + wobble(x, y, 0.07, 1.4);
       const f = phase - Math.floor(phase);
       const ridge = f < 0.75 ? f / 0.75 : (1 - f) / 0.25;
       const target = o + height * ridge * Math.pow(smooth(1 - u), 0.6);
-      if (target > heightmap[y][x]) heightmap[y][x] = Math.min(1, target);
+      if (target > heightmap[y][x]) heightmap[y][x] = Math.min(most, target);
     });
   }
 }
 
 // The flat-top height of a mesa stroke started at grid point (gx, gy).
-export function mesaTop(orig, cols, rows, gx, gy, strength, seaLevel) {
+export function mesaTop(orig, cols, rows, gx, gy, strength, seaLevel, most = 1) {
   const x = clamp(Math.round(gx), 0, cols - 1), y = clamp(Math.round(gy), 0, rows - 1);
-  return Math.min(0.98, Math.max(orig[y][x], seaLevel + 0.01) + amount(strength, 2.0));
+  return Math.min(most * 0.98, Math.max(orig[y][x], seaLevel + 0.01) + amount(strength, 2.0));
 }
 

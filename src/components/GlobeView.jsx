@@ -1,6 +1,7 @@
+import { byDetail } from '@/lib/detailSetting';
 import React, { useRef, useEffect, useState } from 'react';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { OrbitControls } from '@/lib/orbitControls';
 import { Move, Maximize2, RotateCw, Waves, Paintbrush, EyeOff, Undo2, Type, Plus, Minus, Maximize } from 'lucide-react';
 import { drawGlobeLabels, hitGlobeLabel, hitGlobeHandle, toLabelLocal } from '@/lib/globeLabels';
 import { ensureFont } from '@/lib/fonts';
@@ -20,9 +21,12 @@ import { drawRoutesOnTexture, drawTerritoriesOnTexture } from '@/lib/territoryTe
 import { layPaint } from '@/lib/paintSoft';
 import { finishPaint } from '@/lib/paintFinish';
 import { themePaint } from '@/lib/mapThemes';
+import { landformSprite, pictureScale, withRoom } from '@/lib/landformPicture';
+import { landformById } from '@/lib/landforms';
 import { paintImageCanvas } from '@/lib/paintMask';
 import { smoothGrid } from '@/lib/noise';
 import { PEAK_KM } from '@/lib/climb';
+import { still } from '@/lib/motion';
 import { coastDistance, oceanCells } from '@/lib/relief3d';
 
 
@@ -721,6 +725,13 @@ export default function GlobeView({
     });
   }
 
+  // A landform is drawn as it is on its own map, in the planet's map style, and named once it has a name of its own.
+  function pictureOf(p) {
+    const l = landformById(p.landform);
+    return l ? { type: p.landform, state: p._state, themeId: themeRef.current?.id || 'atlas', name: p.label && p.label !== l.name ? p.label : '', size: Math.max(0.4, Math.min(2.5, p.size || 1)) } : null;
+  }
+  const firstOf = (pic) => pic.size + (pic.name ? 2 : 0) + (pic.type === 'volcano' ? 0.5 : 0);
+
   // Pins of every landmass, placed where their spot on the 2D map lands on the world.
   function flatPinItems() {
     const out = [];
@@ -728,10 +739,38 @@ export default function GlobeView({
       const cd = continentDataRef.current.find(d => d.continent.id === p.map_id);
       if (!cd?.loaded) continue;
       const { lat, lng } = mapPointToLatLng(cd.continent, cd, p.x, p.y);
-      out.push({ id: p.id, lat, lng, label: p.label || '', color: p.color?.startsWith('#') ? p.color : p.landform ? '#8b7b67' : '#f97316' });
+      const picture = pictureOf(p);
+      if (picture) { out.push({ id: p.id, lat, lng, picture, wide: ((cd.continent.globe_scale || 0.5) * 1.2 * (cd.baseAspect || 1) * 180) / Math.PI }); continue; }
+      out.push({ id: p.id, lat, lng, label: p.label || '', color: p.color?.startsWith('#') ? p.color : '#f97316' });
+    }
+    const flat = flatRef.current;
+    if (flat && mountRef.current) { // how large the landforms are, and which of them have room
+      const px = 1 / flat.unitsPerPixel(mountRef.current.clientWidth), pics = out.filter((p) => p.picture);
+      const free = withRoom(pics.map((p) => { p.scale = pictureScale(p.wide * px) * ((1 / px) * flat.view.zoom) / 0.22; return { id: p.id, x: p.lng * px, y: p.lat * px, r: 15 * p.picture.size * pictureScale(p.wide * px), first: firstOf(p.picture) }; }));
+      pics.forEach((p) => { p.hidden = !free.has(p.id); });
     }
     return out;
   }
+
+  // The same landforms on the round globe: standing up towards the eye, only on the side that faces it.
+  const landformSpritesRef = useRef(new Map());
+  function drawLandforms(sphere, camera, height) {
+    const kept = landformSpritesRef.current, seen = new Set(), found = [], v = new THREE.Vector3(), eye = camera.position, px = height / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    sphere.updateMatrixWorld();
+    for (const p of pinsRef.current || []) {
+      const picture = pictureOf(p), cd = picture && continentDataRef.current.find((d) => d.continent.id === p.map_id); if (!cd?.loaded || cd.mesh.visible === false) continue; seen.add(p.id);
+      const key = JSON.stringify(picture); let e = kept.get(p.id);
+      if (e?.key !== key) { if (e) dropLandform(e); const made = landformSprite(picture), sprite = new THREE.Sprite(made.mat); sprite.center.set(...made.center); sprite.renderOrder = 99990; sprite.visible = false; sphere.add(sprite); e = { key, sprite, size: made.size }; kept.set(p.id, e); }
+      const { lat, lng } = mapPointToLatLng(cd.continent, cd, p.x, p.y), a = (lat * Math.PI) / 180, b = (lng * Math.PI) / 180, r = RADIUS * (1.004 + (cd.continent._lift || 0));
+      e.sprite.position.set(Math.cos(a) * Math.cos(b) * r, Math.sin(a) * r, Math.cos(a) * Math.sin(b) * r); e.sprite.visible = false; e.sprite.getWorldPosition(v);
+      const deep = v.length(); if (v.dot(eye) < deep * deep * 1.02) continue; // behind the edge of the world
+      const away = v.distanceTo(eye), k = pictureScale(((cd.continent.globe_scale || 0.5) * 1.2 * RADIUS * (cd.baseAspect || 1) * px) / away); v.project(camera); if (Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) continue;
+      found.push({ id: p.id, e, x: ((v.x + 1) / 2) * height * camera.aspect, y: ((1 - v.y) / 2) * height, r: 15 * picture.size * k, first: firstOf(picture), scale: (k * away) / px / sphere.scale.x });
+    }
+    const free = withRoom(found); for (const f of found) { f.e.sprite.visible = free.has(f.id); f.e.sprite.scale.set(f.e.size[0] * f.scale, f.e.size[1] * f.scale, 1); }
+    kept.forEach((e, id) => { if (!seen.has(id)) { dropLandform(e); kept.delete(id); } });
+  }
+  const dropLandform = (e) => { e.sprite.removeFromParent(); e.sprite.material.map.dispose(); e.sprite.material.dispose(); };
 
   function rebuildContinentGeometry(cd) {
     const c = cd.continent;
@@ -847,7 +886,7 @@ export default function GlobeView({
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setSize(w, h);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, byDetail(1.25, 2, 3)));
       renderer.setClearColor(0x050810, 1);
       mount.appendChild(renderer.domElement);
 
@@ -1004,7 +1043,7 @@ export default function GlobeView({
         renderer.domElement.style.cursor = 'grabbing';
       };
       // ── Zooming, all the way down ──
-      const TAN = Math.tan((camera.fov * Math.PI) / 360), quiet = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const TAN = Math.tan((camera.fov * Math.PI) / 360);
       const ground = () => RADIUS * sphere.scale.x, high = () => camera.position.length() - ground();
       const lowest = () => ground() * Math.max(0.066, reliefFracRef.current + Math.max(0, ...continentDataRef.current.map((d) => d.continent._lift || 0)) + 0.03); // always above the highest mountain
       const inSight = () => (flatOn() ? (((flat.camera.top - flat.camera.bottom) / flat.view.zoom) * Math.PI) / 180 : (2 * high() * TAN) / ground()); // radians of the planet from top to bottom of the view
@@ -1386,7 +1425,7 @@ export default function GlobeView({
         raf = requestAnimationFrame(animate);
         const nowT = performance.now(), dt = Math.min(0.1, (nowT - last) / 1000); last = nowT;
         if (arriveRef.current) comeUp();
-        if (zoomLeft) { const some = quiet.matches || Math.abs(zoomLeft) < 0.002 ? zoomLeft : zoomLeft * (1 - Math.exp(-dt * 16)), part = Math.max(-0.4, Math.min(0.2, some)); /* never past the spot where the land takes over */ zoomLeft -= part; zoomBall(part); if (part > 0) tryDive(); }
+        if (zoomLeft) { const some = still() || Math.abs(zoomLeft) < 0.002 ? zoomLeft : zoomLeft * (1 - Math.exp(-dt * 16)), part = Math.max(-0.4, Math.min(0.2, some)); /* never past the spot where the land takes over */ zoomLeft -= part; zoomBall(part); if (part > 0) tryDive(); }
         if (oceanDirtyRef.current && oceanTextureRef.current) {
           oceanTextureRef.current.needsUpdate = true;
           oceanDirtyRef.current = false;
@@ -1411,6 +1450,7 @@ export default function GlobeView({
         }
         updateSelectionMesh();
         controls.update();
+        drawLandforms(sphere, camera, mount.clientHeight);
         renderer.render(scene, camera);
       };
       animate();
@@ -1427,6 +1467,7 @@ export default function GlobeView({
 
       return () => {
         cancelAnimationFrame(raf);
+        landformSpritesRef.current.forEach(dropLandform); landformSpritesRef.current.clear();
         window.removeEventListener('resize', onResize);
         renderer.domElement.removeEventListener('contextmenu', onContextMenu);
         renderer.domElement.removeEventListener('wheel', onWheel);

@@ -2,7 +2,7 @@ import { Palette, Droplet, Calendar, TrendingUp, ToggleRight, LayoutTemplate, Ar
 
 export const SETTINGS_SECTIONS = [
   { id: 'theme', label: 'Theme', icon: Palette },
-  { id: 'accent', label: 'Custom Accent', icon: Droplet },
+  { id: 'accent', label: 'Main Color', icon: Droplet },
   { id: 'calendar', label: 'Planetary Calendar', icon: Calendar },
   { id: 'civilization', label: 'Civilization Level', icon: TrendingUp },
   { id: 'features', label: 'Features', icon: ToggleRight },

@@ -32,10 +32,12 @@ import { rulersInRoom } from '@/lib/room/rulers';
 import { sideOf } from '@/lib/room/surfaces';
 import { seaLand } from '@/lib/room/sail';
 import { createView } from '@/lib/room/views';
+import WeatherFields from '@/components/room/WeatherFields';
 
 const field = 'mt-1 w-full rounded-md border border-white/20 bg-slate-900 px-2 py-1.5 text-white';
 const newId = () => Math.random().toString(36).slice(2, 9);
 const NONE = [], SIZE = 'plan', ARR = 'arr-'; // ARR: the far end of stairs on another floor, shown here but not kept on this floor
+const LOOK = [...PLAN_COLOURS, ...['finish', 'ceil', 'shape', 'arc', 'turned'].map((k) => [k])]; // what a ready-made look changes; the light, the view and the writing stay
 const isArr = (id) => String(id).startsWith(ARR);
 const roomName = (r) => r?.name || 'Unnamed room';
 const DOORS = { door: 'Door', double: 'Double doors', arch: 'Archway', secret: 'Secret door', gate: 'Gate', none: 'The way' };
@@ -200,12 +202,13 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
   }, [S, plan, floor, room, library, tick, place, list, office?.stations]);
   const onAct = (s, f) => { if (s.act === 'way') through(s.way, f); else if (s.act === 'room') f.leave(null, () => go(...s.at, '')); else if (s.act === 'plan') f.leave(null, leave); else if (s.act === 'outdoors') f.leave(null, () => stepOut(place.land.id)); else if (s.act === 'daynight') flip(); else office?.onAct(s, f); };
 
+  const skyward = !!room.open || design.ceil === 'sky'; // rain and snow come in, and the wind is all round
   const berth = type === 'starship' && !design.out; // in space, or on the land it was put down on
   if (!S || (berth && !place)) return null;
   const make = () => {
     const start = (o) => { const [x, y] = S.back(o.p[0], o.p[2]), f = footOf({ kind: o.q, x, y, w: o.w / S.M, h: o.d / S.M, d3: { wy: o.wy } }), p = S.at(...f); return { id: o.i, x: p[0], z: p[1], r: (o.tw || 0.9) / 2 }; }, things = list.filter((o) => o.k === 'plan' && o.q !== WINDING && o.p[1] < 0.3 && !['rug', 'stage', 'stage_round', 'stage_half', 'stepping_stones', 'gravel_path', 'flowers'].includes(o.q)).map((o) => ({ id: o.i, x: o.p[0], z: o.p[2], r: Math.max(o.w, o.d) * 0.4 })), links = list.filter((o) => o.go).map((o) => (o.q === WINDING && o.wy ? start(o) : { id: o.i, x: o.p[0], z: o.p[2], r: Math.max(o.w, o.d) / 2 }));
     const made = createPlanRoom({ S, design, from, busy: things, beside: links }); if (stood.current) { const { x, z, yaw, pitch } = stood.current; Object.assign(made, { home: { x, z, yaw, pitch } }); made.keep(made.home); stood.current = null; } made.night = night;
-    return { room: made, outside: createView({ out, kind: type === 'ship' ? 'sea' : 'plan', world, moons, round: true, reach: Math.min(34, Math.max(6, made.reach + 2)), clear: Math.min(90, Math.max(6, made.reach + 2, made.extent + 2)), bare: !!room.open, indoors: room.open ? 1 : made.lit ? 0.75 : 0.35 }) };
+    return { room: made, outside: createView({ out, kind: type === 'ship' ? 'sea' : 'plan', world, moons, round: true, reach: Math.min(34, Math.max(6, made.reach + 2)), clear: Math.min(90, Math.max(6, made.reach + 2, made.extent + 2)), bare: skyward, indoors: room.open ? 1 : made.lit ? 0.75 : 0.35 }) };
   };
   if (live) live.ship.night = night;
   const glassy = design.ceil === 'glass' || S.loops.some((l) => l.walls.some((w) => S.glass.has(w.w.id)));
@@ -215,14 +218,14 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
   return (<>
     {linked && <DoorLinkDialog world={world} map={map} plan={plan} at={{ ...linking, o: linked }} apply={relink} onGo={(l) => { setLinking(null); cross(l, linking.id); }} onClose={() => setLinking(null)} />}
     <RoomFrame key={berth ? `${shape}${out}` : `${shape}`} ref={frame} name={roomName(room)} subtitle={[map.name, many && floor.name].filter(Boolean).join(' · ')} label={`${roomName(room)} in ${map.name}. Use the Go to menu to go to other rooms, and Edit room to furnish it.`} spot={{ key: 'gol-plan-spot', id: room.id }}
-      place={{ theme: 'plan', look: 'plan', size: SIZE, scope: 'world', looks: NONE }} make={make} settingsOpen={stay.current} paintOpen={brush.current} walls={walls} paintLog={paintLog.current} onRoom={(r) => { if (r) stay.current = brush.current = false; setLive(r); }}
+      owner={{ world: sky ? undefined : world.id, universe: world.universe_id }} place={{ theme: 'plan', look: 'plan', size: SIZE, scope: 'world', looks: NONE }} make={make} settingsOpen={stay.current} paintOpen={brush.current} walls={walls} paintLog={paintLog.current} onRoom={(r) => { if (r) stay.current = brush.current = false; setLive(r); }}
       stations={stations} design={full2} look={{ glass: design.paper, text: design.ink, main: design.screens, accent: design.accent, titles: design.font_title, words: design.font_text }} onDesign={change} onAct={onAct} special={special} menuExtra={live?.ship.front !== live?.ship.home ? 'The window' : 'Where you came in'}
       cover={cover.current} plot={plot} tool={{ label: 'Doors', icon: DoorOpen, title: 'Put doors, archways and windows in the walls, or move them. They change on the 2D floorplan too.', hint: 'Click a wall to put one in · drag a door along its wall, or a window anywhere on it · drag anywhere else to look around', open: doorTool, onOpen: (on) => { setDoorTool(on); if (!on) { setPick(null); setDoorCopy(null); setSaid(''); } },
         render: (close, style, r) => <OpeningsPanel room={r} leads={linkOf(opening, room.id)} home={type} kind={doorKind} onKind={(k) => { setDoorCopy(null); setDoorKind(k); }} copy={doorCopy} opening={opening || null} M={S.M} H={S.H} act={doors} steps={[past.current.length, future.current.length]} say={said} onSay={setSaid} onClose={close} style={style} /> }}
-      canBack={() => false} onNoGraphics={onNoGraphics} onClassic={leave} back={{ label: 'Floorplan', title: 'Back to the floorplan. Everything you moved here has moved there too.' }}
+      air={{ out, type, floor: room.floor || 'stone', open: skyward }} canBack={() => false} onNoGraphics={onNoGraphics} onClassic={leave} back={{ label: 'Floorplan', title: 'Back to the floorplan. Everything you moved here has moved there too.' }}
       links={[...(office?.links || NONE), ...(room.lore_id && cards.has(room.lore_id) ? [{ label: `Lore card: ${cards.get(room.lore_id).title}`, icon: BookOpen, run: () => navigate(`/world/${world.id}/lore/${room.lore_id}`) }] : NONE)]} night={night} onNight={flip} clock={time.chip} timed={time.follows} wakes={time.wakes}
       colours={(close, style, onPaint, onLamps) => (
-        <RoomColours title="Room settings" onPaint={onPaint} onLamps={onLamps} what="screens and pages" design={design} onChange={change} onClose={close} style={style} defaults={usual} colours={[...PLAN_COLOURS, ...keptColours(design), ...(glassy ? GLASS_COLOURS : []), ...(out === 'space' ? [['sky1', 'Space'], ['sky2', 'Nebula']] : [])]} presets={planPresets(kind)} swatches={['walls', 'roof', 'trim', 'fabric', 'metal']} kept={(d) => ({ high: d.high, arc: undefined, turned: undefined, sill: d.sill, out: d.out, sway: d.sway, bright: d.bright, daylight: d.daylight, skin: d.skin })} first={(
+        <RoomColours title="Room settings" onPaint={onPaint} onLamps={onLamps} what="screens and pages" design={design} onChange={change} onClose={close} style={style} defaults={usual} colours={[...PLAN_COLOURS, ...keptColours(design), ...(glassy ? GLASS_COLOURS : []), ...(out === 'space' ? [['sky1', 'Space'], ['sky2', 'Nebula']] : [])]} presets={planPresets(kind)} swatches={['walls', 'roof', 'trim', 'fabric', 'metal']} palette={LOOK} first={(
           <div className="space-y-3">
             <label className="block">Name<input key={room.id} defaultValue={room.name || ''} maxLength={80} onBlur={(e) => e.target.value.trim() !== (room.name || '') && setRoom({ name: e.target.value.trim() })} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} className={field} /></label>
             {(!room.open || design.finish === 'glass') && <label className="block">Walls<select value={design.finish} onChange={(e) => change({ finish: e.target.value })} className={field}>{FINISHES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
@@ -245,6 +248,7 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
           </div>)}>
           <label className="block">Outside the windows<select value={out} onChange={(e) => change({ out: e.target.value })} className={field}>{OUTSIDE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <label className="block">Time of day outside<select value={time.value} onChange={(e) => time.choose(e.target.value)} className={field}>{time.times.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <WeatherFields design={design} onChange={change} out={out} clocked={time.follows} className={field} />
           {out === 'sea' && <label className="block">Movement of the sea<select value={design.sway} onChange={(e) => change({ sway: e.target.value })} className={field}>{SWAYS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
         </RoomColours>
       )}>{office?.panels}</RoomFrame>

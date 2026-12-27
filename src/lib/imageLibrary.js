@@ -22,9 +22,9 @@ export async function uploadToLibrary(file, meta = {}) {
 
 export const listLibrary = () => base44.entities.MediaAsset.list('-created_date', 1000);
 
-// Adds pictures already on cards (covers and galleries) that aren't in the
-// library yet, so earlier uploads are backed up too. Returns how many were added.
-export async function backfillLibrary(entries, existing) {
+// The pictures on these cards (covers and galleries) that aren't in the library
+// yet, as the records that would add them.
+export function missingFromLibrary(entries, existing) {
   const have = new Set(existing.map((a) => a.url));
   const add = [];
   for (const e of entries) {
@@ -35,6 +35,12 @@ export async function backfillLibrary(entries, existing) {
       }
     }
   }
+  return add;
+}
+
+// Adds them, so earlier uploads are backed up too. Returns how many were added.
+export async function backfillLibrary(entries, existing) {
+  const add = missingFromLibrary(entries, existing);
   if (add.length) await base44.entities.MediaAsset.bulkCreate(add);
   return add.length;
 }

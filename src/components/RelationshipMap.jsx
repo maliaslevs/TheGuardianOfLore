@@ -36,6 +36,7 @@ const CATEGORY_LABELS = {
   custom: 'Custom',
 };
 
+// Without a `worldId` (a whole universe's cards) no card counts as from elsewhere.
 export default function RelationshipMap({ worldId, universeId, entries, onEntryClick }) {
   const svgRef = useRef(null);
   const containerRef = useRef(null);
@@ -206,8 +207,8 @@ export default function RelationshipMap({ worldId, universeId, entries, onEntryC
   }, [nodes]);
 
   const handleNodeClick = (node) => {
-    if (node.world_id === worldId) {
-      const entry = entries.find((e) => e.id === node.id);
+    if (!worldId || node.world_id === worldId) {
+      const entry = entries.find((e) => e.id === node.id) || allEntries.find((e) => e.id === node.id);
       if (entry && onEntryClick) onEntryClick(entry);
     } else {
       setSelectedNode(node);
@@ -362,7 +363,7 @@ export default function RelationshipMap({ worldId, universeId, entries, onEntryC
             const color = CATEGORY_COLORS[node.category] || '#7C3AED';
             const isHovered = hoveredNode === node.id;
             const isSelected = selectedNode?.id === node.id;
-            const isCrossWorld = node.world_id !== worldId;
+            const isCrossWorld = !!worldId && node.world_id !== worldId;
             const radius = isHovered || isSelected ? 14 : 10;
             return (
               <g

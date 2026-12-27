@@ -17,6 +17,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { pronounce, rulesOf } from '@/lib/orthography';
+import NameInput from '@/components/NameInput';
+import { confirmDelete, confirmDialog } from '@/lib/dialogs';
+import { toast } from '@/components/ui/use-toast';
 
 const parseLinkedIds = (str) => {
   try {
@@ -95,9 +98,12 @@ export default function LexiconPanel({ language, languageId, universeId, worldId
       .catch(() => {});
   }, [lexemes, universeId]);
 
+  // words whose part of speech is blank, or no longer on the list
+  const noPart = (l) => !partsOfSpeech.some(p => p.name === l.part_of_speech);
   const filtered = useMemo(() => {
     let result = lexemes;
-    if (posFilter !== 'all') result = result.filter(l => l.part_of_speech === posFilter);
+    if (posFilter === '') result = result.filter(noPart);
+    else if (posFilter !== 'all') result = result.filter(l => l.part_of_speech === posFilter);
     if (search.trim()) {
       const q = search.toLowerCase();
       result = result.filter(l =>
@@ -125,7 +131,7 @@ export default function LexiconPanel({ language, languageId, universeId, worldId
       });
     }
     return result;
-  }, [lexemes, search, posFilter, sortKey, sortDir]);
+  }, [lexemes, search, posFilter, sortKey, sortDir, partsOfSpeech]);
 
   const posColor = (posName) => partsOfSpeech.find(p => p.name === posName)?.color || '#6B7280';
   const posGloss = (posName) => partsOfSpeech.find(p => p.name === posName)?.gloss || posName?.slice(0, 4);
@@ -157,6 +163,7 @@ export default function LexiconPanel({ language, languageId, universeId, worldId
   const rules = useMemo(() => rulesOf(language), [language]);
   const saveLexeme = async () => {
     if (!editing.word.trim()) return;
+    if (editing.is_root && !(await askRoot(lexemes.find(l => l.id === editing.id)))) return;
     setSaving(true);
     try {
       const payload = {
@@ -184,24 +191,60 @@ export default function LexiconPanel({ language, languageId, universeId, worldId
   };
 
   const deleteLexeme = async (id) => {
+    const lex = lexemes.find(l => l.id === id), from = lexemes.filter(l => l.parent_lexeme_id === id).length;
+    if (!(await confirmDelete(`“${lex?.word || 'this word'}”`, `${from ? `${from} ${from === 1 ? 'word comes' : 'words come'} from it and will stay, without a parent word.\n` : ''}This cannot be undone.`))) return;
     try {
       await base44.entities.Lexeme.delete(id);
       setLexemes(prev => prev.filter(l => l.id !== id));
     } catch (err) { console.error(err); }
   };
 
-  const addPOS = () => onUpdatePOS([...partsOfSpeech, { name: 'New', gloss: 'new', color: '#6B7280' }]);
+  const addPOS = () => { let name = 'New', n = 2; while (partsOfSpeech.some(p => p.name === name)) name = `New ${n++}`; onUpdatePOS([...partsOfSpeech, { name, gloss: 'new', color: '#6B7280' }]); };
   const updatePOS = (idx, field, value) => {
     const next = [...partsOfSpeech];
     next[idx] = { ...next[idx], [field]: value };
     onUpdatePOS(next);
   };
-  const removePOS = (idx) => onUpdatePOS(partsOfSpeech.filter((_, i) => i !== idx));
+  const count = (n) => `${n} ${n === 1 ? 'word' : 'words'}`;
+  // Moves the words marked with one part of speech to another ('' for none).
+  const moveWords = async (from, to) => {
+    const words = lexemes.filter(l => l.part_of_speech === from);
+    for (let i = 0; i < words.length; i += 200) await base44.entities.Lexeme.bulkUpdate(words.slice(i, i + 200).map(l => ({ id: l.id, part_of_speech: to })));
+    if (words.length) setLexemes(prev => prev.map(l => (l.part_of_speech === from ? { ...l, part_of_speech: to } : l)));
+    if (posFilter === from) setPosFilter(to || 'all');
+  };
+  const renamePOS = async (idx, text) => {
+    const was = partsOfSpeech[idx].name, name = text.trim();
+    if (!name) return false;
+    if (name === was) return true;
+    if (partsOfSpeech.some((p, i) => i !== idx && p.name === name)) { toast({ title: `“${name}” is already a part of speech` }); return false; }
+    try { await moveWords(was, name); } catch (err) { console.error(err); toast({ title: 'Not renamed', description: 'Please try again.', variant: 'destructive' }); return false; }
+    updatePOS(idx, 'name', name);
+    return true;
+  };
+  const removePOS = async (idx) => {
+    const { name } = partsOfSpeech[idx], n = lexemes.filter(l => l.part_of_speech === name).length;
+    if (!(await confirmDialog({ title: `Remove “${name}”?`, danger: true, confirmLabel: 'Remove',
+      message: n ? `${count(n)} ${n === 1 ? 'is' : 'are'} marked “${name}”. ${n === 1 ? 'It stays' : 'They stay'} in the lexicon with no part of speech, and can be found under “No part of speech”.` : 'No words use it.' }))) return;
+    try { await moveWords(name, ''); } catch (err) { console.error(err); toast({ title: 'Not removed', description: 'Please try again.', variant: 'destructive' }); return; }
+    onUpdatePOS(partsOfSpeech.filter((_, i) => i !== idx));
+  };
 
   const openLexeme = (lex) => setEditing({ ...lex, linked_lore_entry_ids: parseLinkedIds(lex.linked_lore_entry_ids) });
 
+  // A root word comes from no other word, so its parent and affixes are cleared: ask when it has any.
+  async function askRoot(lex) {
+    if (!lex || lex.is_root) return true;
+    let steps = []; try { steps = JSON.parse(lex.derivation_path || '[]'); } catch { /* none */ }
+    if (!lex.parent_lexeme_id && !(Array.isArray(steps) && steps.length)) return true;
+    const parent = lexemes.find(l => l.id === lex.parent_lexeme_id)?.word;
+    return confirmDialog({ title: `Make “${lex.word}” a root word?`, danger: true, confirmLabel: 'Make it a root',
+      message: `It is built from ${parent ? `“${parent}”` : 'another word'}. A root word has no parent, so that link and its affixes will be cleared. Words built from “${lex.word}” are not changed.` });
+  }
+
   const toggleRoot = async (lex) => {
     const newIsRoot = !lex.is_root;
+    if (newIsRoot && !(await askRoot(lex))) return;
     const payload = newIsRoot
       ? { is_root: true, parent_lexeme_id: '', root_lexeme_id: '', derivation_path: '[]', derivation_depth: 0 }
       : { is_root: false };
@@ -221,6 +264,7 @@ export default function LexiconPanel({ language, languageId, universeId, worldId
         <select value={posFilter} onChange={e => setPosFilter(e.target.value)} className="rounded-md border bg-transparent px-3 py-2 text-sm" style={{ borderColor: 'hsl(var(--input))', color: 'hsl(var(--foreground))' }}>
           <option value="all">All Parts of Speech</option>
           {partsOfSpeech.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+          {(posFilter === '' || lexemes.some(noPart)) && <option value="">No part of speech</option>}
         </select>
         <Button onClick={startNew} className="gap-2"><Plus className="h-4 w-4" /> Add Word</Button>
         <Button variant="outline" onClick={() => setShowGenerator(true)} className="gap-2"><Wand2 className="h-4 w-4" /> Generate Words</Button>
@@ -251,7 +295,7 @@ export default function LexiconPanel({ language, languageId, universeId, worldId
             {partsOfSpeech.map((pos, idx) => (
               <div key={idx} className="flex items-center gap-2">
                 <input type="color" value={pos.color} onChange={e => updatePOS(idx, 'color', e.target.value)} className="h-7 w-7 cursor-pointer rounded border-0 bg-transparent p-0" />
-                <Input value={pos.name} onChange={e => updatePOS(idx, 'name', e.target.value)} className="flex-1" />
+                <NameInput name={pos.name} label="Part of speech" onRename={(name) => renamePOS(idx, name)} className="flex-1" />
                 <Input value={pos.gloss} onChange={e => updatePOS(idx, 'gloss', e.target.value)} className="w-20" placeholder="gloss" />
                 <button onClick={() => removePOS(idx)} className="p-1.5 hover:opacity-70"><Trash2 className="h-4 w-4" style={{ color: 'hsl(var(--destructive))' }} /></button>
               </div>
@@ -399,6 +443,7 @@ export default function LexiconPanel({ language, languageId, universeId, worldId
                 <div>
                   <Label>Part of Speech</Label>
                   <select value={editing.part_of_speech} onChange={e => setEditing({ ...editing, part_of_speech: e.target.value })} className="mt-1 w-full rounded-md border bg-transparent px-3 py-2 text-sm" style={{ borderColor: 'hsl(var(--input))', color: 'hsl(var(--foreground))' }}>
+                    {noPart(editing) && <option value={editing.part_of_speech || ''}>{editing.part_of_speech ? `${editing.part_of_speech} (not on the list)` : 'None'}</option>}
                     {partsOfSpeech.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
                   </select>
                 </div>

@@ -23,14 +23,15 @@ import EraManager from '@/components/EraManager';
 import TimelineBoard from '@/components/board/TimelineBoard';
 import { formatNumber } from '@/lib/formatNumber';
 import { getStarCalendar, getWorldCalendar } from '@/lib/calendars';
-import { deleteTimelineEvent } from '@/lib/timelineLoreSync';
+import { askDeleteEvent } from '@/lib/timelineLoreSync';
 import EventActionsMenu from '@/components/timeline/EventActionsMenu';
 import LinkedDocuments, { useDocumentLinks, AttachDocumentDialog } from '@/components/documents/LinkedDocuments';
 import HoverTip from '@/components/HoverTip';
-import { dateToEraStardate, eraStardateToDate } from '@/lib/eraStardate';
+import { eraStardateToDate } from '@/lib/eraStardate';
+import useEventDate from '@/hooks/useEventDate';
 import { stretchErasForEvent, insertEra } from '@/lib/eraStretch';
 import DaySelect from '@/components/timeline/DaySelect';
-import { levelEventAt, syncWorldLevel } from '@/lib/planetLevels';
+import { levelEventAt, syncLevelToMark } from '@/lib/planetLevels';
 import PlanetLevelChip from '@/components/timeline/PlanetLevelChip';
 import TemplateEventPicker from '@/components/timeline/TemplateEventPicker';
 import CrossPlanetLinkDialog from '@/components/timeline/CrossPlanetLinkDialog';
@@ -284,7 +285,7 @@ export default function WorldTimeline() {
                       <span className="text-xs opacity-50" style={{ color: 'hsl(var(--muted-foreground))' }}>{eraEvents.length} events</span>
                       {era?.start_stardate != null && (
                         <span className="ml-auto text-[10px] tabular-nums opacity-50" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                          starts {formatUniversalStardate(era.start_stardate)}
+                          starts {formatUniversalStardate(era.start_stardate, universe)}
                         </span>
                       )}
                     </button>
@@ -335,7 +336,7 @@ export default function WorldTimeline() {
                                   if (action === 'startFrom') setStartFromEvent({ era_id: ev.era_id, year: ev.year, month: ev.month, day: ev.day, universal_stardate: getEventStardate(ev) });
                                   if (action === 'edit') setEditingEvent(ev);
                                   if (action === 'duplicate') { const { id: _o, created_date: _cd, updated_date: _ud, created_by_id: _cbi, ...rest } = ev; await base44.entities.TimelineEvent.create({ ...rest, source_lore_entry_id: '', title: `${ev.title} (Copy)` }); loadData(); }
-                                  if (action === 'delete') { await deleteTimelineEvent(ev); loadData(); }
+                                  if (action === 'delete' && await askDeleteEvent(ev)) loadData();
                                 }} />
                               </div>
                             </div>
@@ -415,23 +416,12 @@ export default function WorldTimeline() {
 function EventFormModal({ universeId, universe, worldId, world, evolutionLevels, eras, events, starCalendar, planetaryCalendar, allWorlds, solarSystems, galaxies, currentStardate, event, onClose, onSave }) {
   const [title, setTitle] = useState(event?.title || '');
   const [description, setDescription] = useState(event?.description || '');
-  const [eraId, setEraId] = useState(event?.era_id || eras[0]?.id || '');
-  const [year, setYear] = useState(event?.year ?? 0);
-  const [month, setMonth] = useState(event?.month ?? 1);
-  const [day, setDay] = useState(event?.day ?? 1);
-  // An event saved without a stardate keeps its date instead of jumping to "now"
-  const [universalStardate, setUniversalStardate] = useState(() => {
-    if (event?.universal_stardate != null) return event.universal_stardate;
-    const cal = planetaryCalendar || starCalendar;
-    if (event && cal) {
-      const era = eras.find(e => e.id === (event.era_id || eraId));
-      return dateToEraStardate(event.year ?? 0, event.month ?? 1, event.day ?? 1, era, cal);
-    }
-    return universe?.default_event_stardate ?? currentStardate;
-  });
   const [saving, setSaving] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [localEras, setLocalEras] = useState(eras);
+  const activeCalendar = planetaryCalendar || starCalendar;
+  const when = useEventDate({ event, eras: localEras, calendar: activeCalendar, now: universe?.default_event_stardate ?? currentStardate, worldId });
+  const { eraId, year, month, day, stardate: universalStardate, setStardate: handleStardateChange, setDate: handleDateChange } = when;
   const [newEraName, setNewEraName] = useState('');
   const [creatingEra, setCreatingEra] = useState(false);
   // An event marks the level the planet reaches; later events keep it until the next mark
@@ -451,44 +441,10 @@ function EventFormModal({ universeId, universe, worldId, world, evolutionLevels,
     setAdvanceLevel(next);
     if (next && !levelId) setLevelId(suggestedLevel?.id || '');
   };
-  const activeCalendar = planetaryCalendar || starCalendar;
   const activeMonths = activeCalendar ? (() => { try { return JSON.parse(activeCalendar.months); } catch { return []; } })() : [];
   const monthOptions = activeMonths.length > 0 ? activeMonths : Array.from({ length: 12 }, (_, i) => ({ name: `Month ${i + 1}`, days: 30 }));
   const effectiveMonth = Math.min(Math.max(1, month), monthOptions.length);
-  const activeEra = localEras.find(e => e.id === eraId);
-
-  // Auto-sync planetary date from stardate when stardate changes
-  const handleStardateChange = (val) => {
-    setUniversalStardate(val);
-    if (activeCalendar) {
-      const pDate = eraStardateToDate(Number(val) || 0, activeEra, activeCalendar);
-      setYear(pDate.year);
-      setMonth(pDate.month);
-      setDay(pDate.day);
-    }
-  };
-
-  // Auto-sync stardate from planetary date when date fields change manually
-  const handleDateChange = (newYear, newMonth, newDay) => {
-    setYear(newYear);
-    setMonth(newMonth);
-    setDay(newDay);
-    if (activeCalendar) {
-      setUniversalStardate(dateToEraStardate(newYear, newMonth, newDay, activeEra, activeCalendar));
-    }
-  };
-
-  // An era that stores its own start stardate restarts its years at 0
-  const handleEraChange = (nextEraId) => {
-    setEraId(nextEraId);
-    const nextEra = localEras.find(e => e.id === nextEraId);
-    if (nextEra?.start_stardate != null && activeCalendar) {
-      setYear(0);
-      setMonth(1);
-      setDay(1);
-      setUniversalStardate(dateToEraStardate(0, 1, 1, nextEra, activeCalendar));
-    }
-  };
+  const handleEraChange = (id) => when.setEra(localEras.find(e => e.id === id) || null);
 
   // A template only fills the form; the date and any edits stay yours
   const handlePickTemplate = (template) => {
@@ -506,7 +462,7 @@ function EventFormModal({ universeId, universe, worldId, world, evolutionLevels,
       // added after the last era, a year after its last event
       const era = await insertEra({ universeId, worldId: worldId, position: 'end', data: { name: newEraName.trim(), color: '#7C3AED' } });
       setLocalEras([...localEras, era]);
-      setEraId(era.id);
+      when.setEra(era);
       setNewEraName('');
     } catch (err) { console.error(err); }
     setCreatingEra(false);
@@ -550,15 +506,8 @@ function EventFormModal({ universeId, universe, worldId, world, evolutionLevels,
         await pullTimelineLore({ universeId, worldId, events: [{ id: savedEventId, world_id: payload.world_id, title, description, linked_entry_ids: event?.linked_entry_ids }] });
       } catch (err) { console.error(err); }
       try {
-        // The planet's level is whichever marked event comes last
         const others = events.filter(e => e.world_id === worldId && e.id !== savedEventId);
-        await syncWorldLevel(worldId, [...others, {
-          id: savedEventId,
-          // A universal event edited here stays universal and never marks a planet
-          world_id: event?.id ? (event.world_id || null) : worldId,
-          level_id: advanceLevel ? levelId : '',
-          universal_stardate: stardate,
-        }]);
+        await syncLevelToMark(worldId, others, event?.id ? { ...event, level_id: markedLevelId } : null, { ...payload, id: savedEventId });
       } catch (err) { console.error(err); }
     } catch (err) { console.error(err); }
     setSaving(false);
@@ -604,9 +553,9 @@ function EventFormModal({ universeId, universe, worldId, world, evolutionLevels,
           </div>
           <div>
             <Label>Era</Label>
-            <Select value={eraId} onValueChange={handleEraChange}>
+            <Select value={eraId || 'none'} onValueChange={handleEraChange}>
               <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-              <SelectContent>{localEras.map(e => <SelectItem key={e.id} value={e.id}>{e.name}{e.abbreviation ? ` (${e.abbreviation})` : ''}{!e.world_id ? ' — universe-wide' : ''}</SelectItem>)}</SelectContent>
+              <SelectContent><SelectItem value="none">No era</SelectItem>{localEras.map(e => <SelectItem key={e.id} value={e.id}>{e.name}{e.abbreviation ? ` (${e.abbreviation})` : ''}{!e.world_id ? ' — universe-wide' : ''}</SelectItem>)}</SelectContent>
             </Select>
             <div className="mt-1 flex gap-1">
               <Input value={newEraName} onChange={e => setNewEraName(e.target.value)} placeholder="New era name..." className="text-xs" onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleCreateEra(); } }} />
@@ -614,6 +563,7 @@ function EventFormModal({ universeId, universe, worldId, world, evolutionLevels,
                 <Plus className="h-3.5 w-3.5" />
               </Button>
             </div>
+            {when.note && <p role="status" className="mt-1 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>{when.note}</p>}
           </div>
           {activeCalendar && (
           <div className="grid grid-cols-3 gap-3">

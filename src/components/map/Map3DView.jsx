@@ -1,6 +1,7 @@
+import { byDetail } from '@/lib/detailSetting';
 import React, { useRef, useEffect } from 'react';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { OrbitControls } from '@/lib/orbitControls';
 import { getBiome, bilinearSample } from '@/lib/noise';
 import { buildRibbonGeometry } from '@/lib/rivers';
 
@@ -77,7 +78,7 @@ export default function Map3DView({ continents = [], getTerrain, riversByContine
 
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setSize(w, h);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, byDetail(1.25, 2, 3)));
       renderer.setClearColor(0x050810, 1);
       mount.appendChild(renderer.domElement);
 
@@ -141,7 +142,7 @@ export default function Map3DView({ continents = [], getTerrain, riversByContine
         cancelAnimationFrame(raf);
         window.removeEventListener('resize', onResize);
         el.removeEventListener('pointerup', onPointerUp);
-        disposeObj(group);
+        controls.dispose(); disposeObj(group);
         ocean.geometry.dispose();
         ocean.material.dispose();
         if (mount.contains(el)) mount.removeChild(el);

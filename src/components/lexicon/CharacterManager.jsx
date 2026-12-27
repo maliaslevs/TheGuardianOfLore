@@ -12,6 +12,7 @@ import SpeakButton from './SpeakButton';
 import useDragSort, { moveItem } from '@/hooks/useDragSort';
 import DragHandle from '@/components/DragHandle';
 import { parseStrokes } from '@/lib/glyphStrokes';
+import { confirmDelete } from '@/lib/dialogs';
 
 export default function CharacterManager({ writingSystemId, characters, setCharacters, activeFontFamily, writingDirection }) {
   const [search, setSearch] = useState('');
@@ -60,6 +61,8 @@ export default function CharacterManager({ writingSystemId, characters, setChara
   };
 
   const deleteCharacter = async (id) => {
+    const c = characters.find(x => x.id === id);
+    if (!(await confirmDelete(`the character “${c?.name || c?.transliteration || ''}”`, 'Its drawing is deleted too. This cannot be undone.'))) return;
     await base44.entities.WritingCharacter.delete(id);
     setCharacters(prev => prev.filter(c => c.id !== id));
   };

@@ -11,7 +11,7 @@ export default function MeshLibraryRow({ asset, onAdd, onDeleted }) {
   };
   return (
     <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5">
-      <Box className="h-4 w-4 shrink-0 text-muted-foreground" />
+      {asset.picture ? <img src={asset.picture} alt="" className="h-7 w-7 shrink-0 object-contain" /> : <Box className="h-4 w-4 shrink-0 text-muted-foreground" />}
       <span className="flex-1 truncate text-sm text-foreground">{asset.name}</span>
       <span className="rounded bg-muted px-1.5 text-[10px] uppercase text-muted-foreground">{asset.format}</span>
       {confirming ? (

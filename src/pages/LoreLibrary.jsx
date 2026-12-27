@@ -5,11 +5,11 @@ import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'reac
 import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
 import { base44 } from '@/api/base44Client';
-import SidebarRailToggle from '@/components/SidebarRailToggle';
+import AppRail, { RailHeading } from '@/components/AppRail';
 import LoreCard from '@/components/LoreCard';
 import LoreEntryEditor from '@/components/LoreEntryEditor';
 import SpeciesTreeView from '@/components/SpeciesTreeView';
-import { Globe2, BookOpen, Plus, Search, LayoutGrid, List, ScrollText, Church, Leaf, Network, GitBranch, Layers, Wand2, Share2, Check, Users, Sun, CheckSquare, LayoutDashboard, UtensilsCrossed, Sparkles, FileInput, ChevronDown } from 'lucide-react';
+import { BookOpen, Plus, Search, LayoutGrid, List, Network, GitBranch, Layers, Share2, Users, CheckSquare, LayoutDashboard, FileInput, ChevronDown } from 'lucide-react';
 import FamilyBoard from '@/components/family/FamilyBoard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,7 +20,7 @@ import BookImportModal from '@/components/BookImportModal';
 import LoreLibrarian from '@/components/LoreLibrarian';
 import RelationshipMap from '@/components/RelationshipMap';
 import useLoreCategories, { matchesCategory } from '@/hooks/useLoreCategories';
-import CustomCategoryChips from '@/components/lore/CustomCategoryChips';
+import LoreCategoryList, { loreCategoryLabel } from '@/components/lore/LoreCategoryList';
 import { syncTimelineToLore } from '@/lib/timelineLoreSync';
 import useLoreDateContext from '@/hooks/useLoreDateContext';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -30,26 +30,10 @@ import { exportLoreEntries } from '@/lib/worldExport';
 import { deleteLoreCards } from '@/lib/loreDelete';
 import { useAIEnabled } from '@/lib/aiSettings';
 import PortalLoreStrip from '@/components/lore/PortalLoreStrip';
-import CardThumb from '@/components/lore/CardThumb';
+import LoreRow from '@/components/lore/LoreRow';
 import useMultiSelect, { isSelectClick } from '@/hooks/useMultiSelect';
-import SelectBox from '@/components/SelectBox';
 import BulkMigrateModal from '@/components/BulkMigrateModal';
 import { spreadReligions } from '@/lib/universeReligions';
-
-const CATEGORIES = [
-  { id: 'all', label: 'All', icon: BookOpen },
-  { id: 'character', label: 'Characters', icon: BookOpen },
-  { id: 'location', label: 'Locations', icon: BookOpen },
-  { id: 'faction', label: 'Factions', icon: BookOpen },
-  { id: 'artifact', label: 'Artifacts', icon: BookOpen },
-  { id: 'event', label: 'History & Events', icon: ScrollText },
-  { id: 'religion', label: 'Religion', icon: Church },
-  { id: 'deity', label: 'Deities', icon: Sun },
-  { id: 'species', label: 'Species', icon: Leaf },
-  { id: 'magic_system', label: 'Magic Systems', icon: Wand2 },
-  { id: 'recipe', label: 'Food Recipes', icon: UtensilsCrossed },
-  { id: 'spell', label: 'Spell & Ritual Recipes', icon: Sparkles },
-];
 
 export default function LoreLibrary() {
   const aiEnabled = useAIEnabled();
@@ -174,8 +158,7 @@ export default function LoreLibrary() {
   // Name this page for back arrows ("← Characters · Lore Library"), and keep
   // the scroll position per section so returning lands where you were.
   const location = useLocation();
-  const catLabel = CATEGORIES.find((c) => c.id === activeCategory)?.label
-    || (activeCategory.startsWith('custom:') ? activeCategory.slice(7) : null);
+  const catLabel = loreCategoryLabel(activeCategory);
   usePageLabel(activeCategory === 'all' || !catLabel ? 'Lore Library' : `${catLabel} · Lore Library`);
   const mainRef = useRef(null);
   const scrollKey = `lorescroll:${location.pathname}?${params.toString()}`;
@@ -202,41 +185,17 @@ export default function LoreLibrary() {
 
   return (
     <div className="flex h-screen" style={{ background: 'var(--bg-gradient, hsl(var(--background)))' }}>
-      <aside className="app-rail fixed left-0 top-0 z-30 flex h-screen w-60 flex-col border-r transition-all duration-200"
-        style={{ background: 'hsl(var(--sidebar-background))', borderColor: 'hsl(var(--sidebar-border))' }}>
-        <Link to="/" className="flex items-center gap-2 px-5 py-5 border-b" style={{ borderColor: 'hsl(var(--sidebar-border))' }}>
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: 'hsl(var(--primary))' }}>
-            <Globe2 className="h-5 w-5" style={{ color: 'hsl(var(--primary-foreground))' }} />
-          </div>
-          <span className="text-lg font-bold" style={{ color: 'hsl(var(--foreground))' }}>The Guardian of Lore</span>
+      <AppRail>
+        <BackLink fallback={`/world/${id}`} fallbackLabel={world?.name} />
+        <h2 className="mt-1 mb-4 font-bold" style={{ color: 'hsl(var(--foreground))' }}>Lore Library</h2>
+
+        <LoreCategoryList entries={entries} cats={loreCats} active={activeCategory} onSelect={setActiveCategory} />
+
+        <RailHeading className="mt-5">Arrange</RailHeading>
+        <Link to={`/world/${id}/boards`} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[hsl(var(--muted))]" style={{ color: 'hsl(var(--sidebar-foreground))' }}>
+          <LayoutDashboard className="h-4 w-4" /> Boards
         </Link>
-        <div className="flex-1 overflow-y-auto p-4">
-          <BackLink fallback={`/world/${id}`} fallbackLabel={world?.name} />
-          <h2 className="mt-1 mb-4 font-bold" style={{ color: 'hsl(var(--foreground))' }}>Lore Library</h2>
-
-          <h3 className="mb-2 text-xs uppercase tracking-wider opacity-50" style={{ color: 'hsl(var(--foreground))' }}>Categories</h3>
-          <div className="space-y-1">
-            {CATEGORIES.map(cat => {
-              const count = cat.id === 'all' ? entries.length : entries.filter(e => matchesCategory(e, cat.id)).length;
-              return (
-                <button key={cat.id} onClick={() => setActiveCategory(cat.id)}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm"
-                  style={activeCategory === cat.id ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' } : { color: 'hsl(var(--sidebar-foreground))' }}>
-                  <span className="flex items-center gap-2"><cat.icon className="h-4 w-4" /> {cat.label}</span>
-                  <span className="text-xs opacity-60">{count}</span>
-                </button>
-              );
-            })}
-            <CustomCategoryChips variant="list" cats={loreCats} active={activeCategory} onSelect={setActiveCategory} />
-          </div>
-
-          <h3 className="mb-2 mt-5 text-xs uppercase tracking-wider opacity-50" style={{ color: 'hsl(var(--foreground))' }}>Arrange</h3>
-          <Link to={`/world/${id}/boards`} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[hsl(var(--muted))]" style={{ color: 'hsl(var(--sidebar-foreground))' }}>
-            <LayoutDashboard className="h-4 w-4" /> Boards
-          </Link>
-        </div>
-        <SidebarRailToggle />
-      </aside>
+      </AppRail>
 
       <main ref={mainRef} onScroll={saveScroll} className="flex-1 ml-60 overflow-y-auto">
         <div className="mx-auto max-w-6xl p-8">
@@ -351,27 +310,8 @@ export default function LoreLibrary() {
             </div>
           ) : (
             <div className="space-y-2">
-              {filtered.map(e => selectMode ? (
-                <button key={e.id} type="button" onClick={(ev) => toggleSelected(e.id, ev)} className="flex w-full items-center gap-4 rounded-lg border p-3 text-left hover:bg-[hsl(var(--muted))]"
-                  style={{ borderColor: selectedIds.has(e.id) ? 'hsl(var(--primary))' : 'hsl(var(--border))' }}>
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border-2" style={{ borderColor: 'hsl(var(--primary))', background: selectedIds.has(e.id) ? 'hsl(var(--primary))' : 'transparent' }}>
-                    {selectedIds.has(e.id) && <Check className="h-3.5 w-3.5" style={{ color: 'hsl(var(--primary-foreground))' }} />}
-                  </span>
-                  <div className="flex-1">
-                    <h3 className="font-medium" style={{ color: 'hsl(var(--foreground))' }}>{e.title}</h3>
-                    <span className="text-xs capitalize" style={{ color: 'hsl(var(--muted-foreground))' }}>{e.custom_category || e.category}</span>
-                  </div>
-                </button>
-              ) : (
-                <Link key={e.id} to={`/world/${id}/lore/${e.id}`} onClick={(ev) => { if (isSelectClick(ev)) { ev.preventDefault(); toggleSelected(e.id, ev); } }}
-                  className="group relative flex items-center gap-4 rounded-lg border p-3 hover:bg-[hsl(var(--muted))]" style={{ borderColor: 'hsl(var(--border))' }}>
-                  <SelectBox checked={false} onToggle={(ev) => toggleSelected(e.id, ev)} className="right-3 top-1/2 -translate-y-1/2" />
-                  <CardThumb entry={e} className="h-12 w-12 rounded-lg" />
-                  <div className="flex-1">
-                    <h3 className="font-medium" style={{ color: 'hsl(var(--foreground))' }}>{e.title}</h3>
-                    <span className="text-xs capitalize" style={{ color: 'hsl(var(--muted-foreground))' }}>{e.custom_category || e.category}</span>
-                  </div>
-                </Link>
+              {filtered.map(e => (
+                <LoreRow key={e.id} entry={e} to={`/world/${id}/lore/${e.id}`} onToggle={(ev) => toggleSelected(e.id, ev)} selected={selectMode ? selectedIds.has(e.id) : undefined} />
               ))}
             </div>
           )}

@@ -4,8 +4,8 @@ import { base44 } from '@/api/base44Client';
 import LinkChipPicker from '@/components/lore/LinkChipPicker';
 
 const RECIPE_LINKS = {
-  magic_system: { kind: 'spell', label: 'Linked Spells', empty: 'No spells yet. Create them in the Economic Bank under Magic.' },
-  religion: { kind: 'ritual', label: 'Linked Rituals', empty: 'No rituals yet. Create them in the Economic Bank under Magic.' },
+  magic_system: { kind: 'spell', label: 'Linked Spells', empty: 'No spells yet. Create them in the Resource Bank under Magic.' },
+  religion: { kind: 'ritual', label: 'Linked Rituals', empty: 'No rituals yet. Create them in the Resource Bank under Magic.' },
 };
 
 // Extra link pickers for categories that connect to spells, rituals or map pins.

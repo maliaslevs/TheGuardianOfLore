@@ -1,4 +1,4 @@
-import { buildThemeFromColors, DEFAULT_CUSTOM_COLORS } from '@/lib/ThemeContext';
+import { buildThemeFromColors, DEFAULT_CUSTOM_COLORS, THEMES } from '@/lib/ThemeContext';
 
 const parse = (s) => { try { return s ? { ...DEFAULT_CUSTOM_COLORS, ...JSON.parse(s) } : null; } catch { return null; } };
 
@@ -28,4 +28,12 @@ export function applyWorldTheme(themeApi, world, universe) {
 // The same for pages that show a whole universe.
 export function applyUniverseTheme(themeApi, universe) {
   return applyWorldTheme(themeApi, null, universe);
+}
+
+// How a universe's theme looks in a list: its name, background and main color.
+export function universeLook(universe) {
+  const t = resolveWorldTheme(null, universe);
+  if (t.colors) return { label: 'Custom', background: buildThemeFromColors(t.colors).bgGradient, accent: t.accent || t.colors.primary };
+  const preset = THEMES[t.name] || THEMES.cosmic;
+  return { label: preset.label, background: preset.bgGradient, accent: t.accent || preset.accent };
 }

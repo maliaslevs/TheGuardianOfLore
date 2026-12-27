@@ -1,14 +1,19 @@
 import * as THREE from 'three';
+import { holdsFine } from './fineLand';
 import { grownOf, groundColour, hash, repaint, rockOf, soft, usualLook } from './land';
 import { ROCK_NORMAL, ROCK_PARS, hangRock, newSeat, rockTile, seatOf } from './rockFace';
 import { PIT_PARS, createCaves, newPits, pitShade } from './caves';
+import { SKIN_NORMAL, SKIN_PARS, plantSkin, skinUniforms } from './groundFace';
+import { lakeTone } from './lakes';
+import { LIFT } from './landHeight';
 import { fieldAt, shoreSteps } from '@/lib/beach';
 import { createBuildings } from './buildings';
 import { PLANTS, plantMaterial } from './plants';
 import { youngOf } from './crops';
 import { GROUND_PARS, createYear, landTakes, yearly } from './yearLook';
 import { TREES, TWO_TONE, shadesOf, tintInto, treeShape } from './trees';
-import { isPlain } from '@/lib/room/finer';
+import { byDetail, isPlain } from '@/lib/detailSetting';
+import { OUT, RUNNING, WAVE_PARS, newWaters, outOf, waveCalm } from './waterLook';
 
 // What lets the 3D map be looked at from across a continent down to a single
 // tree. From far away trees, houses and roads are signs, drawn large enough to
@@ -18,7 +23,7 @@ import { isPlain } from '@/lib/room/finer';
 // Lengths are table units; `dist` is how far the eye is from that spot.
 export const TREE = 0.27, TREE_KM = 0.013;
 const TRUE_KM = 1.6; // from how far trees are drawn at their true size
-const FROM = 14, RATIO = 3, GRID = 160, FIRST = 256, FINE = 512, QUICK = 112, GAP = 0.2, MOST_TREES = [11000, 4000, 2500], MOST_DRAWN = [3.2e6, 9e5, 5e5], MOST_CLOSE = 1e6; // (MOST_DRAWN: triangles · MOST_CLOSE: of them, in the trees right by the eye)
+const FROM = 14, RATIO = 3, GRID = 160, FIRST = 256, DENSE = 320, FINE = 512, QUICK = 112, GAP = 0.2, MOST_TREES = [11000, 4000, 2500], MOST_DRAWN = [3.2e6, 9e5, 5e5], MOST_CLOSE = 1e6; // (MOST_DRAWN: triangles · MOST_CLOSE: of them, in the trees right by the eye)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (k) => k * k * (3 - 2 * k);
 
 // A small tile of specks that keeps the ground crisp however near it is.
@@ -28,39 +33,44 @@ function speckle() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
 
-export function closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend = null, sky = null, under = null, round = null }) { // bend: gives the whole map's own ground its new shape · sky, under, round: round and beneath a floating island (see underside)
+export function closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend = null, sky = null, under = null, round = null, open = null }) { // bend: gives the whole map's own ground its new shape · open: on a planet, not a table (see tableMap) · sky, under, round: round and beneath a floating island (see underside)
   const { cols } = land;
   const real = Math.min(1, TREE_KM / kmPerTable / TREE); // how small a tree is at its true size
   const closest = clamp(0.035 / kmPerTable, 0.0004, 1.6);
   // Trees and roads are signs from afar, larger than life; from a few kilometres off they are their true size, like the buildings.
   const TRUE = Math.min(TRUE_KM / kmPerTable, FROM * 0.5), growAt = (d) => real ** clamp(1 - Math.log(d / TRUE) / Math.log(FROM / TRUE), 0, 1);
   // Hills are drawn high from afar, or a wide map would look like a sheet of paper; beside true-size buildings they come down to a believable height.
-  const LOW = Math.min(0.12, 16 / (4.6 * kmPerTable)), SINK = Math.max(0.2, Math.log(LOW) / Math.log(TRUE / FROM)), flatAt = (d) => clamp((d / FROM) ** SINK, LOW, 1);
+  const LOW = Math.min(0.12, 16 / (4.6 * kmPerTable)), SINK = Math.max(0.2, Math.log(LOW) / Math.log(TRUE / FROM)), flatAt = open?.flat || ((d) => clamp((d / FROM) ** SINK, LOW, 1));
   const deepest = Math.max(0, Math.floor(Math.log(W / (1.5 * closest)) / Math.log(RATIO)));
   const levels = [], jobs = [], year = createYear(); // (year: what the season does to the look of it all, see yearLook)
   let grow = 1, flat = 1, dist = 99, spot = { x: 0, z: 0 }, shown = { trade: true, roads: true, rivers: true, borders: true }, dead = false, changed = false;
 
   // ── the lie of the land, as finely as it is looked at ──
   // (small bumps break up the shoreline; the gentler the shore, the smaller they are, or it would be all puddles)
-  const gridOf = (n) => (n === 1 ? FIRST : GRID); // the first square shows whole mountains at once, so its corners stand closer together
+  const gridOf = (n, cx, cz) => { if (n === 1) return FIRST; const S = W / RATIO ** n, k = (land.map.width || 800) / W, x = (cx + W / 2) * k, y = ((cz + D / 2) / D) * (land.map.height || 600), r = (S * k) / 2; return holdsFine(land.trees.fine, x - r, y - r, x + r, y + r, (S * k * 2) / GRID) ? DENSE : GRID; }; // how many corners across: more on the first square, which shows whole mountains at once, and where something was shaped finer than the land's grid
   const finest = (n) => (4 * (land.map.width || 800)) / RATIO ** n / GRID; // the smallest bay in a cliff that a square can show
-  const fineUp = (gx, gy, near) => { let up = land.up(gx, gy, finest(near - 1)); if (up > 0.09 || up < -0.09) return up; const k = (1 - Math.abs(up) / 0.09) * Math.min(1, Math.hypot(land.up(gx + 1, gy) - up, land.up(gx, gy + 1) - up) / 0.016); for (let q = 0, f = 1.1; q < near; q++, f *= 2.6) up += (soft(gx * f + 11, gy * f) - 0.5) * (0.02 / f) * k; return up; };
+  const fineUp = (gx, gy, near) => { const up = land.base(gx, gy, finest(near - 1)), k = land.bumpy(gx, gy, up); return up + land.finer(gx, gy) + (k > 0 ? land.bumps(gx, gy, near) * k : 0); };
   // Places stand on levelled ground, as high as the land around them is drawn: at the mean of what is there, bumps and all.
+  // Lakes above the sea (see lakes) lie flat over their beds. wetUp: how high a spot is above the water, below 0 under it: the sea, or the lake that is there.
+  const TALL = LIFT * exaggeration, lakeY = (l) => l.at * TALL + 0.02, lakeAt = (x, z) => land.lake(...toCell(x, z)); // (0.02: see lift in tableMap)
+  const wetUp = (x, z, near, up) => { if (!(up > 0)) return up; const l = lakeAt(x, z); return l ? Math.min(up, (bedOf(x, z, near, up) - lakeY(l)) / TALL) : up; };
+  const inLake = (x, z) => { const l = lakeAt(x, z); return !!l && bedOf(x, z, level() + 1) < lakeY(l) ? l : null; };
+  // the surface of the water there, before the hills are flattened: 0 for the sea; null on dry land
+  const waterAt = (x, z) => { const l = inLake(x, z); return l ? lakeY(l) : heightHere(x, z) <= 0.0002 ? 0 : null; };
   const padHeight = (q, near) => {
     const had = (q.ys ||= [])[near]; if (had !== undefined) return had; let sum = 0, n = 0;
     for (let i = 0; i < 9; i++) { const a = (i * Math.PI) / 4, r = i < 8 ? q.r : 0, y = wildHeight(q.x + Math.cos(a) * r, q.z + Math.sin(a) * r, near); if (y > 0) { sum += y; n++; } }
-    return (q.ys[near] = Math.max(0.0012, n ? sum / n : q.y));
+    const l = lakeAt(q.x, q.z); return (q.ys[near] = Math.max(0.0012, n ? sum / n : q.y, l ? lakeY(l) + 0.0006 : 0)); // (never below a lake it stands in)
   };
-  const heightOf = (x, z, near, up) => {
+  const heightOf = (x, z, near, up) => { const y = bedOf(x, z, near, up); if (y <= 0) return y; const l = lakeAt(x, z); return l ? Math.max(y, lakeY(l)) : y; };
+  const bedOf = (x, z, near, up) => {
     let y = wildHeight(x, z, near, up); if (y <= 0) return y;
     for (const q of pads) { const dx = x - q.x, dz = z - q.z, far = q.r * 2; if (dx > far || dx < -far || dz > far || dz < -far) continue; const d = Math.hypot(dx, dz) / q.r; if (d < 2) { const k = d < 1 ? 1 : 1 - ease(d - 1); y += (padHeight(q, near) - y) * k; } }
     return Math.max(0.0001, y);
   };
   const wildHeight = (x, z, near, up) => {
     const [gx, gy] = toCell(x, z); if (up === undefined) up = fineUp(gx, gy, near); const crag = up > 0 ? land.crag(gx, gy) : 0; let y = lift(up, gx, gy, crag); if (y <= 0) return y;
-    const rough = (0.09 * (0.3 + 0.7 * crag) + clamp((up - 0.12) * 1.2, 0, 0.36) * crag) * Math.min(1, up / 0.04) * exaggeration; let bumps = 0;
-    for (let q = 0, l = 0.9; q < near + 1; q++, l /= 2.7) bumps += (soft(x / l + 31, z / l) - 0.5) * l * 0.34 * Math.min(4, (3 / l) ** 0.17);
-    return Math.max(0.0001, y + bumps * rough);
+    return Math.max(0.0001, y + land.rough(x, z, near, up, crag) * LIFT * exaggeration);
   };
   const level = () => clamp(Math.floor(Math.log(W / (1.5 * dist)) / Math.log(RATIO)), 0, deepest);
   // the height of the ground as it is drawn: from the finest square there is
@@ -71,7 +81,7 @@ export function closeUp({ land, W, D, group, layers, ground, water, floating, li
   const heightIn = (x, z, before) => {
     asBefore = false;
     if (Math.abs(x) > W / 2 || Math.abs(z) > D / 2) return 0;
-    for (let n = Math.min(level(), levels.length - 1); n >= 1; n--) { const l = levels[n]; if (!l) continue; const N = gridOf(n), u = ((x - l.cx) / l.S + 0.5) * N, v = ((z - l.cz) / l.S + 0.5) * N; if (u < 0.5 || v < 0.5 || u > N - 0.5 || v > N - 0.5) continue;
+    for (let n = Math.min(level(), levels.length - 1); n >= 1; n--) { const l = levels[n]; if (!l) continue; const { N } = l, u = ((x - l.cx) / l.S + 0.5) * N, v = ((z - l.cz) / l.S + 0.5) * N; if (u < 0.5 || v < 0.5 || u > N - 0.5 || v > N - 0.5) continue;
       const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, Q = N + 3, q = (j + 1) * Q + i + 1, H = (before && l.before) || l.H, h = (k) => Math.max(0, H[k]), dry = H !== l.H ? ((asBefore = true), 0) : (l.H[q] > 0) + (l.H[q + 1] > 0) + (l.H[q + Q] > 0) + (l.H[q + Q + 1] > 0); if (dry && dry < 4) return Math.max(0, heightOf(x, z, n + 1)); return a + b < 1 ? h(q) + (h(q + 1) - h(q)) * a + (h(q + Q) - h(q)) * b : h(q + Q + 1) + (h(q + Q) - h(q + Q + 1)) * (1 - a) + (h(q + 1) - h(q + Q + 1)) * (1 - b); }
     return Math.max(0, heightOf(x, z, 0));
   };
@@ -83,22 +93,34 @@ export function closeUp({ land, W, D, group, layers, ground, water, floating, li
   const lean = { value: exaggeration }; // how steep the land is drawn, against how it was made
   const lies = { value: 1 };
   const pools = { value: Array.from({ length: 12 }, () => new THREE.Vector3(0, 0, -1)) }; // the hollows in the sea (x, z, how far across): the sea of the whole map is left out over them
-  const holed = (mat, close, sea = false, seat = newSeat(), pits = null) => { // the finer square within is left out of the coarser ground around it
+  const waters = newWaters(perMetre * real), noSeat = newSeat();
+  const skin = skinUniforms(perMetre * real);
+  const holed = (mat, close, sea = false, seat = newSeat(), pits = null, dot = 1e6) => { // dot: how wide a dot of its picture is, in metres
+    // the finer square within is left out of the coarser ground around it
     const hole = { value: new THREE.Vector4(2, 2, 2, 2) };
     mat.onBeforeCompile = (s) => {
-      const own = close && wetness, wetBy = own ? 'wet' : sea ? '1.' : null;
+      const own = close && wetness, wetBy = own ? 'wet' : sea ? '1.' : null, lake = close && !wetness, wavy = own || sea || lake, wetHere = sea ? '1.' : 'wet';
+      if (wavy) Object.assign(s.uniforms, waters, { waveDot: { value: dot }, waveWide: sea ? noSeat.wide : seat.wide, waveFine: sea ? noSeat.fine : seat.fine });
       s.uniforms.hole = hole; s.uniforms.speck = { value: tile }; s.uniforms.squash = lean; s.uniforms.lying = lies; if (!close) s.uniforms.rockMap = { value: rockMap };
-      pits?.wear(s); if (sea) s.uniforms.pools = pools; else { Object.assign(s.uniforms, { crags: { value: rockTile() }, seatWide: seat.wide, seatFine: seat.fine }); year.wear(s); }
+      pits?.wear(s); if (sea) s.uniforms.pools = pools; else { Object.assign(s.uniforms, { crags: { value: rockTile() }, seatWide: seat.wide, seatFine: seat.fine }, skin); year.wear(s); }
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec2 vSpot; varying vec3 vAt; varying vec3 vOver; ${sea ? '' : 'varying vec3 vLie;'} ${close ? 'attribute vec3 rock; varying vec3 vRock;' : ''}`).replace('#include <uv_vertex>', `#include <uv_vertex>\nvSpot = uv; vAt = position; vOver = (modelMatrix * vec4(position, 1.)).xyz; ${sea ? '' : 'vLie = normal;'} ${close ? 'vRock = rock;' : ''}`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vSpot; varying vec3 vAt; uniform vec4 hole; uniform sampler2D speck; uniform float squash, lying; varying vec3 vOver; ${close ? 'varying vec3 vRock;' : 'uniform sampler2D rockMap;'}\n${sea ? 'uniform vec3 pools[12];' : `${ROCK_PARS}\n${GROUND_PARS}\n${PIT_PARS}`}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vSpot; varying vec3 vAt; uniform vec4 hole; uniform sampler2D speck; uniform float squash, lying; varying vec3 vOver; ${close ? 'varying vec3 vRock;' : 'uniform sampler2D rockMap;'}\n${sea ? 'uniform vec3 pools[12];' : `${ROCK_PARS}\n${SKIN_PARS}\n${GROUND_PARS}\n${PIT_PARS}`}\n${wavy ? WAVE_PARS : ''}`)
         .replace('#include <map_fragment>', `if (vSpot.x > hole.x && vSpot.x < hole.z && vSpot.y > hole.y && vSpot.y < hole.w) discard;
 ${sea ? '' : 'if (hollowAt(vAt) > 1.12) discard; // the mouth of a cave'}
+${open && !close && !floating ? 'if (vAt.y < -.0002) discard; // (the sea is drawn by the planet)' : ''}
+${open && own ? `if (abs(vOver.x) > ${(W / 2 - 0.04).toFixed(3)} || abs(vOver.z) > ${(D / 2 - 0.04).toFixed(3)}) discard; // (past the edge of the map too)` : ''}
 ${sea ? 'for (int n = 0; n < 12; n++) if (distance(vOver.xz, pools[n].xy) < pools[n].z) discard;' : ''}
 #include <map_fragment>
 ${floating && !sea ? 'diffuseColor.rgb /= max(.2, diffuseColor.a); // (no dark line along the edge)' : ''}
-${own ? `float steep = 1. - smoothstep(.62, .88, abs(normalize(cross(dFdx(vAt), dFdy(vAt))).y)), wet = clamp((1. - diffuseColor.a) * 2., 0., 1.); diffuseColor.a = 1.;
-if (vOver.y < .00004 * lying) { diffuseColor.rgb = mix(vec3(.055, .165, .31), diffuseColor.rgb, wet); wet = 1.; } // level with the sea: water, whatever the picture says (it can miss the foot of a cliff by a hair)
-float awash = smoothstep(0., .4, wet) * steep; wet *= 1. - steep; // water lies flat: whatever of it falls on a cliff is rock` : ''}
+${sea ? 'diffuseColor.rgb = waterHue(diffuseColor.rgb, vOver.xz, length(vViewPosition), 1e4, 0.);' : ''}
+${lake ? 'float river = 0., wet = smoothstep(1.55, 1.85, diffuseColor.b / max(.01, diffuseColor.r)); if (wet > .01) diffuseColor.rgb = mix(diffuseColor.rgb, waterHue(diffuseColor.rgb, vAt.xz, length(vViewPosition), 1e4, 0.), wet);' : ''}
+${own ? `float river = smoothstep(.235, .17, diffuseColor.a), offshore = pow(clamp((.502 - diffuseColor.a) / .251, 0., 1.), 1.43) * ${OUT}. * waveDot;
+float steep = (1. - river) * (1. - smoothstep(.62, .88, abs(normalize(cross(dFdx(vAt), dFdy(vAt))).y))), wet = clamp((1. - diffuseColor.a) * 2., 0., 1.); diffuseColor.a = 1.;
+if (vOver.y < .00004 * lying) {
+  vec4 sea = vec4(.1, .22, .31, .55); if (wet < 1.) for (int n = 0; n < 8; n++) { vec4 c = textureLod(map, vMapUv + vec2(n == 0 || n > 5 ? 1. : n > 1 && n < 5 ? -1. : 0., n < 3 ? 1. : n > 3 && n < 7 ? -1. : 0.) * (n % 2 == 0 ? .006 : .012), 0.); if (c.a < sea.a) sea = c; } // the colour of the water beside it
+  diffuseColor.rgb = mix(sea.rgb, diffuseColor.rgb, wet); wet = 1.; } // level with the sea: water, whatever the picture says (it can miss the foot of a cliff by a hair)
+float awash = smoothstep(0., .4, wet) * steep; wet *= 1. - steep; // water lies flat: whatever of it falls on a cliff is rock
+if (wet > .01) diffuseColor.rgb = mix(diffuseColor.rgb, waterHue(diffuseColor.rgb, vAt.xz, length(vViewPosition), offshore, river), wet); ${open ? waveCalm('(viewMatrix * vec4(0., 1., 0., 0.)).xyz') : ''}` : ''}
 ${sea ? '' : `// bare rock where the ground is too steep for soil, as steep as it looks from here: it lies flatter the closer you are
 ${close ? 'vec3 rk = vRock;' : 'vec3 rk = texture2D(rockMap, vSpot).rgb; rk = vec3(rk.r * rk.r * 6., rk.g * 1.59375, rk.b);'}
 vec3 rockAt = vAt * vec3(1., lying, 1.), rockX = dFdx(rockAt), rockY = dFdy(rockAt);
@@ -118,33 +140,48 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
   float over = ${own ? '1. - wet' : floating ? '1. - step(diffuseColor.r * 1.7, diffuseColor.b)' : '1.'}, patchy = clamp((texture2D(speck, vOver.xz * .23).r - .5) * 1.5 + (texture2D(speck, vOver.zx * 2.1).r - .5) * 1.3 + (texture2D(speck, vSpot * 5.).r - .5) * .9 + .5, 0., 1.);
   vec3 stands = normalize(vec3(vLie.x, vLie.y / lying, vLie.z)); stands = normalize(stands - (rockLean - dot(rockLean, stands) * stands) * rockBy);
   diffuseColor.rgb = mix(diffuseColor.rgb, yearGround(diffuseColor.rgb, stands.y, rockBy, yearHere(vOver.xz), patchy), over); rockBy *= 1. - yearCover * over * .8;
-}`}`);
-      if (!sea) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${ROCK_NORMAL}`);
-      if (own) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .55, wet);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, .05, wet);') // the same shine as the open sea
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), wet));'); // and as level, right up to the rocks
+}
+diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.xz), length(vViewPosition), (1. - rockBy) * ${own ? '(1. - wet)' : '(1. - step(diffuseColor.r * 1.7, diffuseColor.b))'}, yearCover);`}`);
+      if (!sea) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${SKIN_NORMAL}\n${ROCK_NORMAL}`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + skinDull * skinBy - rockBy * skinOn * (.16 + dot(rockLean, rockLean) * .1), .3, 1.);');
+      if (own) s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', 'roughnessFactor = mix(roughnessFactor, .55, wet);\n#include <metalnessmap_fragment>').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, .05, wet);') // the same shine as the open sea
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), wet * (1. - river)));'); // and as level, right up to the rocks
+      if (wavy) s.fragmentShader = s.fragmentShader.replace(sea ? '#include <normal_fragment_maps>' : ROCK_NORMAL, `${sea ? '#include <normal_fragment_maps>' : ROCK_NORMAL}\nnormal = normalize(normal - (viewMatrix * vec4(waveLean, 0.)).xyz * ${wetHere});`)
+        .replace('#include <opaque_fragment>', `#if NUM_DIR_LIGHTS > 0\nif (${wetHere} > .01) outgoingLight = mix(outgoingLight, waterShine(outgoingLight, normal, normalize(vViewPosition), directionalLights[0].direction, directionalLights[0].color), ${wetHere});\n#endif\n#include <opaque_fragment>`);
       if (wetBy) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', `float shadeBy = 1. - .5 * ${wetBy};\n${sunlit}`) // shadows fall softly on water
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directSpecular *= ${sea ? '' : 'mix(vec3(1.), '}vec3(.2, .34, .5)${sea ? '' : ', wet)'};`); // sunlight on water stays blue, not grey
     };
-    mat.customProgramCacheKey = () => `land${close ? 1 : 0}${wetness ? 'w' : 'f'}${sea ? 's' : ''}`; return hole;
+    mat.customProgramCacheKey = () => `land${close ? 1 : 0}${wetness ? 'w' : 'f'}${sea ? 's' : ''}${open ? 'o' : ''}`; return hole;
   };
   if (water) Object.assign(water.material, { polygonOffset: true, polygonOffsetUnits: 4 * (deepest + 2) }); // where the seas of two squares meet, the finer one shows
   if (under) hangRock(under.material, lies);
   const basePits = newPits(), baseHole = holed(ground.material, false, false, newSeat(), basePits), seaHole = water && holed(water.material, false, true), baseMap = ground.material.map, basePlain = document.createElement('canvas'); basePlain.width = baseMap.image.width; basePlain.height = baseMap.image.height; basePlain.getContext('2d').drawImage(baseMap.image, 0, 0);
 
+  // a river winds a little between the points it was drawn with, as closely as can be seen
+  const wind = (path, a, b, wide, cx, cz, rx, rz, px, py) => {
+    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), n = Math.floor(L / (wide * 0.45)); if (n < 2) return; let t0 = 0, t1 = 1;
+    for (const [p, q, c, r] of [[a[0], dx, cx, rx], [a[1], dz, cz, rz]]) { if (Math.abs(q) < 1e-12) continue; const u = (c - r - p) / q, v = (c + r - p) / q; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+    const i0 = Math.max(1, Math.floor(t0 * n)), i1 = Math.min(n - 1, Math.ceil(t1 * n)); if (i1 - i0 > 4000) return;
+    for (let i = i0; i <= i1; i++) { const t = i / n, x = a[0] + dx * t, z = a[1] + dz * t, off = ((soft(x / wide / 2.6 + 5, z / wide / 2.6) - 0.5) * 0.8 + (soft(x / wide + 9, z / wide) - 0.5) * 0.28) * wide * Math.min(1, i / 4, (n - i) / 4); path.lineTo(px([x - (dz / L) * off]), py([0, z + (dx / L) * off])); }
+  };
   // roads, rivers and borders painted on a square of ground `S` wide about (cx, cz)
-  const ink = (x, cx, cz, SX, SZ, w, only) => {
+  const ink = (x, cx, cz, SX, SZ, w, only, wets = false) => { // wets: rivers are kept in the picture’s alpha, as running water
     const k = w / SX; x.lineCap = x.lineJoin = 'round';
     for (const l of lines) {
       if (!only && !shown[l.layer]) continue; if (only && (l.layer === 'borders' || l.layer === 'trade')) continue; const wide = l.wide * (l.layer === 'rivers' ? grow ** 0.8 : grow), pad = wide * 2 + SX * 0.02;
-      const path = new Path2D(); let any = false, on = false; const px = (q) => (q[0] - cx + SX / 2) * k, py = (q) => (q[1] - cz + SZ / 2) * k;
-      for (let i = 1; i < l.pts.length; i++) { const a = l.pts[i - 1], b = l.pts[i]; if (Math.max(a[0], b[0]) < cx - SX / 2 - pad || Math.min(a[0], b[0]) > cx + SX / 2 + pad || Math.max(a[1], b[1]) < cz - SZ / 2 - pad || Math.min(a[1], b[1]) > cz + SZ / 2 + pad) { on = false; continue; } if (!on) path.moveTo(px(a), py(a)); path.lineTo(px(b), py(b)); on = any = true; }
+      const path = new Path2D(), below = l.layer === 'rivers' && !only && land.trees.lakes.length > 0; let any = false, on = false; const px = (q) => (q[0] - cx + SX / 2) * k, py = (q) => (q[1] - cz + SZ / 2) * k;
+      for (let i = 1; i < l.pts.length; i++) { const a = l.pts[i - 1], b = l.pts[i]; if (Math.max(a[0], b[0]) < cx - SX / 2 - pad || Math.min(a[0], b[0]) > cx + SX / 2 + pad || Math.max(a[1], b[1]) < cz - SZ / 2 - pad || Math.min(a[1], b[1]) > cz + SZ / 2 + pad) { on = false; continue; } if (!on) path.moveTo(px(a), py(a)); on = any = true; if (wets && l.layer === 'rivers' && wide * k > 5) wind(path, a, b, wide, cx, cz, SX / 2 + pad, SZ / 2 + pad, px, py); path.lineTo(px(b), py(b)); }
       if (!any) continue;
+      if (below) { x.save(); x.clip(dryPart(cx, cz, SX, SZ, k), 'evenodd'); } // (a river ends where it runs into a lake, and starts again where it leaves it)
       if (only) { x.strokeStyle = '#000'; x.lineWidth = Math.max(2, wide * k * 1.5); x.stroke(path); continue; }
+      if (wets && l.layer === 'rivers') for (const [much, by] of [[0.16, 1.5], [0.3, 1.22]]) { x.globalAlpha = much; x.strokeStyle = '#4a3d28'; x.lineWidth = wide * k * by; x.stroke(path); } // its damp banks
       l.colours.forEach((c, i) => { x.globalAlpha = l.layer === 'trade' ? 0.9 : l.alpha ?? 1; x.strokeStyle = c; x.lineWidth = Math.max(0.6, wide * k * (i ? 0.62 : 1)); x.stroke(path); }); x.globalAlpha = 1;
+      if (wets && l.layer === 'rivers') { x.globalCompositeOperation = 'destination-out'; x.strokeStyle = `rgba(0,0,0,${1 - RUNNING / 255})`; x.lineWidth = Math.max(0.6, wide * k * (l.colours.length > 1 ? 0.62 : 1)); x.stroke(path); x.globalCompositeOperation = 'source-over'; l.met = true; }
+      if (below) x.restore();
     }
   };
+  const dryPart = (cx, cz, SX, SZ, k) => { const p = new Path2D(), MW = land.map.width || 800, MH = land.map.height || 600; p.rect(0, 0, SX * k, SZ * k); for (const { line } of land.trees.lakes) { for (let i = 0; i < line.length; i += 2) p[i ? 'lineTo' : 'moveTo'](((line[i] / MW - 0.5) * W - cx + SX / 2) * k, ((line[i + 1] / MH - 0.5) * D - cz + SZ / 2) * k); p.closePath(); } return p; };
   let inked = 1, inkedAs = '';
-  const redraw = (l) => { const x = l.canvas.getContext('2d'); x.clearRect(0, 0, l.canvas.width, l.canvas.height); x.drawImage(l.plain, 0, 0, l.canvas.width, l.canvas.height); ink(x, l.cx, l.cz, l.S, l.S, l.canvas.width); l.tex.needsUpdate = true; };
+  const redraw = (l) => { const x = l.canvas.getContext('2d'); x.clearRect(0, 0, l.canvas.width, l.canvas.height); x.drawImage(l.plain, 0, 0, l.canvas.width, l.canvas.height); for (const q of lines) q.met = false; ink(x, l.cx, l.cz, l.S, l.S, l.canvas.width, false, wetness); l.runs = lines.some((q) => q.met); l.tex.needsUpdate = true; };
   const redrawAll = () => {
     inked = grow; inkedAs = JSON.stringify(shown); if (lines.length) { const c = baseMap.image, x = c.getContext('2d'); if (floating) x.clearRect(0, 0, c.width, c.height); x.drawImage(basePlain, 0, 0); if (grow < 0.98) ink(x, 0, 0, W, D, c.width); baseMap.needsUpdate = true; levels.forEach((l) => l && redraw(l)); }
     changed = true;
@@ -153,21 +190,21 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
   // Corner (i, j) of a square. One that lies in the sea beside land is drawn in to the
   // shoreline between them, so a cliff meets the water where it really does.
   const corner = (l, i, j, pos, nor, uv) => {
-    const { S, cx, cz, H, U, n } = l, N = gridOf(n), Q = N + 3, q = (j + 1) * Q + i + 1, step = S / N, y = (a) => Math.max(0, H[a]), m = j * (N + 1) + i; let a = i, b = j;
+    const { S, cx, cz, H, U, n, N } = l, Q = N + 3, q = (j + 1) * Q + i + 1, step = S / N, y = (a) => Math.max(0, H[a]), m = j * (N + 1) + i; let a = i, b = j;
     if (wetness && U[q] <= 0 && i && j && i < N && j < N) {
       let best = 9, di = 0, dj = 0; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const w = U[q + v * Q + u]; if (w <= 0) continue; const t = (-U[q] / (w - U[q])) * Math.hypot(u, v); if (t < best) { best = t; di = u; dj = v; } }
-      if (best < 9) { let lo = 0, hi = 1; for (let k = 0; k < 6; k++) { const t = (lo + hi) / 2; if (fineUp(...toCell(cx - S / 2 + (i + di * t) * step, cz - S / 2 + (j + dj * t) * step), n + 1) > 0) hi = t; else lo = t; } a += di * lo; b += dj * lo; }
+      if (best < 9) { let lo = 0, hi = 1; for (let k = 0; k < 6; k++) { const t = (lo + hi) / 2; const x = cx - S / 2 + (i + di * t) * step, z = cz - S / 2 + (j + dj * t) * step; if (wetUp(x, z, n + 1, fineUp(...toCell(x, z), n + 1)) > 0) hi = t; else lo = t; } a += di * lo; b += dj * lo; }
     }
     pos.setXYZ(m, -S / 2 + a * step, y(q) - l.y0, -S / 2 + b * step); uv.setXY(m, a / N, 1 - b / N); vec.set(y(q - 1) - y(q + 1), 2 * step, y(q - Q) - y(q + Q)).normalize(); nor.setXYZ(m, vec.x, vec.y, vec.z);
   };
   const vec = new THREE.Vector3();
-  const survey = (l, i, j) => { const N = gridOf(l.n), x = l.cx - l.S / 2 + (i * l.S) / N, z = l.cz - l.S / 2 + (j * l.S) / N, k = (j + 1) * (N + 3) + i + 1, up = fineUp(...toCell(x, z), l.n + 1); l.U[k] = up; l.H[k] = heightOf(x, z, l.n + 1, up); };
+  const survey = (l, i, j) => { const { N } = l, x = l.cx - l.S / 2 + (i * l.S) / N, z = l.cz - l.S / 2 + (j * l.S) / N, k = (j + 1) * (N + 3) + i + 1, up = fineUp(...toCell(x, z), l.n + 1); l.U[k] = wetUp(x, z, l.n + 1, up); l.H[k] = heightOf(x, z, l.n + 1, up); };
   const steepness = (gx, gy) => land.rise(gx, gy, ((cols - 1) / 1280) * 2) * 4.6 * (1280 / (W * 2)) * 0.9;
   const stony = (rock, m, x, z, n) => { const [gx, gy] = toCell(x, z), [from, much] = rockOf(land, gx, gy), tall = land.drop ? (land.drop(gx, gy, finest(n) * 0.14, finest(n)) * 4.6 * RATIO ** n * GRID) / W : 0, k = clamp((tall - 0.9) / 0.8, 0, 1); rock.setXYZ(m, steepness(gx, gy), from + (-1.2 - from) * k, much); }; // (the face of a cliff is bare rock, however low it is, once it is as tall as the ground's mesh is wide)
   // no tree grows where the ground is bare rock as it is drawn now; those somebody planted hold on to steeper ground, but not to a wall
   const tooSteep = (gx, gy, up, planted) => steepness(gx, gy) * lean.value > (planted ? 2.3 : rockOf(land, gx, gy, up)[0] + 0.3);
-  function* make(n, cx, cz) { // one square, quickly
-    const S = W / RATIO ** n, N = gridOf(n), step = S / N, Q = N + 3, M = N + 1, H = new Float32Array(Q * Q), U = new Float32Array(Q * Q), l = { n, cx, cz, S, H, U, res: 0 };
+  function* make(n, cx, cz, R = QUICK) { // one square, quickly
+    const S = W / RATIO ** n, N = gridOf(n, cx, cz), step = S / N, Q = N + 3, M = N + 1, H = new Float32Array(Q * Q), U = new Float32Array(Q * Q), l = { n, cx, cz, S, N, H, U, res: 0 };
     for (let j = 0; j < Q; j++) { for (let i = 0; i < Q; i++) survey(l, i - 1, j - 1); if (j % 3 === 2) yield; }
     const y0 = l.y0 = Math.max(0, H[(Q >> 1) * Q + (Q >> 1)]), idx = [], all = M * M + N * 4, pos = new THREE.BufferAttribute(new Float32Array(all * 3), 3), nor = new THREE.BufferAttribute(new Float32Array(all * 3), 3), uv = new THREE.BufferAttribute(new Float32Array(all * 2), 2), rock = new THREE.BufferAttribute(new Float32Array(all * 3), 3);
     for (let j = 0; j <= N; j++) { for (let i = 0; i <= N; i++) { corner(l, i, j, pos, nor, uv); if (i && j) { const a = j * M + i; idx.push(a - M - 1, a - 1, a - M, a - M, a - 1, a); }
@@ -175,9 +212,9 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
     const rim = []; for (let i = 0; i < N; i++) rim.push(i); for (let j = 0; j < N; j++) rim.push(j * M + N); for (let i = N; i > 0; i--) rim.push(N * M + i); for (let j = N; j > 0; j--) rim.push(j * M); // a skirt hides the seam with the coarser ground
     const at = M * M, drop = S * 0.05; rim.forEach((q, i) => { pos.setXYZ(at + i, pos.getX(q), pos.getY(q) - drop, pos.getZ(q)); nor.setXYZ(at + i, nor.getX(q), nor.getY(q), nor.getZ(q)); uv.setXY(at + i, uv.getX(q), uv.getY(q)); rock.setXYZ(at + i, rock.getX(q), rock.getY(q), rock.getZ(q)); const k = (i + 1) % rim.length; idx.push(q, rim[k], at + i, rim[k], at + k, at + i); });
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', pos); geo.setAttribute('normal', nor); geo.setAttribute('uv', uv); geo.setAttribute('rock', rock); geo.setIndex(idx);
-    geo.computeBoundingSphere(); l.rim = rim; l.drop = drop; l.canvas = document.createElement('canvas'); l.canvas.width = l.canvas.height = FINE; yield* picture(l, QUICK); if (dead) { geo.dispose(); return; }
+    geo.computeBoundingSphere(); l.rim = rim; l.drop = drop; l.canvas = document.createElement('canvas'); l.canvas.width = l.canvas.height = FINE; yield* picture(l, R); if (dead) { geo.dispose(); return; }
     l.tex = new THREE.CanvasTexture(l.canvas); l.tex.colorSpace = THREE.SRGBColorSpace; l.tex.anisotropy = 8;
-    const mat = new THREE.MeshStandardMaterial({ map: l.tex, roughness: 1, side: THREE.DoubleSide, ...(floating ? { alphaTest: 0.5 } : { polygonOffset: true, polygonOffsetUnits: 4 * (deepest + 1 - n) }) }); l.seat = newSeat(); l.pits = newPits(); l.hole = holed(mat, true, false, l.seat, l.pits); seatOf(cx, y0 * flat, cz, l.seat); l.mesh = new THREE.Mesh(geo, mat); l.mesh.position.set(cx, y0, cz); l.mesh.receiveShadow = l.mesh.castShadow = true;
+    const mat = new THREE.MeshStandardMaterial({ map: l.tex, roughness: 1, side: THREE.DoubleSide, ...(floating ? { alphaTest: 0.5 } : { polygonOffset: true, polygonOffsetUnits: 4 * (deepest + 1 - n) }) }); l.seat = newSeat(); l.pits = newPits(); l.hole = holed(mat, true, false, l.seat, l.pits, S / FINE / waters.waveMetre.value); seatOf(cx, y0 * flat, cz, l.seat); l.mesh = new THREE.Mesh(geo, mat); l.mesh.position.set(cx, y0, cz); l.mesh.receiveShadow = l.mesh.castShadow = true;
     redraw(l); drop1(levels[n]); levels[n] = l; group.add(l.mesh); fit(); settle(); if (caves.any) { openUp(l); caves.regrounded(); dug = true; } changed = true;
   }
   const drop1 = (l) => { if (!l) return; group.remove(l.mesh); l.mesh.geometry.dispose(); l.mesh.material.dispose(); l.tex.dispose(); l.pits.dispose(); l.shade?.dispose(); };
@@ -200,8 +237,8 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
   const spotOf = (l, R, i, j) => [l.cx + ((i + 0.5) / R - 0.5) * l.S, l.cz + ((j + 0.5) / R - 0.5) * l.S];
   function* chartShore(l, R, a = { x0: 0, x1: R, y0: 0, y1: R }) {
     const old = l.lie?.R === R ? l.lie : null, up = old?.up || new Float32Array(R * R); if (!old) a = { x0: 0, x1: R, y0: 0, y1: R };
-    for (let j = a.y0; j < a.y1; j++) { for (let i = a.x0; i < a.x1; i++) up[j * R + i] = fineUp(...toCell(...spotOf(l, R, i, j)), l.n + 1); if (j % 8 === 7) { yield; if (dead) return; } }
-    l.lie = { R, up, field: land.beach ? yield* shoreSteps(R, R, (q) => up[q], (i, j) => land.shore(...toCell(...spotOf(l, R, i, j))) < 1.6) : null };
+    for (let j = a.y0; j < a.y1; j++) { for (let i = a.x0; i < a.x1; i++) { const [x, z] = spotOf(l, R, i, j); up[j * R + i] = wetUp(x, z, l.n + 1, fineUp(...toCell(x, z), l.n + 1)); } if (j % 8 === 7) { yield; if (dead) return; } }
+    l.lie = { R, up, field: land.beach ? yield* shoreSteps(R, R, (q) => up[q], (i, j) => land.shore(...toCell(...spotOf(l, R, i, j))) < 1.6) : null, out: wetness ? yield* shoreSteps(R, R, (q) => up[q]) : null };
   }
   // from the shore in cells, by the finest square that can tell (what lies past its edge, the coarser one knows)
   const offShore = (n, x, z) => {
@@ -222,11 +259,11 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
   const dots = (l, R) => {
     const { S, n } = l, near = n + 1, edge = Math.max(0.0006, 0.004 / RATIO ** n), grain = (S / FINE / W) * (cols - 1), lie = l.lie?.R === R ? l.lie : null;
     return (i, j, d, o) => {
-        i = clamp(i, 0, R - 1); j = clamp(j, 0, R - 1); const [x, z] = spotOf(l, R, i, j), [gx, gy] = toCell(x, z), up = fineUp(gx, gy, near); let r, g, b, wet = clamp(0.5 - up / edge, 0, 1);
-        if (wet < 1) { [r, g, b] = groundColour(land, gx, gy, 0, near, Math.max(0, up), grain, land.beach ? (lie?.field ? fromField(l, lie, x, z, n) : offShore(n - 1, x, z)) : 9); }
+        i = clamp(i, 0, R - 1); j = clamp(j, 0, R - 1); const [x, z] = spotOf(l, R, i, j), [gx, gy] = toCell(x, z), high = fineUp(gx, gy, near), up = wetUp(x, z, near, high), lake = up < high ? lakeAt(x, z) : null, far = lie?.out ? lie.out.d[j * R + i] : null, known = far !== null && far > 0 === up > 0; let r, g, b, wet = known ? clamp(0.5 - far * 0.8, 0, 1) : clamp(0.5 - up / edge, 0, 1); // (under a brush the shore has moved since it was measured)
+        if (wet < 1) { [r, g, b] = groundColour(land, gx, gy, 0, near, Math.max(0, high), grain, land.beach ? (lie?.field ? fromField(l, lie, x, z, n) : offShore(n - 1, x, z)) : 9); if (known) { const k = 1 - 0.3 * Math.exp((-Math.max(0, far) * S) / R / waters.waveMetre.value / 3); r *= k; g *= k; b *= k; } } // (damp where the waves reach)
         const edgeOf = floating && wet > 0 && sky(gx, gy); // the rim of a floating island: ground up to the very edge, no sea in it
-        if (wet > 0 && !edgeOf) { const k = Math.exp(Math.min(0, up) * 26), cloud = (soft(gx * 0.05, gy * 0.05) - 0.5) * 16 + (soft(gx * 0.17 + gy * 0.05, gy * 0.21) - 0.5) * 9 + (soft(gx * 2.1 * RATIO ** n, gy * 4 * RATIO ** n) - 0.5) * 3, sr = 34 + cloud + k * 88, sg = 72 + cloud + k * 86, sb = 108 + cloud + k * 56; if (wet < 1) { r += (sr - r) * wet; g += (sg - g) * wet; b += (sb - b) * wet; } else { r = sr; g = sg; b = sb; } }
-        d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = floating ? (edgeOf && wet > 0.5 ? 0 : 255) : 255 - 127 * wet;
+        if (wet > 0 && !edgeOf) { const k = lake ? lakeTone(lake, up) : Math.exp(Math.min(0, up) * 26), cloud = (soft(gx * 0.05, gy * 0.05) - 0.5) * 16 + (soft(gx * 0.17 + gy * 0.05, gy * 0.21) - 0.5) * 9 + (soft(gx * 2.1 * RATIO ** n, gy * 4 * RATIO ** n) - 0.5) * 3, own = open && !lake ? open.sea(x, z, k) : null, sr = own ? own[0] + cloud : 34 + cloud + k * 88, sg = own ? own[1] + cloud : 72 + cloud + k * 86, sb = own ? own[2] + cloud : 108 + cloud + k * 56; if (wet < 1) { r += (sr - r) * wet; g += (sg - g) * wet; b += (sb - b) * wet; } else { r = sr; g = sg; b = sb; } }
+        d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = floating ? (edgeOf && wet > 0.5 ? 0 : 255) : wet < 1 ? 255 - 127 * wet : outOf(known ? (-far * FINE) / R : OUT);
     };
   };
 
@@ -235,7 +272,7 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
   const join = (a, b) => (a ? { x0: Math.min(a.x0, b.x0), z0: Math.min(a.z0, b.z0), x1: Math.max(a.x1, b.x1), z1: Math.max(a.z1, b.z1) } : { ...b });
   let stale = null, due = null; // to sketch now; to draw properly once the brush is lifted
   function* reshape(l, r) {
-    const { S, cx, cz } = l, N = gridOf(l.n), M = N + 1, step = S / N, pos = l.mesh.geometry.attributes.position, nor = l.mesh.geometry.attributes.normal, { uv, rock } = l.mesh.geometry.attributes;
+    l.wet = undefined; const { S, cx, cz, N } = l, M = N + 1, step = S / N, pos = l.mesh.geometry.attributes.position, nor = l.mesh.geometry.attributes.normal, { uv, rock } = l.mesh.geometry.attributes;
     const i0 = clamp(Math.floor((r.x0 - cx + S / 2) / step), -1, N + 1), i1 = clamp(Math.ceil((r.x1 - cx + S / 2) / step), -1, N + 1), j0 = clamp(Math.floor((r.z0 - cz + S / 2) / step), -1, N + 1), j1 = clamp(Math.ceil((r.z1 - cz + S / 2) / step), -1, N + 1);
     for (let j = j0; j <= j1; j++) { for (let i = i0; i <= i1; i++) survey(l, i, j); yield; }
     const a0 = Math.max(0, j0 - 1), a1 = Math.min(N, j1 + 1);
@@ -255,7 +292,7 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
   }
   function* plantAgain(r) { // trees ride up and down with the ground
     if (!forest) return; const { cx, cz, set } = forest, y0 = set.position.y;
-    for (const m of set.children) { const a = m.instanceMatrix.array; let any = false; for (let i = 0; i < m.count * 16; i += 16) { const x = a[i + 12] + cx, z = a[i + 14] + cz; if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue; const y = heightHere(x, z); a[i + 13] = y > 0.0005 || m.userData.wet ? y - y0 : -50; any = true; } if (any) m.instanceMatrix.needsUpdate = true; yield; }
+    for (const m of set.children) { const a = m.instanceMatrix.array; let any = false; for (let i = 0; i < m.count * 16; i += 16) { const x = a[i + 12] + cx, z = a[i + 14] + cz; if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue; const y = heightHere(x, z); a[i + 13] = (y > 0.0005 && !inLake(x, z)) || m.userData.wet ? y - y0 : -50; any = true; } if (any) m.instanceMatrix.needsUpdate = true; yield; }
   }
   function* freshen(job) {
     const { live } = job; let { r } = job; if (round && !live && job.shape) { r = job.r = join(r, yield* round.sky(r)); if (dead) return; }
@@ -292,20 +329,22 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
 
   // ── things that shrink as the eye comes nearer (once the season has given them their shape) ──
   const size = { value: 1 }, squash = { value: 1 };
-  const shrink = (m, also = null) => { const first = m.onBeforeCompile; m.onBeforeCompile = (s) => { first.call(m, s); also?.(s); s.uniforms.size = size; s.uniforms.squash = squash; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float size, squash;').replace('#include <morphtarget_vertex>', 'transformed.y -= .05; transformed *= vec3(size, size / squash, size);\n#include <morphtarget_vertex>'); }; m.customProgramCacheKey = () => (m.isMeshDepthMaterial ? 'shrinkshade' : also ? 'shrinktones' : 'shrink'); return m; };
-  const wood = shrink(year.plants(plantMaterial())), leafy = shrink(year.plants(plantMaterial()), TWO_TONE), woodShade = shrink(year.plantShade(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }))), shapes = {};
+  const shrink = (m, also = null) => { const first = m.onBeforeCompile; m.onBeforeCompile = (s) => { first.call(m, s); also?.(s); s.uniforms.size = size; s.uniforms.squash = squash; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float size, squash;').replace('#include <morphtarget_vertex>', 'transformed.y -= .05; transformed *= vec3(size, size / squash, size);\n#include <morphtarget_vertex>'); }; m.customProgramCacheKey = () => (m.isMeshDepthMaterial ? 'shrinkshade' : m.userData.tones ? 'shrinktones' : 'shrink'); return m; };
+  const wood = shrink(year.plants(plantMaterial()), plantSkin(skin)), leafy = shrink(year.plants(plantMaterial()), (s) => { TWO_TONE(s); plantSkin(skin)(s); }), woodShade = shrink(year.plantShade(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }))), shapes = {};
+  leafy.userData.tones = true;
   const instanced = (geo, n, mat = wood) => { const m = new THREE.InstancedMesh(geo, mat, n); m.customDepthMaterial = woodShade; m.frustumCulled = false; m.castShadow = true; return m; };
 
   // the colour the water has there, as the finest square over it shows it
   const seaHue = (x, z) => {
-    const asSeen = (v, wet = 1) => new THREE.Color(0.055, 0.165, 0.31).lerp(new THREE.Color().setRGB(v[0] / 255, v[1] / 255, v[2] / 255, THREE.SRGBColorSpace), wet), l = levels.findLast((q) => q?.res && Math.abs(x - q.cx) < q.S / 2 && Math.abs(z - q.cz) < q.S / 2); if (l) { const dot = dots(l, l.res), u = ((x - l.cx) / l.S + 0.5) * l.res - 0.5, v = ((z - l.cz) / l.S + 0.5) * l.res - 0.5, i = Math.floor(u), j = Math.floor(v), mid = [0, 0, 0, 0]; for (const [p, q, k] of [[i, j, (1 - u + i) * (1 - v + j)], [i + 1, j, (u - i) * (1 - v + j)], [i, j + 1, (1 - u + i) * (v - j)], [i + 1, j + 1, (u - i) * (v - j)]]) { const d = [0, 0, 0, 0]; dot(p, q, d, 0); for (let n = 0; n < 4; n++) mid[n] += d[n] * k; } return asSeen(mid, clamp((255 - mid[3]) / 127, 0, 1)); }
-    const [gx, gy] = toCell(x, z), k = Math.exp(Math.min(0, land.up(gx, gy)) * 26), cloud = (soft(gx * 0.05, gy * 0.05) - 0.5) * 16 + (soft(gx * 0.17 + gy * 0.05, gy * 0.21) - 0.5) * 9; return asSeen([34 + cloud + k * 92, 72 + cloud + k * 88, 108 + cloud + k * 56]);
+    const asSeen = (v, wet = 1) => new THREE.Color(0.1, 0.22, 0.31).lerp(new THREE.Color().setRGB(v[0] / 255, v[1] / 255, v[2] / 255, THREE.SRGBColorSpace), wet), l = levels.findLast((q) => q?.res && Math.abs(x - q.cx) < q.S / 2 && Math.abs(z - q.cz) < q.S / 2); if (l) { const dot = dots(l, l.res), u = ((x - l.cx) / l.S + 0.5) * l.res - 0.5, v = ((z - l.cz) / l.S + 0.5) * l.res - 0.5, i = Math.floor(u), j = Math.floor(v), mid = [0, 0, 0, 0]; for (const [p, q, k] of [[i, j, (1 - u + i) * (1 - v + j)], [i + 1, j, (u - i) * (1 - v + j)], [i, j + 1, (1 - u + i) * (v - j)], [i + 1, j + 1, (u - i) * (v - j)]]) { const d = [0, 0, 0, 0]; dot(p, q, d, 0); for (let n = 0; n < 4; n++) mid[n] += d[n] * k; } return asSeen(mid, clamp((255 - mid[3]) / 127, 0, 1)); }
+    const [gx, gy] = toCell(x, z), k = Math.exp(Math.min(0, land.up(gx, gy)) * 26), cloud = (soft(gx * 0.05, gy * 0.05) - 0.5) * 16 + (soft(gx * 0.17 + gy * 0.05, gy * 0.21) - 0.5) * 9; if (open) return asSeen(open.sea(x, z, k).map((v) => v + cloud)); return asSeen([34 + cloud + k * 92, 72 + cloud + k * 88, 108 + cloud + k * 56]);
   };
   // buildings, towns, cities and kingdoms
-  const buildings = createBuildings({ layer: layers.places, metre: perMetre * real, heightHere, unit, floating, seaHue, pools, year });
+  const buildings = createBuildings({ layer: layers.places, metre: perMetre * real, heightHere, waterAt, unit, floating, seaHue, waters, pools, year });
 
   // trees stand on a grid that halves again and again; those of a coarser grid keep their place in the finer
   const counts = { trees: 0 }, wild = new Set(); let forest = null; // wild: the natural kinds met so far
+  let scenery = () => []; // the ground that landforms take up (see landforms3d)
   const clearings = towns.filter((t) => !t.plan).map((t) => ({ x: t.at.x, z: t.at.z, r: t.clear }));
   // What stands between table positions `only` (or everywhere about the forest `f`): { key: 8 numbers a tree: x, y, z, size, turn, then its colours }
   const NEAREST = Math.max(1, Math.round(Math.log2(1 / real))), swell = (look, k) => (TREES[look[0]]?.low ? Math.max(1, Math.min(2.4 - 0.2 * k, 1 + 0.3 * (NEAREST - k))) : 1); // small plants, from far away
@@ -329,6 +368,7 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
         const pick = wood && wood.mix[Math.floor((row ? hash(b * 3.3 + 1, g * 7.7) : hash(a * 7.7 + g, b * 3.3)) * wood.mix.length)]; if ((wood && !pick) || (g > kk && !TREES[pick?.[0]]?.low)) return; const ripe = row ? grownOf(land, wood, pick[0]) : 1; if (!ripe) return; // (one crop to a row; bare earth while nothing is sown)
         const up = land.up(gx, gy, finest(near)), low = 0.02 / (1 + near); if (up < (TREES[pick?.[0]]?.wet ? -0.03 : low) || (!planted && up > 0.66 && !land.painted(gx, gy))) return; // (what a biome grows by itself is as wild as the rest)
         if (up < 0.03 && !TREES[pick?.[0]]?.wet && ((near && fineUp(gx, gy, near) <= 0) || (!planted && land.beach && offShore(near, x, z) < land.beachWide))) return; // not in the water, and none grows wild on a beach
+        const lake = land.lake(gx, gy) && inLake(x, z); if (lake && !(TREES[pick?.[0]]?.wet && land.lakeDepth(gx, gy) < lake.deep * 0.3)) return; // (reeds stand in the shallows of a lake)
         if (land.sheer(gx, gy, finest(near) / 3, finest(near)) || (caves.any && caves.open(x, z))) return;
         let look = pick || null, tree = null, thick, size = 1, vary = 0.5;
         if (wood) ({ thick, size, vary } = wood); if (row) { const y = youngOf(look, ripe); look = y.look; size *= y.size; }
@@ -353,7 +393,7 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
         }
       }
       // Too many to draw: woods are thinned evenly, planted rows by every other plant and then every other row, those left growing to fill the gap.
-      const most = whole ? 24000 : MOST_TREES[ring], drawn = whole ? 4e6 : MOST_DRAWN[ring], faces = (l) => l.reduce((n, q) => n + facesOf(q[1]), 0);
+      const most = whole ? 24000 : MOST_TREES[ring] * byDetail(0.6, 1, 1.5), drawn = (whole ? 4e6 : MOST_DRAWN[ring]) * byDetail(0.5, 1, 1.6), faces = (l) => l.reduce((n, q) => n + facesOf(q[1]), 0);
       if (first) {
         const plain = fields.map((q) => facesOf(plainly(q[1]))), left = (t) => fields.reduce((n, q, i) => (q.late >= t ? [n[0] + 1, n[1] + plain[i]] : n), [0, 0]); let t = 0, now = left(0); while (t < 12 && (now[0] > most * 1.2 || now[1] > drawn * 0.75)) now = left(++t);
         const fine = ring ? 0 : faces(fields.filter((q) => q.late >= t)); f.late[ring] = t; f.fine[ring] = !ring && fine < drawn * 0.75; f.keep[ring] = Math.min(Math.max(most * 0.3, most - now[0]) / found.length, (drawn - (f.fine[ring] ? fine : now[1])) / faces(found));
@@ -362,7 +402,7 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
       // The trees by the eye are drawn finest, and those behind them finely, for as far as there is room for it.
       if (first && !ring && !whole) {
         const near = found.filter((q) => q[0] < f.keep[0]).map((q) => [Math.max(Math.abs(q[4]), Math.abs(q[6])), q[1]]).sort((a, b) => a[0] - b[0]), more = near.map(([, key]) => [2, 1].map((l) => facesOf(drawnAs(key, l)) - facesOf(drawnAs(key, 0)))), spare = drawn - faces(near.map((q) => [0, drawnAs(q[1], 0)]));
-        let used = 0, i = 0; if (!isPlain() && dist < TREE * grow * 24) for (; i < near.length && used + more[i][0] < Math.min(spare, MOST_CLOSE); i++) used += more[i][0]; f.close = i ? (i < near.length ? near[i][0] : R * 2) : 0;
+        let used = 0, i = 0; if (!isPlain() && dist < TREE * grow * byDetail(0, 24, 42)) for (; i < near.length && used + more[i][0] < Math.min(spare, MOST_CLOSE * byDetail(0, 1, 2.5)); i++) used += more[i][0]; f.close = i ? (i < near.length ? near[i][0] : R * 2) : 0;
         for (; i < near.length && near[i][0] < R * 0.5 && used + more[i][1] < spare; i++) used += more[i][1]; f.mid = Math.max(f.close, Math.min(R * 0.5, i < near.length ? near[i][0] : R * 2));
       }
       const reach = (q) => Math.max(Math.abs(q[4]), Math.abs(q[6]));
@@ -371,7 +411,7 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
     for (const t of trees.single) { // those placed one by one
       if (land.turned(t.x, t.y)) continue;
       const x = (t.x / trees.w - 0.5) * W, z = (t.y / trees.h - 0.5) * D; if ((!whole && Math.max(Math.abs(x - cx), Math.abs(z - cz)) > R * 4) || (only && (x < only.x0 || x > only.x1 || z < only.z0 || z > only.z1))) continue;
-      if (caves.any && caves.open(x, z)) continue; const y = heightHere(x, z), h = hash(t.turn * 40, t.size * 9); if (y > 0.0005 || TREES[t.look[0]]?.wet) put(nameOf(t.look[0], '', whole || Math.max(Math.abs(x - cx), Math.abs(z - cz)) > R * 0.6 ? 0 : Math.max(Math.abs(x - cx), Math.abs(z - cz)) < f.close * 0.7 ? 2 : 1), t.look, t.vary, x - cx, y - y0, z - cz, 0.265 * t.size * swell(t.look, k), t.turn, 1 + (h - 0.5) * 0.4 * t.vary, h);
+      if (caves.any && caves.open(x, z)) continue; const y = heightHere(x, z), h = hash(t.turn * 40, t.size * 9); if ((y > 0.0005 && !inLake(x, z)) || TREES[t.look[0]]?.wet) put(nameOf(t.look[0], '', whole || Math.max(Math.abs(x - cx), Math.abs(z - cz)) > R * 0.6 ? 0 : Math.max(Math.abs(x - cx), Math.abs(z - cz)) < f.close * 0.7 ? 2 : 1), t.look, t.vary, x - cx, y - y0, z - cz, 0.265 * t.size * swell(t.look, k), t.turn, 1 + (h - 0.5) * 0.4 * t.vary, h);
     }
     return { kinds, count };
   }
@@ -384,7 +424,7 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
   function* plant(k, cx, cz, R, whole) {
     const near = level(), y0 = whole ? 0 : heightHere(cx, cz), MW = whole ? 1400 : 700, span = whole ? W : R * 8, mask = document.createElement('canvas'); mask.width = MW; mask.height = whole ? Math.round((MW * D) / W) : MW; const mx = mask.getContext('2d', { willReadFrequently: true }); ink(mx, cx, cz, span, whole ? D : span, MW, true); const road = mx.getImageData(0, 0, MW, mask.height).data;
     const built = [...buildings.all.values()].filter((b) => !b.ghost).map((b) => ({ x: b.x, z: b.z, r: buildings.room(b, Math.max(grow, real)) }));
-    const open = clearings.filter((c) => whole || Math.abs(c.x - cx) < R * 4 + c.r && Math.abs(c.z - cz) < R * 4 + c.r).map((c) => ({ ...c, r: c.r * Math.max(grow, real) })).concat(built);
+    const open = clearings.filter((c) => whole || Math.abs(c.x - cx) < R * 4 + c.r && Math.abs(c.z - cz) < R * 4 + c.r).map((c) => ({ ...c, r: c.r * Math.max(grow, real) })).concat(built, scenery(Math.max(grow, real)));
     const f = { k, cx, cz, R, whole, near, y0, span, MW, MH: mask.height, road, open, keep: [1, 1, 1], late: [0, 0, 0], fine: [true, false, false], close: 0, mid: 0 }, got = yield* gather(f); if (!got) return;
     const set = new THREE.Group(); set.position.set(cx, y0, cz);
     for (const [key, v] of Object.entries(got.kinds)) { const n = v.length / 8, mesh = bed(key, n); for (let i = 0; i < n; i++) stand(mesh, i, v, i * 8); mesh.count = n; set.add(mesh); }
@@ -426,13 +466,14 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
     if (!lifted && forest) return null; // (woods can wait until the brush is lifted)
     if (!forest || forest.whole !== whole || (!whole && (forest.k !== k || Math.max(Math.abs(forest.cx - spot.x), Math.abs(forest.cz - spot.z)) > forest.R * 0.4 || R > forest.R * 1.35 || R < forest.R * 0.55))) return { key: 'trees', gen: whole ? plant(0, 0, 0, 0, true) : plant(k, spot.x, spot.z, R, false) };
     if (!lifted) return null; if (hangs) { hangs = false; return { key: 'under', gen: round.rock() }; }
+    for (let n = L; n > 1 && n > L - 2; n--) { const { N, cx, cz, res } = levels[n]; if (N < gridOf(n, cx, cz)) return { key: `fine${n}`, gen: make(n, cx, cz, res) }; } // (something finer was shaped here since)
     for (let n = L; n >= 1; n--) { const l = levels[n]; if (l.res < FINE) return { key: `fine${n}`, gen: (function* sharpen() { yield* picture(l, FINE); if (!dead && levels[n] === l) { redraw(l); changed = true; } })() }; }
     return null;
   };
   const work = (ms) => { const end = performance.now() + ms; for (;;) { if (!jobs.length) { const p = plan(); if (!p) return false; queue(p); } const j = jobs[0]; for (;;) { if (j.gen.next().done) { jobs.shift(); break; } if (performance.now() > end) return true; } if (performance.now() > end) return true; } };
   const shift = () => { size.value = grow; squash.value = flat; lean.value = flat * exaggeration; lies.value = flat; for (const l of levels) if (l) seatOf(l.cx, l.y0 * flat, l.cz, l.seat); group.scale.y = flat; caves.place(); buildings.fit(grow, flat); for (const k of ['trade', 'roads', 'rivers', 'borders']) layers[k].visible = shown[k] !== false && grow >= 0.98; };
 
-  caves.read(land.trees.caves); dug = caves.any; shift(); work(4000); fit();
+  caves.read(land.trees.caves); dug = caves.any; shift(); work(open ? 6 : 4000); fit();
   // ── the season ── look: see createYear, or null for none · → whether anything looks different
   const takes = (x, z) => { const [gx, gy] = toCell(x, z), [green, cold] = landTakes(land.ground(gx, gy).id), warm = land.warmth?.(gx, gy) ?? 0.5; return [green, cold > 0.3 && cold < 0.95 ? clamp(cold + (0.5 - warm) * 0.4, 0.31, 1) : cold]; };
   const setYear = (look) => { const on = (look?.on || 0) > 0; if (on && !seasonal) { year.chart(takes, W, D); seasonal = true; if (forest) forest.whole = null; } const any = year.set(look); if (any) changed = true; return any; }; // (once shown, the branches stay)
@@ -444,8 +485,10 @@ ${sea ? '' : `if (yearB.w > .001) { // the season (none on water)
   };
   let still = 0, dressed = 0; // since when the eye has been at rest, and when a place was last drawn finer
   return {
-    treesNear,
-    year, setYear, counts, wild, closest, metre: perMetre * real, from: FROM, ghost: show1, heightHere, heightBefore, hold, buildings, touch, caves, carve, clearAgain() { forest = forest && { ...forest, whole: null }; }, flatAt, get flat() { return flat; }, get grow() { return grow; }, get busy() { return jobs.length > 0; }, meshes: () => [...levels.filter((l) => l?.mesh.visible).map((l) => l.mesh).reverse(), ground],
+    treesNear, waters, pools,
+    // is there water to be seen moving around the spot being looked at?
+    get wavy() { const l = levels[Math.min(level(), levels.length - 1)]; if (!l) return !!water; return l.runs || (wetness ? (l.wet ??= l.U.some((v) => v <= 0)) : true); },
+    year, setYear, counts, wild, closest, metre: perMetre * real, real, from: FROM, setScenery(f) { scenery = f || (() => []); }, ghost: show1, heightHere, waterAt, inLake, heightBefore, hold, buildings, touch, caves, carve, clearAgain() { forest = forest && { ...forest, whole: null }; }, flatAt, get flat() { return flat; }, get grow() { return grow; }, get busy() { return jobs.length > 0; }, meshes: () => [...levels.filter((l) => l?.mesh.visible).map((l) => l.mesh).reverse(), ground],
     show(s) { shown = { ...shown, ...s }; layers.trees.visible = s.trees !== false; layers.places.visible = s.places !== false; if (JSON.stringify(shown) !== inkedAs) redrawAll(); shift(); },
     // the eye has moved; true while there is something new to draw
     look(x, z, d) {

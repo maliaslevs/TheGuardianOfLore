@@ -47,7 +47,7 @@ function Falling({ to, glow }) {
   const c = glow || '#8f7bff';
   return (
     <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
-      <style>{'@keyframes falling{to{transform:rotate(-360deg) scale(1.6)}}@media (prefers-reduced-motion:reduce){.falling{animation:none!important}}'}</style>
+      <style>{'@keyframes falling{to{transform:rotate(-360deg) scale(1.6)}}html[data-still] .falling{animation:none!important}'}</style>
       {[0, 1, 2].map((i) => <div key={i} aria-hidden="true" className="falling absolute rounded-full" style={{ width: `${130 - i * 38}vmax`, height: `${130 - i * 38}vmax`, opacity: 0.35, background: `conic-gradient(from ${i * 70}deg, transparent, ${c}, transparent 40%, ${c}99, transparent 75%)`, maskImage: 'radial-gradient(closest-side, transparent 25%, #000 60%, transparent)', WebkitMaskImage: 'radial-gradient(closest-side, transparent 25%, #000 60%, transparent)', animation: `falling ${9 - i * 2}s linear infinite` }} />)}
       <div className="relative rounded-2xl bg-black/50 py-6"><LoadingTale ring={false} label={`Through the door to ${to}`} /></div>
     </div>

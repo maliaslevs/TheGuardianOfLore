@@ -33,6 +33,9 @@ export function listKits(assets = []) {
   ];
 }
 
+// The part files an appearance uses.
+export const kitsIn = (a) => [...new Set([a.shape?.kit, ...Object.values(a.shape?.parts || {}).map((p) => p.model)].filter((k) => k && k !== 'builtin'))];
+
 // ---- name matching ---------------------------------------------------------
 
 const ALIASES = {
@@ -164,10 +167,12 @@ export function fitPiece(piece, bone, dims) {
       if (/fat/i.test(k)) { m.morphTargetInfluences[i] = Math.min(1, Math.max(0, dims.fat)); hasFat = true; }
     }
   });
+  // a hand hangs with its palm to the thigh, so it is broad from front to back (older files have it from side to side)
+  const across = baseOf(bone.id) === 'hand' && (() => { const s = new THREE.Box3().setFromObject(piece).getSize(new THREE.Vector3()); return s.z >= s.x; })();
   const bulk = 1 + (hasMuscle ? 0 : 0.2 * (dims.muscle - 0.35)) + (hasFat ? 0 : 0.35 * (dims.fat - 0.25));
   const w = (dims.width / bone.width) * bulk, d = (dims.depth / bone.depth) * bulk, l = dims.len / bone.len;
   const g = new THREE.Group();
-  g.scale.set(w, lenAxis === 'y' ? l : d, lenAxis === 'z' ? l : d);
+  g.scale.set(across ? d : w, lenAxis === 'y' ? l : d, across ? w : lenAxis === 'z' ? l : d);
   g.add(piece);
   return g;
 }

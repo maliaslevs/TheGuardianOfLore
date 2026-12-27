@@ -16,7 +16,7 @@ const numSeed = (s) => {
  * 0.5 merges peaks into broader, sparser massifs.
  */
 export function adjustRanges(heightmap, cols, rows, opts) {
-  const { gx, gy, radius, strength, hardness = 0.5, height = 0, density = 0.5, seed = 'range', seaLevel = 0.4 } = opts;
+  const { gx, gy, radius, strength, hardness = 0.5, height = 0, density = 0.5, seed = 'range', seaLevel = 0.4, top = 1, from: [ax, ay] = [0, 0], base = null } = opts; // (base: what the ranges stand on, row by row, if not the sea)
   const r = Math.max(1.5, radius);
   const p = 0.5 + hardness * 3.5;
   const sn = numSeed(seed + '-adjust');
@@ -32,10 +32,10 @@ export function adjustRanges(heightmap, cols, rows, opts) {
       const h0 = heightmap[y][x];
       if (h0 < seaLevel) continue; // ranges live on land
       const k = strength * Math.pow(1 - d / r, p);
-      const relief = h0 - seaLevel;
-      let h = seaLevel + relief * Math.max(0.2, 1 + height * k * 1.5);
+      const foot = base ? base[y][x] : seaLevel, relief = Math.max(0, h0 - foot);
+      let h = h0 - relief + relief * Math.max(0.2, 1 + height * k * 1.5);
       if (dd > 0) {
-        const n = ridgeNoise(x * freq, y * freq, sn, 3);
+        const n = ridgeNoise((x + ax) * freq, (y + ay) * freq, sn, 3);
         h += k * dd * relief * (n - 0.45) * 0.9;
       } else if (dd < 0) {
         let sum = 0, cnt = 0;
@@ -48,7 +48,7 @@ export function adjustRanges(heightmap, cols, rows, opts) {
         }
         h += (sum / cnt - h) * Math.min(1, k * -dd * 4);
       }
-      heightmap[y][x] = clamp(h, seaLevel + 0.002, 1);
+      heightmap[y][x] = clamp(h, seaLevel + 0.002, top);
     }
   }
 }
@@ -70,7 +70,7 @@ export function sculptMountainRange(heightmap, cols, rows, opts) {
     radius, strength,
     hardness = 0.5,
     seed = 'range',
-    seaLevel = 0.4,
+    seaLevel = 0.4, top = 1, from: [ax, ay] = [0, 0],
   } = opts;
 
   const r = Math.max(2, radius);
@@ -102,8 +102,8 @@ export function sculptMountainRange(heightmap, cols, rows, opts) {
       }
       if (across > r) continue;
 
-      const u = x * ux + y * uy;  // along the ridge
-      const v = -x * uy + y * ux; // across it
+      const u = (x + ax) * ux + (y + ay) * uy;  // along the ridge
+      const v = -(x + ax) * uy + (y + ay) * ux; // across it
 
       // Let the crest wander sideways so the range snakes instead of ruling straight
       const wander = (valueNoise(u * fu * 0.6, v * fu * 0.6, sn + 331) - 0.5) * r * 0.5;
@@ -116,7 +116,7 @@ export function sculptMountainRange(heightmap, cols, rows, opts) {
       const shape = clamp(0.3 + ridge * 0.95 + (jag - 0.5) * 0.35, 0.15, 1.35);
 
       const h0 = heightmap[y][x];
-      let h = clamp(h0 + strength * prof * shape * 1.2 * (1 - h0), 0, 1);
+      let h = clamp(h0 + strength * prof * shape * 1.2 * (top === 1 ? 1 - h0 : 0.6), top === 1 ? 0 : -top, top);
       // A strong crest always breaks the surface, so a range drawn over water
       // rises as an island chain instead of staying submerged.
       h = Math.max(h, seaLevel + 0.06 * prof);

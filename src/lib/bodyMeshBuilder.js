@@ -9,10 +9,11 @@ import {
 } from '@/lib/planetTextures';
 import { createNebulaCloud } from '@/lib/galaxyCloud';
 import { createBlackHoleDisk } from '@/lib/blackHoleDisk';
-import { creased, isPlain } from '@/lib/room/finer';
+import { creased } from '@/lib/room/finer';
+import { byDetail, isPlain } from '@/lib/detailSetting';
 
-// round enough that no corners show along the edge of a planet that fills the picture (fewer on a phone or a slow computer)
-const ball = (r) => (isPlain() ? new THREE.SphereGeometry(r, 32, 32) : new THREE.SphereGeometry(r, 72, 48));
+// round enough that no corners show along the edge of a planet that fills the picture (fewer where Plain is chosen)
+const ball = (r) => new THREE.SphereGeometry(r, byDetail(32, 72, 128), byDetail(32, 48, 88));
 
 export function getBodyConfig(type, preset) {
   switch (type) {

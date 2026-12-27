@@ -238,7 +238,9 @@ html.rail-collapsed .app-rail.doc-rail + main {
 /* stepping through a teleportation crystal */
 .gol-teleport { background: radial-gradient(circle, #fff 0%, #c4b5fd 45%, #6d28d9 100%); opacity: 0; animation: gol-teleport 1.1s ease-out; }
 @keyframes gol-teleport { 0% { opacity: 0; } 24% { opacity: 1; } 45% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .gol-teleport { animation: none; } }
+html[data-still] .gol-teleport { animation: none; }
+/* with less movement, what only fades or slides away is simply gone */
+html[data-still] .can-still { transition: none; }
 
 /* The Save button in the corner makes room for the tutorial (see SaveButton.jsx, TutorialGuide.jsx) */
 [data-guide='button'] .save-corner { bottom: 5.25rem; right: 1.5rem; }

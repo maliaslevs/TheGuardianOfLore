@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 
 // Every planet's calendar and eras in one universe, so a lore date can carry the
@@ -37,14 +37,14 @@ export default function useLoreDateContext(universeId, worldId) {
     return () => { active = false; };
   }, [universeId]);
 
-  const resolve = (planetId) => {
+  const resolve = useCallback((planetId) => {
     const id = planetId || worldId;
     return {
       planet: state.planets.find((p) => p.id === id) || null,
       calendar: state.calendars[id] || state.star || null,
       eras: state.eras.filter((e) => !e.world_id || e.world_id === id),
     };
-  };
+  }, [state, worldId]);
 
   return { planets: state.planets, resolve };
 }

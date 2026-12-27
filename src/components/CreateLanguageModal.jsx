@@ -22,11 +22,11 @@ const DEFAULT_PHONOLOGY = {
   syllableStructures: ['CV', 'CVC', 'V'],
 };
 
-export default function CreateLanguageModal({ universes, worlds, onClose, onCreated }) {
+export default function CreateLanguageModal({ universes, worlds, startWorld = '', onClose, onCreated }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [universeId, setUniverseId] = useState(universes[0]?.id || '');
-  const [worldId, setWorldId] = useState('');
+  const [worldId, setWorldId] = useState(startWorld);
   const [saving, setSaving] = useState(false);
 
   const filteredWorlds = worlds.filter(w => w.universe_id === universeId);

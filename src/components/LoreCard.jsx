@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { isDateField, formatLoreDate } from '@/lib/loreDates';
 import { withoutTaxonomy } from '@/lib/loreTemplates';
 import { parseSections } from '@/lib/longTextFields';
@@ -40,8 +39,17 @@ const CATEGORY_COLORS = {
   custom: '#6b7280',
 };
 
-// `selected` is only passed while in selection mode (true/false).
-export default function LoreCard({ entry, onClick, onDuplicate, selected, onSelect, calendar, eras, resolveDate }) {
+// A round-cornered button at a card's top right, shown while it's pointed at.
+export const CardAction = ({ icon: Icon, title, onClick, danger = false }) => (
+  <button type="button" title={title} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onClick(e); }}
+    className="flex h-8 w-8 items-center justify-center rounded-lg backdrop-blur-sm" style={{ background: 'hsl(var(--card) / 0.8)', border: '1px solid hsl(var(--border))' }}>
+    <Icon className="h-3.5 w-3.5" style={{ color: danger ? 'hsl(var(--destructive))' : 'hsl(var(--card-foreground))' }} />
+  </button>
+);
+
+// `selected` is only passed while in selection mode (true/false). `actions` are
+// buttons shown in place of Duplicate, `note` is shown under the title.
+export default function LoreCard({ entry, onClick, onDuplicate, selected, onSelect, calendar, eras, resolveDate, actions = null, note = null }) {
   const selecting = selected !== undefined;
   const Icon = CATEGORY_ICONS[entry.category] || Scroll;
   const color = CATEGORY_COLORS[entry.category] || '#6b7280';
@@ -86,6 +94,9 @@ export default function LoreCard({ entry, onClick, onDuplicate, selected, onSele
           )}
         </div>
       )}
+      {actions && !selecting && (
+        <div className="absolute right-2 top-2 z-10 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">{actions}</div>
+      )}
       {onDuplicate && !selecting && (
         <button
           onClick={handleDuplicate}
@@ -111,6 +122,7 @@ export default function LoreCard({ entry, onClick, onDuplicate, selected, onSele
         <h3 className="mb-2 text-base font-bold leading-tight" style={{ color: 'hsl(var(--card-foreground))' }}>
           {entry.title}
         </h3>
+        {note && <p className="-mt-1 mb-2 flex min-w-0 items-center gap-2 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>{note}</p>}
         {rows.length > 0 && (
           <div className="space-y-1">
             {rows.map(({ key, label, val }) => (

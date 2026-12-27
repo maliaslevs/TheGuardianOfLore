@@ -1,69 +1,35 @@
 import * as THREE from 'three';
-import { creased, isPlain } from '@/lib/room/finer';
-import { mesh, place, sphere, cone, capsule, box } from './mesh';
+import { byDetail } from '@/lib/detailSetting';
+import { place, cone } from './mesh';
+import { wearHair } from './face';
 
-const cap = (r, theta, color) => mesh(new THREE.SphereGeometry(r, 28, 16, 0, Math.PI * 2, 0, theta), color);
-// a lock of wild hair: a lump, drawn out into points all round
-const tuft = (r) => { if (isPlain()) return new THREE.IcosahedronGeometry(r, 0); const g = new THREE.IcosahedronGeometry(r, 4), p = g.attributes.position, ends = new THREE.IcosahedronGeometry(1, 0).attributes.position, v = new THREE.Vector3(), e = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); let k = 0; for (let j = 0; j < ends.count; j++) k = Math.max(k, v.dot(e.fromBufferAttribute(ends, j).normalize())); v.multiplyScalar(r * (0.8 + 0.42 * Math.max(0, (k - 0.8) / 0.2) ** 1.6)); p.setXYZ(i, v.x, v.y, v.z); } return creased(g, 1); };
 const SIDES = [-1, 1];
 
-// Face, ears, hair, facial hair and horns, all relative to a head of radius R.
-// face: false leaves out the eyes, nose and mouth (a head from a part file has its own).
-export function buildHeadDetails(g, a, R, { face = true } = {}) {
-  if (face) {
-    SIDES.forEach((s) => {
-      g.add(place(sphere(R * 0.15, '#f8fafc'), s * R * 0.33, R * 0.08, R * 0.8));
-      g.add(place(sphere(R * 0.09, a.eyes), s * R * 0.33, R * 0.08, R * 0.92));
-    });
-    g.add(place(cone(R * 0.1, R * 0.28, a.skin, {}, 8), 0, -R * 0.1, R * 0.98, Math.PI / 2));
-    g.add(place(box(R * 0.32, R * 0.05, R * 0.05, '#5b2a2a'), 0, -R * 0.45, R * 0.86));
-  }
-  buildEars(g, a, R);
-  if (!['helmet', 'horned_helm'].includes(a.headgear)) buildHair(g, a, R);
-  buildFacialHair(g, a, R);
+// Ears, hair, facial hair and horns, all relative to a head of radius R (dims: its size).
+// face: false is for a head from a part file, which has a face of its own.
+export function buildHeadDetails(g, a, R, dims, { face = true } = {}) {
+  wearHair(g, a, dims, { face, covered: ['helmet', 'horned_helm'].includes(a.headgear), hooded: a.headgear === 'hood' });
+  if (a.ears === 'beast') SIDES.forEach((s) => g.add(place(cone(R * 0.25, R * 0.5, a.hairColor, { flat: true }, 4), s * R * 0.5, R * 0.95, -R * 0.05, 0, 0, -s * 0.35)));
   buildHorns(g, a, R);
 }
 
-function buildEars(g, a, R) {
-  SIDES.forEach((s) => {
-    if (a.ears === 'round') { const e = sphere(R * 0.2, a.skin); e.scale.set(0.45, 1, 0.75); g.add(place(e, s * R * 0.9, 0, 0)); }
-    if (a.ears === 'pointed') g.add(place(cone(R * 0.14, R * 0.55, a.skin), s * R * 1.12, R * 0.12, -R * 0.05, -0.2, 0, -s * 1.1));
-    if (a.ears === 'long') g.add(place(cone(R * 0.15, R * 1.0, a.skin), s * R * 1.35, R * 0.22, -R * 0.15, -0.35, 0, -s * 1.2));
-    if (a.ears === 'beast') g.add(place(cone(R * 0.25, R * 0.5, a.hairColor, { flat: true }, 4), s * R * 0.55, R * 0.95, -R * 0.05, 0, 0, -s * 0.35));
-  });
+// A horn along a line of points: thick at its root, ringed, and pointed
+export function horn(points, r0, color, { rings = 9, size = 1, twist = 0 } = {}) {
+  const P = points.map((p) => new THREE.Vector3(...p)), root = P[0].clone(); P.forEach((p) => p.sub(root).multiplyScalar(size).add(root)); const line = new THREE.CatmullRomCurve3(P), N = byDetail(18, 44, 60), M = byDetail(8, 14, 18), fr = line.computeFrenetFrames(N), pos = [], col = [], idx = [], c = new THREE.Color(color), at = new THREE.Vector3();
+  for (let i = 0; i <= N; i++) { const t = i / N, u = t * rings, ridge = 1 + 0.085 * (1 - t) * Math.sin(u * Math.PI * 2) ** 3; line.getPointAt(t, at); for (let k = 0; k <= M; k++) { const a = (k / M) * Math.PI * 2, r = r0 * size ** 0.5 * (1 - t ** 1.6) ** 0.9 * (twist ? 1 + 0.12 * Math.sin(a * 2 + t * twist) : ridge) + 0.0002, x = Math.cos(a) * r, y = Math.sin(a) * r, n = fr.normals[i], b = fr.binormals[i]; pos.push(at.x + n.x * x + b.x * y, at.y + n.y * x + b.y * y, at.z + n.z * x + b.z * y); const shade = (0.62 + 0.42 * t) * (0.93 + 0.07 * ridge); col.push(c.r * shade, c.g * shade, c.b * shade); } }
+  for (let i = 0; i < N; i++) for (let k = 0; k < M; k++) { const a = i * (M + 1) + k, b = a + M + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; m.userData.ownMat = true; return m;
 }
 
-function buildHair(g, a, R) {
-  const c = a.hairColor;
-  if (a.hair === 'bald') return;
-  if (a.hair === 'mohawk') { g.add(place(box(R * 0.2, R * 0.55, R * 1.9, c), 0, R * 0.95, -R * 0.1)); return; }
-  const top = cap(R * 1.07, Math.PI * 0.42, c); top.rotation.x = -0.35; g.add(top);
-  if (a.hair === 'long') { const l = capsule(R * 0.85, R * 1.2, c); l.scale.z = 0.4; g.add(place(l, 0, -R * 0.55, -R * 0.62)); }
-  if (a.hair === 'ponytail') { g.add(place(capsule(R * 0.17, R * 1.3, c), 0, -R * 0.45, -R * 1.15, -0.35)); g.add(place(sphere(R * 0.2, c), 0, R * 0.3, -R * 0.95)); }
-  if (a.hair === 'bun') g.add(place(sphere(R * 0.42, c), 0, R * 0.8, -R * 0.7));
-  if (a.hair === 'braids') SIDES.forEach((s) => g.add(place(capsule(R * 0.13, R * 1.6, c), s * R * 0.78, -R * 0.9, R * 0.15)));
-  if (a.hair === 'wild') [[0, 1, 0], [0.6, 0.7, -0.3], [-0.6, 0.7, -0.3], [0, 0.6, -0.8], [0.8, 0.2, -0.4], [-0.8, 0.2, -0.4], [0, 0.1, -1]]
-    .forEach(([x, y, z]) => g.add(place(mesh(tuft(R * 0.38), c, { flat: isPlain() }), x * R, y * R, z * R)));
-}
-
-function buildFacialHair(g, a, R) {
-  const f = a.facialHair, c = a.hairColor;
-  if (['moustache', 'beard', 'long_beard'].includes(f)) g.add(place(capsule(R * 0.06, R * 0.4, c), 0, -R * 0.3, R * 0.92, 0, 0, Math.PI / 2));
-  if (f === 'goatee') g.add(place(cone(R * 0.18, R * 0.45, c), 0, -R * 0.95, R * 0.62, Math.PI));
-  if (f === 'beard' || f === 'long_beard') { const b = sphere(R * 0.78, c); b.scale.set(1, 0.85, 0.75); g.add(place(b, 0, -R * 0.5, R * 0.32)); }
-  if (f === 'long_beard') g.add(place(cone(R * 0.55, R * 1.5, c), 0, -R * 1.45, R * 0.5, Math.PI));
-}
-
+const HORN = { // [points beside the middle, how thick, rings], as parts of the head's size
+  nubs: [[[0.34, 0.66, 0.4], [0.38, 0.9, 0.46], [0.4, 1.06, 0.44]], 0.13, 3],
+  spikes: [[[0.36, 0.7, 0.2], [0.46, 1.08, -0.02], [0.52, 1.34, -0.42], [0.54, 1.46, -0.8]], 0.13, 10],
+  ram: [[[0.4, 0.62, 0.22], [0.74, 0.86, -0.02], [1.02, 0.6, -0.36], [1.06, 0.08, -0.38], [1.04, -0.2, 0.02], [1.12, 0.02, 0.36], [1.26, 0.24, 0.3]], 0.2, 16],
+  demon: [[[0.38, 0.62, 0.36], [0.56, 0.98, 0.34], [0.86, 1.26, 0.04], [1.0, 1.6, -0.3], [0.9, 1.98, -0.42]], 0.16, 12],
+};
 function buildHorns(g, a, R) {
-  const c = a.hornColor;
-  SIDES.forEach((s) => {
-    if (a.horns === 'nubs') g.add(place(cone(R * 0.12, R * 0.28, c), s * R * 0.4, R * 0.92, R * 0.2, 0, 0, -s * 0.2));
-    if (a.horns === 'spikes') g.add(place(cone(R * 0.12, R * 0.8, c), s * R * 0.45, R * 1.05, -R * 0.15, -0.7, 0, -s * 0.3));
-    if (a.horns === 'ram') g.add(place(mesh(new THREE.TorusGeometry(R * 0.32, R * 0.11, 10, 24, Math.PI * 1.6), c), s * R * 0.88, R * 0.4, -R * 0.05, 0, Math.PI / 2, 0));
-    if (a.horns === 'demon') {
-      const pts = [[0.4, 0.8, 0.15], [0.75, 1.15, -0.1], [0.95, 1.55, -0.35], [0.85, 1.9, -0.25]].map(([x, y, z]) => new THREE.Vector3(s * x * R, y * R, z * R));
-      g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, R * 0.08, 8), c));
-    }
-  });
-  if (a.horns === 'unicorn') g.add(place(cone(R * 0.1, R * 1.0, c), 0, R * 1.1, R * 0.55, 0.55));
+  const size = a.traits?.horns ?? 1, H = HORN[a.horns], scaled = (l, s) => l.map(([x, y, z]) => [x * R * s, y * R, z * R]);
+  if (H) SIDES.forEach((s) => g.add(horn(scaled(H[0], s), H[1] * R, a.hornColor, { rings: H[2], size })));
+  if (a.horns === 'unicorn') g.add(horn(scaled([[0, 0.55, 0.72], [0, 0.95, 1.0], [0, 1.6, 1.42]], 1), R * 0.1, a.hornColor, { size, twist: 26 }));
 }

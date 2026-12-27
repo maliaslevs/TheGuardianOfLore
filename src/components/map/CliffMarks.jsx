@@ -38,6 +38,16 @@ export default function CliffMarks({ lines, terrain, width, height, zoom, seaLev
   );
 }
 
+// The lakes that lie above the sea, as the 3D map keeps them (see landscape/lakes)
+export function LakeMarks({ lakes, width, height }) {
+  const d = useMemo(() => lakes.map(({ line }) => { let p = ''; for (let i = 0; i < line.length; i += 2) p += `${i ? 'L' : 'M'}${line[i].toFixed(4)},${line[i + 1].toFixed(4)}`; return `${p}Z`; }).join(''), [lakes]);
+  return (
+    <svg data-lakes className="pointer-events-none absolute inset-0" width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ overflow: 'visible' }} aria-hidden="true">
+      <path d={d} fill="#5b97bd" fillOpacity={0.95} stroke="#2f5d7c" strokeWidth={1.2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
 // The caves dug on the 3D map: how far they run under the ground, faintly, and a dark arch at the first way in.
 //   caves: [[x, y, r, h, v], …] as kept with the map (see landscape/caves)
 export function CaveMarks({ caves, width, height, zoom }) {

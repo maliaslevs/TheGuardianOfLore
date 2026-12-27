@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Image as ImageIcon, Sun, Moon, Globe2, Circle, Mountain, BookOpen, Sparkles, Zap, Cloud, Radio, Orbit, Cpu, Trash2, Disc, Map as MapIcon, Clock, LayoutTemplate, Coins, ArrowLeftRight, ClipboardList, Dice5 } from 'lucide-react';
+import { X, Sun, Moon, Globe2, Circle, Mountain, BookOpen, Sparkles, Zap, Cloud, Radio, Orbit, Cpu, Trash2, Disc, Map as MapIcon, Clock, LayoutTemplate, Coins, ArrowLeftRight, ClipboardList, Dice5 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,6 +19,7 @@ import { syncSystemNames } from '@/lib/systemNames';
 import { confirmDeletePlanet, deletePlanet } from '@/lib/deletePlanet';
 import { toast } from '@/components/ui/use-toast';
 import { base44 } from '@/api/base44Client';
+import CoverImageField from '@/components/CoverImageField';
 import { syncPlanetaryCalendarFromWorld } from '@/lib/calendarSync';
 import {
   SUN_PRESETS,
@@ -32,6 +33,7 @@ import {
   WORMHOLE_PRESETS,
   SPACE_STATION_PRESETS,
 } from '@/lib/planetTextures';
+import { confirmDelete as askDelete } from '@/lib/dialogs';
 
 const TYPE_ICONS = {
   habitable_planet: Globe2,
@@ -60,7 +62,8 @@ const UNIVERSE = '__universe__'; // in the orbit list: out of any system, round 
 export default function WorldEditorModal({ entry, universeId, systemId, availableSystems = [], availableParents = [], section = 'settings', onClose, onSave }) {
   const [tab, setTab] = useState(section);
   const navigate = useNavigate();
-  const [name, setName] = useState(entry?.name || generateBodyName(entry?.planet_type || 'habitable_planet'));
+  // what the locals call it, kept (local_name) while the registry name is shown instead
+  const [name, setName] = useState((entry?.has_local_name === false && entry.local_name) || entry?.name || generateBodyName(entry?.planet_type || 'habitable_planet'));
   const [hasLocalName, setHasLocalName] = useState(entry?.has_local_name !== false);
   const [description, setDescription] = useState(entry?.description || '');
   const [planetType, setPlanetType] = useState(entry?.planet_type || 'habitable_planet');
@@ -92,7 +95,6 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
   const [evolutionLevelId, setEvolutionLevelId] = useState(entry?.evolution_level_id || '');
   const [evolutionLevels, setEvolutionLevels] = useState([]);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [templates, setTemplates] = useState([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
 
@@ -144,13 +146,6 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
         setParentId('');
       }
     }
-    if (!canHoldCivilization(planetType)) {
-      setEvolutionLevelId('');
-      setEnableMap(false);
-      setEnableTimeline(false);
-      setEnableEconomy(false);
-      setEnableTrade(false);
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planetType]);
 
@@ -167,24 +162,12 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
     if (planetType === 'space_station' && !SPACE_STATION_PRESETS[texturePreset]) setTexturePreset('ring_station');
   }, [planetType]);
 
-  const handleUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
-      setCoverImage(file_url);
-    } catch (err) {
-      console.error(err);
-    }
-    setUploading(false);
-  };
-
   const handleSubmit = async () => {
     if (!finalName.trim()) return;
     setSaving(true);
     const data = {
       name: finalName,
+      local_name: keptName,
       has_local_name: hasLocalName || !registryDesignation,
       description,
       planet_type: planetType,
@@ -202,13 +185,13 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
       parent_id: parentId,
       system_id: selectedSystemId,
       cover_image: coverImage,
-      enable_map: hasCivilization ? enableMap : false,
+      enable_map: hasFeatures ? enableMap : false,
       enable_lore: enableLore,
-      enable_timeline: hasCivilization ? enableTimeline : false,
+      enable_timeline: hasFeatures ? enableTimeline : false,
       enable_taxonomy: enableTaxonomy,
-      enable_economy: hasCivilization ? enableEconomy : false,
-      enable_trade: hasCivilization ? enableTrade : false,
-      evolution_level_id: hasCivilization ? evolutionLevelId : '',
+      enable_economy: hasFeatures ? enableEconomy : false,
+      enable_trade: hasFeatures ? enableTrade : false,
+      evolution_level_id: hasFeatures ? evolutionLevelId : '',
     };
     try {
       if (entry?.id) {
@@ -241,7 +224,7 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
           }
         }
       }
-      await syncSystemNames(entry?.universe_id || universeId);
+      await syncSystemNames(entry?.universe_id || universeId, { was: [entry?.name] });
       if (onSave) onSave();
       if (onClose) onClose();
     } catch (err) {
@@ -259,7 +242,7 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
       if (!(await confirmDeletePlanet(entry))) return;
       setSaving(true);
       await deletePlanet(entry.id);
-      await syncSystemNames(entry.universe_id || universeId);
+      await syncSystemNames(entry.universe_id || universeId, { was: [entry.name] });
       if (onSave) onSave();
       if (onClose) onClose();
     } catch (err) {
@@ -274,6 +257,9 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
   const circles = (p, seen = new Set()) => !!p && !seen.has(p.id) && (p.parent_id === entry?.id || circles(availableParents.find((x) => x.id === p.parent_id), seen.add(p.id)));
   const filteredParents = availableParents.filter((p) => p.id === parentId || (allowedParentTypes.includes(p.planet_type) && (p.system_id || '') === selectedSystemId && !(entry?.id && circles(p))));
   const hasCivilization = canHoldCivilization(planetType);
+  // A body that already exists keeps what it has whatever its type: only the
+  // writer turns its map, timeline, economy or level off.
+  const hasFeatures = hasCivilization || !!entry?.id;
   const draftId = entry?.id || '__draft';
   const registryDesignation = buildRegistryNames([
     ...availableParents.filter((w) => w.id !== draftId),
@@ -282,7 +268,10 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
   const systemName = availableSystems.find((s) => s.id === selectedSystemId)?.name || 'its solar system';
   // the star in the middle of a system stays still, so it has no orbit of its own to set
   const isMiddle = !!selectedSystemId && !parentId && findSystemCenter([...availableParents.filter((w) => w.system_id === selectedSystemId), { id: draftId, planet_type: planetType, planet_size: planetSize }])?.id === draftId;
-  const finalName = hasLocalName || !registryDesignation ? name : registryDesignation;
+  const usesRegistry = !hasLocalName && !!registryDesignation;
+  const finalName = usesRegistry ? registryDesignation : name;
+  // (a body never named has only an old registry name in `name`: nothing to keep)
+  const keptName = usesRegistry && name.trim() && name !== registryDesignation && !(entry?.has_local_name === false && !entry.local_name && name === entry.name) ? name.trim() : '';
 
   const textureTypes = ['sun', 'moon', 'asteroid', 'comet', 'black_hole', 'quasar', 'nebula', 'pulsar', 'wormhole', 'space_station'];
   const showTexturePicker = textureTypes.includes(planetType);
@@ -354,6 +343,7 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
               {selectedTemplateId && (
                 <button type="button" title="Delete this template"
                   onClick={async () => {
+                    if (!(await askDelete(`the template “${templates.find(t => t.id === selectedTemplateId)?.name || ''}”`, 'Planets made from it are not changed. This cannot be undone.'))) return;
                     await base44.entities.WorldTemplate.delete(selectedTemplateId);
                     setTemplates(prev => prev.filter(t => t.id !== selectedTemplateId));
                     setSelectedTemplateId('');
@@ -388,6 +378,7 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
                   <input type="checkbox" checked={hasLocalName} onChange={(e) => setHasLocalName(e.target.checked)} />
                   Named by local inhabitants
                 </label>
+                {keptName && <span className="w-full">Its local name, “{keptName}”, is kept for when you tick this again.</span>}
               </div>
             )}
           </div>
@@ -400,14 +391,14 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
           <div className="rounded-lg border p-4 space-y-1" style={{ borderColor: 'hsl(var(--border))' }}>
             <div className="mb-2 text-sm font-medium" style={{ color: 'hsl(var(--foreground))' }}>World Hub Features</div>
             <p className="mb-3 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-              {hasCivilization ? 'Toggle which sections appear on this world\'s hub page.' : 'This body type supports a lore archive.'}
+              {hasFeatures ? 'Toggle which sections appear on this world\'s hub page.' : 'This body type supports a lore archive.'}
             </p>
             {[
-              hasCivilization && { icon: MapIcon, label: 'Map Studio', desc: 'Generate, paint, and annotate world maps', value: enableMap, setter: setEnableMap },
+              hasFeatures && { icon: MapIcon, label: 'Map Studio', desc: 'Generate, paint, and annotate world maps', value: enableMap, setter: setEnableMap },
               { icon: BookOpen, label: 'Lore Library', desc: 'Characters, locations, factions, artifacts', value: enableLore, setter: setEnableLore },
-              hasCivilization && { icon: Clock, label: 'Timeline', desc: 'Chronological events for this planet', value: enableTimeline, setter: setEnableTimeline },
-              hasCivilization && { icon: Coins, label: 'Economic Bank', desc: 'Trade goods, currencies, and commodities', note: enableEconomy && lockedNote('economy', level), value: enableEconomy, setter: setEnableEconomy },
-              hasCivilization && { icon: ArrowLeftRight, label: 'Trade', desc: 'Trade routes to and from this planet, on its maps and in the universe view', value: enableTrade, setter: setEnableTrade },
+              hasFeatures && { icon: Clock, label: 'Timeline', desc: 'Chronological events for this planet', value: enableTimeline, setter: setEnableTimeline },
+              hasFeatures && { icon: Coins, label: 'Resource Bank', desc: 'Trade goods, currencies, and commodities', note: enableEconomy && lockedNote('economy', level), value: enableEconomy, setter: setEnableEconomy },
+              hasFeatures && { icon: ArrowLeftRight, label: 'Trade', desc: 'Trade routes to and from this planet, on its maps and in the universe view', value: enableTrade, setter: setEnableTrade },
             ].filter(Boolean).map(({ icon: Icon, label, desc, note, value, setter }) => (
               <button key={label} type="button" onClick={() => setter(!value)} className="flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-[hsl(var(--muted))]">
                 <Icon className="h-4 w-4 shrink-0" style={{ color: value ? 'hsl(var(--primary))' : 'hsl(var(--muted-foreground))' }} />
@@ -425,14 +416,7 @@ export default function WorldEditorModal({ entry, universeId, systemId, availabl
 
           <div>
             <Label>Cover Image (optional)</Label>
-            <div className="mt-1 flex items-center gap-2">
-              {coverImage && <img src={coverImage} alt="" className="h-12 w-12 rounded-lg object-cover" />}
-              <label className="flex cursor-pointer items-center gap-1 rounded-lg border border-dashed px-3 py-2 text-sm" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--muted-foreground))' }}>
-                <ImageIcon className="h-3 w-3" />
-                {uploading ? 'Uploading...' : 'Upload'}
-                <input type="file" accept="image/*" className="hidden" onChange={handleUpload} />
-              </label>
-            </div>
+            <CoverImageField value={coverImage} onChange={setCoverImage} />
           </div>
           </>)}
           {tab === 'appearance' && (<>

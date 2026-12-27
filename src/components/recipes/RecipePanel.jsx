@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, Loader2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
+import { fetchAll } from '@/lib/fetchAll';
 import RecipeCard from '@/components/recipes/RecipeCard';
 import RecipeEditor from '@/components/recipes/RecipeEditor';
 import { kindsFor } from '@/lib/recipeKinds';
@@ -9,7 +10,10 @@ const chip = (active) => active
   ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }
   : { background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' };
 
-export default function RecipePanel({ group, worldId, universeId, goods, settlements }) {
+// The recipes of one planet, or of a whole universe: then `where` says which
+// (and there is no worldId), `planetName` names a recipe's planet, and
+// `onNeedPlanet` asks which planet a new one is for.
+export default function RecipePanel({ group, worldId, universeId, goods, settlements, where = null, planetName = null, onNeedPlanet = null }) {
   const kinds = kindsFor(group);
   const [recipes, setRecipes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -19,9 +23,9 @@ export default function RecipePanel({ group, worldId, universeId, goods, settlem
 
   const load = async () => {
     setLoading(true);
-    const query = { world_id: worldId, kind: kind === 'all' ? { $in: kinds.map((k) => k.key) } : kind };
+    const query = { ...(where || { world_id: worldId }), kind: kind === 'all' ? { $in: kinds.map((k) => k.key) } : kind };
     if (search.trim()) query.name = { $regex: search.trim(), $options: 'i' };
-    const list = await base44.entities.Recipe.filter(query, 'name', 200);
+    const list = await fetchAll(base44.entities.Recipe, query, 'name');
     setRecipes(list);
     setLoading(false);
   };
@@ -30,7 +34,7 @@ export default function RecipePanel({ group, worldId, universeId, goods, settlem
   useEffect(() => {
     const t = setTimeout(load, 250);
     return () => clearTimeout(t);
-  }, [group, kind, search, worldId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [group, kind, search, worldId, JSON.stringify(where)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const magic = group === 'magic';
   return (
@@ -48,7 +52,7 @@ export default function RecipePanel({ group, worldId, universeId, goods, settlem
             {k.icon} {k.label}
           </button>
         ))}
-        <button onClick={() => setEditing({})} className="ml-auto flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
+        <button onClick={() => (onNeedPlanet ? onNeedPlanet((w) => setEditing({ world_id: w.id })) : setEditing({}))} className="ml-auto flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
           style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}>
           <Plus className="h-4 w-4" /> {magic ? 'New Spell / Potion' : 'New Recipe'}
         </button>
@@ -62,13 +66,13 @@ export default function RecipePanel({ group, worldId, universeId, goods, settlem
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {recipes.map((r) => <RecipeCard key={r.id} recipe={r} onOpen={setEditing} />)}
+          {recipes.map((r) => <RecipeCard key={r.id} recipe={r} onOpen={setEditing} planet={planetName?.(r.world_id)} />)}
         </div>
       )}
 
       {editing && (
-        <RecipeEditor recipe={editing.id ? editing : null} group={group} worldId={worldId} universeId={universeId}
-          goods={goods} settlements={settlements}
+        <RecipeEditor recipe={editing.id ? editing : null} group={group} worldId={worldId || editing.world_id || ''} universeId={universeId}
+          goods={where ? goods.filter((g) => !g.world_id || g.world_id === editing.world_id) : goods} settlements={where ? settlements.filter((s) => s.world_id === editing.world_id) : settlements}
           onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
       )}
     </div>

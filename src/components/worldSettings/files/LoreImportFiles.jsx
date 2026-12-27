@@ -82,7 +82,7 @@ export default function LoreImportFiles({ world }) {
 }
 
 const WHERE = (kind, world) => (kind.id === 'timeline' ? { to: `/world/${world.id}/timeline`, label: 'Open the timeline' }
-  : kind.id === 'language' ? { to: `/universe/${world.universe_id}/library`, label: 'Open the Multiversal Library' }
+  : kind.id === 'language' ? { to: `/universe/${world.universe_id}/library?view=languages`, label: 'Open the languages' }
     : kind.id === 'resource' ? { to: `/world/${world.id}/economy`, label: 'Open the Resource Bank' }
       : { to: `/world/${world.id}/lore`, label: 'Open the Lore Library' });
 

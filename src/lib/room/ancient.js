@@ -89,7 +89,7 @@ export function createAncient({ look = 'thatch', width = 8, depth = 8, free = fa
 
   if (cave) { // teeth of rock from the roof, and the rock's colour laid on from three sides so it never smears
     for (let i = 0; i < 22; i++) { const p = V(...surface(rnd() * TAU * R, QT * (0.46 + rnd() * 0.42), -0.06)), l = 0.16 + rnd() ** 2 * 0.62; if (Math.hypot(p.x - 0, p.z + 0.35) < 1.1) continue; branch([p.x, p.y + 0.12, p.z], [p.x + (rnd() - 0.5) * 0.05, p.y - l, p.z], 0.07 + l * 0.13, 0.012, { mat: 'rock', bend: 0.02, knots: 0 }); }
-    mats.wall.onBeforeCompile = (h) => { h.vertexShader = `varying vec3 rockAt, rockN;\n${h.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockAt = position; rockN = normal;'); h.fragmentShader = `varying vec3 rockAt, rockN;\n${h.fragmentShader}`.replace('#include <map_fragment>', 'vec3 rw = pow(abs(rockN) + 1e-4, vec3(4.)); rw /= rw.x + rw.y + rw.z; vec3 rp = rockAt / 2.6; diffuseColor.rgb *= texture2D(map, rp.zy).rgb * rw.x + texture2D(map, rp.xz).rgb * rw.y + texture2D(map, rp.xy).rgb * rw.z;'); };
+    mats.wall.userData.ownRock = true; mats.wall.onBeforeCompile = (h) => { h.vertexShader = `varying vec3 rockAt, rockN;\n${h.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nrockAt = position; rockN = normal;'); h.fragmentShader = `varying vec3 rockAt, rockN;\n${h.fragmentShader}`.replace('#include <map_fragment>', 'vec3 rw = pow(abs(rockN) + 1e-4, vec3(4.)); rw /= rw.x + rw.y + rw.z; vec3 rp = rockAt / 2.6; diffuseColor.rgb *= texture2D(map, rp.zy).rgb * rw.x + texture2D(map, rp.xz).rgb * rw.y + texture2D(map, rp.xy).rgb * rw.z;'); };
   }
 
   // the roof of a hut

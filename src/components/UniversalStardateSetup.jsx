@@ -33,6 +33,9 @@ export default function UniversalStardateSetup({ universe, onClose, onSaved }) {
         }
       } else if (universe?.stardate_anchor_time == null) {
         Object.assign(updates, makeStardateAnchorUpdate(0));
+      } else if (speed !== (universe.stardate_speed ?? 1)) {
+        // a new speed carries on from now; it doesn't rewrite the time already passed
+        Object.assign(updates, makeStardateAnchorUpdate(getCurrentStardate(universe)));
       }
       updates.default_event_stardate = defaultEventStardate === '' ? null : Number(defaultEventStardate);
       await base44.entities.Universe.update(universe.id, updates);
@@ -93,7 +96,7 @@ export default function UniversalStardateSetup({ universe, onClose, onSaved }) {
                 <button key={s} onClick={() => setSpeed(s)} className="text-xs px-2 py-0.5 rounded border hover:bg-[hsl(var(--muted))]" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--muted-foreground))' }}>{s}×</button>
               ))}
             </div>
-            <p className="mt-1 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>How many Stardate units pass per real second. 0 = frozen.</p>
+            <p className="mt-1 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>How many Stardate units pass per real second. 0 = frozen. A new speed carries on from the current Stardate.</p>
           </div>
 
           {/* Manual Set */}

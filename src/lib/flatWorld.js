@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { landformSprite } from './landformPicture';
 
 // A flat (equirectangular) view of the globe scene: the same painted ocean and
 // the same continent patches, unrolled so x = longitude and y = latitude.
@@ -153,7 +154,8 @@ export function createFlatWorld(oceanTexture) {
 
   const continentMeshes = () => [...entries.values()].flatMap((fe) => fe.meshes);
 
-  // Pins: [{ id, lat, lng, label, color }]. Textures are kept while label and colour stay the same.
+  // Pins: [{ id, lat, lng, label, color, picture }]. Textures are kept while they stay the same.
+  // picture: { type, state, themeId, name, size } for a landform, drawn as it is on its own map; scale: how large; hidden: no room for it now
   const pinEntries = new Map();
   const dropPin = (id, pe) => {
     pe.sprites.forEach((s) => scene.remove(s));
@@ -164,24 +166,24 @@ export function createFlatWorld(oceanTexture) {
     const live = new Set();
     items.forEach((p) => {
       live.add(p.id);
-      const key = `${p.label}|${p.color}`;
+      const key = p.picture ? JSON.stringify(p.picture) : `${p.label}|${p.color}`;
       let pe = pinEntries.get(p.id);
       if (!pe || pe.key !== key) {
         if (pe) dropPin(p.id, pe);
-        const { mat, size, center } = makePinSprite(p.label, p.color);
+        const pic = p.picture && landformSprite(p.picture), { mat, size, center } = pic ? { mat: pic.mat, size: pic.size.map((v) => v * 0.22), center: pic.center } : makePinSprite(p.label, p.color);
         const sprites = OFFSETS.map(() => {
           const s = new THREE.Sprite(mat);
           s.userData.base = size;
           s.scale.set(size[0] / view.zoom, size[1] / view.zoom, 1);
-          s.center.set(center, 0.5);
-          s.renderOrder = 100000;
+          if (pic) s.center.set(...center); else s.center.set(center, 0.5);
+          s.renderOrder = pic ? 99990 : 100000;
           scene.add(s);
           return s;
         });
         pe = { key, mat, sprites };
         pinEntries.set(p.id, pe);
       }
-      pe.sprites.forEach((s, i) => s.position.set(-p.lng + OFFSETS[i], p.lat, 1));
+      pe.sprites.forEach((s, i) => { s.position.set(-p.lng + OFFSETS[i], p.lat, 1); s.visible = !p.hidden; if (p.picture) { const k = (p.scale || 1) / view.zoom; s.scale.set(s.userData.base[0] * k, s.userData.base[1] * k, 1); } });
     });
     pinEntries.forEach((pe, id) => { if (!live.has(id)) dropPin(id, pe); });
   };

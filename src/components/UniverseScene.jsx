@@ -1,6 +1,7 @@
+import { byDetail } from '@/lib/detailSetting';
 import React, { useRef, useEffect, useState } from 'react';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { OrbitControls } from '@/lib/orbitControls';
 import {
   createSunTexture,
   createMoonTexture,
@@ -811,7 +812,7 @@ export default function UniverseScene({
         return () => {};
       }
       renderer.setSize(w, h);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, byDetail(1.25, 2, 3)));
       renderer.setClearColor(0x0a0a1a, 1);
       mount.appendChild(renderer.domElement);
       setSceneStatus('ready');
@@ -1252,7 +1253,7 @@ export default function UniverseScene({
 
       return () => {
         cancelAnimationFrame(raf);
-        flight.stop(); flightRef.current = null;
+        flight.stop(); flightRef.current = null; controls.dispose();
         ro.disconnect();
         renderer.domElement.removeEventListener('click', onClick);
         renderer.domElement.removeEventListener('dblclick', onDblClick);

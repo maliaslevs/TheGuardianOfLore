@@ -86,6 +86,11 @@
     "branch_note": {
       "type": "string",
       "title": "Branch Note (what changed in this timeline branch)"
+    },
+    "taxa_seeded": {
+      "type": "boolean",
+      "default": false,
+      "title": "Built-in taxa were added once"
     }
   },
   "required": [

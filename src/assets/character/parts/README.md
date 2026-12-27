@@ -10,7 +10,8 @@ Users can also upload their own in the creator's 3D Models tab
 1. In the creator's Body tab, click **Download the reference body (.glb)** and
    import it into Blender. It is every part at 100% in the rest pose: metres,
    Y up (Blender's Z up is converted by the glTF exporter), facing forward
-   (+Z in glTF, −Y in Blender), arms hanging straight down, feet forward.
+   (+Z in glTF, −Y in Blender), arms hanging straight down with the palms to
+   the thighs and the thumbs forward, feet forward.
 2. Model each replacement part in place over the reference part.
 3. Name each part's object after it. Any of these styles works:
    `upperArm_L`, `UpperArm.L`, `upper_arm_left`, `L_UpperArm`.
@@ -31,5 +32,9 @@ side, Depth front to back (a foot's Depth is its height). Keep each part's
 top (its joint end) where the reference part's top is, so lengthening the
 part pushes the parts below it along.
 
-The poser (coming later) rotates parts about the same joints, so parts that
-overlap a little at the joints (rounded ends) look best when posed.
+The creator's Pose tab turns parts about these same joints, so parts that
+overlap a little at the joints (rounded ends) look best when posed. A hand from
+a part file moves as one piece; its fingers don't bend.
+
+A whole body with bones inside (a "rig") is something else: upload it in the
+creator's 3D Models tab as a Full body, and it takes every pose itself.

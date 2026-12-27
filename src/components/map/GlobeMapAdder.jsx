@@ -25,7 +25,7 @@ export default function GlobeMapAdder({ hiddenMaps = [], onAdd, onCreate }) {
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={onCreate} className="gap-2">
+          <DropdownMenuItem onSelect={() => onCreate()} className="gap-2">
             <Sparkles /> Create new map
           </DropdownMenuItem>
         </DropdownMenuContent>

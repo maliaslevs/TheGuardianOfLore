@@ -51,7 +51,7 @@ export function shelves(b, { w, top, foot = 0.5, rows, bays = 2, d = 0.34, wood 
 export function fillBooks(rows, seed = 5, gaps = 0.12) {
   const r = seeded(seed), list = []; for (const R of rows) { let x = 0.01; while (x < R.w - 0.03) { if (r() < gaps) { x += 0.06 + r() * 0.16; continue; } const t = 0.022 + r() * 0.034, h = R.h * (0.66 + r() * 0.3), d = R.d * (0.7 + r() * 0.22); if (x + t > R.w - 0.01) break; let lean = r() < 0.1 ? 0.12 : 0, w = t; if (lean) { w = t * Math.cos(lean) + h * Math.sin(lean); if (x + w > R.w - 0.01) { lean = 0; w = t; } } /* one that leans takes more room: its top against the book before it, its foot on the shelf */
     list.push({ m: R.m.clone().multiply(new THREE.Matrix4().compose(V(x + w / 2, (h * Math.cos(lean) + t * Math.sin(lean)) / 2, -d / 2), new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), lean), V(t * 0.96, h, d))), c: Math.floor(r() * 6), v: 0.62 + r() * 0.6 }); x += w; } }
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std({ roughness: 0.6 }), list.length), c = new THREE.Color(); list.forEach((k, i) => { mesh.setMatrixAt(i, k.m); mesh.setColorAt(i, c.set('#888')); }); mesh.castShadow = mesh.receiveShadow = true;
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std({ roughness: 0.6, userData: { stuff: 'leather' } }), list.length), c = new THREE.Color(); list.forEach((k, i) => { mesh.setMatrixAt(i, k.m); mesh.setColorAt(i, c.set('#888')); }); mesh.castShadow = mesh.receiveShadow = true;
   return { mesh, paint(colours) { list.forEach((k, i) => mesh.setColorAt(i, c.copy(colours[k.c % colours.length]).multiplyScalar(k.v))); mesh.instanceColor.needsUpdate = true; } };
 }
 

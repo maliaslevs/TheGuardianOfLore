@@ -1,7 +1,8 @@
 // One library for planet, solar-system and galaxy templates: built-in presets
 // (including real astronomy), templates you saved, and template files shared
 // by others. Solar systems and galaxies are stored as GalaxyTemplate records
-// (the same ones the Galaxy Templates window uses); planets as SpaceTemplate.
+// and planets as SpaceTemplate. The Space Templates window is the one place
+// they are browsed, saved, shared and deleted.
 
 import { base44 } from '@/api/base44Client';
 import { builtinTemplates } from '@/lib/builtinSpaceTemplates';

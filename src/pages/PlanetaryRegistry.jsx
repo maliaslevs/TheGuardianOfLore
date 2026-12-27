@@ -17,6 +17,7 @@ import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
 import { bodyColor } from '@/lib/planetTextures';
 import { canHaveLevel } from '@/lib/bodyRules';
+import { askDeleteLevel } from '@/lib/planetLevels';
 
 export default function PlanetaryRegistry() {
   const { id } = useParams();
@@ -99,7 +100,7 @@ export default function PlanetaryRegistry() {
 
   const handleDeleteLevel = async (level) => {
     try {
-      await base44.entities.EvolutionLevel.delete(level.id);
+      if (!(await askDeleteLevel(level))) return;
       setShowEditor(false);
       setEditingLevel(null);
       loadData();
@@ -246,7 +247,7 @@ export default function PlanetaryRegistry() {
                                     <RegistryNameTag designation={registryNames[p.id]} shownName={displayName(p, registryNames)} className="text-[10px]" />
                                     {mark && (
                                       <span className="text-[10px] tabular-nums" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                                        Reached {formatUniversalStardate(mark.universal_stardate)} · {mark.title}
+                                        Reached {formatUniversalStardate(mark.universal_stardate, universe)} · {mark.title}
                                       </span>
                                     )}
                                   </span>

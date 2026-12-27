@@ -12,15 +12,19 @@ import { subscribeDialogs } from '@/lib/dialogs';
 export default function DialogHost() {
   const [queue, setQueue] = useState([]);
   const [value, setValue] = useState('');
+  const [ticked, setTicked] = useState({});
   const inputRef = useRef(null);
   const current = queue[0] || null;
+  const ticks = current?.ticks || (current?.tick ? [{ key: 'one', ...current.tick }] : []);
 
   useEffect(() => subscribeDialogs((req) => setQueue((q) => [...q, req])), []);
   useEffect(() => {
+    setTicked(Object.fromEntries(ticks.map((t) => [t.key, !!t.on])));
     if (current?.kind === 'prompt') {
       setValue(current.defaultValue ?? '');
       setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select(); }, 30);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current]);
 
   const finish = (result) => {
@@ -28,7 +32,7 @@ export default function DialogHost() {
     current.resolve(result);
     setQueue((q) => q.slice(1));
   };
-  const ok = () => finish(current.kind === 'confirm' ? true : current.kind === 'prompt' ? value : current.kind === 'choose' ? current.choices?.[0]?.value ?? null : undefined);
+  const ok = () => finish(current.kind === 'confirm' ? (current.ticks ? { ticked } : current.tick ? { ticked: ticked.one } : true) : current.kind === 'prompt' ? value : current.kind === 'choose' ? current.choices?.[0]?.value ?? null : undefined);
   const cancel = () => finish(current.kind === 'confirm' ? false : current.kind === 'prompt' || current.kind === 'choose' ? null : undefined);
 
   if (!current) return null;
@@ -49,6 +53,12 @@ export default function DialogHost() {
             <AlertDialogDescription className="whitespace-pre-line text-muted-foreground">{current.message}</AlertDialogDescription>
           )}
         </AlertDialogHeader>
+        {ticks.map((t) => (
+          <label key={t.key} className="flex cursor-pointer items-start gap-2 rounded-md border border-border p-3 text-sm text-card-foreground">
+            <input type="checkbox" checked={!!ticked[t.key]} onChange={(e) => setTicked((v) => ({ ...v, [t.key]: e.target.checked }))} className="mt-0.5 h-4 w-4 shrink-0 accent-[hsl(var(--primary))]" />
+            <span>{t.label}{t.hint && <span className="mt-0.5 block text-xs text-muted-foreground">{t.hint}</span>}</span>
+          </label>
+        ))}
         {current.kind === 'prompt' && (
           <Input ref={inputRef} value={value} placeholder={current.placeholder || ''} onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } }} />

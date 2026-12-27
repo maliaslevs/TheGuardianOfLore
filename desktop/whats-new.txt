@@ -1,3 +1,8 @@
-- New default pictures for characters without a picture of their own.
-- Three AI helpers, each with its own switch in AI Settings: make cards from what you tell the Librarian, for you to approve; talk to your characters; and check your chapters for continuity. AI stays off until you turn it on.
-- A guide to setting up a free AI on your own computer.
+- Town life: characters can move into your towns on the 3D map and live there by themselves. They work, eat, sleep, make friends, farm and look after animals. They also make goods and trade, and towns build as they grow.
+- Characters remade in a storybook style, with a full creator. Place them in rooms, sit them on furniture, pose them, or walk about as one of them.
+- Explore: fly around a whole planet in 3D, from space down to the waves.
+- Realistic water, ponds, mountain lakes, names for your coasts, landforms in 3D, and finer shaping of the land at the size of a village.
+- Walls, wood, cloth, stone, metal and window glass look real up close, and so does the ground outside. Choose Plain, Balanced or Finest detail.
+- Steadier, sharper ray tracing, weather and sounds in rooms, and a setting for less movement.
+- Furniture sorted by what it is for, and a library of all your 3D models. Scroll over a chosen piece or building to turn it.
+- Many fixes to settings, the paint brush and saving.

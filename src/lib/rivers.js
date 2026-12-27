@@ -75,6 +75,22 @@ export function traceRivers(terrain, seaLevel) {
   return out;
 }
 
+// Whether a traced river runs along one of these rivers for most of its way
+// (points and rivers in the same grid coordinates; near: how many cells apart).
+export function followsRiver(points, rivers, near = 3) {
+  if (!points?.length) return false;
+  const apart = (p, a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+    const t = len ? clamp01(((p.x - a.x) * dx + (p.y - a.y) * dy) / len) : 0;
+    return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+  };
+  return rivers.some((line) => {
+    let on = 0;
+    for (const p of points) if (line.some((b, i) => i > 0 && apart(p, line[i - 1], b) <= near)) on++;
+    return on / points.length >= 0.6;
+  });
+}
+
 // Cheap terrain signature — lets auto-river generation skip work when the
 // heightmap hasn't changed since the last trace.
 export function heightSignature(terrain, seaLevel) {

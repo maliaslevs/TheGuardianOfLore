@@ -1,3 +1,4 @@
+import { feel } from '@/lib/grain/feel';
 import { hasBold } from '@/lib/fonts';
 import { seeded } from './builder';
 import { texture } from './officeArt';
@@ -18,13 +19,13 @@ export function straw(seed = 3) {
     for (let i = 0; i < 1500; i++) { const px = r() * N, top = j * h - h * 0.5 + r() * h * 0.35, l = h * (0.55 + r() * 0.62), lean = (r() - 0.5) * 34, v = 120 + r() * 125; x.strokeStyle = `rgb(${v},${v * 0.95},${v * 0.84})`; x.lineWidth = 1.5 + r() * 3; for (const w of [0, N, -N]) { x.beginPath(); x.moveTo(px + w, top); x.quadraticCurveTo(px + w + lean * 0.2, top + l * 0.5, px + w + lean, top + l); x.stroke(); } }
     const y = j * h + h * 0.52, g = x.createLinearGradient(0, y - 10, 0, y + 60); g.addColorStop(0, 'rgba(20,14,8,0)'); g.addColorStop(0.35, 'rgba(20,14,8,.42)'); g.addColorStop(1, 'rgba(20,14,8,0)'); x.fillStyle = g; x.fillRect(0, y - 10, N, 70);
   }
-  return texture(c, true);
+  return feel(texture(c, true), '');
 }
 export function bark(seed = 5) {
   const N = 512, c = canvas(N, N), x = c.getContext('2d'), r = seeded(seed); x.fillStyle = '#b9b2a6'; x.fillRect(0, 0, N, N); x.lineCap = 'round';
   for (let i = 0; i < 620; i++) { const px = r() * N, py = r() * N, l = 40 + r() * 150, v = r() < 0.55 ? 50 + r() * 50 : 205 + r() * 50; x.strokeStyle = `rgba(${v},${v * 0.95},${v * 0.88},${0.25 + r() * 0.4})`; x.lineWidth = 1 + r() * 5; wrapped(N, px, py, l, (a, b) => { x.beginPath(); x.moveTo(a, b); x.bezierCurveTo(a + (r() - 0.5) * 12, b + l * 0.3, a + 4, b + l * 0.6, a, b + l); x.stroke(); }); }
   for (let i = 0; i < 5; i++) { const px = r() * N, py = r() * N; for (let k = 4; k; k--) { x.strokeStyle = `rgba(60,48,36,${0.5 - k * 0.06})`; x.lineWidth = 3; x.beginPath(); x.ellipse(px, py, k * 4, k * 8, 0, 0, TAU); x.stroke(); } }
-  return texture(c, true);
+  return feel(texture(c, true), 'wood', 'v');
 }
 // Rock, clay or trodden earth: blotches, grit and `cracks`.
 export function ground(seed = 7, { cracks = 0, grit = 1, blotch = 1 } = {}) {
@@ -34,7 +35,7 @@ export function ground(seed = 7, { cracks = 0, grit = 1, blotch = 1 } = {}) {
   for (let i = 0; i < 260 * grit; i++) { const s = 2 + r() * 6, px = r() * N, py = r() * N; x.fillStyle = 'rgba(40,30,22,.35)'; x.beginPath(); x.ellipse(px + 1, py + 2, s, s * 0.7, r() * 3, 0, TAU); x.fill(); x.fillStyle = `rgba(${190 + r() * 50},${185 + r() * 45},${175 + r() * 40},.8)`; x.beginPath(); x.ellipse(px, py, s * 0.9, s * 0.6, r() * 3, 0, TAU); x.fill(); }
   const crack = (px, py, a, l, w) => { const pts = [[px, py]]; for (let i = 0; i < l; i++) { a += (r() - 0.5) * 0.9; px += Math.cos(a) * 17; py += Math.sin(a) * 17; pts.push([px, py]); if (w > 1.4 && r() < 0.16) crack(px, py, a + (r() < 0.5 ? 1 : -1) * (0.7 + r() * 0.6), l * 0.5, w * 0.6); } for (const [o, k] of [[1.6, 'rgba(255,248,235,.35)'], [0, 'rgba(38,28,20,.6)']]) { x.strokeStyle = k; x.lineWidth = w; for (const p of [0, N, -N]) for (const q of [0, N, -N]) { x.beginPath(); pts.forEach(([u, v], i) => (i ? x.lineTo(u + p + o, v + q + o) : x.moveTo(u + p + o, v + q + o))); x.stroke(); } } };
   for (let i = 0; i < cracks; i++) crack(r() * N, r() * N, r() * 7, 9 + r() * 16, 1.4 + r() * 2.2);
-  return texture(c, true);
+  return feel(texture(c, true), 'stone');
 }
 // Basketry: rushes over and under; `coil` for mats sewn from a rope of grass.
 export function wicker(seed = 2, coil = false) {
@@ -43,13 +44,13 @@ export function wicker(seed = 2, coil = false) {
     if (coil) { for (let i = -1; i < n * 3; i++) { const v = 165 + r() * 80; x.fillStyle = `rgb(${v},${v * 0.95},${v * 0.86})`; x.save(); x.translate(i * (s / 3) + (j % 2) * 5, (j + 0.5) * s); x.rotate(0.5); x.beginPath(); x.ellipse(0, 0, s * 0.2, s * 0.56, 0, 0, TAU); x.fill(); x.restore(); } continue; }
     for (let i = 0; i < n; i++) { const over = (i + j) % 2, v = (over ? 205 : 158) + r() * 42, g = x.createLinearGradient(0, j * s, 0, (j + 1) * s); g.addColorStop(0, `rgb(${v * 0.62},${v * 0.58},${v * 0.5})`); g.addColorStop(0.45, `rgb(${v},${v * 0.96},${v * 0.87})`); g.addColorStop(1, `rgb(${v * 0.55},${v * 0.5},${v * 0.44})`); x.fillStyle = g; x.beginPath(); if (over) x.roundRect(i * s - 3, j * s + 3, s + 6, s - 6, 9); else x.roundRect(i * s + s * 0.3, j * s, s * 0.4, s, 4); x.fill(); x.strokeStyle = 'rgba(50,38,24,.28)'; x.lineWidth = 1.5; if (over) for (let k = 1; k < 4; k++) { x.beginPath(); x.moveTo(i * s, j * s + (k * s) / 4); x.lineTo((i + 1) * s, j * s + (k * s) / 4); x.stroke(); } }
   }
-  return texture(c, true);
+  return feel(texture(c, true), 'wood', 'v');
 }
 export function fur(seed = 8) {
   const N = 1024, c = canvas(N, N), x = c.getContext('2d'), r = seeded(seed); x.fillStyle = '#c9c0b3'; x.fillRect(0, 0, N, N);
   for (let i = 0; i < 90; i++) { const px = r() * N, py = r() * N, s = 50 + r() * 150, d = r() < 0.6; wrapped(N, px, py, s, (p, q) => { const g = x.createRadialGradient(p, q, 0, p, q, s); g.addColorStop(0, d ? 'rgba(74,52,34,.3)' : 'rgba(255,250,238,.3)'); g.addColorStop(1, 'rgba(120,100,80,0)'); x.fillStyle = g; x.fillRect(p - s, q - s, s * 2, s * 2); }); }
   for (let i = 0; i < 26000; i++) { const px = r() * N, py = r() * N, l = 8 + r() * 20, a = 1.2 + Math.sin(px * 0.0123) * 0.5 + (r() - 0.5) * 0.7, v = r() < 0.5 ? 60 + r() * 40 : 225 + r() * 30; x.strokeStyle = `rgba(${v},${v * 0.92},${v * 0.82},.16)`; x.lineWidth = 1 + r(); x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke(); }
-  return texture(c, true);
+  return feel(texture(c, true), '');
 }
 
 // ── the painters' animals ── each about 200 long, feet near y = 60, facing left

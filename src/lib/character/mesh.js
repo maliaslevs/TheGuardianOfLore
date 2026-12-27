@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { finer, isPlain } from '@/lib/room/finer';
+import { chosen, finer, isPlain } from '@/lib/room/finer';
+import { skinMaterial } from './skin';
 
 export const METAL = { metal: 0.65, rough: 0.32 };
 
@@ -9,7 +10,7 @@ const PERSON = { sag: 0.0004, most: 9, room: true }, AS_IS = new THREE.Matrix4()
 
 // Creates a shadow-casting mesh flagged as part of the built-in figure.
 export function mesh(geo, color, o = {}) {
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = o.skin ? skinMaterial(color, { look: o.skin, thin: 0.02 }) : new THREE.MeshStandardMaterial({
     color,
     roughness: o.rough ?? 0.65,
     metalness: o.metal ?? 0,
@@ -18,9 +19,9 @@ export function mesh(geo, color, o = {}) {
     side: o.double ? THREE.DoubleSide : THREE.FrontSide,
     flatShading: !!o.flat,
   });
-  if (!o.flat && !isPlain()) { const g = finer(geo, AS_IS, PERSON); if (g !== geo) { geo.dispose(); geo = g.clone(); } } // (its own copy: it is thrown away with the figure)
+  if (!o.flat && !o.asIs && !isPlain()) { const g = finer(geo, AS_IS, chosen(PERSON)); if (g !== geo) { geo.dispose(); geo = g.clone(); } } // (its own copy: it is thrown away with the figure)
   const m = new THREE.Mesh(geo, mat);
-  m.castShadow = true;
+  m.castShadow = true; m.receiveShadow = true;
   m.userData.proc = true;
   return m;
 }
@@ -41,7 +42,7 @@ export const capsule = (r, len, color, o) => mesh(new THREE.CapsuleGeometry(r, M
 export function disposeProc(group) {
   group?.traverse((o) => {
     if (!o.userData.proc) return;
-    o.geometry.dispose();
+    if (!o.geometry.userData.kept) o.geometry.dispose(); // (some shapes are the same for everyone)
     o.material.dispose();
   });
 }

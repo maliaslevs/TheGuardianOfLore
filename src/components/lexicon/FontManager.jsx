@@ -4,6 +4,7 @@ import { Upload, Trash2, Star, FileText, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { confirmDelete } from '@/lib/dialogs';
 
 const VALID_FORMATS = ['ttf', 'otf', 'woff', 'woff2'];
 const MIME_MAP = {
@@ -74,6 +75,7 @@ export default function FontManager({ writingSystemId, languageId, fonts, setFon
   };
 
   const removeFont = async (id) => {
+    if (!(await confirmDelete(`the font “${fonts.find(f => f.id === id)?.name || ''}”`, 'Words written with it go back to the next font. This cannot be undone.'))) return;
     await base44.entities.ConlangFont.delete(id);
     const remaining = fonts.filter(f => f.id !== id);
     if (remaining.length > 0 && !remaining.some(f => f.is_default)) {

@@ -1,4 +1,5 @@
-import wheelTurn from '@/lib/wheelTurn';
+import { byDetail, isPlain } from '@/lib/detailSetting';
+import wheelTurn, { isZoom, wheelOn } from '@/lib/wheelTurn';
 import * as THREE from 'three';
 import { softRoom } from './softRoom';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -8,8 +9,12 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createEyes } from '@/lib/ray/eyes';
 import { createRays } from '@/lib/ray/rays';
+import { createWear } from '@/lib/grain/wear';
+import { createReflect } from '@/lib/grain/reflect';
 import { eyeNow } from './eye';
 import { placesOf, takePlace } from './furniture';
+import { setPanes } from '@/lib/grain/glass';
+import { setGrime } from '@/lib/grain/grime';
 
 const SIZE = new THREE.Vector3(), MID = new THREE.Vector3();
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -17,11 +22,12 @@ const turnTo = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to 
 
 // Runs a room: drawing, looking around, walking, and pointing at things.
 //   room: what makes one (see ship.js, office.js) · outside: what the windows look onto
+//   onHeavy(): it is slow here even without that; nothing is changed, unless plain is chosen already
 //   onSlow(): ray tracing was more than this computer can do, and has been turned off
 //   onHover({ station, at?, doc? } | { piece, doc? } | { world } | { toggle } | null), onPick(same), onMove()
 //   at: which of the places it can be used from · piece: decor or furniture that opens something
 const spotName = (s) => (s?.place ? s.place.id : s?.room ? s.room.id : s ? (s.dry ? 'land' : 'sea') : '');
-export function startRoom(canvas, { room: ship, outside: space, onHover, onPick, onMove, onSlow, still = false, start = null }) {
+export function startRoom(canvas, { room: ship, outside: space, onHover, onPick, onMove, onSlow, onHeavy, still = false, start = null }) {
   const HOME = { x: 0, z: 5.2, yaw: 0, pitch: -0.045, ...ship.home }, FRONT = { x: 0, z: -6.4, yaw: 0, pitch: 0.03, ...ship.front };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
@@ -38,12 +44,12 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
   if (ship.shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; }
   if (space.fog) scene.fog = space.fog;
   const me = { ...HOME };
-  const rays = createRays({ renderer, camera, scene, root: ship.group, sky: () => space.air?.() }); const eyes = rays && createEyes(renderer); let sharp = 0, eased = 0; // ray tracing, when it is wanted (see lib/ray)
+  const rays = createRays({ renderer, camera, scene, root: ship.group, sky: () => space.air?.() }); const eyes = rays && createEyes(renderer); const shine = createReflect({ renderer, scene, from: () => { const b = ship.bounds, p = room.clear(0, b ? (b.z0 + b.z1) / 2 : HOME.z); return [p.x, Math.min(1.6 + floorAt(p.x, p.z), (topAt(p.x, p.z) || 9) - 0.3), p.z]; }, hide: () => { camera.visible = false; ship.setPolish(false); return () => { camera.visible = true; ship.setPolish(quality > 0); }; } }), grain = createWear({ renderer, root: ship.group, shine }); let sharp = 0, eased = 0; // ray tracing, when it is wanted (see lib/ray)
   const s0 = start && ship.stations.get(start);
   let raised = null; // how high the floor is, once there is furniture
   const topAt = (x, z) => (ship.top ? ship.top(x, z) : ship.high || 9), eyeAt = (x, z) => Math.max(0.3, ship.open ? eyeNow() : Math.min(eyeNow(), (topAt(x, z) || 9) - 0.2)); // how high you see from: someone tall stoops under a low ceiling
   const facing = (s) => { const d = s.look.clone().sub(new THREE.Vector3(s.stand.x, eyeAt(s.stand.x, s.stand.z) + (raised ? raised(s.stand.x, s.stand.z) : 0), s.stand.z)); return { x: s.stand.x, z: s.stand.z, yaw: Math.atan2(-d.x, -d.z), pitch: Math.atan2(d.y, Math.hypot(d.x, d.z)) }; };
-  let trip = null, quality = 2, w = 1, h = 1, raf = 0, dead = false, last = performance.now(), hover = '', slow = 0, frames = 0;
+  let trip = null, quality = isPlain() ? 1 : 2, w = 1, h = 1, raf = 0, dead = false, last = performance.now(), hover = '', slow = 0, frames = 0;
 
   // 2 = everything, 1 = fewer pixels, 0 = no mirror or glow (older computers and phones)
   // Sitting at a screen: the camera moves until the screen fills the view.
@@ -55,7 +61,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     return { pos, turn, d };
   };
   const seatRect = () => { const { d } = seatView(seat.s), tall = 2 * d * Math.tan((camera.fov * Math.PI) / 360), px = h / tall; return { left: (w - seat.s.w * px) / 2, top: (h - seat.s.h * px) / 2, width: seat.s.w * px, height: seat.s.h * px }; };
-  const setQuality = (q) => { quality = q; ship.setPolish(q > 0); resize(true); };
+  const setQuality = (q) => { quality = q; ship.setPolish(q > 0); grain?.quiet(!q); resize(true); };
   const resize = (force) => {
     const nw = canvas.clientWidth || 1, nh = canvas.clientHeight || 1;
     if (!force && nw === w && nh === h) return;
@@ -95,6 +101,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
   const bulk = (o) => { o.geometry.boundingBox || o.geometry.computeBoundingBox(); o.geometry.boundingBox.getSize(SIZE); return SIZE.x * SIZE.y * SIZE.z * Math.abs(o.matrixWorld.determinant()); };
   const within = (a, b) => bulk(a) < bulk(b) * 0.7 && b.geometry.boundingBox.containsPoint(b.worldToLocal(a.geometry.boundingBox.getCenter(MID).applyMatrix4(a.matrixWorld)));
   const stationOf = (id) => (id === 'piece' ? room.decor?.station : ship.stations.get(id));
+  let walker = null, following = true, steps = 0; // who you walk about as, seen from behind (see character/walker.js)
   let tool = null, gripped = null; // decorating: the tool takes the pointer whenever it is on a piece
   // The reach of something big and open, like a staircase, may be all round you or stand before a door: it is only meant when it is truly pointed at
   const around = (x, hits) => {
@@ -137,8 +144,8 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     if (f) { const was = { ...me }; me.x = f.point.x; me.z = f.point.z; keep(); const to = { ...me }; Object.assign(me, was); go(to, 700); onMove(); }
   };
   const cancel = () => { if (trip) { const t = trip; trip = null; t.done(false); } };
-  const turning = wheelTurn();
-  const wheel = (e) => { e.preventDefault(); if (seat) return; if (gripped !== null && tool?.turn) { const by = turning(e); if (by) tool.turn(by); return; } /* a piece in your hand turns */ cancel(); const k = e.shiftKey ? RUN : 1; step(k * Math.max(-0.6, Math.min(0.6, -(e.deltaY || e.deltaX) * 0.004)), 0); onMove(); };
+  const turning = wheelTurn(), onPiece = wheelOn();
+  const wheel = (e) => { e.preventDefault(); if (seat) return; if (tool?.turn && (gripped !== null || (!isZoom(e) && onPiece(e, () => tool.turns?.(aim(e)))))) { const by = turning(e); if (by) tool.turn(by); return; } /* a piece in your hand turns, or the chosen one under the pointer */ cancel(); const k = e.shiftKey ? RUN : 1; step(k * Math.max(-0.6, Math.min(0.6, -(e.deltaY || e.deltaX) * 0.004)), 0); onMove(); };
   let resting = 0; // (above 0: something is open in front of the room, and it keeps still)
   let fast = false; const RUN = 2.4; // Shift is held: walk faster
   const held = new Set(), KEYS = { w: [1, 0, 0], arrowup: [1, 0, 0], s: [-1, 0, 0], arrowdown: [-1, 0, 0], a: [0, -1, 0], d: [0, 1, 0], arrowleft: [0, 0, 1], arrowright: [0, 0, -1] };
@@ -151,9 +158,9 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
   canvas.addEventListener('wheel', wheel, { passive: false }); window.addEventListener('keydown', keydown); window.addEventListener('keyup', keyup); window.addEventListener('blur', letGo);
 
   // The computer took the graphics away for a moment (sleep, another heavy program): the reflections and shadows were drawn once, so draw them again.
-  const back = () => { if (dead) return; pmrem = new THREE.PMREMGenerator(renderer); const was = env; env = pmrem.fromScene(envScene, 0.03).texture; scene.environment = env; pmrem.dispose(); was.dispose(); renderer.shadowMap.needsUpdate = true; };
+  const back = () => { if (dead) return; pmrem = new THREE.PMREMGenerator(renderer); const was = env; env = pmrem.fromScene(envScene, 0.03).texture; scene.environment = env; pmrem.dispose(); was.dispose(); shine.again(); renderer.shadowMap.needsUpdate = true; };
   canvas.addEventListener('webglcontextrestored', back);
-  const dots = () => (quality === 2 ? Math.min(window.devicePixelRatio || 1, 1.5) : 1);
+  const dots = () => (quality === 2 ? Math.min(window.devicePixelRatio || 1, byDetail(1, 1.5, 2)) : 1);
   // A room goes with the hours: by day its lamps hardly show beside what comes in at the windows, at night they are all it has.
   // (done round each picture, so whoever sets the lamps never has to know)
   let ownLights = [], lookedAt = -1e9; const undo = [];
@@ -161,7 +168,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     const a = ship.sunless ? null : space.air?.(); undo.length = 0; if (a?.day === undefined) return; const { day } = a, now = performance.now(); if (now - lookedAt > 500) { lookedAt = now; ownLights = []; ship.group.traverse((o) => { if (o.isLight) ownLights.push(o); }); }
     const lamp = 1.06 - day * 0.56, soft = ship.night ? 1 : 0.4 + day * 1.05; for (const l of ownLights) { undo.push(l, l.intensity); l.intensity *= l.isPointLight || l.isSpotLight ? lamp : soft; } scene.environmentIntensity *= 0.45 + day * 0.75;
   };
-  const draw = () => { scene.environmentIntensity = (ship.shine ?? 0.3) * airK; withHours(); if (rays?.on) { scene.updateMatrixWorld(); rays.draw(Math.floor(w * dots()), Math.floor(h * dots())); } renderer.toneMappingExposure = rays?.on && rays.info().size ? eyes.k : 1; if (quality > 0) composer.render(); else renderer.render(scene, camera); for (let i = 0; i < undo.length; i += 2) undo[i].intensity = undo[i + 1]; if (rays?.on && quality > 0 && rays.info().size) eyes.look(composer.writeBuffer.texture, space.air?.().day ?? 0.3); };
+  const draw = () => { scene.environmentIntensity = (ship.shine ?? 0.3) * airK; withHours(); if (quality > 0) shine.step(); grain?.look(scene.environmentIntensity); if (rays?.on) { scene.updateMatrixWorld(); rays.draw(Math.floor(w * dots()), Math.floor(h * dots())); } renderer.toneMappingExposure = rays?.on && rays.info().size ? eyes.k : 1; if (quality > 0) composer.render(); else renderer.render(scene, camera); for (let i = 0; i < undo.length; i += 2) undo[i].intensity = undo[i + 1]; if (rays?.on && quality > 0 && rays.info().size) eyes.look(composer.writeBuffer.texture, space.air?.().day ?? 0.3); };
   const frame = (now) => {
     if (dead) return;
     raf = requestAnimationFrame(frame);
@@ -170,9 +177,10 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     resize();
     if (trip) { const j = trip; j.t += Math.min(250, raw); const k = ease(Math.min(1, j.t / j.ms)); for (const p of ['x', 'z', 'yaw', 'pitch']) me[p] = j.from[p] + (j.to[p] - j.from[p]) * k; if (j.t >= j.ms) { trip = null; j.done(true); } }
     held.forEach((k) => { const [f, s, t] = KEYS[k]; me.yaw += t * dt * 1.5; const k2 = fast ? RUN : 1; step(f * dt * 2.6 * k2, s * dt * 2.2 * k2); });
-    ship.update(dt, still); room.decor?.update(dt, still); room.surfaces?.update(dt); if (!still) space.update(dt, camera, (h * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360)));
+    ship.update(dt, still); room.decor?.update(dt, still); room.surfaces?.update(dt); if (!still && space.update(dt, camera, (h * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360))) === true) sunny(room.daylight || 1);
     const sway = still || rays?.on ? 0 : Math.sin(now * 0.0006) * 0.006;
     const up = floorAt(me.x, me.z); rise = still || Math.abs(up - rise) < 0.002 ? up : rise + (up - rise) * (1 - Math.exp(-dt * 9)); camera.position.set(me.x, eyeAt(me.x, me.z) + rise + sway, me.z); camera.rotation.set(me.pitch, me.yaw, 0);
+    walker?.frame(dt, camera, { x: me.x, z: me.z, floor: rise, yaw: me.yaw, pitch: me.pitch, on: following && !seat && !tool && !room.using?.active(), still, clear: room.decor?.clearWay }) && ++steps % 2 && (renderer.shadowMap.needsUpdate = true);
     if (seat) {
       seat.k = still ? seat.to : Math.max(0, Math.min(1, seat.k + (seat.to ? 1 : -1) * Math.min(250, raw) / 750));
       const v = seatView(seat.s), e = seat.k * seat.k * (3 - 2 * seat.k); camera.position.lerp(v.pos, e); camera.quaternion.slerp(v.turn, e);
@@ -185,22 +193,24 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     if (++frames > 25 && raw < 400) {
       slow = slow * 0.96 + raw * 0.04;
       if (rays?.on && frames > (eased ? 60 : 34)) { if (slow > 27 && !rays.busy) { if (!rays.ease(-1) && slow > 45) { rays.set(0); onSlow?.(); } frames = 0; slow = 0; sharp = 0; eased++; } else if (slow < 13.5 && !rays.settled && ++sharp > 90) { rays.ease(1); frames = 0; slow = 0; sharp = -240; } } // finer rays, or fewer
-      else if (frames > 100 && slow > 38 && quality > 0) { setQuality(quality - 1); frames = 0; slow = 0; }
+      else if (frames > 100 && slow > 38 && quality > 0) { if (isPlain()) setQuality(quality - 1); else onHeavy?.(); frames = 0; slow = 0; }
     }
   };
   const sunny = (k) => space.group.traverse((o) => { if (!o.isLight) return; const u = o.userData; if (o.intensity !== u.dayNow) u.dayUsual = o.intensity; o.intensity = u.dayNow = u.dayUsual * k; }); // k: how much daylight the room is given
   const room = {
-    ship, space, camera, me, go, fov: () => camera.userData.fov || camera.fov,
+    ship, space, camera, canvas, me, go, fov: () => camera.userData.fov || camera.fov,
     // where someone who goes there ends up, with everything that is in the way · how high their eyes are there
     clear: (x, z) => { const was = { ...me }; me.x = x; me.z = z; keep(); const to = { x: me.x, z: me.z }; Object.assign(me, was); return to; }, eyeOver: (x, z) => eyeAt(x, z) + floorAt(x, z),
     ahead: () => { // what is in the middle of the picture, or else the nearest thing to it that is within reach
       const r = canvas.getBoundingClientRect(), at = (x, y) => { const t = point({ clientX: r.left + r.width / 2 + x * r.height, clientY: r.top + r.height * (0.52 + y) }); return t && (t.piece || t.station) ? t : null; };
       const mid = at(0, 0); if (mid) return mid; for (const [R, n] of [[0.07, 6], [0.15, 8], [0.25, 10]]) for (let i = 0; i < n; i++) { const a = Math.PI / 2 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI * 2 / n), t = at(Math.cos(a) * R, Math.sin(a) * R); if (t) return t; }
-      const f = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), v = new THREE.Vector3(); let best = null; for (const it of room.decor?.all() || []) { const P = room.decor.part(it.i); if (!P || !room.decor.purpose(it.i)) continue; P.box.getCenter(v).applyMatrix4(P.node.matrixWorld).sub(camera.position).setY(0); const d = v.length(), near = d - Math.max(P.size.x, P.size.z) / 2, c = d < 0.05 ? 1 : v.dot(f) / d; if (near > 1.7 || (c < 0.8 && near > 0.25)) continue; const k = near + (1 - c) * 2; if (!best || k < best.k) best = { k, piece: it.i, use: true }; } return best;
+      const f = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), v = new THREE.Vector3(); let best = null; for (const it of room.decor?.all() || []) { const P = room.decor.part(it.i); if (!P || !room.decor.purpose(it.i)) continue; P.box.getCenter(v).applyMatrix4(P.node.matrixWorld).sub(MID.set(me.x, 0, me.z)).setY(0); const d = v.length(), near = d - Math.max(P.size.x, P.size.z) / 2, c = d < 0.05 ? 1 : v.dot(f) / d; if (near > 1.7 || (c < 0.8 && near > 0.25)) continue; const k = near + (1 - c) * 2; if (!best || k < best.k) best = { k, piece: it.i, use: true }; } return best;
     },
     // what the planet's clock says: the sky and the season outside (null: the time of day the room has for itself)
     setMoment(r) { if (!space.setMoment) return; space.setMoment(r); ship.setMoment?.(r); sunny(room.daylight || 1); if (ship.setSeason?.(r?.look.on ? r.look : null, space.climate)) room.surfaces?.fresh(); },
-    setDesign(d) { room.daylight = Number(d.daylight) || 1; ship.setDesign(d); space.setColours(d); const k = Number(d.daylight) || 1; sunny(k); airK = 0.5 + k * 0.5; renderer.toneMappingExposure = 1; room.surfaces?.set(d); room.decor?.switchAll(); rays?.stale(); },
+    setDesign(d) { room.daylight = Number(d.daylight) || 1; ship.setDesign(d); space.setColours(d); const k = Number(d.daylight) || 1; sunny(k); airK = 0.5 + k * 0.5; renderer.toneMappingExposure = 1; setPanes(d); setGrime(d); room.surfaces?.set(d); grain?.set(d); room.decor?.switchAll(); rays?.stale(); shine.stale(); },
+    // less movement: nothing sways, falls or flashes, and you are at once where you are going
+    setStill(v) { if (v === still) return; still = v; space.calm?.(v); if (room.space.setColours && !dead) sunny(room.daylight || 1); renderer.shadowMap.needsUpdate = true; }, get still() { return still; },
     goTo: (id, ms) => { const s = stationOf(id); return s && !s.gone ? go(stood(s), ms) : Promise.resolve(false); },
     home: () => go(HOME, 1300),
     // sit down at a screen (resolves once there), where it is on the page, and stand up again
@@ -209,9 +219,12 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     rest(on) { resting = on ? 1 : 0; if (on) { letGo(); setHover(null); } },
     standUp: () => new Promise((done) => { if (!seat) { done(true); return; } seat.to = 0; seat.rested = 0; seat.done = done; }),
     // something new may need painting · own: it doesn't ('sun': only the light has moved)
-    shadows: (own) => { if (own !== 'sun') rays?.stale(); if (own !== 'sun' || !rays?.on) renderer.shadowMap.needsUpdate = true; if (!own) room.surfaces?.fresh(); },
+    shadows: (own) => { shine.stale(own !== 'sun'); if (own !== 'sun') rays?.stale(); if (own !== 'sun' || !rays?.on) renderer.shadowMap.needsUpdate = true; if (!own) room.surfaces?.fresh(); },
+    // who you walk as: made with createWalker's settings, or null for your own eyes · seen: from behind, not through their eyes
+    walkAs(make) { walker?.drop(); walker = make ? make(scene) : null; renderer.shadowMap.needsUpdate = true; }, follow(seen) { following = seen; }, get walker() { return walker; },
+    stirred() { renderer.shadowMap.needsUpdate = true; }, // someone moves
     // 0: none · 1: as fine as the computer can keep up with · 2: finer
-    rays, eyes, setRays(k) { if (!rays || k === rays.level) return; rays.set(k); eyes.blink(); slow = 0; frames = 0; sharp = 0; renderer.shadowMap.needsUpdate = true; },
+    rays, eyes, grain, shine, setRays(k) { if (!rays || k === rays.level) return; rays.set(k); eyes.blink(); slow = 0; frames = 0; sharp = 0; renderer.shadowMap.needsUpdate = true; },
     // open the hatch and float out through it; resolves once outside
     leaveBy: async (id) => { const s = ship.stations.get(id); if (!s?.out || s.gone || still) return true; ship.openHatch(); await new Promise((r) => setTimeout(r, 850)); return dead ? false : go({ ...facing(s), ...s.out }, 900); },
     frontWindow: () => go(FRONT, 1300),
@@ -219,7 +232,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     tick: (ms) => { cancelAnimationFrame(raf); frame(last + ms); }, // one picture, that much later (for testing)
     setQuality, draw, state: () => ({ ...me, y: floorAt(me.x, me.z), eye: eyeAt(me.x, me.z), quality, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
     stop() {
-      dead = true; rays?.dispose(); eyes?.dispose(); room.using?.dispose(); canvas.removeEventListener('webglcontextrestored', back); cancelAnimationFrame(raf); cancel(); room.surfaces?.dispose(); room.decor?.dispose();
+      dead = true; rays?.dispose(); grain?.dispose(); shine.dispose(); eyes?.dispose(); room.using?.dispose(); canvas.removeEventListener('webglcontextrestored', back); cancelAnimationFrame(raf); cancel(); room.surfaces?.dispose(); room.decor?.dispose();
       canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up); canvas.removeEventListener('pointerleave', leave);
       canvas.removeEventListener('wheel', wheel); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', letGo);
       space.dispose(); space.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); ship.dispose(); env.dispose(); envScene.dispose?.(); bloom.dispose(); composer.dispose(); renderer.dispose(); setTimeout(() => { if (!canvas.isConnected) renderer.forceContextLoss(); }, 0); // (browsers only allow a few at once)
@@ -228,6 +241,6 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     setTool(t) { if (t) room.using?.stop(); tool = t; gripped = null; setHover(null); canvas.style.cursor = 'grab'; },
     cast: (x, y) => { camera.updateMatrixWorld(); ray.setFromCamera(new THREE.Vector2(x, y), camera); return ray; }, project: (v) => v.project(camera),
   };
-  raised = floorAt; resize(true); raf = requestAnimationFrame(frame);
+  raised = floorAt; if (still) space.calm?.(true); resize(true); raf = requestAnimationFrame(frame);
   return room;
 }

@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useTheme, THEMES, DEFAULT_CUSTOM_COLORS, buildThemeFromColors } from '@/lib/ThemeContext';
 import CustomThemeBuilder from '@/components/CustomThemeBuilder';
 import SavedThemesPanel from '@/components/SavedThemesPanel';
+import CoverImageField from '@/components/CoverImageField';
 import WelcomePopup from '@/components/WelcomePopup';
 import { seedTutorialUniverse } from '@/lib/tutorialUniverse';
 import { Rocket } from 'lucide-react';
@@ -20,6 +21,8 @@ import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
 import UniverseFilesModal from '@/components/universeFiles/UniverseFilesModal';
 import { ArrowDownUp } from 'lucide-react';
+import DetailSetting from '@/components/DetailSetting';
+import { LessMovement, RoomSound } from '@/components/SoundSettings';
 
 export default function Settings() {
   const aiEnabled = useAIEnabled();
@@ -100,13 +103,6 @@ export default function Settings() {
     setSaving(false);
   };
 
-  const handleUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const { file_url } = await base44.integrations.Core.UploadFile({ file });
-    setCoverImage(file_url);
-  };
-
   const handleThemePreview = (themeKey) => {
     setTheme(themeKey);
     if (themeKey === 'custom') {
@@ -168,13 +164,7 @@ export default function Settings() {
               </div>
               <div>
                 <Label>Cover Image</Label>
-                <div className="mt-1 flex items-center gap-3">
-                  {coverImage && <img src={coverImage} alt="" className="h-14 w-14 rounded-lg object-cover" />}
-                  <label className="cursor-pointer rounded-lg border border-dashed px-3 py-2 text-sm" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--muted-foreground))' }}>
-                    Upload
-                    <input type="file" accept="image/*" className="hidden" onChange={handleUpload} />
-                  </label>
-                </div>
+                <CoverImageField value={coverImage} onChange={setCoverImage} />
               </div>
             </div>
           </section>
@@ -226,12 +216,17 @@ export default function Settings() {
           </section>
 
           <section className="mb-8">
-            <h2 className="mb-4 text-lg font-bold" style={{ color: 'hsl(var(--foreground))' }}>Custom Accent</h2>
+            <h2 className="mb-4 text-lg font-bold" style={{ color: 'hsl(var(--foreground))' }}>Main Color</h2>
             <div className="flex items-center gap-3 rounded-xl border p-4" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--card))' }}>
               <input type="color" value={accentColor || '#7C3AED'} onChange={e => { setAccentColor(e.target.value); setCustomAccent(e.target.value); }} className="h-10 w-16 rounded cursor-pointer" />
-              <span className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>Override the primary accent color for this universe</span>
+              <span className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>{accentColor ? accentColor.toUpperCase() : 'Using the theme’s main color'} · the color of this universe’s buttons, links and highlights</span>
               {accentColor && <Button variant="ghost" size="sm" onClick={() => { setAccentColor(''); setCustomAccent(null); }}>Reset</Button>}
             </div>
+          </section>
+
+          <section className="mb-8">
+            <h2 className="mb-4 text-lg font-bold" style={{ color: 'hsl(var(--foreground))' }}>3D detail, sound and movement</h2>
+            <div className="space-y-5 rounded-xl border p-5 text-sm" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--card))', color: 'hsl(var(--card-foreground))' }}><DetailSetting /><RoomSound /><LessMovement /></div>
           </section>
 
           {aiEnabled && <section className="mb-8">

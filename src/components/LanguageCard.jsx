@@ -1,6 +1,7 @@
 import React from 'react';
 import { Languages } from 'lucide-react';
 
+// `universeName` null leaves the universe out (where every language is from the same one).
 export default function LanguageCard({ language, universeName, worldName, onClick }) {
   return (
     <div
@@ -18,9 +19,11 @@ export default function LanguageCard({ language, universeName, worldName, onClic
             {language.description || 'No description yet.'}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}>
-              {universeName || 'Unknown Universe'}
-            </span>
+            {universeName !== null && (
+              <span className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}>
+                {universeName || 'Unknown Universe'}
+              </span>
+            )}
             {worldName && (
               <span className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: 'hsl(var(--accent))', color: 'hsl(var(--accent-foreground))' }}>
                 {worldName}

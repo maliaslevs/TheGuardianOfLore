@@ -54,7 +54,7 @@ async function restoreMap(world, d, name) {
           const o = { ...bare(r), world_id: world.id, [key]: made.id };
           if (o.universe_id) o.universe_id = world.universe_id;
           if (o.road_ids) o.road_ids = typeof o.road_ids === 'string' ? remap(o.road_ids) : o.road_ids.map((x) => ids.get(x) || x);
-          if (!here) { delete o.founded_era_id; delete o.until_era_id; delete o.landform_states; }
+          if (!here) { delete o.founded_era_id; delete o.until_era_id; delete o.founded_date; delete o.fall_date; delete o.landform_states; }
           if (!akin) { delete o.goods; delete o.portal_to; }
           if (o.linked_map_id === d.id) o.linked_map_id = made.id;
           else if (o.linked_map_id && !known.has(o.linked_map_id)) delete o.linked_map_id;

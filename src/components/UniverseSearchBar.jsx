@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { base44 } from '@/api/base44Client';
+import { fetchAll } from '@/lib/fetchAll';
 import { Search, Globe2, BookOpen, Rocket, X } from 'lucide-react';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
 
@@ -16,7 +17,7 @@ export default function UniverseSearchBar({ universeId, worlds, onSelectWorld, o
     const fetchLore = async () => {
       if (!universeId || loreEntries.length > 0) return;
       try {
-        const entries = await base44.entities.LoreEntry.filter({ universe_id: universeId }, '-updated_date', 200);
+        const entries = await fetchAll(base44.entities.LoreEntry, { universe_id: universeId }, '-updated_date');
         setLoreEntries(entries);
       } catch (e) { console.error(e); }
     };

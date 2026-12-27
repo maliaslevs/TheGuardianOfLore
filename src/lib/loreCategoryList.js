@@ -14,6 +14,22 @@ export const LORE_CARD_CATEGORIES = [
   { value: 'spell', label: 'Spell / Ritual Recipe' },
 ];
 
+// The same kinds as filters above a list of cards, several of each.
+export const LORE_FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'character', label: 'Characters' },
+  { value: 'location', label: 'Locations' },
+  { value: 'faction', label: 'Factions' },
+  { value: 'artifact', label: 'Artifacts' },
+  { value: 'event', label: 'History & Events' },
+  { value: 'religion', label: 'Religion' },
+  { value: 'deity', label: 'Deities' },
+  { value: 'species', label: 'Species' },
+  { value: 'magic_system', label: 'Magic Systems' },
+  { value: 'recipe', label: 'Food Recipes' },
+  { value: 'spell', label: 'Spell & Ritual Recipes' },
+];
+
 // Not a kind of lore card: a field drawing from 'planet' lists the planets
 // (and moons and other worlds) of the universe.
 export const PLANET_SOURCE = { value: 'planet', label: 'Planets (this universe)' };

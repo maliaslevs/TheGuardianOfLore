@@ -1,19 +1,19 @@
 import LoadingTale from '@/components/LoadingTale';
 import { fetchAll } from '@/lib/fetchAll';
 import React, { useState, useMemo, useEffect } from 'react';
-import { Link, useSearchParams, useParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
-import { Search, Layers, Sparkles, Plus, CheckSquare, Square, Copy, Coins, BookOpen, Languages, Link2, Images, LayoutDashboard, FileText, X, Pencil, Trash2, Briefcase } from 'lucide-react';
+import { Armchair, Box, PersonStanding, Search, Layers, Sparkles, Plus, CheckSquare, Square, Copy, Coins, BookOpen, Languages, Link2, Images, LayoutDashboard, FileText, X, Pencil, Trash2, Briefcase } from 'lucide-react';
 import LoreEntryEditor from '@/components/LoreEntryEditor';
-import { deleteLoreCards, mapPresence } from '@/lib/loreDelete';
-import { confirmDialog } from '@/lib/dialogs';
+import { confirmLoreDelete } from '@/lib/confirmLoreDelete';
 import BoardsLibraryView from '@/components/multiversal/BoardsLibraryView';
 import DocumentsLibraryView from '@/components/multiversal/DocumentsLibraryView';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import LoreCard from '@/components/LoreCard';
 import SyncLoreModal from '@/components/SyncLoreModal';
-import CreateLoreModal from '@/components/CreateLoreModal';
+import NewCardPlaceModal, { cardPlanets } from '@/components/lore/NewCardPlaceModal';
+import { LORE_FILTERS } from '@/lib/loreCategoryList';
 import BulkMigrateModal from '@/components/BulkMigrateModal';
 import MultiversalEconomicBank from '@/components/MultiversalEconomicBank';
 import MultiversalCareers from '@/components/careers/MultiversalCareers';
@@ -23,37 +23,14 @@ import useLoreCategories, { matchesCategory } from '@/hooks/useLoreCategories';
 import CustomCategoryChips from '@/components/lore/CustomCategoryChips';
 import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
+import ModelsLibrary from '@/components/models/ModelsLibrary';
 import ImagesLibraryView from '@/components/gallery/ImagesLibraryView';
 import useMultiSelect, { isSelectClick } from '@/hooks/useMultiSelect';
 import SelectionBar from '@/components/SelectionBar';
-import { applyUniverseTheme } from '@/lib/applyWorldTheme';
-import LoreLibrarian from '@/components/LoreLibrarian';
-import { useAIEnabled } from '@/lib/aiSettings';
 
-const CATEGORIES = [
-  { value: 'all', label: 'All' },
-  { value: 'character', label: 'Characters' },
-  { value: 'location', label: 'Locations' },
-  { value: 'faction', label: 'Factions' },
-  { value: 'artifact', label: 'Artifacts' },
-  { value: 'event', label: 'Events' },
-  { value: 'history', label: 'History' },
-  { value: 'religion', label: 'Religion' },
-  { value: 'deity', label: 'Deities' },
-  { value: 'species', label: 'Species' },
-  { value: 'magic_system', label: 'Magic Systems' },
-  { value: 'recipe', label: 'Food Recipes' },
-  { value: 'spell', label: 'Spell & Ritual Recipes' },
-];
-
-// Also a universe's own library (/universe/:id/library): the same tools, but
-// only that universe's content, in that universe's theme.
-const VIEW_TITLES = { lore: 'Lore Library', economy: 'Resource Bank', languages: 'Languages', boards: 'Boards', documents: 'Documents', images: 'Images' };
-
+// Everything in every universe. One universe has its own library, which looks
+// like its planets' pages: src/pages/UniverseLibrary.jsx.
 export default function MultiversalLibrary() {
-  const { id: scopedUniverseId } = useParams();
-  const scoped = !!scopedUniverseId;
-  const aiEnabled = useAIEnabled();
   const [entries, setEntries] = useState([]);
   const [universes, setUniverses] = useState([]);
   const [worlds, setWorlds] = useState([]);
@@ -67,21 +44,21 @@ export default function MultiversalLibrary() {
   const setSelectedIds = sel.setSelected;
   const [showBulkMigrate, setShowBulkMigrate] = useState(false);
   const [editing, setEditing] = useState(null); // the lore card being edited
+  const [newOn, setNewOn] = useState(null); // the planet a new lore card is being written for
   // The tab (?view=) and an optional universe (?universe=) live in the address,
   // so a universe's homepage can open the library focused on that universe.
   const [params, setParams] = useSearchParams();
-  const VIEWS = ['lore', 'economy', 'languages', 'boards', 'documents', 'images'];
+  const VIEWS = ['lore', 'economy', 'languages', 'boards', 'documents', 'images', 'models'];
   const view = VIEWS.includes(params.get('view')) ? params.get('view') : 'lore';
-  const universeFilter = scopedUniverseId || params.get('universe') || '';
+  const universeFilter = params.get('universe') || '';
   const setParam = (k, v) => setParams((prev) => { const n = new URLSearchParams(prev); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
   const setView = (v) => setParam('view', v === 'lore' ? '' : v);
   const econSection = params.get('section') === 'careers' ? 'careers' : 'products';
+  const modelArea = params.get('section') === 'decor' ? 'decor' : 'characters';
   const setUniverseFilter = (u) => setParam('universe', u);
-  const themeApi = useTheme();
-  const { setThemeName, theme } = themeApi;
+  const { setThemeName, theme } = useTheme();
   const loreCats = useLoreCategories(entries);
-  const scopedUniverse = scoped ? universes.find(u => u.id === scopedUniverseId) : null;
-  usePageLabel(scoped ? `${scopedUniverse?.name || 'Universe'} ${VIEW_TITLES[view]}` : 'Multiversal Library');
+  usePageLabel('Multiversal Library');
 
   // A linked copy is the same card: list the original once and count where it appears.
   const sourceEntries = useMemo(() => entries.filter(e => !e.source_record_id && !e.is_multiversal_copy), [entries]);
@@ -93,13 +70,7 @@ export default function MultiversalLibrary() {
     return counts;
   }, [entries]);
 
-  useEffect(() => {
-    if (!scoped) setThemeName('cosmic');
-    loadData();
-  }, [scopedUniverseId]); // eslint-disable-line
-  useEffect(() => {
-    if (scopedUniverse) applyUniverseTheme(themeApi, scopedUniverse);
-  }, [scopedUniverse?.id]); // eslint-disable-line
+  useEffect(() => { setThemeName('cosmic'); loadData(); }, []); // eslint-disable-line
 
   // The old "Auto-sync new items" switch made hidden copies of new cards. It is gone, so it is turned off for good.
   useEffect(() => {
@@ -112,7 +83,7 @@ export default function MultiversalLibrary() {
       const [us, ws, allEntries] = await Promise.all([
         base44.entities.Universe.list('-created_date'),
         base44.entities.World.list(),
-        scoped ? fetchAll(base44.entities.LoreEntry, { universe_id: scopedUniverseId }, '-updated_date') : fetchAll(base44.entities.LoreEntry, null, '-updated_date'),
+        fetchAll(base44.entities.LoreEntry, null, '-updated_date'),
       ]);
       setUniverses(us);
       setWorlds(ws);
@@ -125,18 +96,16 @@ export default function MultiversalLibrary() {
 
   // Delete lore cards (after confirming): their pins, borders, board cards and timeline events go too.
   const deleteCards = async (list) => {
-    if (!list.length) return;
-    const { pins, borders } = await mapPresence(list.map((e) => e.id));
-    const onMaps = pins + borders ? ` ${list.length === 1 ? 'Its' : 'Their'} ${pins ? `${pins} map pin${pins === 1 ? '' : 's'}` : ''}${pins && borders ? ' and ' : ''}${borders ? `${borders} kingdom border${borders === 1 ? '' : 's'}` : ''} go too.` : '';
-    const ok = await confirmDialog({
-      title: list.length === 1 ? `Delete “${list[0].title}”?` : `Delete ${list.length} lore cards?`,
-      message: `This permanently deletes ${list.length === 1 ? 'this card, with its cards on boards and any timeline events made from it' : 'these cards, with their cards on boards and any timeline events made from them'}. It can't be undone.${onMaps}`,
-      danger: true,
-    });
-    if (!ok) return;
-    const done = new Set(await deleteLoreCards(list));
+    const done = await confirmLoreDelete(list);
     setEntries((prev) => prev.filter((e) => !done.has(e.id)));
     setSelectedIds((prev) => new Set([...prev].filter((id) => !done.has(id))));
+  };
+
+  // A new card opens the normal editor once its planet is known (no question when there is only one).
+  const cardBodies = useMemo(() => new Set(entries.map((e) => e.world_id)), [entries]);
+  const startCard = () => {
+    const only = universeFilter ? cardPlanets(worlds, universeFilter, cardBodies) : [];
+    if (only.length === 1) setNewOn(only[0]); else setShowCreate(true);
   };
 
   const universeName = (uid) => universes.find(u => u.id === uid)?.name || 'Unknown';
@@ -170,24 +139,23 @@ export default function MultiversalLibrary() {
   return (
     <div className="min-h-screen" style={{ background: theme.bgGradient || 'hsl(var(--background))' }}>
       <div className="mx-auto max-w-7xl px-6 py-12">
-        <div className="mb-6">{scoped
-          ? <BackLink fallback={`/universe/${scopedUniverseId}/home`} fallbackLabel={scopedUniverse?.name || 'Universe Home'} className="text-sm hover:opacity-70" />
-          : <BackLink fallback="/" fallbackLabel="The Guardian of Lore" className="text-sm hover:opacity-70" />}</div>
+        <div className="mb-6"><BackLink fallback="/" fallbackLabel="The Guardian of Lore" className="text-sm hover:opacity-70" /></div>
 
         <header className="mb-8 flex items-start justify-between gap-4">
           <div>
             <h1 className="flex items-center gap-3 text-4xl font-bold tracking-tight" style={{ color: 'hsl(var(--foreground))' }}>
               <Layers className="h-9 w-9" style={{ color: theme.accent }} />
-              {scoped ? VIEW_TITLES[view] : 'Multiversal Library'}
+              Multiversal Library
             </h1>
-            {scoped && <p className="mt-1 text-sm font-semibold uppercase tracking-wider" style={{ color: 'hsl(var(--muted-foreground))' }}>{scopedUniverse?.name}</p>}
             <p className="mt-2 text-lg" style={{ color: 'hsl(var(--muted-foreground))' }}>
-              {scoped ? `Everything in ${scopedUniverse?.name || 'this universe'}, from every planet.` : view === 'lore'
+              {view === 'lore'
                 ? 'Every lore card across every universe — link a card into any world and it stays in step with the original.'
                 : view === 'economy'
                 ? 'Every trade good and career across every universe — browse the multiversal economy.'
                 : view === 'images'
                 ? 'Every picture you have added to a lore card, shared across all your universes — reuse any of them on any card.'
+                : view === 'models'
+                ? 'Every 3D model there is, for your characters and for your rooms and maps. Add your own, sort them into categories, and archive what you don’t use.'
                 : view === 'boards'
                 ? 'Every board on every planet: open any of them to arrange and connect your lore.'
                 : view === 'documents'
@@ -196,12 +164,9 @@ export default function MultiversalLibrary() {
             </p>
           </div>
           {view === 'lore' && (
-            <Button onClick={() => setShowCreate(true)} className="gap-2 shrink-0">
+            <Button onClick={startCard} disabled={loading} className="gap-2 shrink-0">
               <Plus className="h-4 w-4" /> New Card
             </Button>
-          )}
-          {aiEnabled && scoped && (view === 'documents' || view === 'boards') && (
-            <LoreLibrarian universeId={scopedUniverseId} worldName="" buttonLabel="Ask the Librarian" />
           )}
           {selectedIds.size > 0 && (
             <Button onClick={() => setShowBulkMigrate(true)} className="gap-2 shrink-0" variant="secondary">
@@ -211,7 +176,7 @@ export default function MultiversalLibrary() {
         </header>
 
         <div className="mb-6 flex flex-wrap items-center gap-4">
-          <div className="inline-flex rounded-lg border p-1" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--muted))' }}>
+          <div className="inline-flex flex-wrap rounded-lg border p-1" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--muted))' }}>
             <button onClick={() => setView('lore')}
               className="flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors"
               style={view === 'lore'
@@ -254,8 +219,15 @@ export default function MultiversalLibrary() {
                 : { color: 'hsl(var(--muted-foreground))' }}>
               <Images className="h-4 w-4" /> Images
             </button>
+            <button onClick={() => setView('models')}
+              className="flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors"
+              style={view === 'models'
+                ? { background: 'hsl(var(--card))', color: 'hsl(var(--foreground))' }
+                : { color: 'hsl(var(--muted-foreground))' }}>
+              <Box className="h-4 w-4" /> 3D Models
+            </button>
           </div>
-          {view !== 'images' && !scoped && (
+          {view !== 'images' && view !== 'models' && (
             <label className="flex items-center gap-2 text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
               Universe
               <select value={universeFilter} onChange={(e) => setUniverseFilter(e.target.value)}
@@ -275,12 +247,12 @@ export default function MultiversalLibrary() {
             <Input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder={scoped ? 'Search this universe\u2019s lore...' : 'Search all lore across all universes...'}
+              placeholder="Search all lore across all universes..."
               className="pl-9"
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {CATEGORIES.map(c => (
+            {LORE_FILTERS.map(c => (
               <button
                 key={c.value}
                 onClick={() => setCategory(c.value)}
@@ -331,6 +303,20 @@ export default function MultiversalLibrary() {
           loading ? null : <BoardsLibraryView universes={universes} worlds={worlds} universeId={universeFilter} />
         ) : view === 'documents' ? (
           loading ? null : <DocumentsLibraryView universes={universes} worlds={worlds} universeId={universeFilter} />
+        ) : view === 'models' ? (
+          <>
+            <div className="mb-5 flex gap-1 rounded-lg p-1" style={{ background: 'hsl(var(--muted))', width: 'fit-content' }} role="group" aria-label="3D models for">
+              {[['characters', 'Characters', PersonStanding], ['decor', 'Decor', Armchair]].map(([k, label, Icon]) => (
+                <button key={k} onClick={() => setParam('section', k === 'characters' ? '' : k)} aria-pressed={modelArea === k}
+                  className="flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-medium transition-colors"
+                  style={modelArea === k ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' } : { color: 'hsl(var(--muted-foreground))' }}>
+                  <Icon className="h-4 w-4" /> {label}
+                </button>
+              ))}
+            </div>
+            {loading ? <div className="flex justify-center py-24"><LoadingTale /></div>
+              : <ModelsLibrary key={modelArea} area={modelArea} entries={entries} onEntry={(e) => setEntries((l) => l.map((x) => (x.id === e.id ? { ...x, ...e } : x)))} />}
+          </>
         ) : view === 'images' ? (
           loading ? null : <ImagesLibraryView entries={entries} universes={universes} />
         ) : loading ? (
@@ -355,7 +341,7 @@ export default function MultiversalLibrary() {
                   <span className="rounded-full px-2 py-0.5 text-xs" style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}>
                     {group.entries.length}
                   </span>
-                  {group.universe && !scoped && (
+                  {group.universe && (
                     <Link to={`/universe/${group.universe.id}`} className="ml-auto text-xs hover:underline" style={{ color: theme.accent }}>
                       Open universe →
                     </Link>
@@ -429,11 +415,22 @@ export default function MultiversalLibrary() {
       )}
 
       {showCreate && (
-        <CreateLoreModal
+        <NewCardPlaceModal
           universes={universes}
           worlds={worlds}
+          universeId={universeFilter}
+          used={cardBodies}
           onClose={() => setShowCreate(false)}
-          onCreated={() => { setShowCreate(false); loadData(); }}
+          onPick={(w) => { setShowCreate(false); setNewOn(w); }}
+        />
+      )}
+
+      {newOn && (
+        <LoreEntryEditor
+          worldId={newOn.id}
+          universeId={newOn.universe_id}
+          onClose={() => setNewOn(null)}
+          onSave={() => { setNewOn(null); loadData(); }}
         />
       )}
 

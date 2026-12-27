@@ -19,9 +19,9 @@ export const MAKES = [['to', 'The room they lead to'], ['here', 'The room they s
 const shade = (hex, to, t) => { const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16); return `#${[16, 8, 0].map((s) => { const v = (a >> s) & 255; return Math.round(v + (((b >> s) & 255) - v) * t).toString(16).padStart(2, '0'); }).join('')}`; };
 const hexed = (c, or) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : or);
 // the pattern (room/finishes.js) of a wall, and of a floor that steps can be made of
-const WALLS = { plaster: 'plaster', timber: 'plaster', panel: 'grain', drapes: 'plaster', stone: 'blocks', brick: 'bricks', planks: 'boards', logs: 'boards', rock: 'rock', fitted: 'fitted', chevron: 'chevron', adobe: 'adobe', painted: 'banded', starred: 'zellige', plating: 'plating', glass: 'plaster' };
+const WALLS = { plaster: 'plaster', timber: 'plaster', panel: 'grain', drapes: 'plaster', stone: 'blocks', brick: 'bricks', planks: 'boards', logs: 'boards', rock: 'rock', fitted: 'fitted', chevron: 'chevron', adobe: 'adobe', concrete: 'concrete', stucco: 'stucco', painted: 'banded', starred: 'zellige', plating: 'plating', glass: 'plaster' };
 const FLOORS = { stone: 'blocks', wood: 'grain', tile: 'marble', marble: 'marble', plate: 'plating', rock: 'rock', barn: 'boards', cobble: 'blocks', mosaic: 'marble', zellige: 'zellige' };
-const FAMILY = { plating: 'metal', stone: 'stone', brick: 'stone', fitted: 'stone', chevron: 'stone', adobe: 'stone', painted: 'stone', starred: 'stone', rock: 'rock' };
+const FAMILY = { plating: 'metal', stone: 'stone', brick: 'stone', fitted: 'stone', chevron: 'stone', adobe: 'stone', concrete: 'stone', stucco: 'stone', painted: 'stone', starred: 'stone', rock: 'rock' };
 
 // what a room's look makes of the parts of a stair: { f: a pattern, or tone: a kind of paint, c: its colour }
 export function themeOfRoom(room, kind) {

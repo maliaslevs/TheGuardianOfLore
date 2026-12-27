@@ -14,6 +14,8 @@ import { resolveTheme, themeFor } from '@/lib/mapThemes';
 import TerritoryPanel from '@/components/map/TerritoryPanel';
 import RoadsPanel from '@/components/map/RoadsPanel';
 import LabelsPanel from '@/components/map/LabelsPanel';
+import CoastNames from '@/components/map/CoastNames';
+import useCoastNames from '@/hooks/useCoastNames';
 import useMapLabels from '@/hooks/useMapLabels';
 import useRoads, { parseList } from '@/hooks/useRoads';
 import { getVehicleType, VEHICLE_ICONS, VEHICLE_SPEEDS } from '@/lib/tradeRoutes';
@@ -47,16 +49,16 @@ import { hrefOf, linkOf, OUT } from '@/lib/doorLinks';
 import { LorePinModal } from '@/components/LorePinModal';
 import LorePinEditor from '@/components/LorePinEditor';
 import LoreEntryEditor from '@/components/LoreEntryEditor';
-import { Globe2, Eye, Plus, MapPin, Move, Mountain, Bookmark, Library, Link2, Settings2, Paintbrush, MoreHorizontal, Maximize2, Minimize2, ImagePlus } from 'lucide-react';
+import { Globe2, Eye, Plane, Plus, MapPin, Move, Mountain, Bookmark, Library, Link2, Settings2, Paintbrush, MoreHorizontal, Maximize2, Minimize2, ImagePlus } from 'lucide-react';
 import { saveMapToLibrary } from '@/lib/mapSnapshot';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/lib/ThemeContext';
 import { applyWorldTheme } from '@/lib/applyWorldTheme';
 import GlobeView from '@/components/GlobeView';
+import WorldExplorer from '@/components/map/WorldExplorer';
 import Crossing from '@/components/map/Crossing';
 import { northOf } from '@/lib/globeDive';
-import ConfirmDialog from '@/components/ConfirmDialog';
 import NameDialog from '@/components/NameDialog';
 import MapBreadcrumb from '@/components/map/MapBreadcrumb';
 import SaveMapTemplateModal from '@/components/SaveMapTemplateModal';
@@ -64,7 +66,7 @@ import MapTemplateGallery from '@/components/MapTemplateGallery';
 import GlobeMapAdder from '@/components/map/GlobeMapAdder';
 import ReliefToggle from '@/components/map/ReliefToggle';
 import MapGroup from '@/components/map/MapGroup';
-import { mapKind, subMapKind, TOP_GROUPS } from '@/lib/mapKinds';
+import { mapKind, subMapKind, LOOSE_GROUP, TOP_GROUPS } from '@/lib/mapKinds';
 import { landformById, landformState, LANDFORM_SIZE } from '@/lib/landforms';
 import { renamePlace, isPlaceCard } from '@/lib/placeSync';
 import PinCardChooser from '@/components/map/PinCardChooser';
@@ -93,12 +95,17 @@ import { deleteEventSnapshots } from '@/lib/cosmicDates';
 import { useWorldTradeRoutes, useGlobeTradeRoutes } from '@/hooks/useTradeRoutes';
 import { fillLocationContinent } from '@/lib/locationContinent';
 import { rootLandmass, createLocationCard, setLocationFields, adoptExistingCard, findLocationCardByName } from '@/lib/locationCards';
-import { useMapHotkeys } from '@/hooks/useMapKeybinds';
+import useMapKeybinds, { useMapHotkeys } from '@/hooks/useMapKeybinds';
+import { formatCombo } from '@/lib/mapKeybinds';
 import { MODES as LAND_MODES, TOWN_MODES } from '@/components/map/landModes';
+import { mapSaving } from '@/hooks/useMapSave';
 import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
-import { cardEraRange } from '@/lib/cardEras';
-import { confirmDialog, alertDialog } from '@/lib/dialogs';
+import { cardDates, eraFinder, pinDates, placeSpan } from '@/lib/cardEras';
+import { propagateCardUpdate } from '@/lib/linkedLore';
+import useLoreDateContext from '@/hooks/useLoreDateContext';
+import { confirmDelete, confirmDialog, alertDialog } from '@/lib/dialogs';
+import { ToastAction } from '@/components/ui/toast';
 
 // what this browser remembered before these choices moved to the account
 const wasOff = (id) => { try { return localStorage.getItem(`tradeRoutes:${id}`) === 'off' ? [id] : []; } catch { return []; } };
@@ -222,24 +229,26 @@ function MapStudio() {
   usePageLabel('Map Studio');
   useEffect(() => { loadData(); }, [id]);
 
-  // Era ranges from each location card's own dates (Founding Date and the like),
-  // for pins that don't set their own. Reloaded when a card is saved.
+  // The dates on each card (Founding Date, Fall Date and the like): they say in
+  // which eras its pins show. Reloaded when a card is saved.
   const [cardEras, setCardEras] = useState({});
   const [cardErasRev, setCardErasRev] = useState(0);
   useEffect(() => {
-    if (!id || !eras.length) { setCardEras({}); return; }
+    if (!id) return;
     let live = true;
     base44.entities.LoreEntry.filter({ world_id: id }).then((list) => {
       if (!live) return;
       const out = {};
       for (const e of list) {
-        const r = cardEraRange(e, eras);
-        if (r.from || r.until) out[e.id] = r;
+        out[e.id] = { dates: cardDates(e), place: isPlaceCard(e) };
       }
       setCardEras(out);
     }).catch((err) => console.error(err));
     return () => { live = false; };
-  }, [id, eras, cardErasRev]);
+  }, [id, cardErasRev]);
+  const chosenCard = selectedPin?.lore_entry_id || '', cardKnown = !chosenCard || !!cardEras[chosenCard];
+  useEffect(() => { if (!cardKnown) setCardErasRev((r) => r + 1); }, [chosenCard]); // a card that was only just made
+  const { resolve: resolveDates } = useLoreDateContext(world?.universe_id, id);
 
   // Every pin in the world, for the flat world map in the globe view.
   const [worldPins, setWorldPins] = useState([]);
@@ -721,55 +730,74 @@ function MapStudio() {
     await steadySave('WorldMap', map.id, { on_globe: next }, `Showing or hiding ${map.name} on the globe`);
   };
 
+  // Something drawn on a map (a label, road, border…): ask, then delete it.
+  const askDelete = async (kind, list, rid, go, message) => {
+    const r = list.find(x => x.id === rid), called = r?.name || r?.text;
+    if (await confirmDelete(called ? `the ${kind} “${called}”` : `this ${kind}`, message)) go();
+  };
+  // Every map inside a map: its kingdoms and cities, and the ones inside those.
+  const mapsInside = (mapId, seen = new Set([mapId])) => maps.filter(m => m.parent_map_id === mapId && !seen.has(m.id))
+    .flatMap(m => { seen.add(m.id); return [m, ...mapsInside(m.id, seen)]; });
+  // Everything drawn on a map goes with it, and the pins that open it.
+  const deleteMapRecords = async (map) => {
+    const on = { map_id: map.id }, E = base44.entities;
+    const lists = await Promise.all([
+      ['MapPin', on], ['MapPin', { linked_map_id: map.id }], ['River', { continent_id: map.id }], ['Road', on], ['TradeRoute', on], ['Territory', on], ['MapLabel', on], ['MapEraLayer', on],
+    ].map(async ([type, q]) => (await E[type].filter(q)).map(r => [type, r.id])));
+    const all = new Map(lists.flat().map(([type, rid]) => [`${type}:${rid}`, [type, rid]]));
+    await Promise.all([...all.values()].map(([type, rid]) => E[type].delete(rid)));
+    await E.WorldMap.delete(map.id);
+  };
   // Deleting the map record itself also removes it from the globe.
-  const [pendingDelete, setPendingDelete] = useState(null);
-  const mapsInside = (m) => maps.filter(x => x.parent_map_id === m.id);
-  // Where the maps inside a deleted map go: the map above it, or another landmass.
-  const homeAfter = (m) => { const left = maps.filter(x => x.id !== m.id); return left.find(x => x.id === m.parent_map_id) || left.find(x => !x.parent_map_id && (x.scale_type === 'world' || x.scale_type === 'continent')); };
-  const handleDeleteMap = async (continent, confirmed = false) => {
-    if (!continent) return;
-    if (!confirmed) {
-      const n = mapsInside(continent).length;
-      if (n && !homeAfter(continent)) { alertDialog({ title: `“${continent.name}” still has maps inside it`, message: `${n === 1 ? 'One map belongs' : `${n} maps belong`} to it, and there is no other landmass for ${n === 1 ? 'it' : 'them'} to move to. Create another landmass first, or delete ${n === 1 ? 'that map' : 'those maps'}.` }); return; }
-      setPendingDelete(continent); return;
-    }
-    setPendingDelete(null);
+  const handleDeleteMap = async (map) => {
+    if (!map) return;
+    const inside = mapsInside(map.id), direct = inside.filter(m => m.parent_map_id === map.id);
+    const left = maps.filter(m => m.id !== map.id && !inside.includes(m)), home = left.find(m => m.id === map.parent_map_id) || left.find(m => !m.parent_map_id && (m.scale_type === 'world' || m.scale_type === 'continent')) || null; // the map above it, or another landmass
+    const n = inside.length, names = inside.slice(0, 6).map(m => m.name).join(', ') + (n > 6 ? ` and ${n - 6} more` : '');
+    const answer = await confirmDialog({
+      title: `Delete “${map.name}”?`, danger: true, confirmLabel: 'Delete',
+      message: `Its pins, roads, borders, rivers and labels are deleted too${map.parent_map_id ? ', and so is the pin that opens it' : ''}. Lore cards stay in the library. This cannot be undone.${n ? `\n\n${n === 1 ? 'There is a map' : `There are ${n} maps`} inside it: ${names}.` : ''}`,
+      ...(n ? { tick: {
+        label: n === 1 ? `Delete ${inside[0].name} too` : `Delete the ${n} maps inside it too`,
+        hint: `Unticked, ${n === 1 ? 'it is' : 'they are'} kept${home ? ` and moved to “${home.name}”` : ' and listed under “Not on a landmass”'}.`,
+      } } : {}),
+    });
+    if (!answer) return;
+    const gone = [map, ...(answer.ticked ? inside : [])], goneIds = new Set(gone.map(m => m.id));
     try {
-      const [mapPins, rivers, linkPins] = await Promise.all([
-        base44.entities.MapPin.filter({ map_id: continent.id }),
-        base44.entities.River.filter({ continent_id: continent.id }),
-        base44.entities.MapPin.filter({ linked_map_id: continent.id }),
-      ]);
-      // The settlement pin that opened this sub-map goes with it
-      setPins(prev => prev.filter(p => p.linked_map_id !== continent.id));
-      await Promise.all([
-        ...mapPins.map(p => base44.entities.MapPin.delete(p.id)),
-        ...linkPins.map(p => base44.entities.MapPin.delete(p.id)),
-        ...rivers.map(r => base44.entities.River.delete(r.id)),
-      ]);
-      await Promise.all([['Territory', 'map_id'], ['Road', 'map_id'], ['MapLabel', 'map_id'], ['MapEraLayer', 'map_id']].map(([e, k]) => base44.entities[e].deleteMany({ [k]: continent.id }).catch(err => console.warn(`${e} not tidied`, err))));
-      // Maps inside it are kept: they move up to the map above, or to another landmass.
-      const inside = mapsInside(continent), left = maps.filter(m => m.id !== continent.id), home = homeAfter(continent);
-      if (inside.length && home) await base44.entities.WorldMap.bulkUpdate(inside.map(m => ({ id: m.id, parent_map_id: home.id, parent_rect: '' })));
-      await base44.entities.WorldMap.delete(continent.id);
-      const remaining = left.map(m => (home && m.parent_map_id === continent.id ? { ...m, parent_map_id: home.id, parent_rect: '' } : m));
+      // kept maps move up to the place this one was in; their outline was drawn on this map
+      const moved = answer.ticked ? [] : direct.map(m => ({ id: m.id, parent_map_id: home?.id || '', parent_rect: '' }));
+      if (moved.length) await base44.entities.WorldMap.bulkUpdate(moved);
+      for (const m of [...gone].reverse()) await deleteMapRecords(m);
+      setPins(prev => prev.filter(p => !goneIds.has(p.linked_map_id)));
+      const remaining = maps.filter(m => !goneIds.has(m.id)).map(m => { const v = moved.find(x => x.id === m.id); return v ? { ...m, ...v } : m; });
       setMaps(remaining);
-      if (inside.length && home) toast({ title: `Deleted “${continent.name}”`, description: `The ${inside.length === 1 ? 'map' : `${inside.length} maps`} inside it (${inside.slice(0, 3).map(m => m.name).join(', ')}${inside.length > 3 ? '…' : ''}) now belong${inside.length === 1 ? 's' : ''} to “${home.name}”. Place ${inside.length === 1 ? 'it' : 'them'} there with Build on the 3D map.` });
-      if (activeMap?.id === continent.id) {
-        const next = remaining.find(m => m.scale_type === 'world' || m.scale_type === 'continent') || remaining[0] || null;
+      if (activeMap && goneIds.has(activeMap.id)) {
+        const next = remaining.find(m => m.id === home?.id) || remaining.find(m => m.scale_type === 'world' || m.scale_type === 'continent') || remaining[0] || null;
         setActiveMap(next);
         if (next) loadPins(next.id); else setPins([]);
-      }
-    } catch (err) { console.error(err); toast({ title: 'The map was not fully deleted', description: 'Please reload the page and try again.', variant: 'destructive' }); }
+      } else if (moved.length) setActiveMap(prev => (prev ? remaining.find(m => m.id === prev.id) && { ...prev, ...(moved.find(x => x.id === prev.id) || {}) } : prev));
+      if (moved.length && home) toast({ title: `Deleted “${map.name}”`, description: `${direct.slice(0, 3).map(m => m.name).join(', ')}${direct.length > 3 ? '…' : ''} now belong${direct.length === 1 ? 's' : ''} to “${home.name}”. Place ${direct.length === 1 ? 'it' : 'them'} there with Build on the 3D map.` });
+    } catch (err) {
+      console.error(err);
+      toast({ title: 'Not everything was deleted', description: 'Reload the page to see what is left, then try again.', variant: 'destructive' });
+    }
   };
 
   const handleDeleteTradeRoute = async (routeKey) => {
     if (!routeKey || hiddenRoutes.includes(routeKey)) return;
-    const next = [...hiddenRoutes, routeKey];
+    const was = hiddenRoutes, next = [...was, routeKey];
     setHiddenRoutes(next);
     try {
       await base44.entities.World.update(id, { hidden_trade_routes: JSON.stringify(next) });
-    } catch (err) { console.error(err); }
+      toast({ title: 'Trade line hidden', description: 'Bring hidden lines back with “Show hidden” at the top.' });
+    } catch (err) { console.error(err); setHiddenRoutes(was); toast({ title: 'Not saved', description: 'Please try again.', variant: 'destructive' }); }
+  };
+  const showHiddenRoutes = async () => {
+    const was = hiddenRoutes;
+    setHiddenRoutes([]);
+    try { await base44.entities.World.update(id, { hidden_trade_routes: '[]' }); }
+    catch (err) { console.error(err); setHiddenRoutes(was); toast({ title: 'Not saved', description: 'Please try again.', variant: 'destructive' }); }
   };
 
   const handleSelectContinent = (continent) => {
@@ -1162,55 +1190,64 @@ function MapStudio() {
 
   const handleSubMapsShifted = (list) => setMaps(prev => prev.map(m => list.find(x => x.id === m.id) || m));
 
+  // Links pins that have no card yet to the card with the same title. A pin
+  // someone has already linked is left alone, whatever its label says.
   const handleAutoLinkPins = async () => {
     if (!activeMap || pins.length === 0) return;
     try {
       const entries = await base44.entities.LoreEntry.filter({ world_id: id });
-      const titleMap = new Map();
-      for (const e of entries) {
-        titleMap.set(e.title.toLowerCase().trim(), e);
+      const byTitle = new Map(entries.map(e => [(e.title || '').toLowerCase().trim(), e]));
+      const free = pins.filter(p => !p.lore_entry_id && !p.portal_to), linked = pins.filter(p => p.lore_entry_id).length;
+      const found = free.flatMap(p => { const e = p.label?.trim() && byTitle.get(p.label.toLowerCase().trim()); return e ? [{ id: p.id, lore_entry_id: e.id, label: e.title }] : []; });
+      if (found.length) {
+        await base44.entities.MapPin.bulkUpdate(found);
+        const put = prev => prev.map(p => { const v = found.find(x => x.id === p.id); return v ? { ...p, ...v } : p; });
+        setPins(put); setWorldPins(put);
       }
-      const toUpdate = [];
-      const updatedPins = [];
-      for (const pin of pins) {
-        const match = titleMap.get(pin.label?.toLowerCase().trim());
-        if (match && match.id !== pin.lore_entry_id) {
-          toUpdate.push({ id: pin.id, lore_entry_id: match.id, label: match.title });
-          updatedPins.push({ ...pin, lore_entry_id: match.id, label: match.title });
-        } else {
-          updatedPins.push(pin);
-        }
-      }
-      if (toUpdate.length > 0) {
-        await base44.entities.MapPin.bulkUpdate(toUpdate);
-        setPins(updatedPins);
-      }
-    } catch (err) { console.error(err); }
+      toast({
+        title: found.length ? `Linked ${found.length} pin${found.length === 1 ? '' : 's'}` : 'No pins to link',
+        description: [linked && `${linked} already had a card and ${linked === 1 ? 'was' : 'were'} left alone.`, free.length > found.length && `${free.length - found.length} had no card with the same title.`].filter(Boolean).join(' ') || undefined,
+      });
+    } catch (err) { console.error(err); toast({ title: 'Pins not linked', description: 'Please try again.', variant: 'destructive' }); }
   };
 
+  // Puts a template's land and paint on the open map (true once it has).
+  const putLand = async (map, updates) => {
+    await mapSaving(map.id);
+    await base44.entities.WorldMap.update(map.id, updates);
+    const updated = { ...map, ...updates };
+    setMaps(prev => prev.map(m => m.id === map.id ? updated : m));
+    // Take the map away for a moment so the canvas loads the new land.
+    setActiveMap(null);
+    setTimeout(() => setActiveMap(updated), 0);
+  };
   const handleApplyTemplate = async (template) => {
-    if (!activeMap) return;
-    const flat = (m) => ['town', 'interior'].includes(m.scale_type);
-    if (flat(template) !== flat(activeMap)) { alertDialog({ title: 'This template is for another kind of map', message: flat(template) ? 'It is a town map. Open a town first, then use it there.' : 'It is a landscape. Open a landmass or kingdom first, then use it there.' }); return; }
-    if (!(await confirmDialog({ title: `Replace “${activeMap.name}” with this template?`, message: `Its ${flat(activeMap) ? 'streets and houses' : 'land and painting'} will be replaced by “${template.name}”. Pins, borders and roads stay where they are. This can't be undone.`, confirmLabel: 'Replace it', danger: true }))) return;
+    if (!activeMap) return false;
+    let map = activeMap; const flat = (m) => ['town', 'interior'].includes(m.scale_type);
+    if (flat(template) !== flat(map)) { alertDialog({ title: 'This template is for another kind of map', message: flat(template) ? 'It is a town map. Open a town first, then use it there.' : 'It is a landscape. Open a landmass or kingdom first, then use it there.' }); return false; }
+    if (!(await confirmDialog({ title: `Replace “${map.name}” with this template?`, message: `Its ${flat(map) ? 'streets and houses' : 'land and painting'} will be replaced by “${template.name}”. Pins, borders and roads stay where they are.`, confirmLabel: 'Replace it', danger: true }))) return false;
     try {
+      // A stroke still being saved goes first, so it can't land on the template and Undo brings it back too.
+      await mapSaving(map.id);
+      map = { ...map, ...(await base44.entities.WorldMap.get(map.id)) };
+      if (map.drawing_missing) throw new Error('part of this map did not arrive');
       const { land, ...drawing } = JSON.parse(template.canvas_data) || {};
+      const was = Object.fromEntries(['canvas_data', 'heightmap_url', 'cols', 'rows', 'sea_level', 'seed', 'width', 'height'].map(k => [k, map[k] ?? (['heightmap_url', 'seed', 'canvas_data'].includes(k) ? '' : null)]));
       const updates = {
         canvas_data: JSON.stringify(drawing),
-        seed: drawing.seed || activeMap.seed,
+        seed: drawing.seed || map.seed,
         // the template's own land (none stored: the one its drawing or seed describes)
-        ...(flat(activeMap) ? {} : land ? { heightmap_url: land.heightmap_url, cols: land.cols, rows: land.rows, sea_level: land.sea_level ?? drawing.seaLevel ?? 0.4 } : { heightmap_url: '', ...(drawing.seaLevel !== undefined ? { sea_level: drawing.seaLevel } : {}) }),
-        width: template.width || activeMap.width,
-        height: template.height || activeMap.height,
+        ...(flat(map) ? {} : land ? { heightmap_url: land.heightmap_url, cols: land.cols, rows: land.rows, sea_level: land.sea_level ?? drawing.seaLevel ?? 0.4 } : { heightmap_url: '', ...(drawing.seaLevel !== undefined ? { sea_level: drawing.seaLevel } : {}) }),
+        width: template.width || map.width,
+        height: template.height || map.height,
       };
-      await base44.entities.WorldMap.update(activeMap.id, updates);
-      const updated = { ...activeMap, ...updates };
-      setActiveMap(updated);
-      setMaps(prev => prev.map(m => m.id === activeMap.id ? updated : m));
-      // Force WorldMapCanvas to reload from new canvas_data
-      setActiveMap(null);
-      setTimeout(() => setActiveMap(updated), 0);
-    } catch (err) { console.error(err); toast({ title: 'The template could not be used', description: 'Your map is unchanged. Please try again.', variant: 'destructive' }); }
+      await putLand(map, updates);
+      const { dismiss } = toast({
+        title: `“${template.name}” is on ${map.name}`, duration: 20000,
+        action: <ToastAction altText="Put the old map back" onClick={() => { dismiss(); putLand({ ...map, ...updates }, was).catch(err => { console.error(err); toast({ title: 'Not undone', description: 'Please try again.', variant: 'destructive' }); }); }}>Undo</ToastAction>,
+      });
+      return true;
+    } catch (err) { console.error(err); toast({ title: 'The template could not be used', description: 'Your map is unchanged. Please try again.', variant: 'destructive' }); return false; }
   };
 
   const handleStudioModeChange = (mode) => { setCrossing(null); setStudioMode(mode); };
@@ -1220,9 +1257,11 @@ function MapStudio() {
   if (crossing?.to === 'land') fromFlat.current = crossing.flat;
   const crossed = (to) => () => setCrossing((c) => (c?.to === to ? { ...c, gone: true } : c));
 
+  const keyBinds = useMapKeybinds();
   useMapHotkeys({
     modeLandmasses: () => handleStudioModeChange('continents'),
     modeGlobe: () => handleStudioModeChange('globe'),
+    pinPlace: studioMode === 'continents' && activeMap && mapKind(activeMap) !== 'floorplan' && continentMode !== 'edit' ? () => { setContinentMode('pins'); setReliefView('2d'); setElementsTool('place'); setPlaceKind('pin'); } : undefined,
     modePins: () => { setStudioMode('continents'); setContinentMode('pins'); setReliefView('2d'); },
     modeMeasure: studioMode === 'continents' && activeMap && mapKind(activeMap) !== 'floorplan' && !['town', 'interior'].includes(activeMap.scale_type) ? () => setContinentMode((m) => (m === 'measure' ? 'review' : 'measure')) : undefined,
     toggleEdit: studioMode === 'continents'
@@ -1530,16 +1569,30 @@ function MapStudio() {
   };
 
   // Places only show from the era they were founded in until the era they fall.
-  // The linked lore card's dates (Founding Date, Fall Date) decide; a pin's own
-  // era range is used only when its card has no dates. A place founded in any
-  // era isn't on the base map, which comes before every era.
+  // Its dates decide (see cardEras.js), or the eras chosen by hand. A place
+  // founded in any era isn't on the base map, which comes before every era.
+  const findEra = useMemo(() => eraFinder({ timeline, worldId: id, resolve: resolveDates }), [timeline, id, resolveDates]);
+  const spanOf = useCallback((p) => placeSpan(pinDates(p, cardEras[p.lore_entry_id]), timeline, findEra), [cardEras, timeline, findEra]);
+  // A date set in the pin's panel: on the place's own card when it has one, else on the pin.
+  const cardTurn = useRef(Promise.resolve());
+  const handlePinDates = (pin, change) => {
+    const card = cardEras[pin.lore_entry_id], own = Object.fromEntries(Object.entries(change).map(([k, v]) => [k === 'founded' ? 'founded_date' : 'fall_date', v]));
+    if (!card?.place) { handleUpdatePin(pin.id, own); return; }
+    setCardEras(prev => ({ ...prev, [pin.lore_entry_id]: { ...card, dates: { ...card.dates, ...change } } })); // (shown at once)
+    if (Object.keys(own).some((k) => pin[k])) handleUpdatePin(pin.id, Object.fromEntries(Object.keys(own).map((k) => [k, '']))); // the card has it now
+    cardTurn.current = cardTurn.current.then(async () => {
+      const entry = await base44.entities.LoreEntry.get(pin.lore_entry_id), keys = cardDates(entry);
+      let fields = {}; try { fields = JSON.parse(entry.structured_fields || '{}') || {}; } catch { /* starts afresh */ }
+      for (const [k, v] of Object.entries(change)) fields[keys[`${k}Key`]] = v;
+      const saved = await base44.entities.LoreEntry.update(entry.id, { structured_fields: JSON.stringify(fields) });
+      await propagateCardUpdate({ ...entry, ...saved });
+    }).catch((err) => { console.error(err); setCardErasRev((r) => r + 1); toast({ title: 'The date was not saved', description: 'Please check your connection and try again.', variant: 'destructive' }); });
+  };
   const pinInEra = useCallback((p) => {
-    const card = p.lore_entry_id ? cardEras[p.lore_entry_id] : null;
-    const from = card ? card.from : p.founded_era_id;
-    const until = card ? card.until : p.until_era_id;
+    const { from, until } = spanOf(p);
     if (!eraId) return !(from && timeline.index(from) >= 0);
     return timeline.existsIn(from, until, eraId);
-  }, [timeline, eraId, cardEras]);
+  }, [timeline, eraId, spanOf]);
   // Pins shown in this era; landforms carry their state for it (a volcano erupting…).
   const eraPins = useMemo(() => {
     const lookup = timeline.lookup(eraId);
@@ -1547,8 +1600,12 @@ function MapStudio() {
   }, [pins, pinInEra, timeline, eraId]);
   const eraWorldPins = useMemo(() => {
     const present = new Set(globeMaps.map(m => m.id));
-    return worldPins.filter(p => !isHousePin(p) && pinInEra(p) && (!p.map_id || present.has(p.map_id) || !maps.some(m => m.id === p.map_id && (m.scale_type === 'world' || m.scale_type === 'continent'))));
-  }, [worldPins, pinInEra, globeMaps, maps]);
+    return worldPins.filter(p => !isHousePin(p) && pinInEra(p) && (!p.map_id || present.has(p.map_id) || !maps.some(m => m.id === p.map_id && (m.scale_type === 'world' || m.scale_type === 'continent')))).map((p) => (p.landform ? { ...p, _state: landformState(p, timeline.lookup(eraId)) } : p));
+  }, [worldPins, pinInEra, globeMaps, maps, timeline, eraId]);
+  // What the planet shows when it is explored in 3D: the houses too, and each landmass painted as it is in this era.
+  const explorePins = useMemo(() => { const lookup = timeline.lookup(eraId); return worldPins.filter(pinInEra).map((p) => (p.landform ? { ...p, _state: landformState(p, lookup) } : p)); }, [worldPins, pinInEra, timeline, eraId]);
+  const explorePaint = useCallback((m) => (eraId ? eraMap.paintLayers(m.id) : null), [eraId, eraMap.paintLayers]);
+  const existsNow = useCallback((from, until) => timeline.existsIn(from, until, eraId), [timeline, eraId]);
   const eraPaint = useMemo(() => {
     if (!eraId || !activeMap || activeMap.scale_type === 'town' || activeMap.scale_type === 'interior') return null;
     const layers = eraMap.paintLayers(activeMap.id);
@@ -1567,6 +1624,10 @@ function MapStudio() {
   const ownRoutes = useWorldRoutes(id, studioMode === 'globe', timeline.existsIn, eraId);
   const globeTradeRoutes = useGlobeTradeRoutes(id, globeMaps, maps, world?.evolution_level_id, evolutionLevels, hiddenRoutes, world?.enable_trade !== false);
   const NO_ROUTES = useMemo(() => [], []);
+  // names for the bays, capes and straits of this map (Labels › Name the coast, Generate › Coast names)
+  const landRef = useRef(null), placeNames = useMemo(() => pins.filter((p) => !p.landform || p.label !== landformById(p.landform)?.name).map((p) => ({ name: p.label || maps.find((m) => m.id === p.linked_map_id)?.name, x: p.x, y: p.y })), [pins, maps]);
+  const coast = useCoastNames({ map: activeMap, landRef, places: placeNames, labels: mapLabels, style: labelStyleFor(mapTheme.id) });
+  const findCoast = () => { setContinentMode('labels'); setReliefView('2d'); setLabelTool('select'); setSelectedLabelId(null); coast.find(); };
 
   if (loading) {
     return (
@@ -1595,6 +1656,8 @@ function MapStudio() {
   })();
   const subMapsOf = (land) => maps.filter(m => (m.scale_type === 'region' || m.scale_type === 'town' || m.scale_type === 'interior')
     && rootLandmass(maps, m.id)?.id === land.id);
+  // Kingdoms, towns and buildings whose landmass is gone.
+  const looseMaps = maps.filter(m => { const root = rootLandmass(maps, m.id); return root && root.scale_type !== 'world' && root.scale_type !== 'continent'; });
   // Sub-maps listed are only those of the landmass being viewed (or the one the open sub-map belongs to).
   const currentLandmassId = activeMap ? rootLandmass(maps, activeMap.id)?.id : null;
   const isFloorplanMap = mapKind(activeMap) === 'floorplan';
@@ -1614,7 +1677,7 @@ function MapStudio() {
 
   return (
     <div className="flex h-screen flex-col" style={{ background: 'hsl(var(--background))' }}>
-      <header className="flex items-center justify-between border-b px-4 py-3" style={{ borderColor: 'hsl(var(--border))' }}>
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3" style={{ borderColor: 'hsl(var(--border))' }}>
         <div className="flex items-center gap-4">
           <BackLink fallback={aboard ? homePath(id) : `/world/${id}`} fallbackLabel={world?.name} className="text-sm opacity-60 hover:opacity-100" />
           <span className="opacity-30">/</span>
@@ -1635,10 +1698,15 @@ function MapStudio() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <SaveButton className="flex items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium hover:opacity-80" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }} />
           <EraPicker eras={timeline.sorted} value={eraId} onChange={(v) => { setEraId(v); setDrawingBorder(false); }} />
-          {studioMode === 'globe' && <TradeRoutesToggle on={showTradeRoutes} onChange={toggleTradeRoutes} />}
+          {studioMode === 'globe' && globeMode !== 'explore' && <TradeRoutesToggle on={showTradeRoutes} onChange={toggleTradeRoutes} />}
+          {studioMode === 'globe' && globeMode !== 'explore' && showTradeRoutes && hiddenRoutes.length > 0 && (
+            <button onClick={showHiddenRoutes} title="Show the trade lines hidden with the globe’s Delete tool" className="rounded-lg px-2 py-1.5 text-xs font-medium underline-offset-2 hover:underline" style={{ color: 'hsl(var(--muted-foreground))' }}>
+              Show hidden ({hiddenRoutes.length})
+            </button>
+          )}
           {studioMode === 'continents' && activeMap && !flatMap && (
             <ReliefToggle view={reliefView} onChange={(v) => { setReliefView(v, true); if (v === '3d') setContinentMode((m) => (m === 'measure' ? m : 'review')); }} />
           )}
@@ -1651,6 +1719,10 @@ function MapStudio() {
               <button onClick={() => setGlobeMode('arrange')} className="flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium"
                 style={globeMode === 'arrange' ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' } : { color: 'hsl(var(--muted-foreground))' }}>
                 <Move className="h-3 w-3" /> Arrange
+              </button>
+              <button onClick={() => setGlobeMode('explore')} title="The whole planet in 3D: fly between its lands, from space to the ground" className="flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium"
+                style={globeMode === 'explore' ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' } : { color: 'hsl(var(--muted-foreground))' }}>
+                <Plane className="h-3 w-3" /> Explore
               </button>
             </div>
           )}
@@ -1690,6 +1762,10 @@ function MapStudio() {
                   onToggleExpand={(lid) => setExpandedLands(prev => ({ ...prev, [lid]: !(prev[lid] ?? lid === currentLandmassId) }))}
                   closed={groupsClosed} onToggleClosed={toggleGroup} onDropMap={handleDropMap} />
               ))}
+              {looseMaps.length > 0 && (
+                <MapGroup group={LOOSE_GROUP} maps={looseMaps} open={!groupsClosed.loose} onToggle={() => toggleGroup('loose')}
+                  activeId={activeMap?.id} onSelect={handleSelectMap} onRename={handleRenameMap} onSetKind={handleSetMapKind} onDelete={handleDeleteMap} />
+              )}
               {continents.length === 0 && <p className="px-2 py-1 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>Add a landmass or an island with +</p>}
             </div>
 
@@ -1707,11 +1783,14 @@ function MapStudio() {
             )}
 
             {labelsMode && activeMap && !flatMap && (
+              <CoastNames list={coast.list} busy={coast.busy} focus={coast.focus} onFocus={coast.setFocus} onFind={findCoast} onChange={coast.change} onDice={coast.dice} onAdd={coast.add} onClose={coast.close} undo={coast.undo} />
+            )}
+            {labelsMode && activeMap && !flatMap && (
               <LabelsPanel title="Map labels" hint="Labels can follow a coastline: select one and draw its line."
                 labels={mapLabels.eraLabels} selectedId={selectedLabelId} onSelect={(lid) => { setLabelTool('select'); setSelectedLabelId(lid); }}
                 adding={labelTool === 'add'}
                 onUpdate={mapLabels.updateLabel}
-                onDelete={(lid) => { if (lid === selectedLabelId) setSelectedLabelId(null); mapLabels.deleteLabel(lid); }}
+                onDelete={(lid) => askDelete('label', mapLabels.labels, lid, () => { if (lid === selectedLabelId) setSelectedLabelId(null); mapLabels.deleteLabel(lid); })}
                 eras={timeline.sorted} canDrawPath drawingPath={labelTool === 'path'}
                 onDrawPath={() => setLabelTool(t => (t === 'path' ? 'select' : 'path'))} sizeMax={80} />
             )}
@@ -1725,10 +1804,10 @@ function MapStudio() {
                 selectedRoadId={selectedRoadId}
                 onSelectRoad={(rid) => { setRoadTool('select'); setPickingRouteId(null); setSelectedRoadId(rid); }}
                 onUpdateRoad={roadsData.updateRoad}
-                onDeleteRoad={(rid) => { if (rid === selectedRoadId) setSelectedRoadId(null); roadsData.deleteRoad(rid); }}
+                onDeleteRoad={(rid) => askDelete('road', roadsData.roads, rid, () => { if (rid === selectedRoadId) setSelectedRoadId(null); roadsData.deleteRoad(rid); }, 'Trade routes that use it keep their other roads. This cannot be undone.')}
                 onAddRoute={async (data) => { const rec = await roadsData.addRoute(data); setSelectedRoadId(null); setPickingRouteId(rec.id); setRoadTool('pick'); }}
                 onUpdateRoute={roadsData.updateRoute}
-                onDeleteRoute={(tid) => { if (tid === pickingRouteId) { setPickingRouteId(null); setRoadTool('select'); } roadsData.deleteRoute(tid); }}
+                onDeleteRoute={(tid) => askDelete('trade route', roadsData.routes, tid, () => { if (tid === pickingRouteId) { setPickingRouteId(null); setRoadTool('select'); } roadsData.deleteRoute(tid); }, 'Its roads stay on the map. This cannot be undone.')}
                 pickingRouteId={pickingRouteId}
                 onPickRoads={(tid) => { setSelectedRoadId(null); setPickingRouteId(tid); setRoadTool(tid ? 'pick' : 'select'); }}
                 showRoutes={showTradeRoutes} onShowRoutes={toggleTradeRoutes}
@@ -1755,7 +1834,7 @@ function MapStudio() {
                 onSubMap={handleTerritorySubMap}
                 display={borderStyle} onDisplayChange={handleBorderStyle}
                 onUpdate={handleTerritoryUpdate}
-                onDelete={(tid) => { if (tid === selectedTerritoryId) setSelectedTerritoryId(null); eraMap.deleteTerritory(tid); }}
+                onDelete={(tid) => askDelete('border', eraMap.territories, tid, () => { if (tid === selectedTerritoryId) setSelectedTerritoryId(null); eraMap.deleteTerritory(tid); }, 'Its lore card and any map made from it stay. This cannot be undone.')}
                 copySources={[{ id: '', name: 'Base map' }, ...eras].filter(e => e.id !== eraId)}
                 onCopy={async (from) => {
                   const n = await eraMap.copyTerritories(from, activeMap.id);
@@ -1773,7 +1852,7 @@ function MapStudio() {
               labels={globeLabels.eraLabels} selectedId={selectedLabelId} onSelect={setSelectedLabelId}
               adding={false} onAdd={() => toast({ title: 'Click the globe', description: 'Click the sea or land where the label should go.' })}
               onUpdate={globeLabels.updateLabel}
-              onDelete={(lid) => { if (lid === selectedLabelId) setSelectedLabelId(null); globeLabels.deleteLabel(lid); }}
+              onDelete={(lid) => askDelete('label', globeLabels.labels, lid, () => { if (lid === selectedLabelId) setSelectedLabelId(null); globeLabels.deleteLabel(lid); })}
               eras={timeline.sorted} sizeMax={240} />
           </aside>
         )}
@@ -1790,7 +1869,7 @@ function MapStudio() {
               <div className="flex flex-wrap items-center gap-2">
                 {!isTownMap && (
                   <div className="flex gap-1 rounded-lg p-1" style={{ background: 'hsl(var(--muted))' }}>
-                    {[{ k: 'place', label: 'Place', icon: MapPin, title: 'Place lore pins and landforms' }, { k: 'paint', label: 'Paint', icon: Paintbrush, title: 'Paint biomes onto the land' }].map(({ k, label, icon: Icon, title }) => (
+                    {[{ k: 'place', label: 'Place', icon: MapPin, title: `Place lore pins and landforms${keyBinds.pinPlace ? ` (${formatCombo(keyBinds.pinPlace)} for pins)` : ''}` }, { k: 'paint', label: 'Paint', icon: Paintbrush, title: 'Paint biomes onto the land' }].map(({ k, label, icon: Icon, title }) => (
                       <button key={k} onClick={() => setElementsTool(k)} title={title}
                         className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-medium"
                         style={elementsTool === k ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' } : { color: 'hsl(var(--muted-foreground))' }}>
@@ -1859,7 +1938,10 @@ function MapStudio() {
           {crossing?.shot && (crossing.to === 'globe' ? studioMode === 'globe' : studioMode === 'continents' && reliefView === '3d' && activeMap?.id === crossing.id) && (
             <Crossing key={crossing.to} shot={crossing.shot} sea={crossing.to === 'globe' ? planetTheme?.ocean || '#1a5a8a' : undefined} gone={!!crossing.gone} words={crossing.to === 'land' ? `Going down to ${crossing.name || 'the land'}…` : 'Back up to the globe…'} onEnd={() => setCrossing(null)} />
           )}
-          {studioMode === 'globe' ? (
+          {studioMode === 'globe' && globeMode === 'explore' ? (
+            <WorldExplorer world={world} universe={universe} maps={globeMaps} allMaps={maps} territories={eraMap.territories} pins={explorePins} labels={globeLabels.eraLabels} theme={planetTheme} oceanSrc={oceanPaintData} reliefScale={reliefScale}
+              radiusKm={world?.planet_radius_km || 6371} peakKm={world?.peak_height_km || undefined} biomeLookup={biomeSet.lookup} paintOf={explorePaint} eraKey={eraId || ''} existsIn={existsNow} units={units} showRoutes={showTradeRoutes} onShowRoutes={toggleTradeRoutes} onOpen={goDown} />
+          ) : studioMode === 'globe' ? (
             <GlobeView
               onDive={goDown} arrive={crossing?.to === 'globe' ? crossing : null} onShown={crossed('globe')}
               continents={globeMaps}
@@ -1968,7 +2050,9 @@ function MapStudio() {
               onTerritoryEdit={async (tid, pts) => { const own = await eraMap.updateTerritory(tid, { points: JSON.stringify(pts) }); if (own !== tid) setSelectedTerritoryId(own); }}
               snapBorders={snapBorders}
               subMapRequest={subMapRequest}
+              landRef={landRef} onCoastNames={flatMap ? null : findCoast}
               labelsLayer={{
+                previews: labelsMode ? coast.previews : NO_ROUTES, onPreview: coast.setFocus,
                 labels: mapLabels.eraLabels, editing: labelsMode, tool: labelTool, selectedId: selectedLabelId,
                 onSelect: setSelectedLabelId,
                 onAdd: async (x, y) => {
@@ -2053,9 +2137,9 @@ function MapStudio() {
           pin={selectedPin}
           worldId={id}
           maps={maps}
-          eras={timeline.sorted}
           eraId={eraId} eraName={eraName}
-          cardRange={selectedPin.lore_entry_id ? cardEras[selectedPin.lore_entry_id] || null : null}
+          when={{ dates: pinDates(selectedPin, cardEras[selectedPin.lore_entry_id]), span: spanOf(selectedPin), timeline, resolve: resolveDates, card: !!cardEras[selectedPin.lore_entry_id]?.place,
+            onDates: (change) => handlePinDates(selectedPin, change), onEras: ({ from, until }) => handleUpdatePin(selectedPin.id, { founded_era_id: from, until_era_id: until }), onEra: (v) => { setEraId(v); setDrawingBorder(false); } }}
           landformState={selectedPin.landform ? landformState(selectedPin, timeline.lookup(eraId)) : null}
           onUpdatePin={handleUpdatePin}
           onDeletePin={handleDeletePin}
@@ -2146,14 +2230,6 @@ function MapStudio() {
       )}
       {namePrompt && (
         <NameDialog label={namePrompt.label} initialValue={namePrompt.initialValue} submitLabel={namePrompt.submitLabel} onSubmit={closeNamePrompt} onCancel={() => closeNamePrompt(null)} />
-      )}
-      {pendingDelete && (
-        <ConfirmDialog
-          title={`Delete "${pendingDelete.name}"?`}
-          message={`It's removed from the globe, and its pins, borders, rivers, roads and labels are deleted too.${mapsInside(pendingDelete).length ? ` The maps inside it (${mapsInside(pendingDelete).slice(0, 4).map(m => m.name).join(', ')}${mapsInside(pendingDelete).length > 4 ? '…' : ''}) are kept and move to “${homeAfter(pendingDelete)?.name}”.` : ''} This cannot be undone.`}
-          onConfirm={() => handleDeleteMap(pendingDelete, true)}
-          onCancel={() => setPendingDelete(null)}
-        />
       )}
     </div>
   );

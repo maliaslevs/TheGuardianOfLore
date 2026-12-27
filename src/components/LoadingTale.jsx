@@ -18,7 +18,7 @@ export default function LoadingTale({ label = '', ring = true, className = '' })
   }, []);
   return (
     <div className={`flex max-w-md flex-col items-center gap-5 px-6 text-center ${className}`}>
-      <style>{'@keyframes tale{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.tale{animation-name:none!important}}'}</style>
+      <style>{'@keyframes tale{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}html[data-still] .tale{animation-name:none!important}'}</style>
       {ring && <div className="h-8 w-8 animate-spin rounded-full border-4 border-current border-t-transparent opacity-30" />}
       <span role="status" className={label ? 'text-sm opacity-80' : 'sr-only'}>{label || 'Loading'}</span>
       <p key={tale} aria-hidden="true" className="tale text-lg italic leading-relaxed" style={{ fontFamily: 'Georgia, "Times New Roman", serif', animation: 'tale 0.6s ease-out both' }}>{tale}</p>

@@ -50,5 +50,11 @@ void readRays( vec3 N, float d ) {
 #endif
 `;
 }
+// what lies in full light is far brighter than a screen can show, and no edge against it would look smooth: it is held back, but not what shines itself
+if (!C.opaque_fragment.includes('USE_RAYS')) C.opaque_fragment = `
+#ifdef USE_RAYS
+	if ( raysAt ) { vec3 lit = max( outgoingLight - totalEmissiveRadiance, vec3( 0. ) ); float hot = max( lit.r, max( lit.g, lit.b ) ); if ( hot > .8 ) outgoingLight = totalEmissiveRadiance + lit * ( .8 + .75 * ( 1. - exp( - ( hot - .8 ) / .75 ) ) ) / hot; }
+#endif
+${C.opaque_fragment}`;
 // may this one be lit by rays? (what can be seen through can't: they were sent to what lies behind it)
 export const takesRays = (m) => !!m?.isMeshStandardMaterial && !(m.transparent && m.opacity < 0.95) && !(m.transmission > 0) && m.blending !== THREE.AdditiveBlending && m.visible !== false && m.colorWrite !== false && !m.wireframe;

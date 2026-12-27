@@ -3,7 +3,7 @@ import { ImagePlus, Trash2, Upload, Loader2 } from 'lucide-react';
 import { uploadToLibrary } from '@/lib/imageLibrary';
 import { toast } from '@/components/ui/use-toast';
 import ImagePickerDialog from '@/components/gallery/ImagePickerDialog';
-import { BORDERS, DEFAULT_BOOK, LOOKS, ORNAMENTS, bookOf } from '@/lib/book/settings';
+import { BORDERS, LOOKS, ORNAMENTS, applyLook, bookOf } from '@/lib/book/settings';
 import { newId } from '@/lib/pdfDocs';
 
 const border = { borderColor: 'hsl(var(--sidebar-border))' };
@@ -33,8 +33,8 @@ export default function BookDesignPanel({ ps, setPage, page, pageCount, selected
   const pic = book.pictures.find((p) => p.id === selected);
   const setPic = (patch) => set({ pictures: book.pictures.map((p) => (p.id === selected ? { ...p, ...patch } : p)) });
   const ornaments = [['', 'None'], ...ORNAMENTS.map((o) => [o.id, o.text.replace(/\s+/g, ' ')])];
-  // a look replaces the design, but not what's the writer's own
-  const applyLook = (look) => set({ ...DEFAULT_BOOK, ...look.book, author: book.author, num_from: book.num_from, spread: book.spread, pictures: book.pictures });
+  const [mine, setMine] = useState(null); // { look, kept }: the writer's own choices a look left alone
+  const choose = (look, all = false) => { const { patch, kept } = applyLook(book, look, { all }); set(patch); setMine(kept.length ? { look, kept } : null); };
   const picked = (assets) => {
     const kind = picking;
     setPicking('');
@@ -66,12 +66,17 @@ export default function BookDesignPanel({ ps, setPage, page, pageCount, selected
   return (
     <div className="space-y-5">
       <Part title="Ready-made looks">
-        <div className="grid grid-cols-2 gap-1">{LOOKS.map((l) => <button key={l.id} type="button" onClick={() => applyLook(l)} className="rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))]" style={{ ...fg, ...border }}>{l.label}</button>)}</div>
+        <div className="grid grid-cols-2 gap-1">{LOOKS.map((l) => <button key={l.id} type="button" onClick={() => choose(l)} aria-pressed={book.look === l.id} className="rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))]" style={{ ...fg, ...border }}>{l.label}</button>)}</div>
+        {mine && (
+          <p className="text-[11px]" style={muted}>Your own {mine.kept.length > 1 ? `${mine.kept.slice(0, -1).join(', ')} and ${mine.kept.at(-1)}` : mine.kept[0]} stayed as you set {mine.kept.length > 1 || mine.kept[0].endsWith('s') ? 'them' : 'it'}.{' '}
+            <button type="button" className="underline" onClick={() => choose(mine.look, true)}>Use everything from {mine.look.label}</button></p>
+        )}
       </Part>
       <Part title="Book margins">
         {[['inside', 'Inside (binding)'], ['outside', 'Outside'], ['top', 'Top'], ['bottom', 'Bottom']].map(([k, l]) => (
           <Slide key={k} label={l} min={0.25} max={2} step={0.05} value={m[k]} show={`${+Number(m[k]).toFixed(2)} in`} onChange={(v) => set({ margins: { ...m, [k]: v } })} />
         ))}
+        {book.margins && <button type="button" className="text-[11px] underline" style={muted} onClick={() => set({ margins: null })}>Use the page margin ({ps.margin} in) on every side</button>}
       </Part>
       <Part title="Paragraphs">
         <Tick label="Straight edges on both sides (justified)" checked={book.justify} onChange={(v) => set({ justify: v })} />

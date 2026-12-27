@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { newSeat, seatOf } from './rockFace';
+import { WAVE_PARS } from './waterLook';
 
 // Where a town lies under the sea, the water above it is clear: a hollow in the sea bed with
 // the town at its bottom, its own light, fish and bubbles, seen through the surface from above
@@ -15,7 +17,7 @@ const lit = { transparent: false, depthWrite: false, blending: THREE.CustomBlend
 // ripples of sunlight, as they fall through waves
 const RIPPLES = `float ripples(vec2 p, float t) { vec2 i = p; float c = 1.; for (int n = 0; n < 4; n++) { float q = t * (1. - 3.5 / float(n + 1)); i = p + vec2(cos(q - i.x) + sin(q + i.y), sin(q - i.y) + cos(q + i.x)); c += 1. / length(vec2(p.x / (sin(i.x + q) / .005), p.y / (cos(i.y + q) / .005))); } c = 1.17 - pow(c / 4., 1.4); return pow(abs(c), 8.); }`;
 
-export function createSea({ layer, sea = 0, heightHere, hue = null, pools = null }) { // hue(x, z): the colour of the sea of the map there
+export function createSea({ layer, sea = 0, heightHere, hue = null, pools = null, waters = null }) { // hue(x, z): the colour of the sea of the map there
   const afar = { value: new THREE.Color(DEEP_BLUE) }, time = { value: 0 }, under = { value: 0 }, all = new Map(), group = new THREE.Group(); let flat = 1, calm = false; group.name = 'sea'; layer.add(group);
 
   // everything down there: blue with depth, ripples of light on what faces up. base: how far a piece's own zero lies above the sea, in its metres
@@ -53,15 +55,18 @@ outgoingLight = mix(outgoingLight, vec3(.01, .17, .26), (1. - exp(-seaDeep * .00
     `{ vec2 p = vSea.xz; float near = 1. - smoothstep(12., 60., length(vViewPosition) / max(1e-9, length(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0])) * seaScale)); if (near > 0.) { float w = sin(p.x * .7 + sin(p.y * .33) * 1.9 + sin(p.y * 1.7 + p.x * .4) * .5) , row = sin(p.y * 5.2 + w * 1.6 + sin(p.x * 1.9) * .7); vec2 c = floor(p * 26.); float h = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453), g = fract(sin(dot(floor(p * 7.), vec2(39.34, 11.13))) * 24634.63); vec2 f = fract(p * 7.) - .5; float bit = step(.965, g) * smoothstep(.2, .1, length(f * vec2(1., 1.5))); diffuseColor.rgb *= 1. + near * (row * .055 + (h - .5) * .07); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .86, .8), bit * near * .8); } }\n#include <roughnessmap_fragment>`).replace('uniform float seaTime,', 'uniform float seaScale, seaTime,'); s.uniforms.seaScale = mat.userData.scale; }; return mat; };
   const bedMat = (off) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }); m.userData.scale = { value: 1 }; return cut(grained(soak(m, undefined, 0, off)), true); };
   const hide = cut(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60 }));
-  const topMat = (off) => {
+  const topMat = (q) => { const { off } = q;
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -140 });
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { seaTime: time, seaOff: off }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float mine, far; varying float vMine, vFar; varying vec3 vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMine = mine; vFar = far; vSea = position;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vMine, vFar; varying vec3 vSea; uniform float seaTime; uniform vec2 seaOff;\n${RIPPLES}`)
+      Object.assign(s.uniforms, { seaTime: time, seaOff: off }); if (waters) Object.assign(s.uniforms, waters, { waveDot: { value: 1e6 }, waveWide: q.seat.wide, waveFine: q.seat.fine, seaUnit: q.unit }); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float mine, far; varying float vMine, vFar; varying vec3 vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMine = mine; vFar = far; vSea = position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vMine, vFar; varying vec3 vSea; uniform float seaTime; uniform vec2 seaOff;\n${RIPPLES}\n${waters ? `uniform float seaUnit;\n${WAVE_PARS}` : ''}`)
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vMine > 0.) discard;')
+        .replace('#include <color_fragment>', `#include <color_fragment>\n${waters ? 'diffuseColor.rgb = waterHue(diffuseColor.rgb, vSea.xz * seaUnit, length(vViewPosition), 1e4, 0.);' : ''}`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${waters ? 'normal = normalize(normal - (viewMatrix * vec4(waveLean, 0.)).xyz);' : ''}`)
         .replace('#include <opaque_fragment>', `float facing = abs(dot(normalize(vViewPosition), normal)), edge = smoothstep(.66, .97, vFar), wave = ripples(mod(vSea.xz * .17 + seaOff * .5 + seaTime * .03, 6.28318) - 250., seaTime * .4 + 23.);
 diffuseColor.a = mix(mix(.84, .1, smoothstep(.05, .5, facing)), 1., edge) * (1. - smoothstep(1., 1.05, vFar));
 outgoingLight = outgoingLight * (1. + edge * .04) + (1. - edge) * (vec3(.02, .1, .11) + wave * vec3(.14, .22, .22));
+${waters ? `#if NUM_DIR_LIGHTS > 0\nvec3 bare = outgoingLight; outgoingLight = waterShine(outgoingLight, normal, normalize(vViewPosition), directionalLights[0].direction, directionalLights[0].color); diffuseColor.a = max(diffuseColor.a, min(1., length(outgoingLight - bare) * 1.6) * (1. - smoothstep(1., 1.05, vFar)));\n#endif` : ''}
 #include <opaque_fragment>`)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= vec3(.2, .34, .5);');
     }; m.customProgramCacheKey = () => 'seatop'; return m;
@@ -97,7 +102,7 @@ float open = smoothstep(.56, .8, up); vec3 c = mix(vec3(.03, .23, .32), vec3(.42
     let s = r; for (let k = 0; k < 3; k++) { const n = new Float32Array(SPOKES); for (let i = 0; i < SPOKES; i++) { const a = s[(i + SPOKES - 1) % SPOKES], b = s[i], c = s[(i + 1) % SPOKES]; n[i] = k === 0 ? Math.min(a, b, c) : Math.min(b, a * 0.25 + b * 0.5 + c * 0.25); } s = n; } q.rim = s; q.reach = Math.max(...s); q.low = Math.min(...s);
   };
   const lay = (q) => {
-    for (const m of q.parts) m.position.set(q.x, sea, q.z); q.off.value.set((((q.x - q.lead.x) / q.s) * 0.34) % TAU, (((q.z - q.lead.z) / q.s) * 0.34) % TAU); const others = [...all.values()].filter((o) => o !== q && Math.hypot(o.x - q.x, o.z - q.z) < o.reach * o.s + q.reach * q.s * 1.06), c = new THREE.Color();
+    for (const m of q.parts) m.position.set(q.x, sea, q.z); seatOf(q.x, 0, q.z, q.seat); q.off.value.set((((q.x - q.lead.x) / q.s) * 0.34) % TAU, (((q.z - q.lead.z) / q.s) * 0.34) % TAU); const others = [...all.values()].filter((o) => o !== q && Math.hypot(o.x - q.x, o.z - q.z) < o.reach * o.s + q.reach * q.s * 1.06), c = new THREE.Color();
     for (const m of [q.bed, q.hide, q.top, q.roof]) {
       const g = m.geometry, { rings } = g.userData, p = g.attributes.position, mine = g.attributes.mine, { far, color } = g.attributes; let n = 0; const edge = m === q.top && hue ? Array.from({ length: SPOKES }, (_, i) => { const a = (i / SPOKES) * TAU, r = q.rim[i] * 1.02 * q.s; return hue(q.x + Math.cos(a) * r, q.z + Math.sin(a) * r); }) : null;
       for (const t of rings) for (let i = 0; i <= SPOKES; i++, n++) {
@@ -109,11 +114,11 @@ float open = smoothstep(.56, .8, up); vec3 c = mix(vec3(.03, .23, .32), vec3(.42
     }
     size(q);
   };
-  const size = (q) => { q.bed.material.userData.scale.value = q.s; for (const m of q.parts) m.scale.set(q.s, q.s / flat, q.s); };
+  const size = (q) => { q.bed.material.userData.scale.value = q.s; q.unit.value = q.s; for (const m of q.parts) m.scale.set(q.s, q.s / flat, q.s); };
   const show = () => { for (const q of all.values()) { const down = under.value > 0.5; q.hide.visible = q.top.visible = !down; q.roof.visible = down; } };
   const make = (q) => {
     const r = seeded(q.seed); q.wide = q.flatR; const over = [0, 0.2, 0.4, 0.55, 0.7, 0.8, 0.88, 0.94, 0.98, 1, 1.02, 1.05];
-    q.bed = new THREE.Mesh(sheet(even, { mine: 1, color: 3 }), bedMat(q.off)); q.hide = new THREE.Mesh(sheet([0, 0.35, 0.7, 0.9, 1], { mine: 1 }), hide); q.top = new THREE.Mesh(sheet(over, { mine: 1, far: 1, color: 3 }), topMat(q.off)); q.roof = new THREE.Mesh(sheet([0, 0.35, 0.7, 0.9, 1], { mine: 1 }), roofMat());
+    q.bed = new THREE.Mesh(sheet(even, { mine: 1, color: 3 }), bedMat(q.off)); q.hide = new THREE.Mesh(sheet([0, 0.35, 0.7, 0.9, 1], { mine: 1 }), hide); q.top = new THREE.Mesh(sheet(over, { mine: 1, far: 1, color: 3 }), topMat(q)); q.roof = new THREE.Mesh(sheet([0, 0.35, 0.7, 0.9, 1], { mine: 1 }), roofMat());
     q.bed.renderOrder = ORDER.bed; q.hide.renderOrder = ORDER.sheet; q.top.renderOrder = 1; q.roof.renderOrder = ORDER.bed; q.bed.userData.building = q.hide.userData.building = q.id;
     const vents = [...(q.vents || [])]; for (let i = 0; i < 4; i++) { const a = r() * TAU, d = q.flatR * (0.3 + r() * 0.75); vents.push([Math.cos(a) * d, Math.sin(a) * d, 0.5]); }
     const rise = vents.flatMap(([x, z, k = 1]) => Array.from({ length: Math.round(26 * k) }, () => [x + (r() - 0.5) * 0.9, -q.depth + 0.3, z + (r() - 0.5) * 0.9, (1.6 + r() * 1.2) / q.depth, r(), q.depth - 0.6])), specks = Array.from({ length: clamp(Math.round(q.flatR * 2.2), 120, 420) }, () => { const a = r() * TAU, d = Math.sqrt(r()) * q.flatR; return [Math.cos(a) * d, -1 - r() * (q.depth - 2), Math.sin(a) * d, 0.02 + r() * 0.03, r(), 1 + r() * 3]; });
@@ -131,7 +136,7 @@ float open = smoothstep(.56, .8, up); vec3 c = mix(vec3(.03, .23, .32), vec3(.42
     // a hollow about (x, z), flatR metres across to where its sides begin, `depth` metres deep; vents: where bubbles rise, [[x, z, how many]…]
     set(id, { x, z, s, flatR, depth, vents = null, pads = [] }, fresh = false) {
       let q = all.get(id); const same = q && Math.abs(q.flatR - flatR) < 0.01 && Math.abs(q.depth - depth) < 0.01; if (q && !same) { drop(q); q = null; }
-      if (!q) { q = { id, seed: `${id}`, flatR, depth, vents, off: { value: new THREE.Vector2() }, pads }; make(q); all.set(id, q); } else if (!fresh && q.x === x && q.z === z && Math.abs(Math.log(s / q.laid)) < 0.12) { q.s = s; size(q); return []; } // (only drawn a little larger or smaller)
+      if (!q) { q = { id, seed: `${id}`, flatR, depth, vents, off: { value: new THREE.Vector2() }, seat: newSeat(), unit: { value: 1 }, pads }; make(q); all.set(id, q); } else if (!fresh && q.x === x && q.z === z && Math.abs(Math.log(s / q.laid)) < 0.12) { q.s = s; size(q); return []; } // (only drawn a little larger or smaller)
       const met = joined(q); Object.assign(q, { x, z, s, pads, laid: s }); rim(q); const near = [...new Set([...met, ...joined(q)])]; again(near); return near.filter((o) => o !== id);
     },
     remove(id) { const q = all.get(id); if (!q) return []; const met = joined(q).filter((o) => o !== id); drop(q); all.delete(id); again(met); return met; },

@@ -1,10 +1,14 @@
 import React from 'react';
+import useModelShelf from '@/hooks/useModelShelf';
+import { lookId } from '@/lib/models/shelf';
 
 export function FieldLabel({ children }) {
   return <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{children}</p>;
 }
 
-export default function OptionChips({ label, options, value, onChange }) {
+// part: which part of a character these are, if they are in the Multiversal Library's 3D Models: those archived there are left out, but never the chosen one
+export default function OptionChips({ label, options: every, value, onChange, part = '' }) {
+  const { shelf } = useModelShelf(), options = part ? every.filter((o) => o.id === value || !shelf.off.has(lookId(part, o.id))) : every;
   return (
     <div>
       {label && <FieldLabel>{label}</FieldLabel>}

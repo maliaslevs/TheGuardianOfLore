@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Upload, Loader2 } from 'lucide-react';
+import { onHand } from '@/hooks/useCharacterAssets';
 import { SLOTS } from '@/lib/character/catalog';
 import { uploadCharacterModel, MODEL_ACCEPT } from '@/lib/character/characterModelFiles';
 import { FieldLabel } from '../controls/OptionChips';
@@ -8,7 +9,7 @@ import MeshLibraryRow from './MeshLibraryRow';
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-export default function MeshPanel({ a, set, assets, reloadAssets }) {
+export default function MeshPanel({ a, set, assets, reloadAssets, body }) {
   const [slot, setSlot] = useState('body');
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -16,6 +17,8 @@ export default function MeshPanel({ a, set, assets, reloadAssets }) {
   // body part files become the body's part models; others are attached
   const place = (asset) => (slot === 'parts' ? set({ shape: { ...a.shape, kit: `asset:${asset.id}` } }) : add(asset));
   const update = (id, patch) => set({ customs: a.customs.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+
+  const library = onHand(assets).sort((x, y) => (x.area === 'decor') - (y.area === 'decor')); // (those for rooms come last)
 
   const upload = async (e) => {
     const file = e.target.files[0];
@@ -49,22 +52,23 @@ export default function MeshPanel({ a, set, assets, reloadAssets }) {
           {uploading ? 'Uploading…' : 'Upload 3D model'}
           <input type="file" accept={MODEL_ACCEPT} className="hidden" disabled={uploading} onChange={upload} />
         </label>
-        <p className="text-xs text-muted-foreground">GLB, GLTF (single file), OBJ, FBX or STL. GLB keeps textures best.</p>
+        <p className="text-xs text-muted-foreground">GLB, GLTF (single file), VRM, OBJ, FBX or STL. GLB keeps textures best. A full body with bones inside (a “rig”), such as one from Mixamo, Blender, Unreal or VRoid, takes every pose in the Pose tab and holds this character’s gear.</p>
         {error && <p className="text-xs text-destructive">{error}</p>}
       </div>
       {a.customs.length > 0 && (
         <div className="space-y-2">
           <FieldLabel>On this character</FieldLabel>
           {a.customs.map((c) => (
-            <CustomMeshRow key={c.id} item={c} asset={assets.find((x) => x.id === c.asset_id)}
+            <CustomMeshRow key={c.id} item={c} found={body?.found?.item === c.id ? body.found : null} asset={assets.find((x) => x.id === c.asset_id)}
               onChange={(p) => update(c.id, p)} onRemove={() => set({ customs: a.customs.filter((x) => x.id !== c.id) })} />
           ))}
         </div>
       )}
       <div className="space-y-1.5">
         <FieldLabel>Your model library</FieldLabel>
-        {assets.length === 0 && <p className="text-xs text-muted-foreground">Uploaded models appear here and can be reused on any character.</p>}
-        {assets.map((asset) => (
+        {library.length === 0 && <p className="text-xs text-muted-foreground">Uploaded models appear here and can be reused on any character.</p>}
+        {library.length > 0 && <p className="text-xs text-muted-foreground">Sort, archive or delete them under 3D Models in the Multiversal Library.</p>}
+        {library.map((asset) => (
           <MeshLibraryRow key={asset.id} asset={asset} onAdd={() => place(asset)}
             onDeleted={(id) => { set({ customs: a.customs.filter((x) => x.asset_id !== id) }); reloadAssets(); }} />
         ))}

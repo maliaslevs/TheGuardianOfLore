@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookmarkPlus, DoorOpen, Footprints, House, LocateFixed, MapPin, Move, Plus, Redo2, RotateCcw, RotateCw, Undo2, ScrollText, Spline, Trash2, X } from 'lucide-react';
+import { Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookmarkPlus, DoorOpen, Footprints, House, LocateFixed, MapPin, Move, Plus, Redo2, RotateCcw, RotateCw, Undo2, ScrollText, Spline, Trash2, Users, X } from 'lucide-react';
 import { CrystalIcon } from '@/components/map/CrystalGlyph';
 import { dockStyle } from '@/components/map/MapDock';
 import { buildingType } from '@/lib/floorplan';
 import BannerPicture from '@/components/room/BannerPicture';
+import MadeOf from '@/components/map/MadeOf';
 import OuterShape from '@/components/map/OuterShape';
 import { PLAIN, outerIn, outerOn } from '@/lib/landscape/outerShape';
 import NewFloorplanDialog from '@/components/map/NewFloorplanDialog';
@@ -85,7 +86,7 @@ export function BuildingGroup({ places, nameOf, chosen, onToggle, onAll, onNone,
 }
 
 // The chosen building, town or kingdom: turn, size, colours, a look inside, move, remove.
-export function BuildingPanel({ pin, map, kind = 'floorplan', kmPerUnit = 1, size, look, colours, storey, units, onLook, onStorey, onMove, crystal = false, onCrystal, onTeleport, onVisit, onWalk, onOpen, onCard, onRemove, onUnborder, onPlan, onSaveHouse, onReal, drawn = 0, within = null, onClose }) {
+export function BuildingPanel({ pin, map, kind = 'floorplan', kmPerUnit = 1, size, look, colours, storey, units, onLook, onStorey, onMove, crystal = false, onCrystal, onTeleport, onVisit, onWalk, onLife, onOpen, onCard, onRemove, onUnborder, onPlan, onSaveHouse, onReal, drawn = 0, within = null, onClose }) {
   const [busy, setBusy] = useState(false);
   if (map.shell) return <div role="dialog" aria-label={map.name} className={`${box} space-y-3`} style={dockStyle}>{within && <Within {...within} />}<Head title={map.name} onClose={onClose} /><HouseCard look={look} metric={units === 'km'} onLook={onLook} onMove={onMove} onVisit={onVisit} onRemove={onRemove} onPlan={onPlan} /></div>;
   const outside = kind === 'floorplan' ? outerOn(look, map.canvas_data) : null, floors = size?.storeys || [], word = KIND_WORD[kind], kingdom = kind === 'kingdom', far = (n) => { const v = n * kmPerUnit * (units === 'km' ? 1 : 0.621371); return v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString(); };
@@ -101,6 +102,7 @@ export function BuildingPanel({ pin, map, kind = 'floorplan', kmPerUnit = 1, siz
         <button onClick={onOpen} className={btn} style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))', borderColor: 'transparent' }}><DoorOpen className="h-3.5 w-3.5" /> {kind === 'floorplan' ? 'Open floorplan' : 'Open map'}</button>
         <button onClick={onVisit} className={btn} style={line}><LocateFixed className="h-3.5 w-3.5" /> Go to it</button>
         {onWalk && <button onClick={onWalk} className={btn} style={line}><Footprints className="h-3.5 w-3.5" /> Walk there</button>}
+        {onLife && <button onClick={onLife} disabled={!!size?.under} className={`${btn} disabled:opacity-40`} style={line} title={size?.under ? 'Towns under the sea cannot be lived in yet' : 'Who lives here, their fields and animals'}><Users className="h-3.5 w-3.5" /> Town life</button>}
         <button onClick={onMove} className={btn} style={line}><Move className="h-3.5 w-3.5" /> Move</button>
         <button onClick={onRemove} className={btn} style={{ ...line, color: 'hsl(var(--destructive))' }}><Trash2 className="h-3.5 w-3.5" /> Remove</button>
         {onUnborder && <button onClick={onUnborder} className={`${btn} col-span-full`} style={line} title="Its buildings stay where they stand, by themselves again"><Spline className="h-3.5 w-3.5" /> Take the border away</button>}
@@ -138,6 +140,7 @@ export function BuildingPanel({ pin, map, kind = 'floorplan', kmPerUnit = 1, siz
         {hues.map(([k, label]) => <label key={k} className="flex items-center gap-2">{label}<input type="color" value={look[k] || (shellOf(look.inner) || colours)[k]} onChange={(e) => onLook({ [k]: e.target.value })} className="h-7 w-10 cursor-pointer rounded border bg-transparent" style={line} /></label>)}
         {hues.some(([k]) => look[k]) && <button onClick={() => onLook({ wall: '', roof: '', flag: '' })} className="underline" style={muted}>Reset</button>}
       </div>}
+      {!outside && !size?.bare && (!kingdom || size?.castle) && <MadeOf look={look} onLook={onLook} roofs={hues.at(-1)[1]} />}
     </div>
   );
 }

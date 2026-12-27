@@ -1,93 +1,146 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { OrbitControls } from '@/lib/orbitControls';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildFigure } from '@/lib/character/buildFigure';
-import { attachCustom } from '@/lib/character/attachCustom';
+import { wearCustoms } from '@/lib/character/attachCustom';
 import { disposeProc } from '@/lib/character/mesh';
-import { listKits, loadKit } from '@/lib/character/rig/partKits';
+import { kitsIn, listKits, loadKit } from '@/lib/character/rig/partKits';
+import { POSE_KEYS, blendPoses, poseOf } from '@/lib/character/rig/pose';
+import { createPoser } from '@/lib/character/poser';
+import { backdrop, studioLights } from '@/lib/character/studio';
+import { still } from '@/lib/motion';
 
 const HIGHLIGHT = new THREE.Color('#fbbf24');
 
-// The part files an appearance uses.
-const kitsIn = (a) => [...new Set([a.shape?.kit, ...Object.values(a.shape?.parts || {}).map((p) => p.model)].filter((k) => k && k !== 'builtin'))];
+// the bone of a model that is closest to a point on its skin
+const NEXT = { pelvis: 'stomach', stomach: 'chest', chest: 'neck', neck: 'head' };
+function nearest(rig, point) {
+  const p = point.clone().applyMatrix4(rig.inverse), line = new THREE.Line3(), at = new THREE.Vector3(); let best = null, far = Infinity;
+  for (const id of Object.keys(rig.rest)) {
+    const [base, side] = id.split('_'), next = side ? { upperArm: `lowerArm_${side}`, lowerArm: `hand_${side}`, upperLeg: `lowerLeg_${side}`, lowerLeg: `foot_${side}` }[base] : NEXT[id];
+    line.start.copy(rig.at(id)); if (next) line.end.copy(rig.at(next)); else line.end.copy(new THREE.Vector3(0, id === 'head' ? 0.16 : base === 'hand' ? -0.14 : 0, base === 'foot' ? 0.14 : 0).multiplyScalar(rig.dims.H)).applyQuaternion(rig.frame(id)).add(line.start);
+    line.closestPointToPoint(p, true, at); const d = at.distanceTo(p); if (d < far) { far = d; best = id; }
+  } return best;
+}
 
 function disposeFigure(fig) {
   disposeProc(fig);
   fig?.traverse((o) => { if (o.userData.ownMat) o.material.dispose(); });
 }
 
+const smooth = (t) => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
+const near = (a, b) => ['pelvis', ...Object.keys({ ...a.joints, ...b.joints })].every((id) => (a.joints[id] || [0, 0, 0]).every((v, i) => Math.abs(v - (b.joints[id]?.[i] || 0)) < 0.35));
+// everything about a character except how it stands: only this needs it built again
+const lookOf = (a) => JSON.stringify(a, (k, v) => (POSE_KEYS.includes(k) ? undefined : v));
+
 // Rotatable 3D preview of a character on a display base. With onPickPart, a
 // click on the figure picks the body part under it; `selected` parts glow.
-// figureRef.current is the figure on show (for downloading it).
-export default function CharacterViewport({ appearance, assets = [], className = '', selected = [], onPickPart = null, figureRef = null }) {
+// posing: { joint, onPose(pose, done) } puts dots and rings on it to pose it by.
+// figureRef.current is the figure on show (for downloading it); onRig is told what
+// can be posed: { rig, stiff, found } (stiff: a body model without bones we know; found: see readBones).
+// what a head is made from
+const faceKey = (a) => JSON.stringify([a.face, a.features, a.hair, a.hairLook, a.facialHair, a.ears]);
+export default function CharacterViewport({ appearance, assets = [], className = '', selected = [], onPickPart = null, figureRef = null, posing = null, onRig = null, close: upClose = false }) {
   const mountRef = useRef(null);
   const ctx = useRef(null);
-  const [failed, setFailed] = useState([]);
-  const [kits, setKits] = useState({});
+  const [failed, setFailed] = useState([]), [close, setClose] = useState(false);
+  const [kits, setKits] = useState({}), [fine, setFine] = useState(null);
   const pickRef = useRef(onPickPart);
   pickRef.current = onPickPart;
+  const live = useRef({}); live.current = { posing, free: appearance.free, onRig };
 
   useEffect(() => {
     const el = mountRef.current;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.85; // (or the lit side of a face burns out)
     el.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 50);
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.02, 50);
     camera.position.set(1.6, 1.5, 4.2);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(0, 0.95, 0);
-    Object.assign(controls, { enableDamping: true, minDistance: 1, maxDistance: 9, maxPolarAngle: Math.PI * 0.62 });
-    scene.add(new THREE.HemisphereLight('#ffffff', '#3a3550', 0.6));
-    const key = new THREE.DirectionalLight('#ffffff', 2.2);
-    key.position.set(2.5, 5, 3.5);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3, bottom: -1 });
-    const rim = new THREE.DirectionalLight('#a5b4fc', 1.0);
-    rim.position.set(-3, 2.5, -3.5);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.08, 48), new THREE.MeshStandardMaterial({ color: '#2b2838', roughness: 0.5 }));
+    Object.assign(controls, { enableDamping: true, minDistance: 0.4, maxDistance: 9, maxPolarAngle: Math.PI * 0.62 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.08, 48), new THREE.MeshStandardMaterial({ color: '#d9c3cf', roughness: 0.7 }));
     base.position.y = -0.04;
     base.receiveShadow = true;
-    scene.add(key, rim, base);
+    scene.add(base); studioLights(scene); scene.background = backdrop();
     const resize = () => {
       const w = el.clientWidth, h = Math.max(1, el.clientHeight);
-      renderer.setSize(w, h);
+      renderer.setSize(w, h); if (ctx.current) ctx.current.seen = '';
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     };
     const ro = new ResizeObserver(resize);
     ro.observe(el);
     resize();
-    let raf;
-    const loop = () => { controls.update(); renderer.render(scene, camera); raf = requestAnimationFrame(loop); };
-    loop();
+    // going from one pose to another: a moment, or at once where less should move
+    const c = { scene, controls, camera, figure: null, rig: null, way: null, wide: 0.62, aimAt: null, drew: 0, awake: 0, old: [], wake: () => { c.awake = performance.now() + 700; } };
+    const ACTS = ['pointermove', 'pointerdown', 'pointerup', 'wheel']; ACTS.forEach((e) => el.addEventListener(e, c.wake, { passive: true }));
+    c.go = (to, { now = false, frame = false } = {}) => {
+      c.wake(); const r = c.rig; if (!r) return; const had = r.pose, h = r.height; c.way = null;
+      r.set(to); const reachOut = Math.max(...r.points.map(({ o, p }) => { const v = p.clone().applyMatrix4(o.matrixWorld); return Math.hypot(v.x, v.z); })); c.wide = Math.max(0.62, Math.min(1.5, reachOut * 0.92));
+      if (c.close) c.toFace(); else if (frame) { const top = r.at('head').y + r.partDims.head.len * (r.headUp || 1), low = Math.min(0, r.lowest()); c.aimAt = Math.max(0.3, low + (top - low) * 0.55); }
+      if (now || !had || still()) return; c.way = { from: had, h, to, t: 0 }; r.set(had, { hold: h });
+    };
+    // close to the face, or back to all of it
+    c.toFace = () => { const r = c.rig, h = r.partDims.head.len * (r.headUp || 1); c.aim = r.at('head').add(new THREE.Vector3(0, h * 0.5, h * 0.2).applyQuaternion(r.frame('head'))); c.aimAt = null; };
+    c.see = (close) => {
+      c.close = close; if (!c.rig) return; const way = camera.position.clone().sub(controls.target).normalize(); if (close) { c.toFace(); c.far = c.rig.partDims.head.len * (c.rig.headUp || 1) * 3.1; c.from = new THREE.Vector3(0.32, 0.03, 1).applyQuaternion(c.rig.frame('head')).normalize(); }
+      else { const r = c.rig, top = r.at('head').y + r.partDims.head.len * (r.headUp || 1), low = Math.min(0, r.lowest()); c.aim = new THREE.Vector3(0, Math.max(0.3, low + (top - low) * 0.55), 0); c.aimAt = null; c.far = 4.5; c.from = way.setY(0.13).normalize(); }
+    };
+    let raf, last = performance.now();
+    const loop = (t) => {
+      const dt = Math.min(0.05, (t - last) / 1000 || 0), w = c.way; last = t; const ease = still() ? 1 : 1 - Math.exp(-dt * 9);
+      if (w && c.rig) { w.t = Math.min(1, w.t + dt / 0.3); const k = smooth(w.t), p = blendPoses(w.from, w.to, k); if (w.t >= 1) { c.way = null; c.rig.set(w.to); } else { c.rig.set(p, { quick: true }); c.rig.set(p, { hold: mix(w.h, c.rig.height, k) }); } }
+      if (c.aimAt !== null) { const d = (c.aimAt - controls.target.y) * ease; controls.target.y += d; camera.position.y += d; if (Math.abs(c.aimAt - controls.target.y) < 0.002) c.aimAt = null; }
+      if (c.aim) { const off = camera.position.clone().sub(controls.target); controls.target.lerp(c.aim, ease); if (c.from) { const l = mix(off.length(), c.far, ease); off.normalize().lerp(c.from, ease).normalize().multiplyScalar(l); if (Math.abs(l - c.far) < 0.004) c.from = null; } camera.position.copy(controls.target).add(off); if (!c.from && controls.target.distanceTo(c.aim) < 0.002) c.aim = null; }
+      base.scale.x = base.scale.z = mix(base.scale.x, c.wide / 0.62, ease);
+      controls.update(); c.poser.update();
+      // drawn while something moves; the face blinks and looks about, so otherwise about thirty times a second, or now and then where less should move
+      const seen = [...camera.position.toArray(), ...camera.quaternion.toArray()].map((v) => v.toFixed(5)).join(); if (seen !== c.seen || w || c.aim || t < c.awake || t - c.drew > (still() || document.hidden ? 500 : 32)) { c.seen = seen; c.drew = t; renderer.render(scene, camera); c.old.splice(0).forEach(disposeFigure); } raf = requestAnimationFrame(loop);
+    };
     // a click (not a drag) picks the body part under the pointer
     let down = null;
     const ray = new THREE.Raycaster();
     const onDown = (e) => { down = [e.clientX, e.clientY]; };
     const onUp = (e) => {
-      if (!down || !pickRef.current || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+      const from = down; down = null; if (!from || !pickRef.current || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 4) return;
       const r = renderer.domElement.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-      const fig = ctx.current?.figure;
-      const hit = fig && ray.intersectObject(fig, true).find((h) => h.object.visible && h.object.userData.part);
-      pickRef.current(hit ? hit.object.userData.part : null);
+      const fig = ctx.current?.figure; if (c.rig?.kind === 'model') c.rig.group.traverse((m) => { if (m.isSkinnedMesh) m.computeBoundingSphere(); }); // (it has moved since it was last touched)
+      const hits = fig ? ray.intersectObject(fig, true).filter((h) => h.object.visible) : [], hit = hits.find((h) => h.object.userData.part); let id = hit?.object.userData.part || null;
+      if (c.rig?.kind === 'model') { const skin = hits.find((h) => h.object.isSkinnedMesh); id = skin ? nearest(c.rig, skin.point) : null; } // (one skin over all its bones: the bone that is closest)
+      pickRef.current(id);
     };
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointerup', onUp);
-    ctx.current = { scene, controls, figure: null };
+    // the parts that are chosen glow
+    c.glow = (ids) => {
+      c.wake(); c.lit = ids; for (const [m, was] of c.glowing || []) { m.material.emissive.copy(was.c); m.material.emissiveIntensity = was.k; } c.glowing = [];
+      for (const id of ids) c.parts?.[id]?.traverse((m) => {
+        if (!m.isMesh) return; if (!m.userData.proc && !m.userData.ownMat) { m.material = m.material.clone(); m.userData.ownMat = true; }
+        if (m.material.emissive) { c.glowing.push([m, { c: m.material.emissive.clone(), k: m.material.emissiveIntensity }]); m.material.emissive.copy(HIGHLIGHT); m.material.emissiveIntensity = 0.45; }
+      });
+    };
+    c.poser = createPoser({
+      scene, camera, el: renderer.domElement, orbit: controls, rig: () => c.rig, options: () => ({ on: !!live.current.posing, joint: live.current.posing?.joint, free: live.current.free }),
+      onPick: (id) => pickRef.current?.(id), onDrag: (on) => { if (on) c.way = null; }, onPose: (p, done) => { live.current.posing?.onPose(p, done); if (done) c.go(p); },
+    });
+    ctx.current = c; if (import.meta.env.DEV) window.__person = c;
+    raf = requestAnimationFrame(loop);
     return () => {
-      cancelAnimationFrame(raf);
-      ro.disconnect();
+      cancelAnimationFrame(raf); clearTimeout(ctx.current?.later);
+      ro.disconnect(); ACTS.forEach((e) => el.removeEventListener(e, c.wake));
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointerup', onUp);
+      c.poser.dispose();
       controls.dispose();
-      disposeFigure(ctx.current.figure);
+      [...c.old, ctx.current.figure].forEach(disposeFigure);
       pmrem.dispose();
       renderer.dispose();
       el.removeChild(renderer.domElement); renderer.forceContextLoss(); // (browsers only allow a few at once)
@@ -109,43 +162,52 @@ export default function CharacterViewport({ appearance, assets = [], className =
     return () => { alive = false; };
   }, [kitKey, assets]);
 
+  // the figure itself, built again whenever its looks change
+  const look = lookOf(appearance);
   useEffect(() => {
     const c = ctx.current;
     if (!c) return;
-    if (c.figure) { c.scene.remove(c.figure); disposeFigure(c.figure); }
-    const { group, sockets, dims, parts } = buildFigure(appearance, kits);
-    c.figure = group;
-    if (figureRef) figureRef.current = group;
-    c.scene.add(group);
-    c.controls.target.y = (dims.topY + dims.headR * 2) * 0.55;
-    if (appearance.customs.some((x) => x.slot === 'body')) group.traverse((o) => { if (o.userData.proc || o.userData.bodyPart) o.visible = false; });
-    for (const id of selected) parts[id]?.traverse((m) => {
-      if (!m.isMesh) return;
-      if (!m.userData.proc && !m.userData.ownMat) { m.material = m.material.clone(); m.userData.ownMat = true; }
-      if (m.material.emissive) { m.material.emissive = HIGHLIGHT; m.material.emissiveIntensity = 0.45; }
-    });
+    const had = c.rig?.pose, first = !c.figure;
+    if (c.figure) { c.scene.remove(c.figure); c.old.push(c.figure); } // (let go once the new one is drawn: they share what the graphics card has made ready)
+    const soon = !first && performance.now() - (c.madeAt || 0) < 450; // (a slider being dragged: coarse now, and fine as soon as it rests)
+    const rough = soon && fine === c.fine; c.fine = fine; clearTimeout(c.later); if (rough) c.later = setTimeout(() => setFine({}), 260);
+    // the face is only made again if it is the face that is being changed (the body's softness reaches the cheeks when the slider rests)
+    const faced = faceKey(appearance), sameFace = faced === c.faced; if (!rough) { c.faced = faced; c.fat = appearance.body.fat; }
+    const fig = buildFigure(rough ? { ...appearance, quick: !sameFace, face: { ...appearance.face, fat: c.fat } } : appearance, kits, { rough: rough && sameFace }); // (it comes in its pose)
+    c.madeAt = performance.now(); Object.assign(c, { figure: fig.group, rig: fig, parts: fig.parts, way: null });
+    if (figureRef) figureRef.current = fig.group;
+    c.scene.add(fig.group);
+    c.go(poseOf(appearance), { now: true, frame: first || !had }); c.glow(c.lit || []);
     let alive = true;
-    const fails = [];
-    Promise.all(appearance.customs.map(async (item) => {
-      const asset = assets.find((x) => x.id === item.asset_id);
-      if (!asset) return;
-      try {
-        const obj = await attachCustom(item, asset);
-        if (alive) (sockets[item.slot] || sockets.root).add(obj);
-      } catch (e) {
-        console.warn('Could not load model', asset.name, e);
-        fails.push(asset.name);
-      }
-    })).then(() => { if (alive) setFailed(fails); });
+    if (!appearance.customs.length) live.current.onRig?.({ rig: fig, stiff: null, found: null });
+    if (appearance.customs.length) wearCustoms(fig, appearance, assets, () => alive).then(({ rig, failed: f, stiff, found }) => {
+      if (!alive) return; setFailed(f); c.rig = rig; live.current.onRig?.({ rig, stiff, found }); if (rig !== fig) c.go(poseOf(now.current), { now: true, frame: true });
+    }); else setFailed([]);
     return () => { alive = false; };
-  }, [appearance, assets, kits, selected.join('|')]);
+  }, [look, assets, kits, fine]);
+
+  // its pose
+  const now = useRef(appearance); now.current = appearance;
+  const pose = JSON.stringify(POSE_KEYS.map((k) => appearance[k])), shownId = useRef(null);
+  useEffect(() => {
+    const c = ctx.current, id = appearance.own || appearance.pose, other = shownId.current !== id, first = shownId.current === null; if (!c?.rig || c.poser.busy()) return; shownId.current = id; if (first) return;
+    const to = poseOf(appearance); if (!other && c.way && near(c.way.to, to)) c.way.to = to; else c.go(to, { frame: other, now: !other && near(c.rig.pose, to) }); // (a slider is followed as it moves)
+  }, [pose]);
+
+  // close to the face while it is being worked on
+  const wasNear = useRef(false); useEffect(() => { if (wasNear.current === upClose) return; wasNear.current = upClose; setClose(upClose); ctx.current?.see(upClose); }, [upClose]);
+
+  const lit = selected.join('|');
+  useEffect(() => { ctx.current?.glow(lit ? lit.split('|') : []); }, [lit]);
 
   return (
     <div className={className}>
       <div ref={mountRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" />
-      <p className="pointer-events-none absolute bottom-2 right-3 text-[10px] text-muted-foreground">Drag to rotate · scroll to zoom{onPickPart ? ' · click a body part to edit it' : ''}</p>
+      <button type="button" aria-pressed={close} onClick={() => { setClose(!close); ctx.current?.see(!close); }}
+        className="absolute bottom-2 left-3 inline-flex items-center gap-1.5 rounded-md border border-border bg-background/80 px-2 py-1 text-xs text-foreground hover:bg-muted">{close ? 'Whole body' : 'Face'}</button>
+      <p className="pointer-events-none absolute bottom-2 right-3 ml-3 rounded bg-background/70 px-2 py-0.5 text-right text-[11px] text-muted-foreground">{posing ? 'Pull a dot to move that part · pick a part to turn it · drag beside it to look round' : `Drag to rotate · scroll to zoom${onPickPart ? ' · click a body part to edit it' : ''}`}</p>
       {failed.length > 0 && (
-        <p className="absolute bottom-2 left-3 rounded bg-destructive px-2 py-1 text-xs text-destructive-foreground">Couldn't load: {failed.join(', ')}</p>
+        <p className="absolute bottom-12 left-3 rounded bg-destructive px-2 py-1 text-xs text-destructive-foreground">Couldn't load: {failed.join(', ')}</p>
       )}
     </div>
   );

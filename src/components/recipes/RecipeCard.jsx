@@ -2,7 +2,7 @@ import React from 'react';
 import { Clock } from 'lucide-react';
 import { kindInfo, DIFFICULTIES, parseIngredients } from '@/lib/recipeKinds';
 
-export default function RecipeCard({ recipe, onOpen }) {
+export default function RecipeCard({ recipe, onOpen, planet = '' }) {
   const kind = kindInfo(recipe.kind);
   const diff = DIFFICULTIES.find((d) => d.key === recipe.difficulty) || DIFFICULTIES[0];
   const ingredients = parseIngredients(recipe.ingredients);
@@ -16,7 +16,7 @@ export default function RecipeCard({ recipe, onOpen }) {
         </div>
         <div className="min-w-0">
           <h3 className="truncate font-semibold" style={{ color: 'hsl(var(--card-foreground))' }}>{recipe.name}</h3>
-          <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>{kind.label}</p>
+          <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>{kind.label}{planet && ` · ${planet}`}</p>
         </div>
       </div>
       {recipe.description && (

@@ -6,8 +6,11 @@ import SavedPaints, { paintFor, paintOf, usePaints } from '@/components/room/Sav
 import FenceSettings from '@/components/room/FenceSettings';
 import StairRailFields from '@/components/room/StairRailFields';
 import { bareRail } from '@/lib/room/decor/stairPieces';
-import { FINISH, swatchOf } from '@/lib/room/finishes';
+import PatternSwatch from '@/components/room/PatternSwatch';
+import { FINISH } from '@/lib/room/finishes';
 import { FINISHES } from '@/lib/room/planLook';
+import { STUFFS, stuffOf } from '@/lib/grain/wear';
+import { solidAs } from '@/lib/room/surfaces';
 
 const field = 'w-full rounded-md border border-white/20 bg-slate-900 px-2 py-1.5 text-white';
 const small = 'flex items-center justify-center gap-1 rounded-md border border-white/20 px-2 py-1.5 hover:bg-white/10 disabled:opacity-40 disabled:hover:bg-transparent';
@@ -25,7 +28,7 @@ export default function PaintPanel({ surfaces, skin, first, onSave, onOver, onCl
   const travel = (from, to, word) => { if (!from.current.length) return; const e = from.current.pop(); if (e.rail) { const was = rails?.of(e.rail[0]); if (!was || rails.set(...e.rail) === false) { from.current.push(e); return; } to.current.push({ rail: [e.rail[0], was.rl] }); } else if (e.walls) { const skinWas = now.current, was = wallsRef.current?.put(e.walls); if (!was) { from.current.push(e); return; } to.current.push({ walls: was, ...(e.skin ? { skin: skinWas } : {}) }); if (e.skin) saveRef.current(e.skin); } else { to.current.push({ skin: now.current }); saveRef.current(e.skin); } last.current = { how: '', at: 0 }; count(); setSay(word); };
   const undo = () => travel(past, future, 'Undone'), redo = () => travel(future, past, 'Done again'), keys = useRef(null);
   useEffect(() => {
-    surfaces.start({ choose: (s, w, byHand) => { setAt(s); setWall(w || null); wallsRef.current?.pick(w?.id || null); setWide(false); setSay(''); if (byHand) keys.current.brush(s, w || null); }, wall: (ray) => wallsRef.current?.at(ray), near: (...q) => wallsRef.current?.near(...q), over: (s) => overRef.current(s) }); const all = surfaces.list(); setList(all); const f = first && all.find((x) => x.pid === first); if (f) surfaces.choose(f.key); else if (wallsRef.current?.picked) { const w = wallsRef.current.picked, k = surfaces.keyOf(w.id), wet = log?.wet; surfaces.choose(k, w); if (wet) { log.wet = null; if (k) keys.current.dry(k, wet); } } // (the wall that was just built again)
+    surfaces.start({ choose: (s, w, byHand) => { setAt(s); setWall(w || null); wallsRef.current?.pick(w?.id || null); setWide(false); setSay(''); if (byHand) keys.current.brush(s, w || null); }, wall: (ray) => wallsRef.current?.at(ray), shut: (why) => setSay(why === 'room' ? 'That is another room. Walk into it to paint it.' : 'Screens and signs have colours of their own: choose them in the Room tab.'), near: (...q) => wallsRef.current?.near(...q), over: (s) => overRef.current(s) }); const all = surfaces.list(); setList(all); const f = first && all.find((x) => x.pid === first); if (f) surfaces.choose(f.key); else if (wallsRef.current?.picked) { const w = wallsRef.current.picked, k = surfaces.keyOf(w.id), wet = log?.wet; surfaces.choose(k, w); if (wet) { log.wet = null; if (k) keys.current.dry(k, wet); } } // (the wall that was just built again)
     const key = (e) => { if (e.defaultPrevented || e.target?.closest?.('[role="dialog"], textarea, input:not([type="range"]):not([type="color"])')) return; if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); keys.current[e.shiftKey ? 'redo' : 'undo'](); } else if (e.key === 'Escape') { if (keys.current.hand) keys.current.hold(null); else closeRef.current(); } };
     window.addEventListener('keydown', key); return () => { window.removeEventListener('keydown', key); overRef.current(null); surfaces.stop(); };
   }, [surfaces, first]);
@@ -38,7 +41,7 @@ export default function PaintPanel({ surfaces, skin, first, onSave, onOver, onCl
   const railing = at?.pid ? rails?.of(at.pid) : null, rerail = (rl) => { const was = railing.rl; if (rails.set(at.pid, rl) === false) { full(); return; } remember({ rail: [at.pid, was] }); };
   // ── saved paints ── the one in hand goes on whatever is clicked
   const below = (k) => { const [, pid, name, tag] = /^([^/]*)\/([^@^]*)(.*)$/.exec(k), all = now.current; return k.startsWith('*') ? {} : { ...(tag === '^' ? null : all[`*/${name}`]), ...(tag ? all[`${pid}/${name}`] : null) }; };
-  const coat = (k, paint) => { const under = below(k), next = { ...paint }; for (const [q, v] of [['f', 'plain'], ['z', 1], ['g', 0], ['o', 1]]) if (under[q] !== undefined && next[q] === undefined) next[q] = v; return { ...now.current, [k]: next }; }; // (nothing painted on all of them shows through)
+  const coat = (k, paint) => { const under = below(k), next = { ...paint }; for (const [q, v] of [['f', 'plain'], ['z', 1], ['g', 0], ['o', 1], ['k', 'auto'], ['w', 1], ['u', 1], ['t', 1]]) if (under[q] !== undefined && next[q] === undefined) next[q] = v; return { ...now.current, [k]: next }; }; // (nothing painted on all of them shows through)
   const full = () => setSay('This room has no space for more changes. Put something back first.');
   const remember = (e) => { past.current.push(e); if (past.current.length > 60) past.current.shift(); future.current.length = 0; last.current = { how: '', at: 0 }; count(); };
   const lay = (p, k, w) => { // p: a saved paint · k: the surface · w: the wall it is, if any
@@ -53,7 +56,8 @@ export default function PaintPanel({ surfaces, skin, first, onSave, onOver, onCl
   const room0 = wall && !wall.fence ? walls.of(wall) || (wall.outside ? '' : walls.room) : '', sample = at ? { paint: paintOf({ ...(shown.f === 'pic' ? null : { c: usual?.c }), ...shown }), ...(room0 && room0 !== '?' ? { made: room0 } : {}) } : null, stuff = walls && wall ? walls.choices(wall).flatMap(([, l]) => l) : FINISHES;
   const painted = Object.keys(skin).length, room = list.filter((x) => !x.pid), pieces = [...list.filter((x) => x.pid).reduce((m, x) => m.set(x.pid, [...(m.get(x.pid) || []), x]), new Map()).values()].sort((a, b) => a[0].piece.localeCompare(b[0].piece));
   const slide = (label, k, from, min, max, step, text) => <label className="block"><span className="flex justify-between"><span>{label}</span><span className="opacity-70">{text(shown[k] ?? from)}</span></span><input type="range" min={min} max={max} step={step} value={shown[k] ?? from} onChange={(e) => edit({ [k]: Number(e.target.value) })} className="mt-0.5 w-full" /></label>, pc = (v) => `${Math.round(v * 100)}%`;
-  const hidden = shown.o === 0, scope = at && (at.tag && at.tag !== '^' ? ['Only this wall', 'Every wall'] : at.tag === '^' ? null : at.pid ? ['Only this piece', `All ${at.what.toLowerCase()}`] : ['Only the room itself', 'Furniture too']), alike = at && !at.name.startsWith('~') && list.filter((x) => x.name === at.name).length > 1;
+  const marks = usual && usual.k !== null && (usual.marks || (shown.k !== undefined && shown.k !== 'auto' ? shown.k : shown.f && stuffOf(shown.f)));
+  const hidden = shown.o === 0, scope = at && (at.tag && at.tag !== '^' ? ['Only this wall', 'Every wall'] : at.tag === '^' ? null : at.pid ? ['Only this piece', `All ${at.what.toLowerCase()}`] : ['Only the room itself', 'Furniture too']), alike = at && !/^[-~]/.test(at.name) && list.filter((x) => x.name === at.name).length > 1;
 
   return (
     <section aria-label="Paint this room" className={EDIT_DOCK} style={style}>
@@ -85,13 +89,18 @@ export default function PaintPanel({ surfaces, skin, first, onSave, onOver, onCl
             <div className="grid grid-cols-3 gap-1.5">
               <button aria-pressed={!shown.f} onClick={() => edit({ f: undefined, src: undefined, ar: undefined, z: undefined })} className={`rounded-md border p-1 leading-tight ${!shown.f ? 'border-white' : 'border-white/15 hover:border-white/50'}`}><span className="mb-1 flex h-9 items-center justify-center rounded bg-white/10"><RotateCcw className="h-4 w-4" /></span>As it was</button>
               <button aria-pressed={shown.f === 'pic'} onClick={() => setPicking(true)} className={`rounded-md border p-1 leading-tight ${shown.f === 'pic' ? 'border-white' : 'border-white/15 hover:border-white/50'}`}><span className="mb-1 flex h-9 items-center justify-center overflow-hidden rounded bg-white/10">{shown.f === 'pic' && shown.src ? <img src={shown.src} alt="" className="h-full w-full object-cover" /> : <ImagePlus className="h-4 w-4" />}</span>Your picture</button>
-              {FINISH.map(([k, l]) => <button key={k} aria-pressed={shown.f === k} onClick={() => edit({ f: k, src: undefined, ar: undefined })} className={`rounded-md border p-1 leading-tight ${shown.f === k ? 'border-white' : 'border-white/15 hover:border-white/50'}`}><img src={swatchOf(k)} alt="" className="mb-1 h-9 w-full rounded object-cover" />{l}</button>)}
+              {FINISH.map(([k, l]) => <button key={k} aria-pressed={shown.f === k} onClick={() => edit({ f: k, src: undefined, ar: undefined })} className={`rounded-md border p-1 leading-tight ${shown.f === k ? 'border-white' : 'border-white/15 hover:border-white/50'}`}><PatternSwatch k={k} className="mb-1 h-9 w-full rounded object-cover" />{l}</button>)}
             </div></div>
           {shown.f && shown.f !== 'plain' && slide('Pattern size', 'z', 1, 0.2, 4, 0.05, pc)}
           {usual?.r !== null && slide('Shine', 'r', usual?.r ?? 0.3, 0, 1, 0.02, pc)}
           {usual?.m !== null && slide('Metal', 'm', usual?.m ?? 0, 0, 1, 0.02, pc)}
+          {usual && usual.k !== null && <label className="block">Up close it feels like
+            <select value={shown.k && STUFFS.some(([k]) => k === shown.k) ? shown.k : shown.k === '' ? '' : 'auto'} onChange={(e) => edit({ k: e.target.value === 'auto' && !(skin[at.wide]?.k !== undefined && !wide) ? undefined : e.target.value })} className={`${field} mt-1`}><option value="auto">As it comes ({(STUFFS.find(([k]) => k === (shown.f ? stuffOf(shown.f) : usual.k)) || STUFFS[0])[1].toLowerCase()})</option>{STUFFS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>}
+          {usual && usual.k !== null && (shown.k !== undefined && shown.k !== 'auto' ? shown.k : shown.f ? stuffOf(shown.f) : usual.k) && slide('Grain and wear', 'w', 1, 0, 2, 0.05, pc)}
+          {marks && slide('Dust', 'u', 1, 0, 2, 0.05, pc)}
+          {marks && (shown.r ?? usual.r) > 0.35 && slide('Fingerprints', 't', 1, 0, 2, 0.05, pc)}
           {slide('Glow', 'g', 0, 0, 1, 0.02, pc)}
-          {!hidden && slide('See-through', 'o', usual?.o ?? 1, 0.05, 1, 0.01, (v) => pc(1 - v))}
+          {!hidden && slide('See-through', 'o', solidAs(usual?.o ?? 1, shown), 0.05, 1, 0.01, (v) => pc(1 - v))}
           <div className="grid grid-cols-2 gap-1.5">
             <button className={small} onClick={() => edit({ o: hidden ? undefined : 0 })}>{hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />} {hidden ? 'Show it' : 'Hide it'}</button>
             <button className={small} disabled={!skin[key]} onClick={() => { const all = { ...now.current }; delete all[key]; put(all, 'back'); setSay('Back as it was.'); }}><RotateCcw className="h-3.5 w-3.5" /> Put back</button>

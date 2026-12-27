@@ -572,12 +572,15 @@ const drawMapTable = (ctx, w, h, col, lw, d) => {
   const W = d.w > 0 ? d.w : 2.2, D = d.dp > 0 ? d.dp : 1.4, k = w / W; if (d.sh === 'round') { ctx.beginPath(); ctx.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = lw; ctx.strokeStyle = '#2d2722'; ctx.stroke(); } else rect(ctx, -w / 2, -h / 2, w, h, col, lw, Math.min(w, h) * 0.04);
   for (const q of d.ms?.length ? d.ms : [{ x: 0, y: 0, w: Math.min(W, D * 1.25) * 0.8 }]) { const s = (q.w || 0.6) * k, t = s / 1.25; ctx.save(); ctx.translate((q.x || 0) * k, ((q.y || 0) * h) / D); ctx.rotate(-(q.r || 0)); rect(ctx, -s / 2, -t / 2, s, t, '#e6d3a3', lw * 0.5); rect(ctx, -s * 0.42, -t * 0.4, s * 0.84, t * 0.8, null, lw * 0.4); ctx.beginPath(); ctx.moveTo(-s * 0.28, t * 0.1); ctx.bezierCurveTo(-s * 0.25, -t * 0.35, s * 0.02, -t * 0.28, s * 0.1, -t * 0.2); ctx.bezierCurveTo(s * 0.36, -t * 0.18, s * 0.3, t * 0.25, s * 0.05, t * 0.22); ctx.bezierCurveTo(-s * 0.1, t * 0.34, -s * 0.28, t * 0.3, -s * 0.28, t * 0.1); ctx.strokeStyle = '#7a5326'; ctx.lineWidth = lw * 0.6; ctx.stroke(); ctx.restore(); }
 };
+// one of your characters, from above: shoulders and a head, facing the bottom of the plan until they are turned
+const drawPerson = (ctx, r, lw) => { ctx.lineWidth = lw * 0.7; ctx.strokeStyle = '#2d2722'; ctx.fillStyle = '#8d7bb8'; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e8cdb0'; ctx.beginPath(); ctx.moveTo(-r * 0.16, r * 0.4); ctx.lineTo(0, r * 0.66); ctx.lineTo(r * 0.16, r * 0.4); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, r * 0.06, r * 0.42, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); };
 const DECOR = {
   key: 'decor', label: 'Decor', group: '', w: 0.5, h: 0.5, col: C.light,
   draw(ctx, w, h, col, lw, k, item) {
     const d = item?.d3 || {}, like = LIKE[d.k] || (/rug/.test(d.k || '') ? 'rug' : null), def = like && ITEMS.find((i) => i.key === like);
     if (def) { def.draw(ctx, w, h, item.color || def.col, lw * 0.8, k); return; }
     if (d.k === 'maptable') { drawMapTable(ctx, w, h, item.color || C.wood, lw * 0.8, d); return; }
+    if (d.k === 'person') { drawPerson(ctx, Math.min(w / 2, h * 0.9), lw); return; }
     if (d.k === 'picture') { rect(ctx, -w / 2, -Math.max(h, lw * 2) / 2, w, Math.max(h, lw * 2), C.gold, lw * 0.6); return; }
     if (d.up) { ctx.save(); ctx.globalAlpha *= 0.55; ctx.setLineDash([lw * 3, lw * 2.5]); rect(ctx, -w / 2, -h / 2, w, h, null, lw * 0.7, Math.min(w, h) * 0.2); ctx.restore(); return; } // it hangs overhead
     ctx.save(); ctx.globalAlpha *= 0.85; rect(ctx, -w / 2, -h / 2, w, h, col, lw * 0.7, Math.min(w, h) * 0.2); ctx.restore();

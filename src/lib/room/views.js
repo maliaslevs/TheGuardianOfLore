@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createOutside, hourOf } from './outside';
 import { createClouds, createDeep, createRolling } from './scenery';
 import { createSpace } from './space';
+import { createWeather } from './weather';
 import { mixList, phaseOf } from '@/lib/sky';
 
 // What a room's windows look onto: the land, or space with its planets.
@@ -14,16 +15,21 @@ const nameOf = (time) => { const h = hourOf(time); return ['day', 'dawn', 'sunse
 function createSpaceView({ lit, indoors = 1, reach = 9 }) {
   const space = createSpace(), group = new THREE.Group(); group.add(space.group);
   const sun = new THREE.DirectionalLight('#fff', 3), hemi = new THREE.HemisphereLight('#c9d4ff', '#5a5368', 1); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: Math.max(60, reach * 5) }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
-  group.add(sun, sun.target); if (lit) group.add(hemi); let last = null, moment = null; // moment: what the planet's clock says, or null
+  group.add(sun, sun.target); if (lit) group.add(hemi); let last = null, moment = null, usual = 1, struck = 0; const weather = createWeather('space'), SELDOM = 1.6; // moment: what the planet's clock says, or null · SELDOM: how many stars fall in a minute when it is quiet
   return {
     group, fixed: lit, far: 900, setBodies: space.setBodies,
     setColours(d) {
-      last = d; const [a, b, m] = moment ? phaseOf(moment) : [nameOf(d.time), nameOf(d.time), 0], at = (L) => mixList(L[a], L[b], m), [colour, k, sky] = at(LIGHT); space.setColours(d); space.setSun(new THREE.Vector3(...at(SUN)));
-      sun.color.set(colour); sun.intensity = k * (lit ? 1 : 0.7); sun.position.set(...at(FROM)).normalize().multiplyScalar(26); sun.target.position.set(0, 1, 0); hemi.intensity = sky * (0.7 + (Number(d.bright) || 1) * 0.3) * indoors;
+      last = d; weather.set(d, null); const [a, b, m] = moment ? phaseOf(moment) : [nameOf(d.time), nameOf(d.time), 0], at = (L) => mixList(L[a], L[b], m), [colour, k, sky] = at(LIGHT); space.setColours(d); space.setSun(new THREE.Vector3(...at(SUN)));
+      sun.color.set(colour); sun.intensity = k * (lit ? 1 : 0.7); sun.position.set(...at(FROM)).normalize().multiplyScalar(26); sun.target.position.set(0, 1, 0); hemi.intensity = usual = sky * (0.7 + (Number(d.bright) || 1) * 0.3) * indoors;
     },
     setMoment(r) { moment = r; if (last) this.setColours(last); },
     air: () => ({ top: last?.sky1 || '#060714', low: last?.sky2 || '#0b0d22', ground: last?.sky1 || '#060714', k: 0.6, gain: 1.6, direct: 1.3, glow: 0, wide: 0.012 }), // (see lib/ray)
-    update: space.update, dispose() { space.dispose(); sun.shadow.map?.dispose(); },
+    weather, calm(v) { weather.calm(v); if (v) { space.falling.hide(); space.flash(0); } if (last) this.setColours(last); },
+    update(dt) {
+      weather.step(dt); space.update(dt, weather.now.stars || SELDOM); const was = weather.lit, f = weather.flash(dt); if (!f && !was) return false;
+      space.flash(f, weather.count !== struck); struck = weather.count; if (lit) hemi.intensity = usual * (1 + f * 0.9) + f * 0.12; return lit;
+    },
+    dispose() { space.dispose(); sun.shadow.map?.dispose(); },
   };
 }
 

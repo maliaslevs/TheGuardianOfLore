@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { base44 } from '@/api/base44Client';
 
-// The universe's economy (every planet's Economic Bank and the universe-wide
+// The universe's economy (every planet's Resource Bank and the universe-wide
 // goods), for lore card fields that pick trade products.
 export default function useUniverseTradeGoods(universeId) {
   const [goods, setGoods] = useState([]);

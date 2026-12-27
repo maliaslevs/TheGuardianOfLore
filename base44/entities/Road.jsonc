@@ -16,5 +16,17 @@
     "founded_era_id": { "type": "string", "title": "Built in era (empty = always)" },
     "until_era_id": { "type": "string", "title": "Gone from era (empty = still exists)" }
   },
-  "required": ["world_id", "map_id", "points"]
+  "required": ["world_id", "map_id", "points"],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
 }

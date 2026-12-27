@@ -26,3 +26,14 @@ export function batWing() {
   rod([[0, 0], [0.09, 0.17], wrist], 0.024); rod([wrist, [0.6, 0.5], tips[0]], 0.017); for (const t of tips.slice(1, 4)) rod([wrist, [(wrist[0] + t[0]) / 2 + 0.02, (wrist[1] + t[1]) / 2 + 0.012], t], 0.013); rod([wrist, [0.235, 0.35], [0.26, 0.4]], 0.012);
   return [built(pos), built(bones)];
 }
+
+// Four thin wings, as of a butterfly: see-through, brighter to their edges, with fine veins
+export function fairyWings(inner, outer, size) {
+  const g = new THREE.Group(), a = new THREE.Color(inner).lerp(new THREE.Color('#ffffff'), 0.45), b = new THREE.Color(outer).lerp(new THREE.Color('#ffd9f5'), 0.55), N = 48, M = 14;
+  // how long it is in each direction (0 up, along its outer edge, to down)
+  const wing = (from, to, len, tip) => { const pos = [], col = [], idx = []; for (let i = 0; i <= N; i++) { const u = i / N, t = from + (to - from) * u, L = len * Math.sin(u * Math.PI) ** 0.42 * (0.72 + 0.4 * Math.exp(-(((u - tip) / 0.2) ** 2)) + 0.018 * Math.cos(u * 40)); for (let j = 0; j <= M; j++) { const v = j / M, vein = Math.max(Math.abs(Math.sin(u * Math.PI * 6)) < 0.13 ? 1 : 0, v > 0.95 ? 1 : 0, Math.abs(v - 0.62 - 0.05 * Math.cos(u * 38)) < 0.03 ? 0.6 : 0), c = a.clone().lerp(b, v ** 1.4).multiplyScalar(1 - vein * 0.35); pos.push(Math.cos(t) * L * v, Math.sin(t) * L * v, -0.05 * L * Math.sin(v * Math.PI) - 0.16 * L * v * v); col.push(c.r, c.g, c.b, 0.34 + 0.22 * v + vein * 0.4); } }
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const q = i * (M + 1) + j, w = q + M + 1; idx.push(q, w, q + 1, q + 1, w, w + 1); } const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx); geo.computeVertexNormals(); return geo; };
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: 0.25, emissive: a, emissiveIntensity: 0.22 });
+  for (const s of [-1, 1]) for (const geo of [wing(1.45, 0.02, 0.62, 0.42), wing(-0.12, -1.35, 0.44, 0.5)]) { const m = new THREE.Mesh(geo, mat); m.scale.set(s * size, size, size); m.rotation.y = s * 0.3; m.position.set(s * 0.025, 0, -0.03); m.userData.ownMat = true; g.add(m); }
+  return g;
+}

@@ -8,7 +8,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useTheme, THEMES } from '@/lib/ThemeContext';
-import { applyUniverseTheme } from '@/lib/applyWorldTheme';
+import { applyUniverseTheme, universeLook } from '@/lib/applyWorldTheme';
+import CoverImageField from '@/components/CoverImageField';
 import { duplicateUniverse } from '@/lib/duplicateUniverse';
 import { seedTutorialUniverse } from '@/lib/tutorialUniverse';
 import WelcomePopup from '@/components/WelcomePopup';
@@ -77,7 +78,8 @@ export default function Home() {
       loadUniverses();
     } catch (err) {
       console.error(err);
-      alertDialog({ title: 'Couldn’t duplicate the universe', message: 'Please try again.' });
+      loadUniverses();
+      alertDialog({ title: 'Couldn’t duplicate the universe', message: err?.message || 'Please try again.' });
     }
   };
 
@@ -152,6 +154,7 @@ function UniverseCard({ universe, onDelete, onDuplicate }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const themeApi = useTheme();
+  const look = universeLook(universe); // its theme's name and colors, its own ones too
 
   const handleOpen = () => {
     applyUniverseTheme(themeApi, universe);
@@ -164,8 +167,8 @@ function UniverseCard({ universe, onDelete, onDuplicate }) {
         {universe.cover_image ? (
           <img src={universe.cover_image} alt={universe.name} className="h-full w-full object-cover transition-transform group-hover:scale-110" />
         ) : (
-          <div className="flex h-full items-center justify-center" style={{ background: THEMES[universe.theme || 'cosmic']?.bgGradient || 'hsl(var(--muted))' }}>
-            <Globe2 className="h-16 w-16 opacity-30" style={{ color: THEMES[universe.theme || 'cosmic']?.accent }} />
+          <div className="flex h-full items-center justify-center" style={{ background: look.background }}>
+            <Globe2 className="h-16 w-16 opacity-30" style={{ color: look.accent }} />
           </div>
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
@@ -193,8 +196,8 @@ function UniverseCard({ universe, onDelete, onDuplicate }) {
         </div>
       </div>
       <div className="flex items-center justify-between p-4">
-        <span className="rounded-full px-3 py-1 text-xs font-medium" style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}>
-          {THEMES[universe.theme || 'cosmic']?.label || 'Cosmic'}
+        <span className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium" style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}>
+          <span className="h-2 w-2 rounded-full" style={{ background: look.accent }} /> {look.label}
         </span>
         <span className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
           {new Date(universe.created_date).toLocaleDateString()}
@@ -217,19 +220,6 @@ function CreateUniverseModal({ onClose, onCreate }) {
   const [description, setDescription] = useState('');
   const [coverImage, setCoverImage] = useState('');
   const [theme, setTheme] = useState('cosmic');
-  const [uploading, setUploading] = useState(false);
-
-  const handleUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
-      setCoverImage(file_url);
-    } catch (err) { console.error(err); }
-    setUploading(false);
-  };
-
   const [creating, setCreating] = useState(false);
 
   const handleSubmit = async () => {
@@ -255,13 +245,7 @@ function CreateUniverseModal({ onClose, onCreate }) {
           </div>
           <div>
             <Label>Cover Image</Label>
-            <div className="mt-1 flex items-center gap-3">
-              {coverImage && <img src={coverImage} alt="" className="h-14 w-14 rounded-lg object-cover" />}
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--muted-foreground))' }}>
-                {uploading ? 'Uploading...' : 'Upload'}
-                <input type="file" accept="image/*" className="hidden" onChange={handleUpload} />
-              </label>
-            </div>
+            <CoverImageField value={coverImage} onChange={setCoverImage} />
           </div>
           <div>
             <Label>Theme</Label>

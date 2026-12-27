@@ -1,23 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { base44 } from '@/api/base44Client';
+import { fetchAll } from '@/lib/fetchAll';
 import { X, Search, Sparkles, Download, Check, Filter, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import ResourceCategoryChips from '@/components/ResourceCategoryChips';
+import { matchesResourceCategory, resourceCopy, sameResource } from '@/lib/resourceCategories';
 import { Input } from '@/components/ui/input';
-
-const CATEGORIES = [
-  { key: 'all', label: 'All', icon: '🌍' },
-  { key: 'grain', label: 'Grain', icon: '🌾' },
-  { key: 'jewel', label: 'Jewel', icon: '💎' },
-  { key: 'metal', label: 'Metal', icon: '⚒️' },
-  { key: 'spice', label: 'Spice', icon: '🧂' },
-  { key: 'textile', label: 'Textile', icon: '🧵' },
-  { key: 'livestock', label: 'Livestock', icon: '🐄' },
-  { key: 'timber', label: 'Timber', icon: '🪵' },
-  { key: 'beverage', label: 'Beverage', icon: '🍺' },
-  { key: 'material', label: 'Material', icon: '📦' },
-  { key: 'currency', label: 'Currency', icon: '🪙' },
-  { key: 'custom', label: 'Custom', icon: '✨' },
-];
 
 const RARITY_COLORS = {
   common: '#9ca3af',
@@ -48,7 +36,7 @@ export default function ImportGlobalTradeModal({ universeId, universeName, onClo
       const [us, ws, goods, myGoods] = await Promise.all([
         base44.entities.Universe.list('-created_date'),
         base44.entities.World.list(),
-        base44.entities.TradeGood.list('-updated_date', 500),
+        fetchAll(base44.entities.TradeGood, null, '-updated_date'),
         base44.entities.TradeGood.filter({ universe_id: universeId }),
       ]);
       setUniverses(us);
@@ -63,11 +51,11 @@ export default function ImportGlobalTradeModal({ universeId, universeName, onClo
   const worldName = (wid) => worlds.find(w => w.id === wid)?.name || '';
 
   const alreadyExists = (good) =>
-    existingGlobal.some(g => g.name === good.name && g.category === good.category);
+    existingGlobal.some(g => sameResource(g, good));
 
   const filtered = useMemo(() => {
     let result = allGoods;
-    if (category !== 'all') result = result.filter(g => g.category === category);
+    result = result.filter(g => matchesResourceCategory(g, category));
     if (universeFilter !== 'all') result = result.filter(g => g.universe_id === universeFilter);
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -87,19 +75,11 @@ export default function ImportGlobalTradeModal({ universeId, universeName, onClo
       await base44.entities.TradeGood.create({
         universe_id: universeId,
         world_id: '',
-        name: good.name,
-        category: good.category,
-        subcategory: good.subcategory || '',
-        description: good.description || '',
-        base_value: good.base_value ?? 1,
-        unit: good.unit || 'unit',
-        rarity: good.rarity || 'common',
-        icon: good.icon || '📦',
-        image_url: good.image_url || '',
+        ...resourceCopy(good),
         is_custom: false,
       });
       setImported(prev => new Set(prev).add(good.id));
-      setExistingGlobal(prev => [...prev, { name: good.name, category: good.category }]);
+      setExistingGlobal(prev => [...prev, resourceCopy(good)]);
     } catch (err) { console.error(err); }
     setImporting(prev => { const s = new Set(prev); s.delete(good.id); return s; });
   };
@@ -147,18 +127,7 @@ export default function ImportGlobalTradeModal({ universeId, universeName, onClo
         </div>
 
         <div className="flex flex-wrap gap-1.5 border-b px-6 py-3" style={{ borderColor: 'hsl(var(--border))' }}>
-          {CATEGORIES.map(c => (
-            <button
-              key={c.key}
-              onClick={() => setCategory(c.key)}
-              className="rounded-lg px-2.5 py-1 text-xs font-medium transition-colors"
-              style={category === c.key
-                ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }
-                : { background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}
-            >
-              {c.icon} {c.label}
-            </button>
-          ))}
+          <ResourceCategoryChips goods={allGoods} active={category} onChange={setCategory} pickOnly />
           <div className="ml-auto flex items-center gap-2">
             <span className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
               {imported.size} imported · {filtered.length} shown

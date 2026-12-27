@@ -16,6 +16,7 @@ import { lookOver, roofOver } from '../room/sharedRoof';
 import { storeysOf } from '../room/storeys';
 import { hash, soft } from './land';
 import { parseOuter } from './outerShape';
+import { roofOf, wallOf } from '@/lib/grain/outside';
 import { shellKey } from './houseShells';
 import { sunward } from './plantKit';
 import { PLANTS } from './plants';
@@ -26,7 +27,7 @@ import { dressVehicle } from './vehicleParts';
 import { isBerth, onPiles, plainEdge } from '@/lib/docks';
 import { SEA_LEVEL, dressDock } from './dockParts';
 import { realHue, realShape } from './realShapes';
-import { MAP, creased, finerMoved, rocky } from '@/lib/room/finer';
+import { mapLevel, creased, finerMoved, rocky } from '@/lib/room/finer';
 import { SHOP_HIGH, SHOP_ROUND } from '@/lib/shopItems';
 import { FARM_HIGH, FARM_ROUND } from '@/lib/farmItems';
 import { HARBOUR_HIGH, HARBOUR_ROUND } from '@/lib/harbourItems';
@@ -67,7 +68,7 @@ export const mapColours = (map) => ({ ...usualColours(map?.building_type, map?.b
 export function parseLook(v) {
   let r = v; if (typeof v === 'string') { try { r = JSON.parse(v || '{}'); } catch { r = {}; } }
   const hex = (c) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : undefined);
-  return { turn: (((Number(r?.turn) || 0) % 360) + 360) % 360, size: Math.max(0.25, Math.min(8, Number(r?.size) || 1)), wall: hex(r?.wall), roof: hex(r?.roof), flag: hex(r?.flag), arms: /^(https?:\/\/|data:image\/)/.test(r?.arms || '') ? r.arms : undefined, seat: ['castle', 'banner'].includes(r?.seat) ? r.seat : undefined, inner: ['booth', 'tent', 'shed', 'hut'].includes(r?.inner) ? r.inner : undefined, shell: shellKey(r?.shell), outer: parseOuter(r?.outer), sea: ['mermaid', 'atlantis', 'drawn'].includes(r?.sea) ? r.sea : undefined, deep: r?.deep ? true : undefined }; // sea: how a town is built where it lies under the sea (see seaTown.js) · deep: a building that stands on the sea bed · inner: bigger on the inside (see biggerInside.js) · shell: a ready-made house (see houseShells.js) · outer: another shape outside (see outerShape.js)
+  return { turn: (((Number(r?.turn) || 0) % 360) + 360) % 360, size: Math.max(0.25, Math.min(8, Number(r?.size) || 1)), wall: hex(r?.wall), roof: hex(r?.roof), flag: hex(r?.flag), arms: /^(https?:\/\/|data:image\/)/.test(r?.arms || '') ? r.arms : undefined, seat: ['castle', 'banner'].includes(r?.seat) ? r.seat : undefined, inner: ['booth', 'tent', 'shed', 'hut'].includes(r?.inner) ? r.inner : undefined, shell: shellKey(r?.shell), outer: parseOuter(r?.outer), sea: ['mermaid', 'atlantis', 'drawn'].includes(r?.sea) ? r.sea : undefined, deep: r?.deep ? true : undefined, wm: wallOf(r?.wm), rm: roofOf(r?.rm), gr: r?.gr !== undefined && r.gr !== '' && Number.isFinite(Number(r.gr)) && Number(r.gr) !== 1 ? Math.max(0, Math.min(2, Number(r.gr))) : undefined }; // wm, rm: what its walls and roof are made of (see lib/grain/outside) · sea: how a town is built where it lies under the sea (see seaTown.js) · deep: a building that stands on the sea bed · inner: bigger on the inside (see biggerInside.js) · shell: a ready-made house (see houseShells.js) · outer: another shape outside (see outerShape.js)
 }
 
 // A plan with nothing drawn yet stands as a plain building of its kind.
@@ -116,7 +117,7 @@ export function planBuilding(canvasData, type = 'other', given = null, fine = fa
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, X = (x) => (x - cx) * M, Z = (y) => (y - cy) * M, width = Math.max(1, (x1 - x0) * M), depth = Math.max(1, (y1 - y0) * M), body = Math.max(width, depth), lift = type !== 'vehicle' ? 0 : veh ? veh.lift : 0.6, sunk = type !== 'vehicle' ? Math.max(1.2, body * 0.22) : veh?.on === 'water' ? Math.max(0.5, lift + 0.9) : Math.min(0.42, Math.max(0.12, lift * 0.45)); let extent = body; // a vehicle stands on its wheels, not on the ground
 
   // ── shapes, gathered by what they are made of ──
-  const mass = { walls: [], trim: [], glass: [], roof: [], inside: [], clear: [] }, tint = { walls: [], trim: [], glass: [], roof: [], inside: [], clear: [] }, green = { trim: [] }, seen = new Map(); // (green: the corners of plants out of doors, see `yearly` in yearLook)
+  const mass = { walls: [], trim: [], glass: [], roof: [], inside: [], clear: [], soil: [] }, tint = { walls: [], trim: [], glass: [], roof: [], inside: [], clear: [], soil: [] }, green = { trim: [] }, seen = new Map(); // (green: the corners of plants out of doors, see `yearly` in yearLook)
   const rgb = (c) => { if (typeof c === 'number') return [c, c, c]; if (!seen.has(c)) { const q = new THREE.Color(c); seen.set(c, [q.r, q.g, q.b]); } return seen.get(c); };
   const tri = (to, a, b, c, col) => { mass[to].push(...a, ...b, ...c); const k = rgb(col); tint[to].push(...k, ...k, ...k); };
   const quad = (to, a, b, c, d, col) => { tri(to, a, b, c, col); tri(to, a, c, d, col); };
@@ -124,7 +125,7 @@ export function planBuilding(canvasData, type = 'other', given = null, fine = fa
   const lies = [], bends = []; // when fine: shapes whose light is known, [what of, first corner, how each lies], and what is to be smooth where it bends, [what of, from, to, how sharp a corner may be]
   const bend = (to, from, sharp = 0.5) => { const n = mass[to].length / 3; if (!fine || n === from) return; const last = bends.findLast((q) => q[0] === to); if (last && last[2] === from && last[3] === sharp) last[2] = n; else bends.push([to, from, n, sharp]); };
   const shape = (to, made, x, y, z, col, scale = 1, turn = 0) => {
-    let geo = made; if (fine && to !== 'inside') { if (geo.type === 'IcosahedronGeometry' && !geo.parameters.detail) geo = geo.parameters.radius * scale > 0.5 ? rocky(new THREE.IcosahedronGeometry(geo.parameters.radius, 3).rotateY(x * 3 + y * 5), 0.17, geo.parameters.radius, 0.4) : new THREE.IcosahedronGeometry(geo.parameters.radius, 1); else geo = finerMoved(geo, MAP, scale); }
+    let geo = made; if (fine && to !== 'inside') { if (geo.type === 'IcosahedronGeometry' && !geo.parameters.detail) geo = geo.parameters.radius * scale > 0.5 ? rocky(new THREE.IcosahedronGeometry(geo.parameters.radius, 3).rotateY(x * 3 + y * 5), 0.17, geo.parameters.radius, 0.4) : new THREE.IcosahedronGeometry(geo.parameters.radius, 1); else geo = finerMoved(geo, mapLevel(), scale); }
     const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, own = col ? null : g.attributes.color, lie = fine && g.attributes.normal, order = lie && own ? sunward(g) : null, first = mass[to].length / 3, light = lie && new Float32Array(p.count * 3), what = to === 'trim' && g.attributes.yearly, k = col && rgb(col), c = Math.cos(turn), s = Math.sin(turn);
     for (let e = 0; e < p.count; e++) {
       const i = order ? order[e] : e, u = p.getX(i) * scale, v = p.getZ(i) * scale; if (what) { const k = what.getX(i), a = what.getY(i) * scale, b = what.getZ(i) * scale; green[to].push(mass[to].length / 3, k, ...(k === WHAT.TWIG ? [a * c - b * s, a * s + b * c] : [x, z])); }
@@ -140,6 +141,10 @@ export function planBuilding(canvasData, type = 'other', given = null, fine = fa
     for (let i = 1; i < pts.length; i++) { quad(to, v(L[i - 1], a), v(L[i], a), v(L[i], b), v(L[i - 1], b), col); quad(to, v(R[i], a), v(R[i - 1], a), v(R[i - 1], b), v(R[i], b), col); quad(to, v(L[i - 1], b), v(L[i], b), v(R[i], b), v(R[i - 1], b), col); quad(to, v(R[i - 1], a), v(R[i], a), v(L[i], a), v(L[i - 1], a), col); }
     const e = pts.length - 1; quad(to, v(R[0], a), v(L[0], a), v(L[0], b), v(R[0], b), col); quad(to, v(L[e], a), v(R[e], a), v(R[e], b), v(L[e], b), col);
   };
+  // the dirt on the outside of a wall (see `packed` in lib/grain/grime): below a sill and from its ends, or below the eaves and from the corners it could gather in
+  const clean = ['ship', 'starship', 'vehicle', 'dock', 'cave'].includes(type) || !!given;
+  const soil = (pts, t, a, b, says) => { for (const side of [1, -1]) { const far = t / 2 + 0.012, line = pts.map((p, i) => { const q = pts[Math.max(0, i - 1)], r = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [p[0] - ((r[1] - q[1]) / l) * far * side, p[1] + ((r[0] - q[0]) / l) * far * side]; }); let u = 0; const L = pts.reduce((n, p, i) => (i ? n + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0), on = says(side); if (!on) continue;
+    for (let i = 1; i < line.length; i++) { const v = u + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]), P = line[i - 1], Q = line[i]; for (const [p, y, s] of [[P, a, u], [Q, a, v], [Q, b, v], [P, a, u], [Q, b, v], [P, b, u]]) { mass.soil.push(p[0], y, p[1]); tint.soil.push(...on(y, s, L)); } u = v; } } };
   const slab = (to, face, y, col) => { const ring = (p) => p.map((q) => new THREE.Vector2(X(q[0]), Z(q[1]))), a = ring(face.poly), holes = (face.holes || []).map((h) => ring(h.poly)); if (THREE.ShapeUtils.isClockWise(a)) a.reverse(); holes.forEach((h) => { if (!THREE.ShapeUtils.isClockWise(h)) h.reverse(); }); const all = [...a, ...holes.flat()]; let f = []; try { f = THREE.ShapeUtils.triangulateShape(a, holes); } catch { /* a room too odd to fill */ } for (const [i, j, k] of f) tri(to, [all[i].x, y, all[i].y], [all[k].x, y, all[k].y], [all[j].x, y, all[j].y], col); };
   // the part of a wall between two distances along it (squares → metres)
   const part = (sm, a, b, more = 0) => { const at = (s) => { for (let i = 1; i < sm.length; i++) if (s <= sm[i][3] || i === sm.length - 1) { const d = sm[i][3] - sm[i - 1][3] || 1, k = Math.max(0, Math.min(1, (s - sm[i - 1][3]) / d)); return [X(sm[i - 1][0] + (sm[i][0] - sm[i - 1][0]) * k), Z(sm[i - 1][1] + (sm[i][1] - sm[i - 1][1]) * k)]; } return [0, 0]; }; const out = [at(a), ...sm.filter((q) => q[3] > a + 1e-3 && q[3] < b - 1e-3).map((q) => [X(q[0]), Z(q[1])]), at(b)], push = (p, q) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1; return [p[0] + ((p[0] - q[0]) / l) * more, p[1] + ((p[1] - q[1]) / l) * more]; }; if (more) { const n = out.length - 1; if (a <= 1e-3) out[0] = push(out[0], out[1]); if (b >= sm[sm.length - 1][3] - 1e-3) out[n] = push(out[n], out[n - 1]); } return out; };
@@ -176,8 +181,11 @@ export function planBuilding(canvasData, type = 'other', given = null, fine = fa
         continue;
       }
       const H = yard ? (i ? 1 : 1.7) : cave ? HIGH - 0.4 : EAVE, tall = yard ? Math.min(1.7, H / 2.8) : scale, gaps = openingGaps(w, sm).map((g) => ({ ...g, kind: openingBase(g.o.kind) })).filter((g) => g.kind !== 'secret').map((g) => { const [lo, hi] = openingHeights(g.o, tall), form = openingKind(g.o.kind).form; if (yard && !(lo > 0)) return { ...g, lo: 0, hi: H, way: true }; const top2 = Math.min(hi, H - 0.25); if (!(lo > 0) && ['door', 'double', 'gate', 'arch'].includes(g.kind)) return doorShape(g, top2); return { ...g, form, lo: Math.min(lo, top2 - 0.2), hi: top2 }; }), piece = (a, b, lo, hi) => { if (b - a > 1e-3 && !bare) run(to, part(sm, a, b, more), t, base + lo, base + hi, shade); };
+      const airy = (side, s) => { const [p] = part(sm, s, L), [q] = part(sm, Math.max(0, s - 0.05), L), [r] = part(sm, Math.min(L, s + 0.05), L), l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return (d) => [(p[0] - ((r[1] - q[1]) / l) * d * side) / M + cx, (p[1] + ((r[0] - q[0]) / l) * d * side) / M + cy]; }, roofedAt = ([x, y]) => st.rooms.some((r) => !r.open && within(r, x, y));
+      const grubby = !clean && !bare && !st.glazed.has(w.id), open2 = {}, isOut = (side) => (open2[side] ??= !roofedAt(airy(side, L / 2)(t / 2 + 0.25))), nooks = {}, nook = (side, end) => (nooks[`${side}${end}`] ??= (() => { const at = airy(side, end ? L : 0)(t / 2 + 0.3), n = airy(side, end ? L - 0.05 : 0.05)(t / 2 + 0.3), dx = at[0] - n[0], dy = at[1] - n[1], l = Math.hypot(dx, dy) || 1; return roofedAt([at[0] + (dx / l) * (0.5 / M), at[1] + (dy / l) * (0.5 / M)]); })());
+      const eaves = (a, b, lo) => { if (grubby && H - lo > 0.05) soil(part(sm, a, b), t, base + lo, base + H, (side) => isOut(side) && ((y, s, all) => [-(base + H - y) - 0.001, nook(side, 0) ? a * M + s - t / 2 : 60, nook(side, 1) ? (L - b) * M + all - s - t / 2 : 60])); }, sills = (a, b, lo, g) => { if (grubby && g.kind === 'window') soil(part(sm, a, b), t, base + lo, base + g.lo, (side) => isOut(side) && ((y, s, all) => [base + g.lo - y, (a - g.s0) * M + s + 0.08, (g.s1 - b) * M + all - s + 0.08])); };
       // the wall round its openings, which can be over one another; shaped windows are set on it
-      columns(gaps.flatMap((g) => (g.lo || g.way ? (g.form ? [] : [g]) : opened(g))), L, (a, b, list) => { let y = 0; for (const g of list) { piece(a, b, y, g.lo); y = Math.max(y, g.hi); } piece(a, b, y, H); });
+      columns(gaps.flatMap((g) => (g.lo || g.way ? (g.form ? [] : [g]) : opened(g))), L, (a, b, list) => { let y = 0; for (const g of list) { piece(a, b, y, g.lo); if (g.lo - y > 0.1) sills(a, b, y, g); y = Math.max(y, g.hi); } piece(a, b, y, H); eaves(a, b, y); });
       for (const g of gaps) {
         const { lo, hi: roofline } = g, mid = part(sm, g.s0, g.s1);
         const shows = outer || indoors.length < 2 || roofline > Math.min(...indoors.map(eaveOf)); // also onto a yard, or over a lower roof

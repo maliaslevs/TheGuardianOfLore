@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import NameDialog from '@/components/NameDialog';
 import HoverTip from '@/components/HoverTip';
+import { confirmDelete } from '@/lib/dialogs';
 
 const parseVisible = (raw) => {
   try {
@@ -49,6 +50,7 @@ export default function SavedViewsMenu({ universeId, config, onApply }) {
   };
 
   const remove = async (viewId) => {
+    if (!(await confirmDelete(`the saved view “${views.find((v) => v.id === viewId)?.name || ''}”`, 'Events are not changed. This cannot be undone.'))) return;
     setViews((prev) => prev.filter((v) => v.id !== viewId));
     await base44.entities.TimelineView.delete(viewId);
   };

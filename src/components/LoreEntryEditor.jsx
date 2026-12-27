@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { base44 } from '@/api/base44Client';
+import { fetchAll } from '@/lib/fetchAll';
 import RelationshipEditor from '@/components/RelationshipEditor';
 import LoreCategorySelect from '@/components/lore/LoreCategorySelect';
 import LoreFieldSelect from '@/components/lore/LoreFieldSelect';
@@ -26,7 +27,7 @@ import { syncLoreTimelineEvent, syncLocationPins } from '@/lib/loreTimeline';
 import LoreLinkPickers from '@/components/lore/LoreLinkPickers';
 import { createMissingLinkedEntries } from '@/lib/loreAutoCreate';
 import { spreadReligions } from '@/lib/universeReligions';
-import { withTemplate, speciesKind } from '@/lib/loreTemplates';
+import { withTemplate, speciesKind, parseRemoved, withoutRemoved } from '@/lib/loreTemplates';
 import { parsePlanetTemplates, withPlanetTemplate, planetFieldKind, parseFieldTypes, resolveFieldConfig, cardFields } from '@/lib/planetTemplates';
 import { LORE_CARD_CATEGORIES, CATEGORY_PLURALS, sourceNames } from '@/lib/loreCategoryList';
 import AddFieldDialog from '@/components/lore/AddFieldDialog';
@@ -38,6 +39,7 @@ import { eraTimeline } from '@/lib/eraOrder';
 import { territoriesInEra, rootLandmass } from '@/lib/locationCards';
 import { syncPlacesToCard } from '@/lib/placeSync';
 import { IngredientEditor, parseIngredients } from '@/components/lore/RecipeIngredients';
+import NameInput from '@/components/NameInput';
 
 export const EDITOR_CATEGORIES = LORE_CARD_CATEGORIES;
 
@@ -80,8 +82,10 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
   const [fields, setFields] = useState(() => {
     let existing = null;
     if (entry?.structured_fields) { try { existing = JSON.parse(entry.structured_fields); } catch {} }
-    return withTemplate(entry?.category || 'character', existing || {}, { subtype: entry?.species_subtype || 'animal', sentient: !!entry?.is_sentient });
+    return withoutRemoved(withTemplate(entry?.category || 'character', existing || {}, { subtype: entry?.species_subtype || 'animal', sentient: !!entry?.is_sentient }), parseRemoved(entry?.removed_fields), existing);
   });
+  // built-in fields taken off this card, so its template doesn't put them back
+  const [removed, setRemoved] = useState(() => parseRemoved(entry?.removed_fields));
   // what the card had saved, before any template was laid over it
   const storedFields = React.useRef((() => { try { return JSON.parse(entry?.structured_fields || '{}') || {}; } catch { return {}; } })());
   const [ingredients, setIngredients] = useState(() => parseIngredients(entry?.ingredients));
@@ -102,7 +106,7 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
 
   useEffect(() => {
     if (!worldId) return;
-    base44.entities.LoreEntry.filter({ world_id: worldId }, 'title', 500).then(setWorldEntries);
+    fetchAll(base44.entities.LoreEntry, { world_id: worldId }, 'title').then(setWorldEntries);
   }, [worldId]);
 
   // Map Studio data for location cards: landmasses and kingdom borders.
@@ -119,7 +123,7 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
   // Suggestions span every planet, so a parent, leader or place can belong to another world.
   useEffect(() => {
     if (!universeId) return;
-    base44.entities.LoreEntry.filter({ universe_id: universeId }, 'title', 500).then(setUniverseEntries);
+    fetchAll(base44.entities.LoreEntry, { universe_id: universeId }, 'title').then(setUniverseEntries);
   }, [universeId, worldId]);
 
   // Values typed into this field on any other card of the same category, so custom options carry over.
@@ -226,19 +230,22 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
     // whether of this kind or the one it was before)
     const was = lastKind.current;
     lastKind.current = { category, customCategory };
+    // another kind of card starts with all of that kind's fields
+    const off = was.category === category ? removed : [];
+    if (off !== removed && removed.length) setRemoved([]);
     setFields(prev => {
       // an existing card follows its planet's template as it is now (the
       // usual starting values it never had don't count as written on it)
       if (entry) {
         const usualStart = withTemplate(category, {}, speciesOpts);
         const mine = Object.fromEntries(Object.entries(prev).filter(([k, v]) => k in storedFields.current || v !== usualStart[k]));
-        return cardFields(planetTemplates, category, customCategory, mine, speciesOpts);
+        return withoutRemoved(cardFields(planetTemplates, category, customCategory, mine, speciesOpts), off, mine);
       }
       const startsOf = (cat, custom) => ({ ...withTemplate(cat, {}, speciesOpts), ...templated(cat, {}, custom) });
       const starts = startsOf(category, customCategory);
       const before = startsOf(was.category, was.customCategory);
       const typed = Object.entries(prev).filter(([k, v]) => String(v ?? '').trim() && !/^\{"sections":\[\{"title":"","text":""\}\]\}$/.test(v) && v !== starts[k] && v !== before[k]);
-      return templated(category, Object.fromEntries(typed));
+      return withoutRemoved(templated(category, Object.fromEntries(typed)), off, Object.fromEntries(typed));
     });
   }, [category, planetTemplates, category === 'custom' ? customCategory : '']); // eslint-disable-line
   // A dropdown for a field: the planet template's choices, else the built-in one.
@@ -248,20 +255,33 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
   // Changing a species between animal, plant and sentient swaps in that kind's fields
   // (keeping everything already written).
   useEffect(() => {
-    if (category === 'species') setFields(prev => cardFields(planetTemplates, 'species', '', prev, speciesOpts));
+    if (category === 'species') setFields(prev => withoutRemoved(cardFields(planetTemplates, 'species', '', prev, speciesOpts), removed, prev));
   }, [speciesSubtype, isSentient]); // eslint-disable-line
 
   const [addingField, setAddingField] = useState(false);
   const handleAddField = () => setAddingField(true);
   const submitNewField = (name, type) => {
+    setRemoved(prev => prev.filter(k => k !== name));
     setFields(prev => ({ ...prev, [name]: prev[name] ?? '' }));
     setFieldTypes(prev => { const c = { ...prev }; if (type) c[name] = type; else delete c[name]; return c; });
     setAddingField(false);
   };
 
   const handleRemoveField = (key) => {
+    setRemoved(prev => (prev.includes(key) ? prev : [...prev, key]));
     setFields(prev => { const c = { ...prev }; delete c[key]; return c; });
     setFieldTypes(prev => { const c = { ...prev }; delete c[key]; return c; });
+  };
+  // A field takes its new name when the person leaves the box. Two fields can't share a name.
+  const handleRenameField = (key, typed) => {
+    const name = typed.trim();
+    if (!name || name === key) return false;
+    if (name in fields) { toast({ title: `There is already a field called “${name}”`, description: `“${key}” kept its name, so nothing was mixed up.` }); return false; }
+    const swap = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k === key ? name : k, v]));
+    setRemoved(prev => [...prev.filter(k => k !== name && k !== key), key]);
+    setFields(swap);
+    setFieldTypes(swap);
+    return true;
   };
 
   const handleFieldChange = (key, val) => {
@@ -287,6 +307,7 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
       gallery: JSON.stringify(pictures),
       structured_fields: JSON.stringify(fields),
       field_types: JSON.stringify(Object.fromEntries(Object.entries(fieldTypes).filter(([k]) => k in fields))),
+      removed_fields: JSON.stringify(removed.filter(k => !(k in fields))),
       body,
       relationships: JSON.stringify(relationships.map(r => ({ entry_id: r.entry_id, type: r.type, note: r.note || '' }))),
       linked_recipe_ids: JSON.stringify(['magic_system', 'religion'].includes(category) ? recipeIds : []),
@@ -395,8 +416,8 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
                 <Label>{category === 'spell' ? 'Components' : 'Ingredients'}</Label>
                 <p className="mb-2 text-[11px]" style={{ color: 'hsl(var(--muted-foreground))' }}>
                   {category === 'spell'
-                    ? 'Pick reagents, herbs, jewels and other materials from this planet’s Economic Bank, grouped by type, or type a new one.'
-                    : 'Pick from this planet’s food ingredients (Economic Bank), grouped by type, or type a new one.'}
+                    ? 'Pick reagents, herbs, jewels and other materials from this planet’s Resource Bank, grouped by type, or type a new one.'
+                    : 'Pick from this planet’s food ingredients (Resource Bank), grouped by type, or type a new one.'}
                 </p>
                 <IngredientEditor worldId={worldId} rows={ingredients} onChange={setIngredients} kind={category === 'spell' ? 'spell' : 'food'} />
               </div>
@@ -428,7 +449,7 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
                   <div key={key} className="space-y-2">
                   <div className="flex items-start gap-2">
                     <div className="w-1/3 shrink-0">
-                      <Input value={key} onChange={e => { const nk = e.target.value; setFields(prev => { const c = {}; Object.entries(prev).forEach(([k, v]) => { c[k === key ? nk : k] = v; }); return c; }); setFieldTypes(prev => { if (!prev[key]) return prev; const c = { ...prev, [nk]: prev[key] }; delete c[key]; return c; }); }} />
+                      <NameInput name={key} label="Field name" onRename={(name) => handleRenameField(key, name)} />
                       {fieldTypes[key] && <p className="mt-0.5 flex items-center gap-1 truncate text-[10px]" style={{ color: 'hsl(var(--muted-foreground))' }} title="This field's dropdown searches these lore cards"><Link2 className="h-3 w-3 shrink-0" /> From your {sourceNames(fieldTypes[key].from)}</p>}
                     </div>
                     {plain && (

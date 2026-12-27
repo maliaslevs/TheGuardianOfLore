@@ -1,4 +1,4 @@
-import wheelTurn, { isZoom, turnBy } from '@/lib/wheelTurn';
+import wheelTurn, { isZoom, turnBy, wheelOn } from '@/lib/wheelTurn';
 import LoadingTale from '@/components/LoadingTale';
 import { alongRuler, labelSpot, ringOf, rulerText } from '@/lib/rulers';
 import { useMarkSpot } from '@/lib/tutorialSpot';
@@ -8,8 +8,8 @@ import BeachPicker from '@/components/map/BeachPicker';
 import MeasurePanel from '@/components/map/MeasurePanel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ArrowLeft, BoxSelect, Building2, DoorOpen, Footprints, Hand, Layers, Maximize, Minus, Mountain, MousePointer2, Orbit, Paintbrush, Pencil, Plus, Route, Ruler, Send, Trees } from 'lucide-react';
+import { OrbitControls } from '@/lib/orbitControls';
+import { ArrowLeft, BoxSelect, Building2, DoorOpen, Footprints, Hand, Layers, Maximize, Minus, Mountain, MousePointer2, Orbit, Paintbrush, Pencil, Plus, Route, Ruler, Send, Trees, Users } from 'lucide-react';
 import RoadDrawPanel from '@/components/map/RoadDrawPanel';
 import { base44 } from '@/api/base44Client';
 import { loadLand, riverLines } from '@/lib/landscape/land';
@@ -21,6 +21,7 @@ import { useMapHotkeys } from '@/hooks/useMapKeybinds';
 import { BUILTIN_BIOMES } from '@/lib/biomes';
 import { toast } from '@/components/ui/use-toast';
 import { scaleCliff, USUAL_CLIFF } from '@/lib/cliffHeight';
+import { MOST_LAKES } from '@/lib/landscape/lakes';
 import LandBrushPanel, { LARGEST, OPPOSITE, SMALLEST } from '@/components/map/LandBrushPanel';
 import { TREE_BRUSH, lookOf } from '@/components/map/TreePalette';
 import { TREES, WILD } from '@/lib/landscape/trees';
@@ -44,6 +45,8 @@ import BorderPanel from '@/components/map/BorderPanel';
 import { BuildingGroup, BuildingList, BuildingPanel } from '@/components/map/BuildingPanel';
 import { createCaveBrush } from '@/lib/landscape/caveBrush';
 import { createWalk } from '@/lib/landscape/streetWalk';
+import WalkAs, { useEyesKey, useWalkAs } from '@/components/room/WalkAs';
+import { createWalker } from '@/lib/character/walker';
 import { mapSky } from '@/lib/landscape/mapSky';
 import { wayBack } from '@/lib/room/chart';
 import MapDock, { dockStyle } from '@/components/map/MapDock';
@@ -55,10 +58,18 @@ import PlacePin, { crystalColour, isCrystal } from '@/components/map/PlacePin';
 import CrystalPanel from '@/components/map/CrystalPanel';
 import CrystalGlyph from '@/components/map/CrystalGlyph';
 import { createCrystals } from '@/lib/landscape/crystals';
+import { createLandforms } from '@/lib/landscape/landforms3d';
+import { landformById } from '@/lib/landforms';
+import useTownLife from '@/components/life/useTownLife';
+import TownLifePanel from '@/components/life/TownLifePanel';
 import { DEFAULT_BORDER_STYLE } from '@/components/map/TerritoryLayer';
 import { realmLabels, routeLines } from '@/lib/landscape/mapLines';
 import useKept from '@/hooks/useKept';
 import { takeShot } from '@/lib/globeDive';
+import { still } from '@/lib/motion';
+import { byDetail, useDetail } from '@/lib/detailSetting';
+import DetailSetting from '@/components/DetailSetting';
+import { setMapSky } from '@/lib/grain/glass';
 
 const TOOLS = [
   { id: 'pan', label: 'Pan', icon: Hand, hint: 'Drag to move the map · right-drag to turn it · click a pin to go there' },
@@ -76,16 +87,15 @@ const BRUSHES = [
   { id: 'paint', label: 'Paint', icon: Paintbrush, hint: 'Drag to paint · right-drag turns · W A S D moves' },
   { id: 'trees', label: 'Trees', icon: Trees, hint: 'Drag to plant · right-drag turns · W A S D moves' },
 ];
-const LAYERS = [['places', 'Places and pins'], ['labels', 'Labels'], ['roads', 'Roads'], ['trade', 'Trade routes'], ['borders', 'Borders'], ['names', 'Kingdom names'], ['rivers', 'Rivers'], ['trees', 'Trees']];
+const LAYERS = [['places', 'Places and pins'], ['labels', 'Labels'], ['roads', 'Roads'], ['trade', 'Trade routes'], ['borders', 'Borders'], ['names', 'Kingdom names'], ['rivers', 'Rivers'], ['trees', 'Trees'], ['landforms', 'Landforms'], ['folk', 'Townspeople and farms']];
 const YEAR = { seasons: true, days: true, falling: true }; // what the clock may change: the land, the light seen from above, what falls from the sky
-const SHOWN = { places: true, labels: true, roads: true, rivers: true, trees: true };
+const SHOWN = { places: true, labels: true, roads: true, rivers: true, trees: true, landforms: true, folk: true };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 const typing = (e) => e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]') || e.metaKey || e.ctrlKey || e.altKey;
 const brushing = (t) => t === 'sculpt' || t === 'paint' || t === 'trees';
 const BRUSH = { sculpt: { tool: 'raise', size: 40, strength: 0.03, hardness: 0.35, peaks: 0.5, density: 0.5, cover: true }, paint: { tool: 'paint', size: 40, mode: 'brush', colour: BUILTIN_BIOMES.find((b) => b.id === 'forest')?.color || '#2f6b3b' }, trees: TREE_BRUSH };
 const RANK = { kingdom: 0, city: 1, town: 2, hamlet: 3, floorplan: 4 }, LONE = { id: 'crystal', name: 'Teleportation crystal', crystal: true };
-const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // The map as a model on a table. Your view, layers and tool are remembered.
 export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, world = null, universe = null, onRulers, measuring = false, onMeasure, peakKm, onPeak, beach = null, beachKind = '', onBeach, maps = [], pins = [], labels: written = [], roads = [], routes = [], showRoutes = true, onShowRoutes, territories = [], borderStyle = null, onBorderStyle, riverEras = null, eraPaint = null, biomeLookup = null, kmPerUnit = 1, units = 'mi', floatHeight = 0, worldPins = [], onBuildOpen, onPin, onEdit, onFlat, onOpenMap, onNewBuilding, onPlaceBuilding, onPinChange, onPinsChange, houses = null, onRemoveBuilding, biomeSet = null, onMapChange, onPaintRecolour, onLandBusy, onEnterBuilding, leadsTo, arriving = null, onArrived, onBaseMap, ownRoom = false, putHere = null, onPutHere, onTeleport, onAddRoad, onUpdateRoad, onDeleteRoad, roadStyle = 'dirt', onRoadStyle, onRealm }) {
@@ -105,6 +115,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const [layersOpen, setLayersOpen] = useState(false);
   // the planet's clock: its seasons on the land, its day and night
   const time = useWorldClock(world, universe), [keptYear, keepYear] = useKept('map3d_year', YEAR, 'gol-map3d-year'), yearly = useMemo(() => ({ ...YEAR, ...keptYear }), [keptYear]);
+  const folkTags = useRef(null), life = useTownLife({ core, ready, clock: time.clock, world, labels: folkTags, shown: shown.folk, nameOf: (b) => pins.find((p) => p.id === b.id)?.label }); // the people, fields and animals of its towns
   useMapYear({ core, ready, clock: time.clock, shown: yearly, brushing: brushing(tool), still });
   const [bar, setBar] = useState(null);
   const [placing, setPlacing] = useState(null); // { map } while finding a spot for a building; { map, pin } while moving one
@@ -115,7 +126,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const [buildTab, setBuildTab] = useState('places'), [house, setHouse] = useState(null), [way, setWay] = useState(() => ({ ...HOUSE_WAY, ...load('gol-map3d-houses', {}) })), laid = useRef([]), [laidN, setLaidN] = useState(0); // ready-made houses: the kind being placed, how, and those placed just now
   const [ring, setRing] = useState(null), [ringAt, setRingAt] = useState(null), metres = kmPerUnit * 1000; // a border being drawn: { pts, closed }, and where the pointer is
   const pickTool = (t) => { if (t === 'build' || t === 'measure' || brushing(t)) { choose(null); setPortal(null); } if (brushing(t)) store('gol-map3d-land', t); if (t === 'trees' && !shown.trees) keepShown((n) => ({ ...n, trees: true })); setTool(t); };
-  const named = useMemo(() => pins.filter((p) => (p.label || p.linked_map_id) && !isHousePin(p)), [pins]);
+  const named = useMemo(() => pins.filter((p) => (p.linked_map_id || (p.landform ? shown.landforms && p.label && p.label !== landformById(p.landform)?.name : p.label)) && !isHousePin(p)), [pins, shown.landforms]); // (a landform is named once it has a name of its own)
   const crystals = useMemo(() => pins.filter(isCrystal), [pins]), [gem, setGem] = useState(null), [portal, setPortal] = useState(null), [flash, setFlash] = useState(0); // gem: the crystal you walked up to · portal: the one being used
   const [kidPins, setKidPins] = useState([]); // the places of a kingdom, which show once you come near it
   // the brushes: what each is set to is remembered
@@ -133,14 +144,15 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const rulers = [...measure.rulers, ...measure.drafts, ...(ring?.pts.length ? [{ id: 'border', pts: ring.closed || !ringAt ? ring.pts : [...ring.pts, ringAt], closed: ring.closed, bare: true }] : []), ...(road?.length ? [{ id: 'road', pts: ringAt ? [...road, ringAt] : road, bare: true }] : [])], rulerSig = JSON.stringify(rulers), before = useRef(measuring);
   useEffect(() => { onMeasure?.(tool === 'measure'); }, [tool]);
   useEffect(() => { if (before.current === measuring) return; before.current = measuring; if (measuring !== (tool === 'measure')) pickTool(measuring ? 'measure' : 'pan'); }, [measuring]);
-  const live = useRef({}); live.current = { beach, ring, rulers, measure, tool, onPin, pins, kmPerUnit, units, placing, brush, eraPaint, named, labels, several, group, kidPins, chosen, kindOf: (p) => placeKind(planOf(p)) };
+  const live = useRef({}); live.current = { spotting: life.spotting, beach, ring, rulers, measure, tool, onPin, pins, kmPerUnit, units, placing, brush, eraPaint, named, labels, several, group, kidPins, chosen, kindOf: (p) => placeKind(planOf(p)) };
 
+  const fineness = useDetail(), sharpness = () => Math.min(window.devicePixelRatio || 1, byDetail(1.25, 1.75, 2.5));
   // ── the scene ──
   useEffect(() => {
     const el = mount.current;
     let renderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (err) { console.error(err); setFailed(true); return undefined; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+    renderer.setPixelRatio(sharpness()); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
     renderer.domElement.style.cssText = 'display:block;touch-action:none'; el.appendChild(renderer.domElement);
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 1, 0.1, 300), controls = new OrbitControls(camera, renderer.domElement);
     Object.assign(controls, { enableDamping: !still(), dampingFactor: 0.12, minDistance: 0.0015, maxDistance: 95, maxPolarAngle: Math.PI * 0.485, screenSpacePanning: false, zoomToCursor: true, zoomSpeed: 1.6 });
@@ -149,14 +161,16 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     // h: the sky at some time of day (see skyAt in lib/sky), or null for the usual light
     const usual = from.clone(), aimed = from.clone(); let turned = false; const light = (h) => {
       if (h) { hemi.color.set(h.low).lerp(new THREE.Color(h.night > 0.5 ? '#93a3cf' : '#e8f0ff'), 0.45); hemi.groundColor.set('#8b7c5e').lerp(new THREE.Color('#2b3348'), h.night); const low = (1 - h.night) * Math.max(0, 1 - h.path[1] / 0.42); hemi.intensity = 1.08 * h.sky + h.night * 0.8; sun.color.set(h.sun); sun.intensity = (0.91 + h.night * 0.9 + low * 0.7) * h.light; from.set(...h.path).multiplyScalar(usual.length()); } else { hemi.color.set('#dfeaff'); hemi.groundColor.set('#8b7c5e'); hemi.intensity = 1.35; sun.color.set('#fff1d6'); sun.intensity = 3.1; from.copy(usual); }
-      if (from.angleTo(aimed) > 0.016) { aimed.copy(from); turned = true; }
+      setMapSky(h); if (from.angleTo(aimed) > 0.016) { aimed.copy(from); turned = true; }
     };
     let lit = { half: 26, x: 0, z: 0 }; // the shadows follow what is being looked at
     const shade = (d, t, force) => { if (turned) { turned = false; force = true; } const half = d > 16 ? 26 : Math.min(26, d * 1.7), x = half === 26 ? 0 : t.x, z = half === 26 ? 0 : t.z; if (!force && Math.abs(Math.log(half / lit.half)) < 0.16 && Math.hypot(x - lit.x, z - lit.z) < half * 0.2) return; lit = { half, x, z }; const k = half / 26, y = half === 26 ? 0 : t.y; sun.target.position.set(x, y, z); sun.position.set(x, y, z).addScaledVector(aimed, k * (k < 1 ? 1.6 : 1)); Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: k * 0.5, far: 110 * k }); sun.shadow.camera.updateProjectionMatrix(); const fine = k < 1 ? (aimed.equals(usual) ? 2.4e-7 : 4.2e-7) * Math.max(Math.abs(x), Math.abs(z), 1) : 0; /* the smallest step the graphics card can tell apart out here */ sun.shadow.normalBias = 0.03 * k + fine; sun.shadow.bias = (k < 1 ? -0.00025 : -0.0006) - fine / (110 * k); /* (over two dots of the shadow picture and two of those steps, or surfaces shade themselves in stripes) */ renderer.shadowMap.needsUpdate = true; };
+    // what listens to the canvas is all taken off it at the end: textures the whole app shares remember the canvas, and it would keep the land with it
+    const deaf = new AbortController(), ears = { add: (n, f, o) => renderer.domElement.addEventListener(n, f, { ...o, signal: deaf.signal }) };
     const s = { scene, camera, controls, renderer, built: null, trip: null, dirty: 3, held: new Set(), spots: new Map() };
-    const sky = mapSky(scene); s.sky = sky; s.light = light;
+    const sky = mapSky(scene, renderer), bask = () => { if (sky.around(s.night || 0)) { hemi.intensity *= 0.62; sun.intensity *= 1.08; } }; s.sky = sky; s.light = (h) => { light(h); s.night = h?.night || 0; sky.light(h); bask(); }; bask(); // (half of what the sky gives comes from every side of it)
     core.current = s; if (import.meta.env.DEV) window.__map3d = s;
-    const wake = () => { s.dirty = Math.max(s.dirty, 2); }; controls.addEventListener('change', wake); s.wake = wake; renderer.domElement.addEventListener('webglcontextrestored', () => { renderer.shadowMap.needsUpdate = true; s.dirty = 4; }); // (it only draws when something changes)
+    const wake = () => { s.dirty = Math.max(s.dirty, 2); }; controls.addEventListener('change', wake); s.wake = wake; const back = () => { sky.again(); renderer.shadowMap.needsUpdate = true; s.dirty = 4; }; ears.add('webglcontextrestored', back); // (it only draws when something changes)
     s.go = (pos, target) => { if (still()) { camera.position.copy(pos); controls.target.copy(target); controls.update(); wake(); return; } s.trip = { p0: camera.position.clone(), t0: controls.target.clone(), pos, target, k: 0 }; };
     s.fit = () => { const d = s.built?.depth || 30, far = Math.max(d * 1.15, (TABLE_WIDTH * 1.15) / Math.max(0.6, camera.aspect)); return [new THREE.Vector3(0, far * 1.0, far * 1.02), new THREE.Vector3(0, 0, d * 0.03)]; };
     // Between the globe and here: the same spot from the same height, straight down with north up. The view leans over as you come nearer.
@@ -204,18 +218,23 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       if (s.stroke) { if (e.pointerId === s.stroke.id) { if (e.type !== 'pointercancel' && s.built && s.editor) { if (s.stroke.trail.length || !s.stroke.begun) s.brushWork(performance.now()); } // (what the last frame has not seen yet)
         s.endStroke(e.type === 'pointercancel'); } return; } if (brushing(live.current.tool)) return;
       if (!press || Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 5 || e.button) return;
-      if (!s.built) return; const { placing: plan } = live.current;
+      if (!s.built) return; const { placing: plan } = live.current; if (live.current.spotting && s.folk?.click(e)) return;
       if (live.current.tool === 'measure') { const p = s.mapSpot(e); if (p) live.current.measure.click(p, ((camera.position.distanceTo(controls.target) * 2 * Math.tan((camera.fov * Math.PI) / 360)) / el.clientHeight / TABLE_WIDTH) * (map.width || 800) * 5); return; }
       if (live.current.ring && !live.current.ring.closed) { live.current.corner(e); return; }
       if (live.current.tool === 'roads') { if (live.current.road) live.current.roadPoint(e); return; }
       const ground = s.ground(e); if (plan) { if (ground) live.current.putDown(ground.point.x, ground.point.z); return; }
       if (live.current.tool === 'travel') { if (ground) s.travel(ground.point); return; }
+      if (s.folk?.click(e)) return;
       const gemHit = s.gemHit(e); if (gemHit) { live.current.pickCrystal(gemHit); return; }
-      const hit = s.hit(e); if (hit && (e.shiftKey || e.metaKey || e.ctrlKey) && live.current.startSeveral) { live.current.startSeveral(hit); return; } if (hit && hit === live.current.chosen && live.current.pickKid(s.lastKid)) return; live.current.choose(hit);
+      const form = s.formHit(e), hit = s.hit(e); if (form && (!hit || !s.lastHit || form.distance < s.lastHit.distanceTo(ray.ray.origin))) { live.current.pickForm(form.id); return; }
+      if (hit && (e.shiftKey || e.metaKey || e.ctrlKey) && live.current.startSeveral) { live.current.startSeveral(hit); return; } if (hit && hit === live.current.chosen && live.current.pickKid(s.lastKid)) return; live.current.choose(hit);
     };
     s.ground = (e) => { const r = renderer.domElement.getBoundingClientRect(); at.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(at, camera); const { caves } = s.built.near, flat = s.built.near.flat, wall = caves.shown && ray.intersectObject(caves.mesh, false)[0]; for (const m of s.walk?.under ? s.built.near.buildings.sea.beds() : s.built.near.meshes()) { const hit = ray.intersectObject(m, false).find((q) => !caves.any || !caves.open(q.point.x, q.point.z, q.point.y / flat)); if (wall && (!hit || wall.distance < hit.distance)) return wall; if (!hit) continue; if (hit.point.y < 0 && !s.walk?.under && s.built.near.buildings.sea && ray.ray.direction.y < 0) hit.point.copy(ray.ray.origin).addScaledVector(ray.ray.direction, -ray.ray.origin.y / ray.ray.direction.y); return hit; } return null; }; // (on the sea: its surface, not the coarse ground far below it)
     // the building under the pointer; where the pointer meets a level sheet at some height
     s.hit = (e) => { const ground = s.ground(e), hit = s.built.layers.places.visible && ray.intersectObjects(s.built.near.buildings.meshes(), false)[0]; s.lastHit = hit?.point; s.lastKid = hit?.object.userData.kid || null; const deep = ground && !s.walk?.under && s.built.layers.places.visible && s.built.near.buildings.sea?.bed(ground.point.x, ground.point.z), over = hit && s.built.near.buildings.sunkAt(hit.object.userData.building); if (deep && deep.k < 0.72 && !(hit && (over || hit.distance < ground.distance))) return deep.q.id; return hit && (!ground || over || hit.distance < ground.distance * 1.02) ? hit.object.userData.building : null; }; // (a town under the sea can be chosen by the clear water above it)
+    // the ground that landforms, fields and paddocks take up, where no trees grow
+    s.still = still; s.scenery = () => { if (!s.built) return; const { near } = s.built, sig = () => JSON.stringify(s.folk?.cover() || []); near.setScenery((grow) => [...(s.landforms?.group.visible ? s.landforms.cover(grow) : []), ...(s.folk?.cover() || [])]); const now = `${!!s.landforms?.group.visible}|${s.landforms?.all.size || 0}|${sig()}`; if (now !== s.coverSig || s.coverOf !== near) { s.coverSig = now; s.coverOf = near; near.clearAgain(); s.dirty = 4; } };
+    s.formHit = (e) => { if (!s.landforms) return null; const ground = s.ground(e), hit = s.landforms.hit(ray); return hit && (!ground || hit.distance < ground.distance * 1.02) ? hit : null; };
     s.gemHit = (e) => { if (!s.crystals || !s.built.layers.places.visible) return null; const ground = s.ground(e), hit = s.crystals.hit(ray); return hit && (!ground || hit.distance < ground.distance * 1.02) ? hit.id : null; };
     // several at once: a pin can be dragged like the building it stands for
     s.pinDown = (e, id) => { if (e.button || !s.built || s.drag) return; s.trip = null; s.drag = { id: e.pointerId, hit: id, x: e.clientX, y: e.clientY, begun: false }; try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ } };
@@ -231,10 +250,10 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       const x = eye.x + way.x * b, z = eye.z + way.z * b; return Math.abs(x) > TABLE_WIDTH / 2 || Math.abs(z) > s.built.depth / 2 ? null : { x, z };
     };
     s.mapSpot = (e) => { const c = s.aim(e); return c && s.built.fromTable(c.x, c.z); }; // the same, in the map's own units
-    const twice = () => { if (live.current.tool === 'measure') live.current.measure.keep(); else if (live.current.tool === 'roads' && live.current.road) live.current.finishRoad(); }; renderer.domElement.addEventListener('dblclick', twice);
+    const twice = () => { if (live.current.tool === 'measure') live.current.measure.keep(); else if (live.current.tool === 'roads' && live.current.road) live.current.finishRoad(); }; ears.add('dblclick', twice);
     // Shift smooths with any sculpting brush, Alt does the opposite
     const inView = (share) => camera.position.distanceTo(controls.target) * share * ((map.width || 800) / TABLE_WIDTH); // a share of what is in view, in map units: how finely a cliff follows the hand
-    const brushFor = (e) => { const b = live.current.brush; if (!b || b.tool === 'paint' || b.tool === 'trees') return b; if (b.tool === 'cave') return { ...b, size: b.bore || inView(0.05), fill: !!b.fill !== !!e?.altKey }; if (e?.shiftKey) return { ...b, tool: 'smooth', strength: Math.max(0.05, b.strength) }; if (b.tool === 'cliff') return { ...b, size: inView(0.04) }; return e?.altKey && OPPOSITE[b.tool] ? { ...b, tool: OPPOSITE[b.tool] } : b; };
+    const brushFor = (e) => { const b = live.current.brush; if (!b || b.tool === 'paint' || b.tool === 'trees') return b; if (b.tool === 'cave') return { ...b, size: b.bore || inView(0.05), fill: !!b.fill !== !!e?.altKey }; if (e?.shiftKey) return { ...b, tool: 'smooth', strength: Math.max(0.05, b.strength) }; if (b.tool === 'cliff') return { ...b, size: inView(0.04) }; if (b.tool === 'lake') return e?.altKey ? { ...b, pour: 'drain' } : b; return e?.altKey && OPPOSITE[b.tool] ? { ...b, tool: OPPOSITE[b.tool] } : b; };
     // digging caves has a way of its own (see caveBrush)
     const digger = createCaveBrush(s), pointed = (e) => { const r = renderer.domElement.getBoundingClientRect(); at.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(at, camera); return ray.ray; }, wideOf = (brush) => (brush.size / 2 / (map.width || 800)) * TABLE_WIDTH;
     const digAt = (e) => { const b = s.stroke?.brush || brushFor(e), p = digger.head || digger.meets(pointed(e)); hoop.visible = post.visible = false; ball.visible = !!p; if (!p) return; ball.scale.setScalar(wideOf(b)); ball.position.set(p.x, p.y, p.z); ball.material.color.set(b.fill ? '#7cc4ff' : '#ff9a7c'); };
@@ -246,12 +265,12 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     const post = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#fff4c2', transparent: true, opacity: 0.95, depthTest: false })); post.renderOrder = 10; post.visible = false; scene.add(post); // how tall the cliff will be
     const ringAt = (c) => {
       post.visible = false;
-      const brush = s.stroke?.brush || brushFor(s.aimAt); hoop.visible = !!(c && brush); ball.visible = false; const { near } = s.built, one = brush?.tool === 'trees' && brush.mode === 'one'; const next = c && one ? brush.next() : null; near.ghost(next && (near.heightHere(c.x, c.z) > 0.0005 || TREES[next.look[0]].wet) ? { ...next, x: c.x, z: c.z } : null); if (!hoop.visible) return; const R = one ? 0.075 * brush.scale * near.grow : brush.tool === 'cliff' ? camera.position.distanceTo(controls.target) * 0.008 : (brush.size / 2 / (map.width || 800)) * TABLE_WIDTH, thick = Math.min(R * 0.4, camera.position.distanceTo(eye.set(c.x, 0, c.z)) * 0.0022), q = hoop.geometry.attributes.position;
+      const brush = s.stroke?.brush || brushFor(s.aimAt); hoop.visible = !!(c && brush); ball.visible = false; const { near } = s.built, one = brush?.tool === 'trees' && brush.mode === 'one'; const next = c && one ? brush.next() : null; near.ghost(next && ((near.heightHere(c.x, c.z) > 0.0005 && !near.inLake(c.x, c.z)) || TREES[next.look[0]].wet) ? { ...next, x: c.x, z: c.z } : null); if (!hoop.visible) return; const R = one ? 0.075 * brush.scale * near.grow : brush.tool === 'cliff' ? camera.position.distanceTo(controls.target) * 0.008 : (brush.size / 2 / (map.width || 800)) * TABLE_WIDTH, thick = Math.min(R * 0.4, camera.position.distanceTo(eye.set(c.x, 0, c.z)) * 0.0022), q = hoop.geometry.attributes.position;
       if (brush.tool === 'cliff') { const tall = (brush.drop ?? USUAL_CLIFF) * 4.6 * near.flat, w = thick * 1.4; post.visible = true; post.scale.set(w, tall, w); post.position.set(c.x, near.heightHere(c.x, c.z) * near.flat + tall / 2, c.z); }
       else if (!one && brush.tool !== 'paint' && brush.tool !== 'trees') { ball.visible = true; ball.scale.setScalar(R); ball.position.set(c.x, near.heightHere(c.x, c.z) * near.flat, c.z); ball.material.color.set(brush.tool === 'smooth' ? '#7cc4ff' : brush.tool === 'lower' || brush.tool === 'remove' ? '#ff9a7c' : '#fff4c2'); }
       for (let i = 0; i <= RING; i++) { const a = (i / RING) * Math.PI * 2, x = c.x + Math.cos(a) * R, z = c.z + Math.sin(a) * R, y = near.heightHere(x, z) * near.flat + thick; q.setXYZ(i * 2, x + Math.cos(a) * thick, y, z + Math.sin(a) * thick); q.setXYZ(i * 2 + 1, x - Math.cos(a) * thick, y, z - Math.sin(a) * thick); } q.needsUpdate = true;
     };
-    const drawn = (done, lift) => { if (!done?.area) return; s.built.touch(done.area, { shape: done.shape, trees: done.trees, caved: done.caved, live: !lift }); wake(); };
+    const drawn = (done, lift) => { if (!done?.area) return; s.built.touch(done.area, { shape: done.shape, trees: done.trees, caved: done.caved, fine: done.fine, live: !lift }); wake(); };
     // One step of a stroke, to where the pointer was at `e`.
     const step = (e, now) => {
       if (s.stroke.brush.tool === 'cave') return s.dig(e, now); const k = s.stroke, c = s.aim(e); if (!c) { k.x = null; return null; }
@@ -269,24 +288,24 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       if (caving) digAt(s.aimAt); else ringAt(s.aim(s.aimAt)); drawn({ area, shape, trees, caved }, false);
     };
     s.endStroke = (undo) => { const k = s.stroke; s.stroke = null; digger.end(); if (!k?.begun) return; s.built.near.hold(false); const done = undo ? s.editor.cancel() : s.editor.end(); drawn(done, true); live.current.strokeDone(done, !undo, k.own); };
-    s.visit = (id) => { const { buildings, closest, from: far } = s.built.near, b = buildings.all.get(id); if (!b) { const c = s.crystals?.all.get(id); if (c) { const t = new THREE.Vector3(c.x, s.built.near.heightHere(c.x, c.z) * s.built.near.flatAt(closest), c.z), o = camera.position.clone().sub(controls.target).setY(0).normalize(), far2 = Math.max(closest, 22 * s.built.near.metre); s.go(t.clone().addScaledVector(o.lengthSq() ? o : o.set(0, 0, 1), far2 * 0.88).add(new THREE.Vector3(0, far2 * 0.48, 0)), t); } return; } const d = buildings.standOff(id, closest, far), back = camera.position.clone().sub(controls.target).setY(0).normalize(); if (!back.lengthSq()) back.set(0, 0, 1); const t = new THREE.Vector3(b.x, b.y * s.built.near.flatAt(d), b.z); s.go(t.clone().addScaledVector(back, d * 0.88).add(new THREE.Vector3(0, d * 0.48, 0)), t); };
+    s.visit = (id) => { const { buildings, closest, from: far } = s.built.near, b = buildings.all.get(id); if (!b) { const form = s.landforms?.all.get(id); if (form) { const { across } = form.shape, far2 = Math.max(closest, across * form.size * Math.max(1, form.high) * 4.2 * s.built.near.metre), t = new THREE.Vector3(form.x, s.built.near.heightHere(form.x, form.z) * s.built.near.flatAt(far2), form.z), o = form.shape.face ? new THREE.Vector3(Math.sin(form.yaw), 0, Math.cos(form.yaw)) : camera.position.clone().sub(controls.target).setY(0).normalize(); s.go(t.clone().addScaledVector(o.lengthSq() ? o : o.set(0, 0, 1), far2 * 0.88).add(new THREE.Vector3(0, far2 * 0.48, 0)), t); return; } const c = s.crystals?.all.get(id); if (c) { const t = new THREE.Vector3(c.x, s.built.near.heightHere(c.x, c.z) * s.built.near.flatAt(closest), c.z), o = camera.position.clone().sub(controls.target).setY(0).normalize(), far2 = Math.max(closest, 22 * s.built.near.metre); s.go(t.clone().addScaledVector(o.lengthSq() ? o : o.set(0, 0, 1), far2 * 0.88).add(new THREE.Vector3(0, far2 * 0.48, 0)), t); } return; } const d = buildings.standOff(id, closest, far), back = camera.position.clone().sub(controls.target).setY(0).normalize(); if (!back.lengthSq()) back.set(0, 0, 1); const t = new THREE.Vector3(b.x, b.y * s.built.near.flatAt(d), b.z); s.go(t.clone().addScaledVector(back, d * 0.88).add(new THREE.Vector3(0, d * 0.48, 0)), t); };
     const leave = () => { live.current.measure.point(null); if (!s.stroke) { s.aimAt = null; hoop.visible = ball.visible = post.visible = false; s.built?.near.ghost(null); wake(); } };
     let ghostAt = null; const hover = (e) => { if (s.walk) { s.walk.move(e); return; } if (s.drag) { dragging(e); return; } if (live.current.brush && (e.isPrimary || !s.stroke)) { if (s.stroke && Math.hypot(e.clientX - s.aimAt.clientX, e.clientY - s.aimAt.clientY) > 0.5) s.stroke.trail.push(e); s.aimAt = e; s.aimed = true; wake(); } if (live.current.tool === 'measure' && s.built && !e.buttons && e.pointerType !== 'touch') live.current.measure.point(s.mapSpot(e)); if (((live.current.ring && !live.current.ring.closed) || (live.current.tool === 'roads' && live.current.road)) && s.built && !e.buttons && e.pointerType !== 'touch') setRingAt(s.mapSpot(e)); if (live.current.placing && e.pointerType !== 'touch') { ghostAt = e; wake(); } };
-    renderer.domElement.addEventListener('pointermove', hover);
+    ears.add('pointermove', hover);
     // down to a spot, seeing about so many metres
     s.down = (x, z, wide) => { const { near } = s.built, back = camera.position.clone().sub(controls.target).setY(0).normalize(), far = Math.max(near.closest * 1.5, wide * near.metre), t = new THREE.Vector3(x, near.heightHere(x, z) * near.flatAt(far), z); if (!back.lengthSq()) back.set(0, 0, 1); s.go(t.clone().addScaledVector(back, far * 0.66).add(new THREE.Vector3(0, far * 0.75, 0)), t); };
     s.high = () => !s.trip && camera.position.distanceTo(controls.target) > 2600 * s.built.near.metre;
     s.onScreen = (x, y) => { const p = s.built.onMap(x, y), r = renderer.domElement.getBoundingClientRect(); p.y = s.built.near.heightHere(p.x, p.z) * s.built.near.flat; p.project(camera); return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height]; };
     s.travel = (pt) => { const back = camera.position.clone().sub(controls.target).setY(0).normalize(), far = Math.max(controls.minDistance * 2, Math.min(3.4, camera.position.distanceTo(controls.target) * 0.3)), y = Math.max(0, pt.y), pos = pt.clone().addScaledVector(back, far); pos.y = y + far * 0.45; s.go(pos, new THREE.Vector3(pt.x, y, pt.z)); };
-    renderer.domElement.addEventListener('pointerdown', down); for (const k of ['pointerup', 'pointercancel']) renderer.domElement.addEventListener(k, up); renderer.domElement.addEventListener('pointerleave', leave);
+    ears.add('pointerdown', down); for (const k of ['pointerup', 'pointercancel']) ears.add(k, up); ears.add('pointerleave', leave);
     const KEYS = { w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
     // A building being moved or put down turns with the wheel (a pinch, or Ctrl or ⌘ with the wheel, still zooms)
-    const turning = wheelTurn(), wheel = (e) => {
-      if (s.walk) { s.walk.wheel(e); return; } if (isZoom(e) || !s.built) return; const d = s.drag, held = d?.begun && d.was; if (!held && !(live.current.placing && !live.current.placing.map.crystal && !(live.current.placing.house && s.high()))) return;
+    const turning = wheelTurn(), onChosen = wheelOn(), wheel = (e) => {
+      if (s.walk) { s.walk.wheel(e); return; } if (isZoom(e) || !s.built) return; const d = s.drag, held = d?.begun && d.was; if (!held && !(live.current.placing && !live.current.placing.map.crystal && !(live.current.placing.house && s.high()))) { if (d || live.current.placing || !live.current.canSpin() || !onChosen(e, () => live.current.isChosen(s.hit(e), s.lastKid))) return; e.preventDefault(); e.stopImmediatePropagation(); const by = turning(e); if (by) live.current.spinChosen(by); return; } // (the chosen one, with the pointer on it)
       e.preventDefault(); e.stopImmediatePropagation(); const by = turning(e); if (!by) return; if (!held) { live.current.spin(by); return; }
       const all = s.built.near.buildings, l = [...d.was.values()], mid = (k) => (Math.min(...l.map((q) => q[k])) + Math.max(...l.map((q) => q[k]))) / 2, cx = mid(0), cz = mid(1), a = (by * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a); d.looks ||= new Map([...d.was.keys()].map((id) => [id, all.all.get(id).look])); d.spun = (d.spun || 0) + by;
       d.was.forEach((q, id) => { const x = q[0] - cx, z = q[1] - cz; d.was.set(id, [cx + x * c - z * n, cz + x * n + z * c]); const b = all.all.get(id); all.set(id, { look: { ...b.look, turn: turnBy(b.look.turn, by) } }); }); moveTo(...(d.by || [0, 0]));
-    }; renderer.domElement.addEventListener('wheel', wheel, { passive: false, capture: true });
+    }; ears.add('wheel', wheel, { passive: false, capture: true });
     const kd = (e) => { s.fast = e.shiftKey; if (s.walk) { if (!typing(e) && s.walk.key(e)) e.preventDefault(); return; } const k = e.key.toLowerCase(); if (typing(e) || !(KEYS[k] || k === 'q' || k === 'e') || (k.startsWith('arrow') && live.current.several && live.current.group.length)) return; e.preventDefault(); s.held.add(k); s.trip = null; }, ku = (e) => { s.fast = e.shiftKey; s.walk?.keyup(e); s.held.delete(e.key.toLowerCase()); }, blur = () => { s.walk?.letGo(); s.held.clear(); };
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); window.addEventListener('blur', blur);
 
@@ -312,28 +331,34 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
         const within = near.caves.any && o.y < floor() && near.caves.inside(o.x, o.y / near.flat, o.z); near.caves.lamp.value = within ? d : 0; if (within) { const low = near.caves.stand(o.x, o.z, o.y / near.flat, (d * 0.3) / near.flat, 0)?.[0]; if (low !== undefined && o.y < low * near.flat + d * 0.03) { o.y = low * near.flat + d * 0.04; camera.lookAt(t); wake(); } }
         if (!floatHeight && !within && o.y < floor()) { for (let i = 0; i < 6 && o.y < floor(); i++) { o.y = floor() + d * 0.02; o.sub(t).setLength(d).add(t); } if (o.y < floor()) o.y = floor(); camera.lookAt(t); wake(); } // up the hillside, no further away
         d = camera.position.distanceTo(t); const n = Math.min(0.1, d * 0.03); if (Math.abs(n - camera.near) > camera.near * 0.05) { camera.near = n; camera.updateProjectionMatrix(); }
-        const more = near.look(t.x, t.z, d); if (more) wake(); shade(d, t, more && now - (s.shadeAt || 0) > 250 && (s.shadeAt = now)); if (s.wasBusy && !more) shade(d, t, true); s.wasBusy = more;
+        const more = near.look(t.x, t.z, d); if (more) wake(); shade(d, t, more && now - (s.shadeAt || 0) > 250 && (s.shadeAt = now)); if (s.wasBusy && !more) shade(d, t, true); if (s.landforms && s.landforms.place((s.wasBusy && !more) || (more && now - (s.seatedAt || 0) > 600 && (s.seatedAt = now)) ? 'ground' : false)) { renderer.shadowMap.needsUpdate = true; wake(); } s.wasBusy = more;
       }
       if (ghostAt && s.built && live.current.placing) { const hit = s.ground(ghostAt); if (hit) { const { x, z } = hit.point, id = (!live.current.placing.kid && live.current.placing.pin?.id) || 'ghost'; s.built.near.buildings.set(id, { x, z }); s.ghostSpot = { x, z }; s.spots.set(`p${id}`, new THREE.Vector3(x, s.built.near.heightHere(x, z), z)); } } ghostAt = null;
       if (s.built && s.editor && live.current.brush && (s.stroke || s.aimed || s.dirty > 0)) { s.aimed = false; if (s.stroke) wake(); s.brushWork(now); } else if (!live.current.brush && hoop.visible) ringAt(null);
       paint(now);
     };
     const paint = (now) => {
+      if (s.landforms?.group.visible && !still()) { const on = s.landforms.lively(camera.position, renderer.domElement.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))); if (on.size) { s.dirty = Math.max(1, s.dirty); s.landforms.stir(now / 1000, on); } } // smoke, steam and spray
+      if (s.folk?.frame(now)) s.dirty = Math.max(1, s.dirty);
       if (s.crystals?.all.size && s.built) { const m = s.built.near.metre, p = s.walk ? s.walk.me : controls.target, far = s.walk ? 40 * m : camera.position.distanceTo(p); if (far < 400 * m && !still() && s.crystals.nearest(p.x, p.z).far < 250) s.dirty = Math.max(1, s.dirty); if (s.dirty > 0) { s.crystals.place(far); if (!still()) s.crystals.turn(now / 1000); } }
       { const deep = s.built?.near.buildings.sea; if (deep?.all.size) { const m = s.built.near.metre, p = s.walk ? s.walk.me : controls.target, far = s.walk ? 0 : camera.position.distanceTo(p); if (!still() && far < 2600 * m && deep.live(p.x, p.z, far * 1.2 + 200 * m)) s.dirty = Math.max(1, s.dirty); if (s.dirty > 0) deep.run(now / 1000, still(), renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360)), p.x, p.z); } }
+      if (s.built) { // the waves; they stand still seen from high above, where they are too small to follow
+        const { waters, metre, wavy } = s.built.near, far = (s.walk ? 0 : camera.position.distanceTo(controls.target)) / metre; if (!still() && wavy && far < 3000 && now - (s.waveAt || 0) > 30) { s.waveAt = now; s.dirty = Math.max(1, s.dirty); }
+        if (s.dirty > 0) { if (!still()) waters.waveTime.value = (now / 1000) % 7200; waters.waveLow.value.copy(sky.hues.low); waters.waveTop.value.copy(sky.hues.top); }
+      }
       if (s.dirty <= 0) return; s.dirty--;
       sky.show(camera, camera.position.distanceTo(controls.target), s.built?.near.metre || 1, !s.walk && !!s.built); renderer.render(scene, camera);
       const w = el.clientWidth, h = el.clientHeight, dist = camera.position.distanceTo(controls.target);
       const { near } = s.built || {}, pixel = h / (2 * Math.tan((camera.fov * Math.PI) / 360)), taken = [], at2 = new Map(), { chosen: picked } = live.current;
       const show = (pt, id) => {
-        const tag = tags.current.get(id); if (!tag) return; const pin = id[0] === 'p', key = id.slice(1), b = pin && near?.buildings.all.get(key), gem = pin && !b && s.crystals?.all.get(key); let big = 0;
-        if (b) { const roof = near.buildings.top(key); v.set(roof.x, roof.y, roof.z); big = Math.max(b.model.height, b.model.extent * 0.7) * b.s; } else if (gem) { v.set(gem.x, near.heightHere(gem.x, gem.z) * near.flat + 3.3 * near.metre, gem.z); big = 3 * near.metre; } else { v.copy(pt); v.y = v.y * (near?.flat ?? 1) + (pin ? 0.004 : 0.12) * (near?.grow ?? 1); }
+        const tag = tags.current.get(id); if (!tag) return; const pin = id[0] === 'p', key = id.slice(1), b = pin && near?.buildings.all.get(key), gem = pin && !b && s.crystals?.all.get(key), form = pin && !b && !gem && s.landforms?.group.visible && s.landforms.top(key); let big = 0;
+        if (b) { const roof = near.buildings.top(key); v.set(roof.x, roof.y, roof.z); big = Math.max(b.model.height, b.model.extent * 0.7) * b.s; } else if (gem) { v.set(gem.x, near.heightHere(gem.x, gem.z) * near.flat + 3.3 * near.metre, gem.z); big = 3 * near.metre; } else if (form) { v.set(form.x, form.y, form.z); big = form.big; } else { v.copy(pt); v.y = v.y * (near?.flat ?? 1) + (pin ? 0.004 : 0.12) * (near?.grow ?? 1); }
         const away = v.distanceTo(camera.position), lost = s.walk && (!pin || Math.hypot(v.x - camera.position.x, v.z - camera.position.z) > 1200 * near.metre);
         v.project(camera); let off = lost || v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1; const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
         if (pin && !off) at2.set(key, [x, y]); if (!off && b?.owner) { const o = at2.get(b.owner.id); if (!s.walk && o && Math.hypot(o[0] - x, o[1] - y) < 42) off = true; } // a kingdom's own places, once there is room for them
         const vis = off ? 'hidden' : 'visible'; if (tag.style.visibility !== vis) tag.style.visibility = vis; if (off) return; tag.style.transform = `translate(${x}px, ${y}px)`; if (!pin) return;
         // once a place is large enough to see, its pin gives way; a name that would lie over another waits until you point at it
-        const close = (big * pixel) / away > (gem ? 44 : 62) ? '1' : '0'; if (tag.dataset.close !== close) { tag.dataset.close = close; tag.box = null; } const box = tag.box ||= { w: tag.querySelector('[data-name]').offsetWidth, h: tag.firstChild.offsetHeight }, r = [x - box.w / 2 - 3, y - box.h, x + box.w / 2 + 3, y - box.h + 17], pinR = [x - 12, y - box.h + 17, x + 12, y];
+        const close = (big * pixel) / away > (form ? 9 : gem ? 44 : 62) ? '1' : '0'; if (tag.dataset.close !== close) { tag.dataset.close = close; tag.box = null; } const box = tag.box ||= { w: tag.querySelector('[data-name]').offsetWidth, h: tag.firstChild.offsetHeight }, r = [x - box.w / 2 - 3, y - box.h, x + box.w / 2 + 3, y - box.h + 17], pinR = [x - 12, y - box.h + 17, x + 12, y];
         const quiet = key !== picked && taken.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]) ? '1' : '0'; if (tag.dataset.quiet !== quiet) tag.dataset.quiet = quiet; if (quiet === '0') taken.push(r); if (close === '0') taken.push(pinR);
       };
       const mine = picked && s.spots.get(`p${picked}`); if (mine) show(mine, `p${picked}`); s.spots.forEach((pt, id) => { if (id !== `p${picked}`) show(pt, id); });
@@ -347,8 +372,8 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     raf = requestAnimationFrame(frame);
     if (import.meta.env.DEV) s.frame = frame;
     return () => {
-      cancelAnimationFrame(raf); s.walk?.stop(); renderer.domElement.removeEventListener('wheel', wheel, { capture: true }); if (s.built && !s.walk) store(`gol-map3d-view:${map.id}`, { p: camera.position.toArray(), t: controls.target.toArray() });
-      sky.dispose(); hoop.geometry.dispose(); hoop.material.dispose(); ball.geometry.dispose(); ball.material.dispose(); post.geometry.dispose(); post.material.dispose(); renderer.domElement.removeEventListener('pointermove', hover); ro.disconnect(); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur);
+      cancelAnimationFrame(raf); s.walk?.stop(); deaf.abort(); if (s.built && !s.walk) store(`gol-map3d-view:${map.id}`, { p: camera.position.toArray(), t: controls.target.toArray() });
+      sky.dispose(); hoop.geometry.dispose(); hoop.material.dispose(); ball.geometry.dispose(); ball.material.dispose(); post.geometry.dispose(); post.material.dispose(); ro.disconnect(); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur);
       controls.dispose(); s.built?.dispose(); sun.shadow.map?.dispose(); renderer.dispose(); renderer.domElement.remove(); renderer.forceContextLoss(); core.current = null;
     };
   }, [map.id]);
@@ -361,7 +386,8 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const hold = (m, p = null) => holdings(m, p, { pins: worldPins, maps, here: pins, territories });
   const standSig = useMemo(() => pins.filter((p) => !isHousePin(p)).map((p) => { const m = planOf(p); return [p.id, p.x, p.y, p.linked_map_id, m && [placeKind(m), (m.canvas_data || '').length, m.building_type, m.updated_date, parseLook(p.building_look).size, ...(placeKind(m) === 'floorplan' ? [] : [insideSig(hold(m, p))])]]; }), [pins, byId, worldPins, territories]);
   const holds = pins.some((p) => { const m = planOf(p); return m && placeKind(m) !== 'floorplan'; }); useEffect(() => { if (holds) onBuildOpen?.(); }, [holds, onBuildOpen]); // what stands inside them
-  const landSig = `${map.id}|${landVersion}|${eraPaint?.key || ''}|${reload}`, sig = JSON.stringify([landSig, riverEras?.eraId, standSig, roads.map((r) => [r.id, r.points, r.width]), trades.map((r) => [r.points, r.color, r.nth]), territories.map((t) => [t.id, t.points, t.color]), lines3.lineWidth, lines3.lineOpacity, height, floatHeight, kmPerUnit, beach]);
+  const landSig = `${map.id}|${landVersion}|${eraPaint?.key || ''}|${reload}`, sig = JSON.stringify([landSig, riverEras?.eraId, standSig, roads.map((r) => [r.id, r.points, r.width]), trades.map((r) => [r.points, r.color, r.nth]), territories.map((t) => [t.id, t.points, t.color]), lines3.lineWidth, lines3.lineOpacity, height, floatHeight, kmPerUnit, beach, fineness]);
+  useEffect(() => { const s = core.current; if (!s) return; s.renderer.setPixelRatio(sharpness()); s.wake(); }, [fineness]);
   useEffect(() => {
     let on = true; const alive = () => on && !!core.current;
     setReady(false);
@@ -409,6 +435,16 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     if (!crystals.length) return undefined; const made = s.crystals = createCrystals({ near: s.built.near, layer: s.built.layers.places, list: crystals.map((p) => ({ id: p.id, color: crystalColour(p), at: s.built.onMap(p.x, p.y), on: planOf(p) ? p.id : null })) }); s.dirty = 4;
     return () => { made.dispose(); if (s.crystals === made) s.crystals = null; s.dirty = 4; };
   }, [ready, gemSig]);
+  // ── landforms ── volcanoes, arches, geysers and the rest, as they are in this era
+  const forms = useMemo(() => pins.filter((p) => landformById(p.landform) && !isCrystal(p) && !isHousePin(p) && !p.linked_map_id), [pins]), formSig = JSON.stringify(forms.map((p) => [p.id, p.landform, p._state, p.x, p.y, p.size]));
+  useEffect(() => {
+    const s = core.current; if (!ready || !s?.built || !forms.length) return undefined; const { land } = s.editor;
+    const made = s.landforms = createLandforms({ near: s.built.near, group: s.built.group, list: forms.map((p) => ({ id: p.id, type: p.landform, state: p._state, size: Math.max(0.4, Math.min(6, p.size || 1)), at: s.built.onMap(p.x, p.y), soil: (land.sand(...land.cell(p.x, p.y))?.[3] > 0.4 ? [205, 189, 143] : land.ground(...land.cell(p.x, p.y)).rgb).map((v) => v * 0.94) })) });
+    s.scenery(); s.renderer.shadowMap.needsUpdate = true; s.dirty = 4;
+    return () => { made.dispose(); if (s.landforms === made) s.landforms = null; s.scenery?.(); s.dirty = 4; };
+  }, [ready, formSig]);
+  useEffect(() => { const s = core.current; if (!s?.landforms) return; s.landforms.group.visible = shown.landforms; s.scenery(); s.renderer.shadowMap.needsUpdate = true; s.dirty = 4; }, [ready, formSig, shown.landforms]);
+  live.current.pickForm = (id) => { const p = pins.find((q) => q.id === id); if (p) pickPin(p); };
   const nameOfPin = (p) => p?.label || byId.get(p?.linked_map_id)?.name || 'Crystal', portalPin = portal && pins.find((p) => p.id === portal);
   useEffect(() => { if (portal) onBuildOpen?.(); }, [portal, onBuildOpen]); // the crystals of other maps
   const beyond = useMemo(() => worldPins.filter((p) => isCrystal(p) && p.map_id !== map.id && onTeleport).map((p) => ({ p, m: byId.get(p.map_id) })).filter(({ m }) => m && !placeKind(m)), [worldPins, byId, map.id, onTeleport]);
@@ -426,6 +462,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     if (plan2 && onPinsChange && (several || e.shiftKey || e.metaKey || e.ctrlKey)) { if (!several) startSeveral(p.id); else if (!e.detail) toggle(p.id); /* (with the pointer: see pinDown) */ return; }
     if (plan2) { setPortal(null); choose(p.id); if (tool !== 'select') s.visit(p.id); return; }
     if (isCrystal(p)) { choose(null); setPortal(p.id); if (tool !== 'select') s.visit(p.id); return; }
+    if (s.landforms?.all.has(p.id)) { choose(null); setPortal(null); if (tool !== 'select') s.visit(p.id); if (tool !== 'travel') onPin?.(p); return; }
     if (tool !== 'select' && !p.portal_to) s.travel(s.built.onMap(p.x, p.y)); if (tool !== 'travel') onPin?.(p);
   };
   live.current.pickCrystal = (id) => { const p = pins.find((q) => q.id === id); if (!p) return; if (planOf(p)) choose(null); setPortal(id); };
@@ -447,6 +484,10 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     const tell = () => setNear(walk.list()); tell(); const t = setInterval(tell, 1500); s.renderer.domElement.style.cursor = 'grab'; s.dirty = 4;
     return () => { clearInterval(t); clearInterval(clear); s.walk = null; setPortal(null); const { x, z, yaw } = walk.me; if (live.current.tool === 'walk') s.walkedTo = { ...walk.me }; if (!s.renderer.domElement.isConnected || !s.built) { walk.stop(); return; } const y = s.built.near.heightHere(x, z) * s.built.near.flat, d = Math.max(s.built.near.closest * 1.5, 90 * s.built.near.metre); walk.stop(); controls.enabled = true; controls.target.set(x, y, z); camera.position.set(x + Math.sin(yaw) * d * 0.85, y + d * 0.5, z + Math.cos(yaw) * d * 0.85); controls.update(); s.renderer.domElement.style.cursor = ''; s.dirty = 4; };
   }, [ready, tool]);
+  // who you walk about as (the same as in the rooms)
+  const as = useWalkAs(), asNow = useRef(as); asNow.current = as; useEyesKey(as, tool === 'walk' && ready); const whose = useMemo(() => ({ world: world?.id, universe: world?.universe_id }), [world?.id, world?.universe_id]);
+  useEffect(() => { const walk = core.current?.walk; if (!walk) return undefined; walk.walkAs(as.a ? (parent) => createWalker({ parent, a: asNow.current.a, assets: asNow.current.assets, blob: true, onReady: () => core.current?.wake(), onFail: (why) => toast({ title: asNow.current.name, description: why }) }) : null); return () => walk.walkAs(null); }, [ready, tool, as.look, !!as.a]);
+  useEffect(() => { core.current?.walk?.follow(as.behind); }, [ready, tool, as.behind]);
 
   // ── shaping and painting ──
   const placeTags = () => { const s = core.current; if (!s?.built) return; const { named: n, labels: ls } = live.current; s.spots = new Map([...[...n].sort((p, q) => (RANK[live.current.kindOf(p)] ?? 5) - (RANK[live.current.kindOf(q)] ?? 5)).map((p) => [`p${p.id}`, s.built.onMap(p.x, p.y)]), ...live.current.kidPins.map((k) => [`p${k.id}`, new THREE.Vector3()]), ...ls.map((l) => [`l${l.id}`, s.built.onMap(l.x, l.y)]), ]); placeRulers(); };
@@ -454,10 +495,21 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   useEffect(placeRulers, [ready, rulerSig]);
   const edgeTold = useRef(false);
   const strokeDone = (done, kept = true, own = false) => {
-    const s = core.current; if (!s?.editor) return; if (done?.shape) placeTags(); if (tool === 'trees') toldTrees(s, done); s.renderer.shadowMap.needsUpdate = true; setSteps({ undo: s.editor.canUndo, redo: s.editor.canRedo }); if (!done && !own) return; if (done) s.late?.push(done); if (s.editor.said === 'caves') { s.editor.said = null; toast({ title: 'No room for more caves', description: 'This map holds as many hollows as it can. Fill in some of them, or dig wider ones.' }); }
+    const s = core.current; if (!s?.editor) return; if (done?.shape) { placeTags(); s.landforms?.place(true); } if (tool === 'trees') toldTrees(s, done); s.renderer.shadowMap.needsUpdate = true; setSteps({ undo: s.editor.canUndo, redo: s.editor.canRedo }); if (!done && !own) return; if (done) s.late?.push(done); if (s.editor.said === 'caves') { s.editor.said = null; toast({ title: 'No room for more caves', description: 'This map holds as many hollows as it can. Fill in some of them, or dig wider ones.' }); }
+    if (tool === 'sculpt') {
+      if (s.editor.said === 'finer') tellLand('finer', 'No room for more fine detail', 'This map holds as much small shaping as it can. Even some of it out with a large Smooth or Level brush, or use a larger brush here.');
+      else if (s.editor.said === 'high' && done) tellLand('high', 'Too high above the sea for water', 'A small brush digs a dry hollow here. Use the Lake brush for water high up.');
+      else if (s.editor.said === 'dry') tellLand('dry', 'Nothing here would hold water', 'Click lower down in a hollow or valley, use a larger brush to look for a larger one, or dig a lake with Dig.');
+      else if (s.editor.said === 'nolake') tellLand('nolake', 'There is no lake here', 'Click on the water of a lake that lies above the sea.');
+      else if (s.editor.said === 'steep') tellLand('steep', 'The lake ends where the land falls away', 'Water would run out there. Start again further down for another, lower lake.');
+      else if (s.editor.said === 'lakes') tellLand('lakes', 'No room for more lakes', `A map can have ${MOST_LAKES} lakes above the sea. Drain some you don’t need.`);
+      if (s.editor.land.trees.fine.failed) tellLand('lost', 'Some fine detail could not be loaded', 'What you shaped with small brushes is safe, but doesn’t show and can’t be added to right now. Please reload the page.');
+      s.editor.said = null;
+    }
     if (done?.edged && !edgeTold.current) { edgeTold.current = true; toast({ title: 'Land stays clear of the edge', description: 'The 3D map keeps some sea around the land. To make the map itself bigger, draw past its edge with Edit in 2D.' }); }
     saver.changed(s.editor, eraPaint, { snapshot: own });
   };
+  const landTold = useRef({}), tellLand = (key, title, description) => { if (Date.now() - (landTold.current[key] || 0) < 20000) return; landTold.current[key] = Date.now(); toast({ title, description }); };
   const treesTold = useRef({}), [treesAt, setTreesAt] = useState(0); // treesAt: counts changes to the trees, for the panel
   const toldTrees = (s, done) => {
     rollDice(); if (done) setTreesAt((n) => n + 1); const { said } = s.editor, once = (k, title, description) => { if (Date.now() - (treesTold.current[k] || 0) < 20000) return; treesTold.current[k] = Date.now(); toast({ title, description }); };
@@ -468,8 +520,8 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const ownEra = () => { // the first time earlier eras' paint is erased
     if (!core.current.editor.flatten()) return false; toast({ title: 'This era now has its own painting', description: 'You can erase paint from earlier eras here. Later changes to earlier eras (or the Base map) won’t show in this era or after it.' }); return true;
   };
-  const back = (way) => { const s = core.current; if (!s?.built || !s.editor) return; const done = s.editor[way](); if (!done) return; s.built.touch(done.area, { shape: done.shape, trees: done.trees, caved: done.caved }); s.wake(); strokeDone(done); };
-  const inMiddle = () => { const s = core.current; if (!s?.built || !s.editor || !brush) return; const own = eraPaint && brush.mode === 'erase' && ownEra(), t = s.controls.target, [x, y] = s.built.fromTable(t.x, t.z); s.editor.press = 1; if (brush.tool === 'cave') { const r = s.renderer.domElement.getBoundingClientRect(), e = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; s.stroke = { brush: s.brushFor(null), trail: [] }; for (let i = 0; i < (brush.fill ? 1 : 24); i++) s.dig(e, 1000 + i * 100); s.endStroke(false); return; } if (brush.tool === 'cliff') { const w = s.camera.position.distanceTo(t) * 0.25, e = s.camera.matrixWorld.elements, l = Math.hypot(e[0], e[2]) || 1, spot = (k) => s.built.fromTable(t.x + (e[0] / l) * w * k, t.z + (e[2] / l) * w * k); s.editor.begin(s.brushFor(null), ...spot(-1)); for (let i = -9; i <= 10; i++) s.editor.move(...spot(i / 10)); } else { s.editor.begin(brush, x, y); for (let i = 0; i < 4; i++) s.editor.hold(); } const done = s.editor.end(); if (done) s.built.touch(done.area, { shape: done.shape, trees: done.trees }); s.wake(); strokeDone(done, true, own); };
+  const back = (way) => { const s = core.current; if (!s?.built || !s.editor) return; const done = s.editor[way](); if (!done) return; s.built.touch(done.area, { shape: done.shape, trees: done.trees, caved: done.caved, fine: done.fine }); s.wake(); strokeDone(done); };
+  const inMiddle = () => { const s = core.current; if (!s?.built || !s.editor || !brush) return; const own = eraPaint && brush.mode === 'erase' && ownEra(), t = s.controls.target, [x, y] = s.built.fromTable(t.x, t.z); s.editor.press = 1; if (brush.tool === 'cave') { const r = s.renderer.domElement.getBoundingClientRect(), e = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; s.stroke = { brush: s.brushFor(null), trail: [] }; for (let i = 0; i < (brush.fill ? 1 : 24); i++) s.dig(e, 1000 + i * 100); s.endStroke(false); return; } if (brush.tool === 'cliff') { const w = s.camera.position.distanceTo(t) * 0.25, e = s.camera.matrixWorld.elements, l = Math.hypot(e[0], e[2]) || 1, spot = (k) => s.built.fromTable(t.x + (e[0] / l) * w * k, t.z + (e[2] / l) * w * k); s.editor.begin(s.brushFor(null), ...spot(-1)); for (let i = -9; i <= 10; i++) s.editor.move(...spot(i / 10)); } else { s.editor.begin(brush, x, y); for (let i = 0; i < 4; i++) s.editor.hold(); } const done = s.editor.end(); if (done) s.built.touch(done.area, { shape: done.shape, trees: done.trees, fine: done.fine }); s.wake(); strokeDone(done, true, own); };
   Object.assign(live.current, { strokeDone, ownEra, biomes: biomeSet?.biomes || BUILTIN_BIOMES });
   useEffect(() => { const e = core.current?.editor; if (e) { e.land.biomes = biomeLookup; e.biomes = biomeSet?.biomes || BUILTIN_BIOMES; } }, [ready, biomeLookup, biomeSet?.biomes]);
   const grows = biomeLookup?.plantsKey, grown = useRef(grows); // a biome was told to grow something else: plant it anew
@@ -499,6 +551,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const spin = (by) => { if (!placing) return; const was = parseLook(spun.current || placing.look || placing.pin?.building_look), n = { ...was, turn: turnBy(was.turn, by) }; for (const k of Object.keys(n)) if (!n[k]) delete n[k]; spun.current = n; buildings()?.set((!placing.kid && placing.pin?.id) || 'ghost', { look: n }); redrawn(); };
   const putDown = async (x, z) => {
     const s = core.current, at = s?.built?.fromTable(x, z); if (!at || !placing) return; const turned = spun.current, look = turned || placing.look, { map: m, pin: moved } = placing; if (placing.house && s.high()) { s.down(x, z, 260); return; } const p = { x: Math.max(0, Math.min(map.width || 800, at[0])), y: Math.max(0, Math.min(map.height || 600, at[1])) };
+    if (placeKind(m) !== 'floorplan' && !isCrystal(moved) && s.built.near.inLake(x, z)) { toast({ title: 'That is a lake', description: `${moved?.label || m.name} needs dry land to stand on.` }); return; }
     if (placeKind(m) !== 'floorplan' && s.built.near.heightHere(x, z) < 0.0005 && (placeKind(m) === 'kingdom' || floatHeight || !s.built.near.buildings.sunkAt(moved?.id || 'ghost'))) { toast({ title: 'That is open water', description: placeKind(m) === 'kingdom' || floatHeight ? `${moved?.label || m.name} needs dry land to stand on.` : `${moved?.label || m.name} needs dry land to stand on, or open sea all round it to lie at the bottom of.` }); return; }
     const host = placeKind(m) === 'floorplan' && !isCrystal(moved) && houses && placeAt(p.x, p.y, pins, byId, metres); // inside a border it belongs to that place
     if (placing.house) {
@@ -523,7 +576,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     if (!after.length) return; const h = past.current; h.list = [...h.list.slice(0, h.at), { before, after }].slice(-40); h.at = h.list.length; told(); redrawn(); onPinsChange?.(after);
   };
   const forget = () => { past.current = { list: [], at: 0 }; told(); }; // some buildings belong to another map now: earlier moves can't be undone any more
-  const flush = () => { const q = waiting.current; if (!q) return; clearTimeout(q.t); waiting.current = null; keep([...q.at.keys()]); };
+  const flush = () => { const q = waiting.current; if (!q) return; clearTimeout(q.t); waiting.current = null; keep([...q.at.keys()], q.looks || null); };
   const flushNow = useRef(flush); flushNow.current = flush; useEffect(() => () => flushNow.current(), []);
   const startSeveral = (id) => { const first = [...new Set([chosen, id])].filter((q) => q && placed.some((p) => p.id === q)); choose(null); setTool('select'); setSeveral(true); setGroup(first); };
   const endSeveral = () => { flush(); setSeveral(false); setGroup([]); };
@@ -531,13 +584,15 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const lift = (id) => { flush(); if (group.includes(id)) return group; const g = [...group, id]; setGroup(g); return g; };
   // a small step, seen from where you look (saved once you stop)
   const nudge = (right, away, big) => {
+    if (waiting.current?.looks) flush();
     const s = core.current, b = buildings(); if (!b || !group.length) return; const o = s.controls.target.clone().sub(s.camera.position), step = o.length() * (big ? 0.05 : 0.01), f = o.setY(0).normalize(), dx = (-f.z * right + f.x * away) * step, dz = (f.x * right + f.z * away) * step;
     const l = group.map((id) => b.all.get(id)).filter(Boolean), W = TABLE_WIDTH / 2, D = s.built.depth / 2; if (l.some((q) => Math.abs(q.x + dx) > W || Math.abs(q.z + dz) > D)) return;
     const at = waiting.current?.at || new Map(); l.forEach((q) => { const p = { x: q.x + dx, z: q.z + dz }; at.set(q.id, p); b.set(q.id, p); }); clearTimeout(waiting.current?.t); waiting.current = { at, t: setTimeout(() => flushNow.current(), 700) }; redrawn();
   };
-  const turnAll = (deg) => { // about their shared middle, keeping their places towards each other
-    flush(); const s = core.current, b = buildings(), l = group.map((id) => b?.all.get(id)).filter(Boolean); if (!l.length) return; const mid = (k) => (Math.min(...l.map((q) => q[k])) + Math.max(...l.map((q) => q[k]))) / 2, cx = mid('x'), cz = mid('z'), a = (deg * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a), W = TABLE_WIDTH / 2, D = s.built.depth / 2, looks = new Map();
-    for (const q of l) { const x = q.x - cx, z = q.z - cz, look2 = { ...parseLook(pins.find((p) => p.id === q.id)?.building_look), turn: (((q.look.turn + deg) % 360) + 360) % 360 }; for (const k of Object.keys(look2)) if (!look2[k]) delete look2[k]; looks.set(q.id, look2); b.set(q.id, { x: Math.max(-W, Math.min(W, cx + x * c - z * n)), z: Math.max(-D, Math.min(D, cz + x * n + z * c)), look: look2 }); } keep(l.map((q) => q.id), looks);
+  const turnAll = (deg, more = false) => { // about their shared middle, keeping their places towards each other · more: with the wheel, saved once it stops
+    if (!more || !waiting.current?.looks) flush(); const s = core.current, b = buildings(), l = group.map((id) => b?.all.get(id)).filter(Boolean); if (!l.length) return; const mid = (k) => (Math.min(...l.map((q) => q[k])) + Math.max(...l.map((q) => q[k]))) / 2, [cx, cz] = waiting.current?.mid || [mid('x'), mid('z')], a = (deg * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a), W = TABLE_WIDTH / 2, D = s.built.depth / 2, looks = new Map();
+    for (const q of l) { const x = q.x - cx, z = q.z - cz, look2 = { ...parseLook(pins.find((p) => p.id === q.id)?.building_look), turn: (((q.look.turn + deg) % 360) + 360) % 360 }; for (const k of Object.keys(look2)) if (!look2[k]) delete look2[k]; looks.set(q.id, look2); b.set(q.id, { x: Math.max(-W, Math.min(W, cx + x * c - z * n)), z: Math.max(-D, Math.min(D, cz + x * n + z * c)), look: look2 }); }
+    if (!more) { keep(l.map((q) => q.id), looks); return; } clearTimeout(waiting.current?.t); waiting.current = { at: new Map(l.map((q) => [q.id, q])), looks, mid: [cx, cz], t: setTimeout(() => flushNow.current(), 700) }; redrawn();
   };
   const stepMoves = (way) => { flush(); const h = past.current, q = h.list[way < 0 ? h.at - 1 : h.at]; if (!q) return; h.at += way; told(); onPinsChange?.(way < 0 ? q.before : q.after); };
   useSaver({ busy: () => !!(saving.current || kidSaving.current || waiting.current), flush: () => { saveNow.current(); saveKidNow.current(); flushNow.current(); } });
@@ -549,7 +604,11 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       if (k === 'escape') { if (group.length) { flush(); setGroup([]); } else endSeveral(); return; } const go = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[k]; if (go && group.length) { e.preventDefault(); nudge(...go, e.shiftKey); }
     }; window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true);
   });
-  Object.assign(live.current, { chosen, pickKid, enter: (w) => { if (!w.door?.room) { onOpenMap?.(w.map.id); return !!onOpenMap; } saveLook(); return onEnterBuilding?.(w.map.id, { ...w.door, pin: w.id, deep: !!core.current?.walk?.under }) !== false && !!onEnterBuilding; }, choose, putDown, toggle, lift, moved: (ids, by) => keep(ids, by ? new Map(ids.map((id) => { const look = { ...parseLook(pins.find((p) => p.id === id)?.building_look) }; look.turn = turnBy(look.turn, by); for (const k of Object.keys(look)) if (!look[k]) delete look[k]; return [id, look]; })) : null), spin, addAll: (ids) => { flush(); setGroup((g) => [...new Set([...g, ...ids])]); }, startSeveral: onPinsChange && startSeveral });
+  // the wheel over what is chosen: several, one building of a town, or one place
+  const canSpin = () => !!(onPinsChange && !brush && !['walk', 'measure', 'roads', 'travel'].includes(tool) && !(ring && !ring.closed) && (several ? group.length : pin && plan && placeKind(plan) !== 'kingdom'));
+  const isChosen = (id, kid) => !!id && (several ? group.includes(id) : id === chosen && (!kidPlan || kid === kidId));
+  const spinChosen = (by) => { if (several) { turnAll(by, true); return; } const q = kidPlan ? kidSaving.current : saving.current, now = (kidPlan ? q?.id === kidId : q?.pin.id === pin.id) ? q.look : kidPlan ? kidLook : look; (kidPlan ? setKidLook : setLook)({ turn: turnBy(now.turn, by) }); };
+  Object.assign(live.current, { canSpin, isChosen, spinChosen, chosen, pickKid, enter: (w) => { if (!w.door?.room) { onOpenMap?.(w.map.id); return !!onOpenMap; } saveLook(); return onEnterBuilding?.(w.map.id, { ...w.door, pin: w.id, deep: !!core.current?.walk?.under }) !== false && !!onEnterBuilding; }, choose, putDown, toggle, lift, moved: (ids, by) => keep(ids, by ? new Map(ids.map((id) => { const look = { ...parseLook(pins.find((p) => p.id === id)?.building_look) }; look.turn = turnBy(look.turn, by); for (const k of Object.keys(look)) if (!look[k]) delete look[k]; return [id, look]; })) : null), spin, addAll: (ids) => { flush(); setGroup((g) => [...new Set([...g, ...ids])]); }, startSeveral: onPinsChange && startSeveral });
   // ready-made houses, one after another
   const changeWay = (patch) => setWay((w) => { const n = { ...w, ...patch }; store('gol-map3d-houses', n); return n; });
   useEffect(() => { if (house) setPlacing({ map: shellMap(house), look: nextLook(house, way), house: true }); else setPlacing((q) => (q?.house ? null : q)); }, [house, way]);
@@ -628,11 +687,12 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
         <div className="relative">
           <button onClick={() => setLayersOpen((o) => !o)} aria-expanded={layersOpen} className="flex h-9 items-center gap-2 rounded-xl px-3 text-xs font-medium" style={dockStyle}><Layers className="h-4 w-4" /> Layers</button>
           {layersOpen && (
-            <div className="absolute left-0 top-11 z-10 w-48 space-y-1 rounded-xl p-3 text-xs" style={dockStyle}>
+            <div className="absolute left-0 top-11 z-10 max-h-[calc(100dvh-17rem)] w-56 space-y-1 overflow-y-auto rounded-xl p-3 text-xs" style={dockStyle}>
               {LAYERS.map(([k, label]) => <label key={k} className="flex cursor-pointer items-center gap-2 py-0.5"><input type="checkbox" checked={view[k]} onChange={(e) => setLayer(k, e.target.checked)} /> {label}</label>)}
               <label className="block border-t pt-2" style={{ borderColor: 'hsl(var(--border))' }}>Mountain height {height}×
                 <input type="range" min="0.5" max="2.5" step="0.25" value={height} onChange={(e) => setHeight(Number(e.target.value))} className="mt-1 w-full" /></label>
               {onBeach && !floatHeight && <div className="border-t pt-2" style={{ borderColor: 'hsl(var(--border))' }}><BeachPicker value={beachKind} onChange={onBeach} /></div>}
+              <div className="border-t pt-2" style={{ borderColor: 'hsl(var(--border))' }}><DetailSetting /></div>
             </div>
           )}
         </div>
@@ -642,6 +702,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
           <Tick on={yearly.falling && yearly.seasons} disabled={!yearly.seasons} onChange={(falling) => keepYear((y) => ({ ...y, falling }))}>Falling snow, leaves and rain on walks</Tick>
           {brushing(tool) && <p className="pl-5" style={{ color: 'hsl(var(--muted-foreground))' }}>The seasons wait while you shape or plant the land.</p>}
         </ClockChip>}
+        {life.awake && !life.open && !placing && !several && !!life.keeper?.life?.people.length && <button onClick={() => life.show(life.awake.id, life.awake.map)} className="flex h-9 items-center gap-2 rounded-xl px-3 text-xs font-medium" style={dockStyle} title="Who lives here, their fields and animals"><Users className="h-4 w-4" /> Life in {pins.find((p) => p.id === life.awake.id)?.label || life.awake.map.name}</button>}
         {onEdit && <button onClick={onEdit} className="flex h-9 items-center gap-2 rounded-xl px-3 text-xs font-medium" style={dockStyle} title="Add places, borders, roads and names on the flat map"><Pencil className="h-4 w-4" /> Edit in 2D</button>}
         {onPinsChange && placed.length > 1 && (tool === 'select' || several) && <button onClick={() => (several ? endSeveral() : startSeveral(null))} aria-pressed={several} className="flex h-9 items-center gap-2 rounded-xl px-3 text-xs font-medium" style={several ? { ...dockStyle, background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' } : dockStyle} title="Choose several buildings, towns or kingdoms and move them together"><BoxSelect className="h-4 w-4" /> Select several</button>}
       </div>
@@ -663,7 +724,8 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
           {gem && !door && !portal && <button onClick={() => setPortal(gem)} className="flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold" style={{ ...dockStyle, background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}><CrystalGlyph size={18} color={crystalColour(pins.find((p) => p.id === gem))} /> Use the crystal <span className="opacity-70">(E)</span></button>}
           {home && <button onClick={() => navigate(home.to)} title={`Back to the map table in ${home.name}`} className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-medium" style={dockStyle}><ArrowLeft className="h-3.5 w-3.5" /> Back to the map table</button>}
           <p className="hidden rounded-lg px-3 py-1.5 text-xs md:block" style={dockStyle}>{dived ? 'W A S D swims, Shift faster · Space up, C down · drag to look' : TOOLS.find((t) => t.id === 'walk').hint}</p>
-          {near.length > 0 && <label className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs" style={dockStyle}>Walk to<select value="" onChange={(e) => { core.current?.walk?.walkTo(e.target.value); e.target.blur(); }} className="h-7 max-w-52 rounded-md border px-1" style={{ background: 'hsl(var(--popover))', borderColor: 'hsl(var(--border))' }}><option value="">a place…</option>{near.map((n) => <option key={n.id} value={n.id}>{n.name} · {n.far < 1000 ? (units === 'km' ? `${Math.round(n.far / 5) * 5} m` : `${Math.round((n.far * 3.281) / 10) * 10} ft`) : `${+(n.far / (units === 'km' ? 1000 : 1609)).toFixed(1)} ${units === 'km' ? 'km' : 'mi'}`}</option>)}</select></label>}
+          <div className="flex flex-wrap items-center justify-center gap-2"><WalkAs as={as} home={whose} btn="flex h-10 items-center gap-2 rounded-xl px-3 text-xs font-medium" style={dockStyle} up />
+          {near.length > 0 && <label className="flex h-10 items-center gap-2 rounded-xl px-3 text-xs" style={dockStyle}>Walk to<select value="" onChange={(e) => { core.current?.walk?.walkTo(e.target.value); e.target.blur(); }} className="h-7 max-w-52 rounded-md border px-1" style={{ background: 'hsl(var(--popover))', borderColor: 'hsl(var(--border))' }}><option value="">a place…</option>{near.map((n) => <option key={n.id} value={n.id}>{n.name} · {n.far < 1000 ? (units === 'km' ? `${Math.round(n.far / 5) * 5} m` : `${Math.round((n.far * 3.281) / 10) * 10} ft`) : `${+(n.far / (units === 'km' ? 1000 : 1609)).toFixed(1)} ${units === 'km' ? 'km' : 'mi'}`}</option>)}</select></label>}</div>
         </div>
       )}
       {placing && (
@@ -676,13 +738,15 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       {portalPin && !placing && !several && <CrystalPanel name={nameOfPin(portalPin)} color={crystalColour(portalPin)} places={ways} walking={tool === 'walk'} onGo={teleport} onClose={() => setPortal(null)}
         {...(tool === 'walk' ? {} : { onWalk: () => { core.current.walkFrom = portal; setPortal(null); setTool('walk'); }, ...(planOf(portalPin) ? {} : { onMove: onPinChange && (() => { setPortal(null); setTool('build'); setPlacing({ map: LONE, pin: portalPin }); }), onEdit: () => onPin?.(portalPin) }) })} onColour={onPinChange && ((color) => onPinChange(portalPin, { color }))} />}
       {flash > 0 && <div key={flash} className="gol-teleport pointer-events-none absolute inset-0 z-40" aria-hidden="true" />}
+      <div ref={folkTags} className="pointer-events-none absolute inset-0 z-[5] overflow-hidden" aria-hidden="true" />
+      {life.open && !placing && !several && !(pin && plan) && !brushing(tool) && !['build', 'roads', 'measure'].includes(tool) && <TownLifePanel t={life} name={pins.find((p) => p.id === life.open.id)?.label || life.open.map.name} clock={time.clock} worldId={world?.id} />}
       <div ref={boxEl} className="pointer-events-none absolute z-10 rounded-sm" style={{ display: 'none', border: '1.5px dashed #ffd166', background: 'rgba(255,209,102,0.16)' }} />
       {several && <BuildingGroup places={placed} nameOf={(p) => p.label || planOf(p)?.name || 'Place'} chosen={group} onToggle={toggle} onAll={() => { flush(); setGroup(placed.map((p) => p.id)); }} onNone={() => toggle(null)} onNudge={nudge} onTurn={turnAll} onVisit={seeGroup} onBorder={houses && pins.some((p) => group.includes(p.id) && placeKind(planOf(p)) === 'floorplan') ? ringRound : null} onRemove={houses && pins.some((p) => group.includes(p.id) && isHousePin(p)) ? () => { flush(); houses.remove(pins.filter((p) => group.includes(p.id) && isHousePin(p))); setGroup((g) => g.filter((q) => !isHousePin(pins.find((p) => p.id === q)))); } : null} onCrystals={(on) => onPinsChange?.(group.map((id) => ({ id, symbol: on ? 'crystal' : 'dot' })))} canUndo={trail.undo} canRedo={trail.redo} onUndo={() => stepMoves(-1)} onRedo={() => stepMoves(1)} onClose={endSeveral} />}
       {!placing && !several && tool !== 'walk' && kidPlan && <BuildingPanel pin={kidPin} map={kidPlan} size={ready && (() => { const q = buildings()?.trueSize(kidKey); return q && { ...q, storeys: [] }; })()} look={kidLook} kind={placeKind(kidPlan)} colours={coloursOf(kidPlan)} units={units} within={{ name: pin.label || plan.name, onBack: () => pickKid(null) }} onLook={setKidLook}
         onMove={() => { saveKid(); setTool('build'); setPlacing({ map: kidPlan, pin: kidPin, kid: true, look: { ...kidLook, turn: (kidLook.turn + look.turn) % 360, size: kidLook.size * look.size } }); }} onVisit={() => core.current?.visit(kidKey)} onOpen={() => { saveKid(); onOpenMap?.(kidPlan.id); }} onCard={kidPin.lore_entry_id ? () => onPin?.(kidPin) : null}
         onRemove={() => { if (isHousePin(kidPin)) { clearTimeout(kidSaving.current?.t); kidSaving.current = null; pickKid(null); houses.remove([kidPin]); } else onRemoveBuilding?.(kidPin); }} onPlan={async (full) => { saveKid(); await houses.toPlan({ ...kidPin, building_look: JSON.stringify(kidLook) }, undefined, full); }} onSaveHouse={houses && (() => houses.save(kidPlan, kidLook))} onClose={() => choose(null)} />}
       {!placing && !several && tool !== 'walk' && pin && plan && !kidPlan && <BuildingPanel pin={pin} map={plan} size={ready && buildings()?.trueSize(pin.id)} look={look} kind={placeKind(plan)} kmPerUnit={kmPerUnit} colours={coloursOf(plan)} storey={storey} units={units} onLook={setLook} onStorey={setStorey}
-        onMove={() => { setTool('build'); setPlacing({ map: plan, pin }); }} crystal={isCrystal(pin)} onCrystal={(on) => onPinChange?.(pin, { symbol: on ? 'crystal' : 'dot' })} onTeleport={() => { setPortal(pin.id); setChosen(null); }} onVisit={() => core.current?.visit(pin.id)} onWalk={() => setTool('walk')} onOpen={() => { saveLook(); onOpenMap?.(plan.id); }} onCard={pin.lore_entry_id ? () => onPin?.(pin) : null}
+        onMove={() => { setTool('build'); setPlacing({ map: plan, pin }); }} crystal={isCrystal(pin)} onCrystal={(on) => onPinChange?.(pin, { symbol: on ? 'crystal' : 'dot' })} onTeleport={() => { setPortal(pin.id); setChosen(null); }} onVisit={() => core.current?.visit(pin.id)} onWalk={() => setTool('walk')} onLife={isSettlement(plan) && world?.id ? () => { life.show(pin.id, plan); choose(null); } : null} onOpen={() => { saveLook(); onOpenMap?.(plan.id); }} onCard={pin.lore_entry_id ? () => onPin?.(pin) : null}
         onRemove={() => { if (isHousePin(pin)) { clearTimeout(saving.current?.t); saving.current = null; choose(null); houses.remove([pin]); } else onRemoveBuilding?.(pin); }} onPlan={async (full) => { saveLook(); await houses.toPlan({ ...pin, building_look: JSON.stringify(look) }, undefined, full); }}
         onSaveHouse={houses && (() => houses.save(plan, look))} {...oldTown} onUnborder={houses && townEdge(plan) ? async () => { saveLook(); if (await houses.unborder(pin, plan)) { forget(); choose(null); } } : null} onClose={() => choose(null)} />}
       {(!placing || placing.house) && !portalPin && !(pin && plan) && tool === 'build' && <BuildingList tab={buildTab} onTab={houses && pickTab}

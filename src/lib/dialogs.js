@@ -6,6 +6,9 @@
 //   const name = await promptDialog({ title: 'Name', defaultValue: 'Copy' }); // null if cancelled
 //
 // Each takes an options object or just the message text.
+// A confirm can carry a tick box: tick: { label, hint, on }. It then resolves
+// { ticked } instead of true. With several, ticks: [{ key, label, hint, on }],
+// ticked is { key: true or false, … }.
 
 const listeners = new Set();
 const pending = [];
@@ -27,6 +30,9 @@ function open(kind, opts) {
 
 /** Resolves true (OK) or false (Cancel). */
 export const confirmDialog = (opts) => open('confirm', opts);
+/** The usual question before deleting: what ('the era “Dawn”'), and what goes with it. */
+export const confirmDelete = (what, message, more = {}) =>
+  confirmDialog({ title: `Delete ${what}?`, message: message || 'This cannot be undone.', confirmLabel: 'Delete', danger: true, ...more });
 /** Resolves when dismissed. */
 export const alertDialog = (opts) => open('alert', opts);
 /** choices: [{ label, value }] · resolves the picked value, or null when cancelled. */

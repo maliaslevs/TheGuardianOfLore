@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState } from 'react';
 import CardThumb from '@/components/lore/CardThumb';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
@@ -7,12 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import SubMapLinker from '@/components/SubMapLinker';
 import PinStyleEditor from '@/components/map/PinStyleEditor';
-import EraRangeFields from '@/components/map/EraRangeFields';
+import PinDates from '@/components/map/PinDates';
 import LandformGlyph from '@/components/map/LandformGlyph';
 import { LANDFORMS, landformById, withLandformState } from '@/lib/landforms';
 import { isPlaceCard, isDefaultLabel } from '@/lib/placeSync';
 
-export default function LorePinEditor({ pin, worldId, maps = [], eras = [], eraId = '', eraName = '', cardRange = null, landformState = null, onUpdatePin, onDeletePin, onViewEntry, onCreateNew, onCreateSubMap, onCreateFloorplan, onOpenMap, onClose }) {
+export default function LorePinEditor({ pin, worldId, maps = [], eraId = '', eraName = '', when = null, landformState = null, onUpdatePin, onDeletePin, onViewEntry, onCreateNew, onCreateSubMap, onCreateFloorplan, onOpenMap, onClose }) {
   const [label, setLabel] = useState(pin?.label || '');
   const [linkedEntry, setLinkedEntry] = useState(null);
   const [entries, setEntries] = useState([]);
@@ -74,6 +74,8 @@ export default function LorePinEditor({ pin, worldId, maps = [], eras = [], eraI
             placeholder="Pin label..." className="mt-1" />
         </div>
 
+        {when && <PinDates {...when} eraId={eraId} worldId={worldId} />}
+
         {pin.portal_to && <PortalSection pocketId={pin.portal_to} />}
 
         {pin.landform && (() => {
@@ -107,23 +109,6 @@ export default function LorePinEditor({ pin, worldId, maps = [], eras = [], eraI
         })()}
 
         <PinStyleEditor pin={pin} onUpdatePin={onUpdatePin} />
-
-        {eras.length > 0 && (cardRange ? (
-          // The linked card's Founding Date and Fall Date decide when the pin shows.
-          <div className="rounded-lg border p-3 text-xs" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--muted-foreground))' }}>
-            <p className="font-medium uppercase tracking-wider">On the map</p>
-            <p className="mt-1" style={{ color: 'hsl(var(--foreground))' }}>
-              {cardRange.from ? `From ${eras.find((e) => e.id === cardRange.from)?.name || 'its founding era'}` : 'From the Base map'}
-              {cardRange.until ? ` until ${eras.find((e) => e.id === cardRange.until)?.name || 'its fall'}` : ' on'}
-            </p>
-            <p className="mt-1">Set by the lore card&apos;s Founding Date and Fall Date. Change them on the card.</p>
-          </div>
-        ) : (
-          <EraRangeFields eras={eras} fromId={pin.founded_era_id} untilId={pin.until_era_id}
-            fromLabel="Founded in" untilLabel="Gone from"
-            hint="The pin only shows on the map in these eras, and not on the Base map if it's founded in one. Giving its lore card a Founding Date and Fall Date sets this instead."
-            onChange={({ from, until }) => onUpdatePin(pin.id, { founded_era_id: from, until_era_id: until })} />
-        ))}
 
         <SubMapLinker
           pin={pin}

@@ -28,7 +28,7 @@ export function labelControls(l, dx = 0, dy = 0) {
 export default function MapLabelsLayer({
   labels, width, height, zoom = 1, editing = false, tool = 'select', selectedId = null,
   onSelect, onAdd, onUpdate, onToolDone, getSnapper, panHandlers = {}, barTarget = null,
-  onOpen = null, onRename = null,
+  onOpen = null, onRename = null, previews = [], onPreview = null, // previews: suggested labels, not on the map yet
 }) {
   const svgRef = useRef(null);
   const [drag, setDrag] = useState(null); // { id, sx, sy, dx, dy }
@@ -134,6 +134,18 @@ export default function MapLabelsLayer({
     <>
       <svg ref={svgRef} className="absolute inset-0" width={width} height={height} viewBox={`0 0 ${width} ${height}`}
         style={{ pointerEvents: 'none', zIndex: 12, overflow: 'visible' }}>
+        {previews.map((l) => {
+          const d = splineD(readable(parsePts(l.path)));
+          return (
+            <g key={l.id} data-preview={l.id} style={{ pointerEvents: 'stroke', cursor: 'pointer' }} onPointerEnter={() => onPreview?.(l.id)} onPointerLeave={() => onPreview?.(null)}>
+              <path d={d} fill="none" stroke={l.focus ? 'rgba(167,139,250,0.55)' : 'transparent'} strokeWidth={l.size * 1.5} strokeLinecap="round" />
+              <path id={`mapsuggest-${l.id}`} d={d} fill="none" stroke="#a78bfa" strokeWidth={1 / zoom} strokeDasharray={`${4 / zoom} ${3 / zoom}`} />
+              <text fontSize={l.size} fontFamily={l.font || DEFAULT_FONT} fontStyle={l.italic ? 'italic' : 'normal'} fill={l.color} stroke={l.halo_color || '#ffffff'} strokeWidth={Math.max(1.2, l.size * 0.18)} strokeLinejoin="round" paintOrder="stroke" letterSpacing={`${l.spacing}em`} opacity={l.focus ? 1 : 0.72} dominantBaseline="middle">
+                <textPath href={`#mapsuggest-${l.id}`} startOffset="50%" textAnchor="middle">{l.text}</textPath>
+              </text>
+            </g>
+          );
+        })}
         {labels.map((l) => {
           const off = drag?.id === l.id ? [drag.dx, drag.dy] : [0, 0];
           const ctrl = handle?.id === l.id ? handle.pts : labelControls(l, off[0], off[1]);

@@ -6,7 +6,7 @@ import MetreSlider from '@/components/room/MetreSlider';
 import RoomColours from '@/components/room/RoomColours';
 import RoomFrame from '@/components/room/RoomFrame';
 import { KINDS, SCREEN_ART } from '@/components/room/roomKinds';
-import { OUTSIDE, ROOM_TYPES, SWAYS, keptByPresets, outsideOf, switchTheme, themeOf } from '@/lib/room/design';
+import { OUTSIDE, ROOM_TYPES, SWAYS, outsideOf, switchTheme, themeOf } from '@/lib/room/design';
 import { addDayNight } from '@/lib/room/dayNight';
 import { addUniverse } from '@/lib/room/extras';
 import useRoomClock, { adrift } from '@/components/room/useRoomClock';
@@ -15,6 +15,7 @@ import { raiseRoom } from '@/lib/room/raise';
 import { seaLand } from '@/lib/room/sail';
 import { slotOf } from '@/lib/room/slots';
 import { createView } from '@/lib/room/views';
+import WeatherFields from '@/components/room/WeatherFields';
 
 const field = 'mt-1 w-full rounded-md border border-white/20 bg-slate-900 px-2 py-1.5 text-white';
 const NONE = [];
@@ -61,17 +62,17 @@ export default function ControlRoom({ frame, scope, owner, design, change, secti
   const fits = [kind === 'ship' ? '' : `${w}×${d}`, tall ? `+${tall}` : ''].join('');
   const make = () => {
     const room = addDayNight(K.make({ look: design.look, width: w, depth: d, free: sized, tall, landed: out !== 'space' }), kind); if (scope === 'universe' && kind !== 'ship') addUniverse(room, kind); if (tall && K.cut) raiseRoom(room, tall, K.cut[design.look] || K.cut.any); annex?.fit(room);
-    return { room, outside: createView({ out, kind, world, moons, round: !!K.round, indoors: typeof K.indoors === 'function' ? K.indoors(design.look) : K.indoors }) };
+    return { room, outside: createView({ out, kind, world, moons, round: !!K.round, clear: kind === 'ship' ? undefined : Math.max(9, Math.hypot(w, d) / 2 + 0.7), indoors: typeof K.indoors === 'function' ? K.indoors(design.look) : K.indoors }) };
   };
 
   return (
-    <RoomFrame key={`${kind}:${design.look}:${fits}:${out}:${annex?.key || ''}`} ref={at} name={owner.name} subtitle={subtitle} label={label} spot={spot} place={{ theme: kind, look: design.look, size: fits, scope, looks: K.looks }}
+    <RoomFrame key={`${kind}:${design.look}:${fits}:${out}:${annex?.key || ''}`} ref={at} name={owner.name} subtitle={subtitle} label={label} spot={spot} owner={scope === 'universe' ? { universe: owner.id } : { world: owner.id, universe: owner.universe_id }} place={{ theme: kind, look: design.look, size: fits, scope, looks: K.looks }}
       make={make} settingsOpen={stay.current} onRoom={(r) => { if (r) stay.current = false; setLive(r); annex?.onRoom(r); }} folds={kind === 'ship'} plot={plot}
       stations={stations} design={seen} look={look} onDesign={change} onAct={act} onUsed={onUsed} onWorld={onWorld} menuExtra={kind === 'ship' ? undefined : out === 'land' && facing ? `The window (looking ${facing})` : 'The window'}
       canBack={canBack} onBackTo={onBackTo} onNoGraphics={onNoGraphics} onClassic={onClassic} classicTitle={classicTitle}
-      links={links} night={night} onNight={flip} clock={time.chip} timed={time.follows} wakes={time.wakes}
+      air={{ out }} links={links} night={night} onNight={flip} clock={time.chip} timed={time.follows} wakes={time.wakes}
       colours={(close, style, onPaint, onLamps) => (
-        <RoomColours title="Control room settings" onPaint={onPaint} onLamps={onLamps} what={K.what} design={design} onChange={change} onClose={close} style={style} defaults={K.defaults} colours={out === 'space' && kind !== 'ship' ? [...K.colours, ['sky1', 'Space'], ['sky2', 'Nebula']] : K.colours} presets={K.presets} swatches={K.swatches} kept={keptByPresets} first={(
+        <RoomColours title="Control room settings" onPaint={onPaint} onLamps={onLamps} what={K.what} design={design} onChange={change} onClose={close} style={style} defaults={K.defaults} colours={out === 'space' && kind !== 'ship' ? [...K.colours, ['sky1', 'Space'], ['sky2', 'Nebula']] : K.colours} presets={K.presets} swatches={K.swatches} palette={K.colours} first={(
           <div className="space-y-3">
             <div role="group" aria-label="Type of control room"><h3 className="mb-1.5 font-bold">Type of control room</h3>
               <div className="grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto pr-1">{ROOM_TYPES.map(([k, words]) => { const Icon = KINDS[k].icon; return <button key={k} aria-pressed={k === kind} onClick={() => { if (k !== kind) rebuild(switchTheme(design, k), true); }} className={`flex flex-col items-center gap-1.5 rounded-md border p-2 text-center leading-tight ${k === kind ? 'border-white bg-white/15 font-bold' : 'border-white/15 hover:border-white/50'}`}><Icon className="h-5 w-5" />{words}</button>; })}</div></div>
@@ -88,6 +89,7 @@ export default function ControlRoom({ frame, scope, owner, design, change, secti
           </div>)}>
           <label className="block">Time of day outside
             <select value={time.value} onChange={(e) => time.choose(e.target.value)} className={field}>{time.times.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <WeatherFields design={design} onChange={change} out={out} clocked={time.follows} className={field} />
           {extra?.({ kind, out, field })}
           {kind === 'sea' && out === 'sea' && <label className="block">Movement of the ship
             <select value={design.sway} onChange={(e) => change({ sway: e.target.value })} className={field}>{SWAYS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}

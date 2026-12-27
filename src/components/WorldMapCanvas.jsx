@@ -33,7 +33,8 @@ import { renderDetail } from '@/lib/detailRender';
 import useStrokeRender from '@/hooks/useStrokeRender';
 import { addCliff, addTerraces, goodCliff } from '@/lib/landscape/cliffs';
 import { terraceDab, terraceLines } from '@/lib/terraces';
-import CliffMarks, { CaveMarks } from '@/components/map/CliffMarks';
+import { moveLake, unpackLake } from '@/lib/landscape/lakes';
+import CliffMarks, { CaveMarks, LakeMarks } from '@/components/map/CliffMarks';
 import BrushCursor, { cliffCursor } from '@/components/map/BrushCursor';
 import { generateMoisture, generateTemperature, generateRivers, getBiome, computeShade, clamp, BIOMES, fillSmallLakes } from '@/lib/noise';
 import { sculptMountainRange, adjustRanges } from '@/lib/mountainBrush';
@@ -42,11 +43,12 @@ import { decodeHeightmap } from '@/lib/heightmapCodec';
 import { fetchHeightmapBytes, bytesToHeightmap } from '@/lib/heightmapFile';
 import useMapSave, { mapSaving } from '@/hooks/useMapSave';
 import { toast } from '@/components/ui/use-toast';
-import { confirmDialog } from '@/lib/dialogs';
+import steadySave from '@/lib/steadySave';
+import { confirmDelete, confirmDialog } from '@/lib/dialogs';
 import { buildSubMapTerrain } from '@/lib/subMapRegion';
 import AreaSelectOverlay from '@/components/map/AreaSelectOverlay';
 import SubMapOverlays from '@/components/map/SubMapOverlays';
-import { growTerrain, TARGET_COLS } from '@/lib/mapGrowth';
+import { growTerrain, resampleGrid, TARGET_COLS } from '@/lib/mapGrowth';
 import useTerrainHistory from '@/hooks/useTerrainHistory';
 import { shiftMapContent } from '@/lib/mapGrowthSync';
 import ZoomControls from '@/components/map/ZoomControls';
@@ -63,7 +65,7 @@ import { coastPoints, riverPoints, makeSnapper, territoryArea } from '@/lib/bord
 import { parsePoints } from '@/lib/territoryTexture';
 import PaintPalette from '@/components/map/PaintPalette';
 import { recolourCanvas } from '@/lib/biomeRecolour';
-import { traceRivers, riversFromPaths, serializePolylines, parsePolylines, heightSignature, drawRiverRibbon } from '@/lib/rivers';
+import { traceRivers, followsRiver, riversFromPaths, serializePolylines, parsePolylines, heightSignature, drawRiverRibbon } from '@/lib/rivers';
 import RiverPanel from '@/components/map/RiverPanel';
 import { snapRiverToWater } from '@/lib/riverSnap';
 import { tributariesFor, drawTributaries } from '@/lib/tributaries';
@@ -96,7 +98,7 @@ const MAX_LAYER_PX = 16e6;
 const MAX_UNDO = 50; // terrain edits kept for undo/redo
 const DIVE_ZOOM = 16; // zooming this far onto a settlement opens it
 
-export default function WorldMapCanvas({ mapData, onRulers, measuring = false, onMeasureClose, peakKm, onPeak, beach = null, beachKind = '', onBeach, onMapChange, pins = [], onPinPlace, mode = 'review', onPinClick, onPinMove, tradeRoutes = [], universeId, onRiversChange, maps = [], onEnterSubMap, onZoomOut, onCreateSubMap, onPinsChange, areaKind, onAreaKind, onSubMapsChange, territories = [], drawingTerritory = false, onTerritoryDrawn, onCancelTerritory, onTerritoriesShifted, eraPaint = null, onEraLayersShifted, kmPerUnit = null, units = 'mi', theme = MAP_THEMES.atlas, themePicker = null, borderEdit = false, borderStyle, selectedTerritoryId = null, onSelectTerritory, onTerritoryEdit, snapBorders = true, onToggleSnap, onDrawBorder, subMapRequest = null, roadsLayer = null, labelsLayer = null, onPreview = null, onTerritoryNamePath = null, onPinBiomes = null, onTerritoryLabelClick = null, onPaintRecolour = null, paintOnly = false, skyIslands = [], onOpenSky = null, riverEras = null, onSprinkleLandforms = null, onUndoSprinkle = null, biomeProbeRef = null }) {
+export default function WorldMapCanvas({ landRef = null, onCoastNames = null, mapData, onRulers, measuring = false, onMeasureClose, peakKm, onPeak, beach = null, beachKind = '', onBeach, onMapChange, pins = [], onPinPlace, mode = 'review', onPinClick, onPinMove, tradeRoutes = [], universeId, onRiversChange, maps = [], onEnterSubMap, onZoomOut, onCreateSubMap, onPinsChange, areaKind, onAreaKind, onSubMapsChange, territories = [], drawingTerritory = false, onTerritoryDrawn, onCancelTerritory, onTerritoriesShifted, eraPaint = null, onEraLayersShifted, kmPerUnit = null, units = 'mi', theme = MAP_THEMES.atlas, themePicker = null, borderEdit = false, borderStyle, selectedTerritoryId = null, onSelectTerritory, onTerritoryEdit, snapBorders = true, onToggleSnap, onDrawBorder, subMapRequest = null, roadsLayer = null, labelsLayer = null, onPreview = null, onTerritoryNamePath = null, onPinBiomes = null, onTerritoryLabelClick = null, onPaintRecolour = null, paintOnly = false, skyIslands = [], onOpenSky = null, riverEras = null, onSprinkleLandforms = null, onUndoSprinkle = null, biomeProbeRef = null }) {
   useMarkSpot('map2d');
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
@@ -702,20 +704,48 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
   };
   const focusOutline = (() => { try { return mapData?.focus_outline ? JSON.parse(mapData.focus_outline) : null; } catch (e) { return null; } })();
 
-  const generateMap = useCallback((seed, { save = true, paint = null } = {}) => {
-    const heightmap = generateTerrain(GRID_W, GRID_H, seed);
-    const moisture = generateMoisture(GRID_W, GRID_H, seed, heightmap, seaLevel);
-    const temperature = generateTemperature(GRID_W, GRID_H, seed);
-    terrainRef.current = { heightmap, moisture, temperature, cols: GRID_W, rows: GRID_H, seed };
+  // The base map's paint and the land's seed, kept with a Regenerate so it can be undone.
+  const lookNow = () => {
+    const c = eraModeRef.current ? null : paintCanvasRef.current; // in an era the canvas holds that era's own paint
+    let paint = null;
+    if (c) { paint = document.createElement('canvas'); paint.width = c.width; paint.height = c.height; paint.getContext('2d').drawImage(c, 0, 0); }
+    return { seed: terrainRef.current?.seed, paint, data: paintDataRef.current, dirty: paintDirtyRef.current };
+  };
+  // Puts a look back (null: no paint at all).
+  const putPaint = (look) => {
+    paintDataRef.current = look?.data || null;
+    paintRectRef.current = null;
+    if (eraModeRef.current) { eraLoadedSigRef.current = null; loadEraPaint(eraPaintRef.current); return; } // redraw what shows underneath
+    const c = paintCanvasRef.current;
+    if (c) {
+      const pctx = c.getContext('2d');
+      pctx.clearRect(0, 0, W, H);
+      if (look?.paint) { pctx.imageSmoothingEnabled = false; pctx.drawImage(look.paint, 0, 0, W, H); }
+      paintRevRef.current++;
+    }
+    canvasEraKeyRef.current = null;
+    paintLoadedRef.current = true;
+    paintDirtyRef.current = !!look?.paint && (look.dirty || !look.data);
+  };
+
+  const generateMap = useCallback((seed, { save = true, paint = null, again = false } = {}) => {
+    // Another go at an open map keeps its grid size, so it can be undone.
+    const was = again && terrainRef.current ? { ...lookNow(), cols: terrainRef.current.cols, rows: terrainRef.current.rows } : null;
+    const cols = was?.cols || GRID_W, rows = was?.rows || GRID_H;
+    let heightmap = generateTerrain(GRID_W, GRID_H, seed);
+    if (cols !== GRID_W || rows !== GRID_H) heightmap = resampleGrid(heightmap, GRID_W, GRID_H, cols, rows);
+    const moisture = generateMoisture(cols, rows, seed, heightmap, seaLevel);
+    const temperature = generateTemperature(cols, rows, seed);
+    terrainRef.current = { heightmap, moisture, temperature, cols, rows, seed };
     terrainOwnerRef.current = save ? (mapDataRef.current?.id || null) : null;
     // Its own stored painting, if it has one; new land starts without any (and never with the last map's).
     loadPaintLayer({ paintData: paint });
     paintRevRef.current++;
     terrainDirtyRef.current = save;
     doRender(); // immediate render on generate, no throttle
-    saveToHistory();
+    saveToHistory(was);
     // Generated land that reaches the border gets open ocean around it too.
-    const grown = save ? growTerrain(heightmap, GRID_W, GRID_H, seaLevel) : null;
+    const grown = save ? growTerrain(heightmap, cols, rows, seaLevel) : null;
     if (grown) { applyGrowth(grown, seaLevel); return; }
     if (save) persistMap(seed);
   }, [seaLevel, W, H]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1089,14 +1119,18 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
       treeMovesRef.current?.moves.push({ s, sy, ox, oy });
       if (t.cliffs) terrainRef.current.cliffs = t.cliffs.map((l) => l.map((v, i) => (i % 2 ? v * sy + oy : v * s + ox)));
       const pc = paintCanvasRef.current;
-      if (pc) {
+      const shrink = (c) => {
         const tmp = document.createElement('canvas');
-        tmp.width = pc.width; tmp.height = pc.height;
-        tmp.getContext('2d').drawImage(pc, 0, 0);
-        const pctx = pc.getContext('2d');
+        tmp.width = c.width; tmp.height = c.height;
+        tmp.getContext('2d').drawImage(c, 0, 0);
+        const pctx = c.getContext('2d');
         pctx.clearRect(0, 0, W, H);
         pctx.imageSmoothingEnabled = false;
         pctx.drawImage(tmp, ox, oy, W * s, H * sy);
+      };
+      history.eachLook((l) => { if (l.paint) { shrink(l.paint); l.dirty = true; } });
+      if (pc) {
+        shrink(pc);
         const r = paintRectRef.current || { x: 0, y: 0, w: W, h: H };
         paintRectRef.current = { x: r.x * s + ox, y: r.y * sy + oy, w: r.w * s, h: r.h * sy };
         if (paintDataRef.current && paintLoadedRef.current) paintDirtyRef.current = true;
@@ -1121,6 +1155,7 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
   };
 
   // Trace rivers from the terrain, replacing this landmass's previous auto set.
+  // Rivers you drew, or changed in any way, stay, and none is traced on top of them.
   const handleAutoRivers = async () => {
     const t = terrainRef.current;
     if (!t || !mapData?.id || autoBusy) return;
@@ -1131,17 +1166,21 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
       const existing = await base44.entities.River.filter({ continent_id: mapData.id, kind: 'auto' });
       if (!(existing.length > 0 && autoSigRef.current === sig)) {
         autoSigRef.current = sig;
-        const traced = traceRivers(t, sl);
+        const mine = riversRef.current.filter((r) => r.kind !== 'auto');
+        const lines = mine.flatMap((r) => parsePolylines(r.points)), names = new Set(mine.map((r) => r.name));
+        const traced = traceRivers(t, sl).filter((r) => !followsRiver(r.points, lines));
+        let n = 0; const nextName = () => { let v; do v = `${mapData.name} River ${++n}`; while (names.has(v)); return v; };
         for (const r of existing) { try { await base44.entities.River.delete(r.id); } catch (e) {} }
         for (let i = 0; i < traced.length; i++) {
           try {
             await base44.entities.River.create({
               world_id: mapData.world_id, universe_id: universeId, continent_id: mapData.id,
-              name: `${mapData.name} River ${i + 1}`, kind: 'auto',
+              name: nextName(), kind: 'auto',
               points: serializePolylines([traced[i].points]), color: riverColor, order_index: i, hidden: false,
             });
           } catch (e) { console.error(e); }
         }
+        if (mine.length) toast({ title: 'Rivers traced again', description: `${mine.length === 1 ? 'The river' : `The ${mine.length} rivers`} you drew or changed stayed as ${mine.length === 1 ? 'it was' : 'they were'}.` });
       }
       await refreshRivers();
     } catch (e) { console.error(e); }
@@ -1155,18 +1194,18 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
     const k = (RIVER_SIZES[size] || RIVER_SIZES.river) / max;
     const next = lines.map((pts) => pts.map((p) => ({ ...p, w: +((p.w ?? 0.5) * k).toFixed(3) })));
     try {
-      await base44.entities.River.update(r.id, { points: serializePolylines(next) });
-      await refreshRivers();
+      await handleUpdateRiver(r, { points: serializePolylines(next) });
     } catch (err) { console.error(err); }
   };
 
-  // Change a river: its name or its eras. An auto-traced river given eras (or a
-  // name) becomes a hand-kept one, so tracing again doesn't replace it.
+  // Change a river: its name, color, size or eras. An auto-traced river changed in
+  // any way becomes a hand-kept one, so tracing again doesn't replace it.
   const handleUpdateRiver = async (r, patch) => {
     const p = r.kind === 'auto' ? { ...patch, kind: 'manual' } : patch;
     const list = riversRef.current.map((x) => (x.id === r.id ? { ...x, ...p } : x));
     setRivers(list); riversRef.current = list; setRiverLines(list); renderMap();
-    try { await base44.entities.River.update(r.id, p); onRiversChange?.(list); } catch (err) { console.error(err); }
+    onRiversChange?.(list);
+    await steadySave('River', r.id, p, `Your change to “${r.name || 'the river'}”`);
   };
   // Change course in this era: the river ends here, and the next river drawn
   // is its new course (same name and colour, starting in this era).
@@ -1181,6 +1220,7 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
   };
 
   const handleDeleteRiver = async (r) => {
+    if (!(await confirmDelete(r.name ? `the river “${r.name}”` : 'this river'))) return;
     setRivers(prev => prev.filter(x => x.id !== r.id));
     riversRef.current = riversRef.current.filter(x => x.id !== r.id);
     setRiverLines(riversRef.current);
@@ -1193,10 +1233,17 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
 
   const restoreHistory = (dir) => {
     if (!terrainRef.current) return;
-    const grid = history.step(dir);
-    if (!grid) return;
-    terrainRef.current.heightmap = grid;
-    if (terrainRef.current.cliffs || grid.cliffs) terrainRef.current.cliffs = grid.cliffs || [];
+    const back = history.step(dir, lookNow);
+    if (!back) return;
+    const t = terrainRef.current;
+    t.heightmap = back.grid;
+    if (t.cliffs || back.cliffs) t.cliffs = back.cliffs || [];
+    if (back.look) {
+      t.seed = back.look.seed;
+      t.moisture = generateMoisture(t.cols, t.rows, t.seed, t.heightmap, seaLevelRef.current);
+      t.temperature = generateTemperature(t.cols, t.rows, t.seed);
+      putPaint(back.look);
+    }
     terrainDirtyRef.current = true;
     renderMap();
     persistMap();
@@ -1233,7 +1280,15 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
   // W A S D move the map; while editing, a letter that is a tool's shortcut stays the shortcut
   const keyBinds = useMapKeybinds();
   useKeyPan(setPan, (k) => mode === 'edit' && Object.values(keyBinds).includes(k));
-  const handleRegenerate = () => { generateMap(Math.random().toString(36).substring(7)); };
+  // the land as it is now, for whoever needs to read its shape
+  useEffect(() => { if (!landRef) return undefined; const read = () => (terrainRef.current ? { terrain: terrainRef.current, seaLevel } : null); landRef.current = read; return () => { if (landRef.current === read) landRef.current = null; }; }, [landRef, seaLevel]);
+  const handleRegenerate = async () => {
+    if (!(await confirmDialog({
+      title: 'Replace this land with new random land?', danger: true, confirmLabel: 'Regenerate',
+      message: 'Its shape and the biomes painted on it are replaced. Pins, roads, borders and drawn rivers stay where they are, even if that is now sea.\n\nUndo brings the old land and paint back for as long as this map stays open.',
+    }))) return;
+    generateMap(Math.random().toString(36).substring(7), { again: true });
+  };
 
   // Add landforms where the terrain suits them (Few / Some / Many).
   const [showSprinkle, setShowSprinkle] = useState(false);
@@ -1390,7 +1445,7 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
   const treesUrl = treeMovesRef.current?.from?.url || '', [farCliffs, setFarCliffs] = useState(null); // (a map with many trees keeps them in a file)
   useEffect(() => {
     if (!treesUrl) return undefined; let here = true;
-    fetch(treesUrl).then((r) => r.json()).then((s) => here && setFarCliffs({ url: treesUrl, cliffs: s.cliffs, caves: s.caves })).catch((e) => console.error('cliffs not loaded', e));
+    fetch(treesUrl).then((r) => r.json()).then((s) => here && setFarCliffs({ url: treesUrl, cliffs: s.cliffs, caves: s.caves, lakes: s.lakes })).catch((e) => console.error('cliffs not loaded', e));
     return () => { here = false; };
   }, [treesUrl]);
   const cliffLines = useMemo(() => {
@@ -1400,6 +1455,10 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
   const caves = useMemo(() => { // the caves dug on the 3D map, moved along likewise
     const t = treeMovesRef.current, kept = treesUrl ? farCliffs?.url === treesUrl && farCliffs.caves : t?.from?.caves;
     return (Array.isArray(kept) ? kept : []).map((q) => (t.moves || []).reduce(([x, y, r, ...up], g) => [x * g.s + g.ox, y * g.sy + g.oy, r * g.s, ...up], q));
+  }, [landStep, mapData?.id, treesUrl, farCliffs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lakes = useMemo(() => { // and its lakes above the sea
+    const t = treeMovesRef.current, kept = treesUrl ? farCliffs?.url === treesUrl && farCliffs.lakes : t?.from?.lakes;
+    return (Array.isArray(kept) ? kept : []).map(unpackLake).filter(Boolean).map((q) => (t.moves || []).filter((g) => !g.gone).reduce((l, g) => moveLake(l, g.s, g.sy, g.ox, g.oy), q));
   }, [landStep, mapData?.id, treesUrl, farCliffs]); // eslint-disable-line react-hooks/exhaustive-deps
   const measure = useMeasure({ map: mapData, on: measuring, onRulers, onClose: onMeasureClose, kmPerUnit, units, peakKm, landKey: landStep, terrain: () => displayRef.current && { ...displayRef.current, seaLevel } });
   const measureDrag = useRef(null), measurePos = (e) => { const p = getCanvasPos(e); return [p.x, p.y]; };
@@ -1847,7 +1906,8 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
             <ToolMenu label="Generate" icon={Sparkles} title="Let the app shape land for you" align="end" style={{ color: 'hsl(var(--muted-foreground))' }} items={[
               { label: 'Mountain ranges', hint: 'Raised where tectonic plates collide', icon: Waypoints, run: handleTectonicRanges },
               onSprinkleLandforms && { label: 'Landforms…', hint: 'Volcanoes, caves, waterfalls and others where the land suits them', icon: MountainSnow, run: () => setTimeout(() => setShowSprinkle(true)) },
-              '-', { label: 'New random land…', hint: 'Replaces the whole landmass', icon: RefreshCw, danger: true, run: async () => { if (await confirmDialog({ title: 'Replace this landmass with new land?', message: 'The land you have now, and the biomes painted on it, are replaced by a new random landmass. Pins and roads stay where they are.', confirmLabel: 'Make new land' })) handleRegenerate(); } },
+              onCoastNames && { label: 'Coast names…', hint: 'Finds the bays, straits, capes and islands, and suggests names for them', icon: Waves, run: onCoastNames },
+              '-', { label: 'New random land…', hint: 'Replaces the whole landmass', icon: RefreshCw, danger: true, run: handleRegenerate },
             ]} />
             {onSprinkleLandforms && <div className="relative">
               {showSprinkle && (
@@ -1951,6 +2011,7 @@ export default function WorldMapCanvas({ mapData, onRulers, measuring = false, o
                 stroke={theme.id === 'ancient' ? '#5a3c1c' : 'rgba(255,255,255,0.75)'} strokeWidth={2} strokeDasharray="6 4" />
             </svg>
           )}
+          {activeLayer === 'terrain' && lakes.length > 0 && <LakeMarks lakes={lakes} width={W} height={H} />}
           {activeLayer === 'terrain' && <CliffMarks lines={cliffLines} terrain={displayRef.current} width={W} height={H} zoom={zoom} seaLevel={seaLevel} step={landStep} />}
           {activeLayer === 'terrain' && caves.length > 0 && <CaveMarks caves={caves} width={W} height={H} zoom={zoom} />}
           <TerritoryLayer territories={territories} width={W} height={H} theme={theme.territories} display={borderStyle} hiddenId={borderEdit ? selectedTerritoryId : null} zoom={zoom}

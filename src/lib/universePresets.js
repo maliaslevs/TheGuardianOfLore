@@ -195,7 +195,3 @@ export const PRESET_GROUPS = [
     ],
   },
 ];
-
-export function presetSummary(data) {
-  return { galaxy_count: data.galaxies.length, system_count: data.systems.length, world_count: data.worlds.length };
-}

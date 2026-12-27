@@ -63,7 +63,7 @@ export default function AddFieldDialog({ onSubmit, onCancel, entries = [] }) {
               <label className="flex cursor-pointer items-center gap-2 text-xs">
                 <input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} /> Several can be picked
               </label>
-              <p className="text-xs" style={muted}>The field becomes a dropdown of the economy's trade products (this planet's Economic Bank first, then the rest of the universe), each opening its resource page.</p>
+              <p className="text-xs" style={muted}>The field becomes a dropdown of the economy's trade products (this planet's Resource Bank first, then the rest of the universe), each opening its resource page.</p>
             </div>
           )}
           <label className="flex cursor-pointer items-center gap-2">

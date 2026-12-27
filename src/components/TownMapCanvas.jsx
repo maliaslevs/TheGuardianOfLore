@@ -94,7 +94,7 @@ export default function TownMapCanvas({ mapData, onMapChange, pins = [], onPinPl
   const fit = () => { const b = boxRef.current; return b ? Math.min(1, Math.max(0.15, Math.min((b.clientWidth - 24) / W, (b.clientHeight - 112) / H))) : 1; };
   useEffect(() => { setZoom(W > 800 || H > 600 ? fit() : 1); }, [mapData?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const zoomTo = (z) => setZoom(Math.max(0.15, Math.min(4, z)));
-  useEffect(() => { const b = boxRef.current; if (!b) return undefined; const wheel = (e) => { if (!e.ctrlKey && !e.metaKey) { if (e.target.nodeName === 'CANVAS' && builtRef.current.wheel(e)) e.preventDefault(); return; } e.preventDefault(); setZoom((z) => Math.max(0.15, Math.min(4, z * Math.exp(-e.deltaY * 0.004)))); }; b.addEventListener('wheel', wheel, { passive: false }); return () => b.removeEventListener('wheel', wheel); }, []);
+  useEffect(() => { const b = boxRef.current; if (!b) return undefined; const wheel = (e) => { if (!e.ctrlKey && !e.metaKey) { if (e.target.nodeName === 'CANVAS' && builtRef.current.wheel(e, ...Object.values(getPosRef.current(e)))) e.preventDefault(); return; } e.preventDefault(); setZoom((z) => Math.max(0.15, Math.min(4, z * Math.exp(-e.deltaY * 0.004)))); }; b.addEventListener('wheel', wheel, { passive: false }); return () => b.removeEventListener('wheel', wheel); }, []);
 
   // Load this map: stored layout, plus the terrain and rivers it was cut from.
   useEffect(() => {
@@ -191,6 +191,7 @@ export default function TownMapCanvas({ mapData, onMapChange, pins = [], onPinPl
     render();
   };
 
+  const getPosRef = useRef(null); getPosRef.current = (e) => getPos(e);
   const getPos = (e) => {
     const rect = canvasRef.current.getBoundingClientRect();
     return { x: (e.clientX - rect.left) * (W / rect.width), y: (e.clientY - rect.top) * (H / rect.height) };

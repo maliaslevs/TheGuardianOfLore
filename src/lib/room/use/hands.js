@@ -7,13 +7,13 @@ import * as THREE from 'three';
 const { PI, sin, cos, hypot, max, min, sqrt } = Math, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (n, a, b) => min(b, max(a, n)), lerp = (a, b, t) => a + (b - a) * t;
 
 // ── the bones ── where each finger starts, which way it points (to the side), how long and how thick its three parts are
-const FINGERS = [
+export const FINGERS = [
   { at: [-0.0305, 0.003, -0.091], out: 0.09, len: [0.043, 0.026, 0.0195], r: [0.0098, 0.0088, 0.008, 0.0066] },
   { at: [-0.0095, 0.0055, -0.096], out: 0.015, len: [0.047, 0.03, 0.0205], r: [0.01, 0.009, 0.0081, 0.0068] },
   { at: [0.0115, 0.0035, -0.0915], out: -0.065, len: [0.043, 0.028, 0.0205], r: [0.0096, 0.0086, 0.0077, 0.0064] },
   { at: [0.0305, -0.0005, -0.082], out: -0.16, len: [0.034, 0.02, 0.0175], r: [0.0084, 0.0074, 0.0067, 0.0056] },
 ];
-const THUMB = { at: [-0.0205, -0.009, -0.02], len: [0.044, 0.0335, 0.0255], r: [0.0145, 0.0112, 0.0104, 0.0078], to: V(-0.66, -0.16, -0.73).normalize(), bends: V(0.62, -0.62, -0.35).normalize() };
+export const THUMB = { at: [-0.0205, -0.009, -0.02], len: [0.044, 0.0335, 0.0255], r: [0.0145, 0.0112, 0.0104, 0.0078], to: V(-0.66, -0.16, -0.73).normalize(), bends: V(0.62, -0.62, -0.35).normalize() };
 const chain = () => { // → [{ from, to, q (which way it is turned), r0, r1, up }] five fingers of three parts
   const out = [];
   FINGERS.forEach((f) => { const q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), f.out), d = V(0, 0, -1).applyQuaternion(q); let p = V(...f.at); f.len.forEach((l, i) => { const to = p.clone().addScaledVector(d, l); out.push({ from: p, to, q, r0: f.r[i], r1: f.r[i + 1], len: l }); p = to; }); });
@@ -39,7 +39,7 @@ function skinOf(parts) {
   return (x, y, z) => { let d = palm(x, y, z); for (let f = 0; f < 5; f++) d = melt(d, finger(x, y, z, f), f === 4 ? 0.013 : 0.0065); return d; };
 }
 // a net laid over it: one point in every small cube that the surface passes through
-function meshOf(away, lo, hi, s) {
+export function meshOf(away, lo, hi, s) {
   const n = lo.map((v, i) => Math.ceil((hi[i] - v) / s) + 1), [nx, ny, nz] = n, D = new Float32Array(nx * ny * nz), id = (i, j, k) => i + nx * (j + ny * k), pos = [], at = new Int32Array(nx * ny * nz).fill(-1), idx = [];
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) D[id(i, j, k)] = away(lo[0] + i * s, lo[1] + j * s, lo[2] + k * s);
   const E = 0.0004, grad = (x, y, z) => { const g = [away(x + E, y, z) - away(x - E, y, z), away(x, y + E, z) - away(x, y - E, z), away(x, y, z + E) - away(x, y, z - E)], l = hypot(...g) || 1; return g.map((v) => v / l); };
@@ -56,7 +56,7 @@ function meshOf(away, lo, hi, s) {
 const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i & 1, (i >> 1) & 1, i >> 2]), EDGES = CORNERS.flatMap((a) => [0, 1, 2].filter((k) => !a[k]).map((k) => { const b = [...a]; b[k] = 1; return [a, b]; }));
 
 let shape = null; // made once, the first time hands are needed: { geo, parts }
-function handShape() {
+export function handShape() {
   if (shape) return shape; const parts = chain(), geo = meshOf(skinOf(parts), [-0.108, -0.045, -0.212], [0.056, 0.032, 0.1], 0.0034), p = geo.attributes.position, N = p.count, si = new Uint16Array(N * 4), sw = new Float32Array(N * 4), col = new Float32Array(N * 3), nor = geo.attributes.normal;
   // which bones move which bit of skin: the nearest ones, a little of each by a joint (0 the wrist, 1 the arm, then five fingers of three)
   for (let i = 0; i < N; i++) {

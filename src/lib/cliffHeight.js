@@ -1,6 +1,6 @@
 // The Cliff brush is set by how tall the cliff is, not by how wide a circle is: its length is your stroke.
 // A height is a share of the highest peak a map can hold (see climb), the same on the 2D and the 3D map.
-const LEAST = 0.007, MOST = 0.5; // some 200 ft to half the highest peak
+const LEAST = 0.001, MOST = 0.5; // some 30 ft to half the highest peak
 export const USUAL_CLIFF = 0.1, USUAL_STEP = 0.06; // (the steps of the Terrace brush are set the same way)
 export const toCliffSlide = (v) => Math.log(Math.max(LEAST, v) / LEAST) / Math.log(MOST / LEAST);
 export const fromCliffSlide = (k) => Number((LEAST * (MOST / LEAST) ** Math.max(0, Math.min(1, k))).toPrecision(3));

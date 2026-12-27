@@ -4,7 +4,7 @@ import { linkCardToWorld } from '@/lib/linkedLore';
 // Religions belong to the whole universe: a religion card made on any planet
 // is linked into the Lore Library of every planet and moon in its universe
 // (one card, kept in step everywhere by the usual linked-card syncing).
-const HOLDS_LORE = (w) => !w.planet_type || w.planet_type === 'habitable_planet' || w.planet_type === 'moon';
+export const HOLDS_LORE = (w) => !w.planet_type || w.planet_type === 'habitable_planet' || w.planet_type === 'moon';
 
 export async function spreadReligions(universeId) {
   if (!universeId) return 0;

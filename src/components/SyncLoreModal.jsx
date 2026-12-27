@@ -3,6 +3,7 @@ import { X, Sparkles, Check, ChevronRight, Globe2, Rocket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { linkCardToWorld } from '@/lib/linkedLore';
 import { bodyColor } from '@/lib/planetTextures';
+import { HOLDS_LORE } from '@/lib/universeReligions';
 
 export default function SyncLoreModal({ entry, universes, worlds, onClose, onSynced }) {
   const [selectedUniverse, setSelectedUniverse] = useState(null);
@@ -12,7 +13,7 @@ export default function SyncLoreModal({ entry, universes, worlds, onClose, onSyn
 
   const filteredWorlds = useMemo(() => {
     if (!selectedUniverse) return [];
-    return worlds.filter(w => w.universe_id === selectedUniverse.id && (w.planet_type || 'habitable_planet') === 'habitable_planet' && w.id !== entry.world_id);
+    return worlds.filter(w => w.universe_id === selectedUniverse.id && HOLDS_LORE(w) && w.id !== entry.world_id);
   }, [selectedUniverse, worlds]);
 
   const handleSync = async () => {

@@ -1,0 +1,48 @@
+// What a town makes, uses and trades, what it is worth in coins, and who makes what out of what.
+export const GOODS = {
+  wood: { price: 1, unit: ['load', 'loads'], icon: '🪵' }, stone: { price: 1.2, unit: ['block', 'blocks'], icon: '🪨' }, iron: { price: 4, unit: ['bar', 'bars'], icon: '⛓️' }, tools: { price: 12, icon: '🛠️' }, cloth: { price: 8, unit: ['roll', 'rolls'], icon: '🧵' }, bread: { price: 0.8, unit: ['loaf', 'loaves'], icon: '🍞' }, ale: { price: 0.6, unit: ['jug', 'jugs'], icon: '🍺' },
+  grain: { price: 0.15 }, 'moon grain': { price: 0.6 }, straw: { price: 0.02 }, eggs: { price: 0.15 }, milk: { price: 0.3 }, wool: { price: 1.4 }, cotton: { price: 0.9 }, hops: { price: 0.6 }, 'tea leaves': { price: 2 }, grapes: { price: 0.3 }, 'stalks for linen': { price: 0.08 }, manure: { price: 0.05 },
+};
+export const priceOf = (k) => GOODS[k]?.price ?? 1.4; // (a basket of something)
+export const inUnits = (what, n) => { const u = GOODS[what]?.unit; return u ? `${n.toLocaleString('en-US')} ${u[n === 1 ? 0 : 1]} of ${what}` : null; };
+export const FOODS = { bread: 1, eggs: 0.9, milk: 0.9, cabbages: 0.8, carrots: 0.7, tomatoes: 0.7, beans: 0.7, pumpkins: 0.9, cobs: 0.8, grapes: 0.7, strawberries: 0.8, apples: 0.7, oranges: 0.7, cherries: 0.7, grain: 0.6, 'moon grain': 1, 'giant beans': 1 };
+export const has = (life, k) => life.store[k] || 0;
+export const put = (life, k, n) => { const v = has(life, k) + n; if (v > 1e-4) life.store[k] = v; else delete life.store[k]; };
+// how many days the town could eat from its stores
+export const foodDays = (life) => Object.entries(life.store).reduce((n, [k, v]) => n + (FOODS[k] ? v : 0), 0) / Math.max(1, life.people.length * 2.6);
+
+// How much of a thing a town likes to have by it; more than twice that is to spare.
+const PER = { wood: [16, 1], stone: [10, 0.5], iron: [3, 0.15], tools: [2, 0.2], cloth: [2, 0.25], bread: [4, 2], ale: [4, 0.8], grain: [20, 8], wool: [2, 0.3], straw: [10, 1] };
+export const wantOf = (life, k) => { const [a, b] = PER[k] || (FOODS[k] ? [2, 1] : [0, 0]); let n = a + b * life.people.length; for (const w of life.works || []) if (w.done < 1) n += (w.cost?.[k] || 0) * (1 - w.done); return n; };
+
+// The crafts: each round of work takes some hours, uses up `takes` and gives `gives`. wild: out beyond the last houses
+export const CRAFTS = {
+  woodcutter: [{ name: 'Felling trees', hours: 1.4, gives: ['wood', 3] }],
+  miner: [{ name: 'Breaking stone', hours: 1.4, gives: ['stone', 2] }, { name: 'Digging for iron', hours: 2.2, gives: ['iron', 1] }],
+  baker: [{ name: 'Baking bread', hours: 0.8, takes: { grain: 3 }, gives: ['bread', 6] }],
+  weaver: [{ name: 'Weaving cloth', hours: 2.6, takes: { wool: 2 }, gives: ['cloth', 1] }, { name: 'Weaving cloth', hours: 2.6, takes: { cotton: 3 }, gives: ['cloth', 1] }, { name: 'Weaving cloth', hours: 3, takes: { 'stalks for linen': 40 }, gives: ['cloth', 1] }],
+  smith: [{ name: 'Making tools', hours: 3, takes: { iron: 1, wood: 1 }, gives: ['tools', 1] }],
+  innkeeper: [{ name: 'Brewing ale', hours: 1.6, takes: { grain: 4 }, gives: ['ale', 6] }],
+};
+for (const l of Object.values(CRAFTS)) for (const c of l) c.uses = Object.entries(c.takes || {});
+const enough = (life, c) => { for (const u of c.uses) if (!((life.store[u[0]] || 0) >= u[1])) return false; return true; };
+// what they would best make now, or null: there is enough of it, or nothing to make it of
+export function craftFor(job, life) {
+  let best = null, least = 2; for (const c of CRAFTS[job] || []) { const [k] = c.gives, full = has(life, k) / Math.max(1, wantOf(life, k)); if (full < least && enough(life, c)) { best = c; least = full; } } return best;
+}
+// ── coins ── the town's chest pays for work and is paid for food, drink and what is sold elsewhere; it never owes anybody
+export const pay = (life, p, n) => { const v = Math.min(n, life.coin); if (v <= 0) return; life.coin -= v; p.coin = (p.coin || 0) + v; };
+export const spend = (life, p, n) => { const v = Math.min(n, p.coin || 0); p.coin = (p.coin || 0) - v; life.coin += v; return v; };
+// work of any kind goes faster with good tools
+export const handy = (life) => (has(life, 'tools') >= 1 ? 1.25 : 1);
+// Somebody works at their craft for some hours (or serves the town, for a wage).
+export function craft(life, p, hours) {
+  const c = craftFor(p.job, life); if (!c) { if (p.job !== 'none' && p.job !== 'child') pay(life, p, hours * 0.35); return; }
+  p.made = (p.made || 0) + (hours * handy(life)) / c.hours; while (p.made >= 1) { p.made -= 1; if (!enough(life, c)) { p.made = 0; return; } let worth = 0; for (const [q, n] of c.uses) { put(life, q, -n); worth -= priceOf(q) * n; } const [k, n] = c.gives; put(life, k, n); worth += priceOf(k) * n; pay(life, p, Math.max(0.3, worth * 0.6)); }
+}
+// What goes by itself in some days: clothes and tools wear out, houses are heated when it is cold, and everybody puts a little of their own coins into the chest.
+export function wearOut(life, days, env) {
+  const n = life.people.length, use = (k, v) => { if (has(life, k) > 0) put(life, k, -Math.min(v, has(life, k))); }; if (!n) return;
+  use('cloth', (n * days) / 45); use('tools', (n * days) / 70); use('wood', n * days * (env.season === 'winter' ? 0.12 : 0.02));
+  for (const p of life.people) if (p.coin > 1) spend(life, p, p.coin * Math.min(0.5, 0.05 * days));
+}

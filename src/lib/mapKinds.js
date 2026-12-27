@@ -26,6 +26,8 @@ export const TOP_GROUPS = [
   { key: 'island', label: 'Islands', kinds: ['island'], icon: TreePalm, newLabel: 'New island' },
   { key: 'floating_island', label: 'Floating islands', kinds: ['floating_island'], icon: Cloud, newLabel: 'New floating island' },
 ];
+// Sub-maps left without a landmass (it was deleted and they were kept).
+export const LOOSE_GROUP = { key: 'loose', label: 'Not on a landmass', kinds: [], icon: Castle };
 export const SUB_GROUPS = [
   { key: 'kingdom', label: 'Kingdoms & regions', kinds: ['kingdom'], icon: Castle },
   { key: 'city', label: 'Cities', kinds: ['city'], icon: Building2 },

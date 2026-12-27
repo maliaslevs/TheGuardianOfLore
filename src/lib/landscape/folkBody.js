@@ -1,0 +1,93 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BONES, baseOf, jointOffset } from '@/lib/character/rig/skeleton';
+import { allPartDims } from '@/lib/character/rig/bodyShape';
+import { curveOf } from '@/lib/character/body';
+import { quatOf } from '@/lib/character/rig/pose';
+import { atNewDetail, byDetail } from '@/lib/detailSetting';
+
+// A whole town of people in a handful of draw calls: every part of a body is one shape, drawn once for all of
+// them, each with their own size and colours from their character's appearance. The few right by the eye wear
+// their true figure instead (see townsfolk.js).
+const clean = (g) => { const q = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'color'].includes(k)) q.deleteAttribute(k); return q; };
+const lathe = (pts, n) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), n);
+const ball = (r, x, y, z, [sx, sy, sz] = [1, 1, 1], n = 10) => { const g = new THREE.SphereGeometry(r, n, Math.max(5, Math.round(n * 0.7))); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
+// the shapes, each 1 long and 1 wide, from its joint along the bone (heads from the chin up, facing +z)
+let made = null; atNewDetail(() => { made = null; });
+const shapes = () => {
+  if (made) return made; const n = byDetail(8, 12, 18), h = byDetail(10, 16, 24);
+  const down = (pts) => lathe(pts.map(([r, y]) => [r, -y]).reverse(), n), up = (pts) => lathe(pts, n);
+  made = {
+    limb: down([[0.0001, -0.1], [0.3, -0.075], [0.45, -0.02], [0.5, 0.08], [0.49, 0.3], [0.44, 0.6], [0.38, 0.9], [0.34, 0.99], [0.2, 1.05], [0.0001, 1.07]]),
+    calf: down([[0.0001, -0.07], [0.34, -0.05], [0.43, 0.03], [0.5, 0.25], [0.46, 0.45], [0.34, 0.75], [0.3, 0.95], [0.25, 1.03], [0.0001, 1.06]]),
+    hand: down([[0.0001, -0.06], [0.32, -0.03], [0.42, 0.12], [0.5, 0.4], [0.46, 0.7], [0.3, 0.93], [0.0001, 1]]),
+    foot: (() => { const g = ball(1, 0, 0, 0, [0.52, 0.62, 0.58], n), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.max(-0.46, p.getY(i)) - 0.5); g.translate(0, 0, 0.36); g.computeVertexNormals(); return g; })(),
+    pelvis: up([[0.0001, -0.32], [0.3, -0.26], [0.46, -0.05], [0.5, 0.3], [0.47, 0.75], [0.44, 1.08], [0.0001, 1.12]]),
+    stomach: up([[0.0001, -0.12], [0.44, -0.06], [0.48, 0.3], [0.48, 0.75], [0.46, 1.06], [0.0001, 1.1]]),
+    chest: up([[0.0001, -0.1], [0.4, -0.05], [0.46, 0.3], [0.5, 0.62], [0.47, 0.82], [0.36, 0.95], [0.18, 1.03], [0.0001, 1.05]]),
+    neck: up([[0.0001, -0.25], [0.6, -0.2], [0.5, 0.1], [0.46, 0.9], [0.4, 1.25], [0.0001, 1.3]]),
+    head: (() => { const g = new THREE.SphereGeometry(0.5, h, Math.round(h * 0.8)), p = g.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const low = Math.max(0, -y * 2); x *= 1 - low * low * 0.32; z = z * (1 - low * low * 0.16) + low * 0.035; if (y > 0) y *= 0.98; p.setXYZ(i, x * 0.94, y + 0.5, z * 0.96); } const ears = [-1, 1].map((s) => ball(0.075, s * 0.465, 0.47, -0.02, [0.45, 1.05, 0.75], 8)); g.computeVertexNormals(); return mergeGeometries([clean(g), clean(ball(0.062, 0, 0.43, 0.475, [0.85, 0.95, 1], 8)), ...ears.map(clean)]); })(),
+    white: mergeGeometries([-1, 1].map((s) => clean(ball(0.105, s * 0.172, 0.53, 0.352, [1, 1.12, 0.62], byDetail(8, 10, 14))))),
+    iris: mergeGeometries([-1, 1].map((s) => clean(ball(0.055, s * 0.166, 0.53, 0.405, [1, 1.08, 0.35], 8)))),
+    pupil: mergeGeometries([-1, 1].map((s) => clean(ball(0.03, s * 0.165, 0.53, 0.42, [1, 1.08, 0.3], 7)))),
+    mouth: (() => { const g = new THREE.TorusGeometry(0.105, 0.012, 5, 10, Math.PI * 0.7); g.rotateZ(Math.PI * 1.15); g.scale(1, 0.55, 1); g.translate(0, 0.292, 0.44); return clean(g); })(),
+    brow: mergeGeometries([-1, 1].map((s) => { const g = new THREE.CapsuleGeometry(0.02, 0.12, 3, 6); g.rotateZ(Math.PI / 2 - s * 0.14); g.rotateY(s * 0.32); g.translate(s * 0.18, 0.685, 0.437); return clean(g); })),
+    short: cap(0.36, 0.1, h), long: mergeGeometries([cap(0.36, 0.12, h), clean(ball(0.46, 0, 0.2, -0.2, [1.02, 1.15, 0.62], h))]),
+    tied: mergeGeometries([cap(0.34, 0.08, h), clean(ball(0.17, 0, 0.72, -0.56, [1, 1, 1], 10))]), tail: mergeGeometries([cap(0.34, 0.08, h), clean(ball(0.13, 0, 0.62, -0.56, [1, 1, 1], 10)), clean(ball(0.13, 0, 0.32, -0.62, [0.85, 2.3, 0.85], 10))]),
+    crest: clean(ball(0.12, 0, 0.92, -0.05, [0.5, 1.5, 3.6], 12)), beard: mergeGeometries([clean(ball(0.27, 0, 0.17, 0.26, [1.05, 0.82, 0.72], 12))]),
+    skirt: lathe([[0.4, 0.5], [0.7, 0], [0.74, 0.02], [0.62, 0.45], [0.52, 0.82], [0.42, 1.0]], n + 4),
+    stool: clean(new THREE.CylinderGeometry(0.17, 0.2, 1, 9).translate(0, 0.5, 0)),
+    hoe: mergeGeometries([(() => { const g = new THREE.CylinderGeometry(0.016, 0.018, 1.5, 6); g.translate(0, -0.45, 0); return clean(g); })(), (() => { const g = new THREE.BoxGeometry(0.16, 0.03, 0.14); g.translate(0, -1.2, 0.06); return clean(g); })()]),
+    pail: (() => { const g = new THREE.CylinderGeometry(0.13, 0.1, 0.22, 12, 1, true); g.translate(0, -0.26, 0); const r = new THREE.TorusGeometry(0.125, 0.008, 4, 12, Math.PI); r.translate(0, -0.15, 0); const b = new THREE.CircleGeometry(0.115, 12); b.rotateX(-Math.PI / 2); b.translate(0, -0.2, 0); return mergeGeometries([g, r, b].map(clean)); })(),
+  };
+  for (const k of ['limb', 'calf', 'hand', 'pelvis', 'stomach', 'chest', 'neck', 'skirt']) made[k] = clean(made[k]); made.foot = clean(made.foot); return made;
+};
+// hair as a cap over the skull, open at the face
+function cap(front, thick, n) { const g = new THREE.SphereGeometry(0.5, n, n), p = g.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const face = Math.max(0, z * 2), low = Math.max(-0.2, Math.min(y, 0.5)), keep = y > front * face * 1.05 - 0.3 * (1 - face), k = keep ? 1 + thick * (1 + 0.35 * Math.sin(x * 23 + z * 17) * 0.3) : 0.86; if (!keep) y = Math.max(y, low); p.setXYZ(i, x * k * 0.95, y * k + 0.5, z * k * 0.97); } g.computeVertexNormals(); return clean(g); }
+
+const HAIR = { short: 'short', wild: 'long', long: 'long', braids: 'long', ponytail: 'tail', bun: 'tied', mohawk: 'crest', bob: 'long', wavy: 'long', curly: 'short', pixie: 'short' };
+const OVER = { none: 'skin', tunic: 'primary', leather: 'secondary', chainmail: 'metal', plate: 'metal', robe: 'primary' }, ARMS = { ...OVER, leather: 'primary' }, LEGS = { none: 'skin', pants: 'secondary', skirt: 'skin', armored: 'metal' }, FEET = { bare: 'skin', greaves: 'metal' };
+const SHAPE = { pelvis: 'pelvis', stomach: 'stomach', chest: 'chest', neck: 'neck', head: 'head', upperArm: 'limb', lowerArm: 'limb', hand: 'hand', upperLeg: 'limb', lowerLeg: 'calf', foot: 'foot' };
+
+// What somebody looks like from here, worked out once: a: their appearance (see character/catalog.js) · small: they are a child
+export function lookFor(a, small = false) {
+  const dims = allPartDims(a), of = (k, or = 'skin') => new THREE.Color(a[k] || a[or]), part = (id) => { const own = a.shape.parts[id]?.color; if (own) return new THREE.Color(own); const b = baseOf(id); if (b === 'chest' && a.torso === 'none' && curveOf(a) > 0.4) return of('primary'); return of(b === 'chest' || b === 'stomach' ? OVER[a.torso] : b === 'pelvis' ? (['pants', 'armored'].includes(a.legs) ? LEGS[a.legs] : OVER[a.torso]) : b === 'upperArm' || b === 'lowerArm' ? ARMS[a.torso] : b === 'upperLeg' || b === 'lowerLeg' ? LEGS[a.legs] : b === 'foot' && a.feet === 'boots' ? '' : b === 'foot' ? FEET[a.feet] : 'skin'); };
+  const colours = Object.fromEntries(BONES.map((b) => [b.id, b.id.startsWith('foot') && a.feet === 'boots' ? new THREE.Color('#3b2a1f') : part(b.id)])), k = small ? 0.62 : 1;
+  return { dims, colours, scale: k, headUp: small ? 1.45 : 1.2, hair: HAIR[a.hair] || null, hairColour: new THREE.Color(a.hairColor), eyes: new THREE.Color(a.eyes), beard: a.facialHair !== 'none' && a.facialHair !== 'moustache', skirt: a.torso === 'robe' ? 1 : a.legs === 'skirt' ? 0.62 : 0, skirtColour: new THREE.Color(a.torso === 'robe' ? a.primary : a.secondary), tall: BONES.reduce((n, b) => n + (['upperLeg_L', 'lowerLeg_L', 'pelvis', 'stomach', 'chest', 'neck'].includes(b.id) ? dims[b.id].len : 0), 0) * k + dims.head.len * 1.2 * k };
+}
+
+// most: how many people there can be at once
+export function createCrowd(most) {
+  const group = new THREE.Group(), S = shapes(), skin = new THREE.MeshStandardMaterial({ roughness: 0.78 }), wet = new THREE.MeshStandardMaterial({ roughness: 0.25 }), sets = {}, make = (key, geo, n, mat = skin) => { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); m.frustumCulled = false; m.count = 0; sets[key] = m; group.add(m); return m; };
+  for (const [key, each] of [['limb', 6], ['calf', 2], ['hand', 2], ['foot', 2], ['pelvis', 1], ['stomach', 1], ['chest', 1], ['neck', 1], ['head', 1], ['mouth', 1], ['brow', 1], ['short', 1], ['long', 1], ['tied', 1], ['tail', 1], ['crest', 1], ['beard', 1], ['skirt', 1], ['stool', 1], ['hoe', 1], ['pail', 1]]) make(key, S[key], most * each); for (const key of ['white', 'iris', 'pupil']) make(key, S[key], most, wet);
+  const FIX = { stool: new THREE.Color('#7a5b3c'), hoe: new THREE.Color('#8a6a44'), pail: new THREE.Color('#9aa3a8'), white: new THREE.Color('#fbfaf6'), pupil: new THREE.Color('#14100e'), mouth: new THREE.Color('#7a3b35') };
+  // a soft shadow on the ground under each
+  const dark = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(0.5, 'rgba(0,0,0,.28)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(), flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade = new THREE.InstancedMesh(flat, new THREE.MeshBasicMaterial({ map: dark, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), most + 80); shade.frustumCulled = false; shade.renderOrder = 2; shade.count = 0; group.add(shade);
+  const Q = {}, P = {}, T = {}; for (const b of BONES) { Q[b.id] = new THREE.Quaternion(); P[b.id] = new THREE.Vector3(); T[b.id] = new THREE.Quaternion(); }
+  const root = new THREE.Quaternion(), YY = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3(), one = new THREE.Vector3(), rest = (L) => (L.offs ||= Object.fromEntries(BONES.map((b) => [b.id, new THREE.Vector3(...(b.parent ? jointOffset(b, L.dims[b.parent], L.dims[b.id]) : [0, 0, 0]))])));
+  const put = (key, colour, p, q, sx, sy, sz) => { const m = sets[key]; if (m.count >= m.instanceMatrix.count) return; M.compose(p, q, one.set(sx, sy, sz)).toArray(m.instanceMatrix.array, m.count * 16); colour.toArray(m.instanceColor.array, m.count * 3); m.count++; };
+  // what is in somebody's right hand, which is at `p`
+  const tool = (kind, p, turn, k = 1) => { v.set(Math.sin(turn) * (kind === 'hoe' ? 0.62 : 0), -1, Math.cos(turn) * (kind === 'hoe' ? 0.62 : 0)).normalize(); put(kind, FIX[kind], p, T.pelvis.setFromUnitVectors(one.set(0, -1, 0), v), k, k, k); };
+  const stool = (x, y, z, high, k = 1) => put('stool', FIX.stool, w.set(x, y, z), root.identity(), k, Math.max(0.1, high), k);
+  return {
+    group, tool, stool, begin() { for (const m of Object.values(sets)) m.count = 0; shade.count = 0; },
+    shadow(x, y, z, r, long = 1, turn = 0) { if (shade.count >= shade.instanceMatrix.count) return; M.compose(v.set(x, y + 0.03, z), root.setFromAxisAngle(YY, turn), one.set(r * 2 * long, 1, r * 2)).toArray(shade.instanceMatrix.array, shade.count * 16); shade.count++; },
+    // one person: L from lookFor, standing at x, y, z and facing `turn`, posed (see folkPoses.js)
+    draw(L, pose, x, y, z, turn) {
+      const { dims, colours, scale: k } = L, off = rest(L); root.setFromAxisAngle(YY, turn + (pose.spin || 0)); let low = Infinity;
+      for (const b of BONES) { const id = b.id; quatOf(id, pose[id], T[id]); if (b.parent) { P[id].copy(off[id]).multiplyScalar(k).applyQuaternion(Q[b.parent]).add(P[b.parent]); Q[id].copy(Q[b.parent]).multiply(T[id]); } else { P[id].set(0, 0, 0); Q[id].copy(root).multiply(T[id]); } if (id.startsWith('foot')) low = Math.min(low, P[id].y - dims[id].depth * k); else if (id.startsWith('lowerLeg')) low = Math.min(low, P[id].y - dims[id].width * 0.42 * k); }
+      const rise = y - low + (pose.lift || 0);
+      for (const b of BONES) {
+        const id = b.id, d = dims[id], kind = baseOf(id); P[id].x += x; P[id].y += rise; P[id].z += z; const up = kind === 'head' ? L.headUp : 1;
+        if (kind === 'foot') put('foot', colours[id], P[id], Q[id], d.width * k, d.depth * k, d.len * k); else put(SHAPE[kind], colours[id], P[id], Q[id], d.width * up * k, d.len * up * k, d.depth * up * k);
+      }
+      const h = dims.head, sx = h.width * L.headUp * k, sy = h.len * L.headUp * k, sz = h.depth * L.headUp * k, on = (key, c) => put(key, c, P.head, Q.head, sx, sy, sz); on('white', FIX.white); on('iris', L.eyes); on('pupil', FIX.pupil); on('mouth', FIX.mouth); on('brow', L.hairColour); if (L.hair) on(L.hair, L.hairColour); if (L.beard) on('beard', L.hairColour);
+      if (L.skirt) { const leg = (dims.upperLeg_L.len + dims.lowerLeg_L.len) * L.skirt * k, wide = dims.pelvis.width * k; w.set(0, dims.pelvis.len * 0.7 * k - leg, 0).applyQuaternion(Q.pelvis).add(P.pelvis); put('skirt', L.skirtColour, w, Q.pelvis, wide * 1.12, leg, wide * 1.02); }
+      if (pose.seat) put('stool', FIX.stool, w.set(x, y, z), root, k, Math.max(0.1, P.pelvis.y - y - 0.1 * k), k);
+      if (pose.tool) tool(pose.tool, w.set(0, -dims.hand_R.len * 0.45 * k, 0).applyQuaternion(Q.hand_R).add(P.hand_R), turn, k);
+      return P.head.y + sy;
+    },
+    end() { for (const m of [...Object.values(sets), shade]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } },
+    dispose() { for (const m of Object.values(sets)) m.dispose(); shade.dispose(); shade.material.dispose(); flat.dispose(); dark.dispose(); skin.dispose(); wet.dispose(); },
+  };
+}

@@ -23,6 +23,10 @@
       "default": true,
       "title": "Named by Local Inhabitants (false = use registry designation)"
     },
+    "local_name": {
+      "type": "string",
+      "title": "Local name, kept while the registry name is used"
+    },
     "description": {
       "type": "string",
       "title": "Description"
@@ -214,12 +218,17 @@
     "enable_economy": {
       "type": "boolean",
       "default": true,
-      "title": "Enable Economic Bank"
+      "title": "Enable Resource Bank"
     },
     "careers_seeded": {
       "type": "boolean",
       "default": false,
       "title": "Built-in careers were added to the Resource Bank once"
+    },
+    "goods_seeded": {
+      "type": "boolean",
+      "default": false,
+      "title": "Built-in resources were added to the Resource Bank once"
     },
     "enable_trade": {
       "type": "boolean",

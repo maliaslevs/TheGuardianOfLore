@@ -1,3 +1,4 @@
+import { feel } from '@/lib/grain/feel';
 import { hasBold } from '@/lib/fonts';
 import { seeded } from './builder';
 import { drawPrint, texture } from './officeArt';
@@ -22,13 +23,13 @@ export function ashlar(seed = 5, rough = 1) {
   }
   for (let i = 0; i < 26000 * rough; i++) { const v = r() < 0.5 ? 255 : 70; x.fillStyle = `rgba(${v},${v},${v},.07)`; x.fillRect(r() * N, r() * N, 1 + r() * 4, 1 + r() * 3); }
   for (let i = 0; i < 40; i++) { const px = r() * N, py = r() * N, s = 30 + r() * 90, g = x.createRadialGradient(px, py, 0, px, py, s); g.addColorStop(0, 'rgba(90,78,58,.12)'); g.addColorStop(1, 'rgba(90,78,58,0)'); x.fillStyle = g; x.fillRect(px - s, py - s, s * 2, s * 2); }
-  return texture(c, true);
+  return feel(texture(c, true), 'stone');
 }
 export function flagstones(seed = 3) {
   const N = 1024, c = canvas(N, N), x = c.getContext('2d'), r = seeded(seed); x.fillStyle = '#77736c'; x.fillRect(0, 0, N, N);
   for (let j = 0; j < 4; j++) { const cuts = [0, 0.22 + r() * 0.1, 0.5 + r() * 0.08, 0.78, 1], y = (j * N) / 4; for (let i = 0; i < 4; i++) { const px = cuts[i] * N, w = (cuts[i + 1] - cuts[i]) * N, v = 178 + r() * 62; x.fillStyle = `rgb(${v},${v - 2},${v - 6})`; x.beginPath(); x.roundRect(px + 3, y + 3, w - 6, N / 4 - 6, 9); x.fill(); } }
   for (let i = 0; i < 30000; i++) { const v = r() < 0.5 ? 255 : 60; x.fillStyle = `rgba(${v},${v},${v},.06)`; x.fillRect(r() * N, r() * N, 1 + r() * 5, 1 + r() * 3); }
-  return texture(c, true);
+  return feel(texture(c, true), 'stone');
 }
 
 const spark = (x, px, py, s, n = 8) => { x.beginPath(); for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2, k = i % 2 ? s * 0.2 : i % 4 ? s * 0.55 : s; x.lineTo(px + Math.cos(a) * k, py + Math.sin(a) * k); } x.closePath(); x.fill(); };

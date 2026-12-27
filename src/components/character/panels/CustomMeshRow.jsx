@@ -2,9 +2,10 @@ import React from 'react';
 import { Trash2 } from 'lucide-react';
 import { SLOTS } from '@/lib/character/catalog';
 import RangeField from '../controls/RangeField';
+import BoneMatch from './BoneMatch';
 
 // Placement controls for one uploaded model attached to the character.
-export default function CustomMeshRow({ item, asset, onChange, onRemove }) {
+export default function CustomMeshRow({ item, asset, found, onChange, onRemove }) {
   return (
     <div className="space-y-3 rounded-lg border border-border bg-background p-3">
       <div className="flex items-center gap-2">
@@ -28,6 +29,7 @@ export default function CustomMeshRow({ item, asset, onChange, onRemove }) {
           <button type="button" onClick={() => onChange({ color: null })} className="underline">Use original colors</button>
         ) : <span>Tint (optional)</span>}
       </div>
+      {item.slot === 'body' && found && <BoneMatch found={found} value={item.bones || {}} onChange={(bones) => onChange({ bones })} />}
     </div>
   );
 }

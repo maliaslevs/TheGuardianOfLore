@@ -10,6 +10,7 @@ import { groundColour, hash, loadLand, soft } from '@/lib/landscape/land';
 import { readPoints } from '@/lib/landscape/tableMap';
 import { KIND_INFO, mapKind } from '@/lib/mapKinds';
 import { renderTownSnapshot } from '@/lib/town/townScene';
+import { shoreOf } from '@/lib/shoreLines';
 
 // Any map drawn as a sheet that can lie on a table: a landmass or a kingdom in
 // ink on parchment, a town as it was painted, a building's floorplan. It knows
@@ -27,19 +28,6 @@ const sheetOf = (w, h) => { const c = document.createElement('canvas'); c.width 
 const breathe = () => new Promise((r) => { setTimeout(r); });
 const outlineOf = (v) => { try { const p = JSON.parse(v || 'null'); return Array.isArray(p) && p.length > 2 ? p : null; } catch { return null; } };
 
-// The shore as closed lines, in grid cells (marching squares; the edge of the map counts as sea)
-function shoreOf(up, cols, rows, step) {
-  const nx = Math.floor((cols - 1) / step) + 3, ny = Math.floor((rows - 1) / step) + 3, v = new Float32Array(nx * ny).fill(-0.02), next = new Map();
-  for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) v[j * nx + i] = up((i - 1) * step, (j - 1) * step) || 1e-6;
-  const cut = (i, j, down) => { const a = v[j * nx + i], b = down ? v[(j + 1) * nx + i] : v[j * nx + i + 1], t = a / (a - b); return [(i - 1 + (down ? 0 : t)) * step, (j - 1 + (down ? t : 0)) * step]; };
-  const at = new Map(), key = (i, j, down) => { const k = (j * nx + i) * 2 + (down ? 1 : 0); if (!at.has(k)) at.set(k, cut(i, j, down)); return k; };
-  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    const c = (v[j * nx + i] > 0 ? 1 : 0) | (v[j * nx + i + 1] > 0 ? 2 : 0) | (v[(j + 1) * nx + i + 1] > 0 ? 4 : 0) | (v[(j + 1) * nx + i] > 0 ? 8 : 0); if (!c || c === 15) continue;
-    const T = () => key(i, j, false), R = () => key(i + 1, j, true), B = () => key(i, j + 1, false), L = () => key(i, j, true);
-    for (const [p, q] of { 1: [[L, T]], 2: [[T, R]], 3: [[L, R]], 4: [[R, B]], 5: [[L, T], [R, B]], 6: [[T, B]], 7: [[L, B]], 8: [[B, L]], 9: [[B, T]], 10: [[T, R], [B, L]], 11: [[B, R]], 12: [[R, L]], 13: [[R, T]], 14: [[T, L]] }[c]) next.set(p(), q());
-  }
-  const lines = []; while (next.size) { const first = next.keys().next().value, line = []; let k = first; while (next.has(k)) { line.push(at.get(k)); const n = next.get(k); next.delete(k); k = n; } if (line.length > 5) lines.push(line); } return lines;
-}
 
 // ── the sheet ──
 function paper(x, W, H, pal, seed) {
@@ -115,6 +103,7 @@ async function drawLand(x, map, box, pal, k, { pins, places, w, look }) {
   const shore = new Path2D(); for (const line of shoreOf(land.up, cols, rows, Math.max(1, cols / 420))) { line.forEach(([a, b], i) => (i ? shore.lineTo(gx(a), gy(b)) : shore.moveTo(gx(a), gy(b)))); shore.closePath(); } x.lineJoin = 'round';
   for (const [r, a] of [[30, 0.16], [20, 0.26], [11, 0.4]]) { x.strokeStyle = pal.ink; x.globalAlpha = a; x.lineWidth = (r * 2 + 1.8) * k; x.stroke(shore); x.globalAlpha = 1; x.strokeStyle = pal.sea; x.lineWidth = r * 2 * k; x.stroke(shore); } // ripples along the coast
   x.fillStyle = pal.land; x.fill(shore, 'evenodd'); await breathe();
+  const ponds = new Path2D(); for (const { line } of land.trees.lakes) { for (let i = 0; i < line.length; i += 2) ponds[i ? 'lineTo' : 'moveTo'](...to(line[i], line[i + 1])); ponds.closePath(); } // (lakes above the sea)
   // hill shade and the colours of the ground
   const tw = 420, th = Math.round((tw * rows) / cols), c = sheetOf(tw, th), cx = c.getContext('2d'), img = cx.createImageData(tw, th), base = rgb(pal.land), ink = rgb(pal.ink), dark = look === 'blue' || look === 'light', d = 1.4 * (cols / tw);
   for (let j = 0; j < th; j++) { if (j % 90 === 89) await breathe(); for (let i = 0; i < tw; i++) { const a = (i / (tw - 1)) * (cols - 1), b = (j / (th - 1)) * (rows - 1), up = land.up(a, b), o = (j * tw + i) * 4; if (up <= -0.03) continue; const s = Math.max(-1, Math.min(1, (land.up(a + d, b + d) - land.up(a - d, b - d)) * 9)), g = groundColour(land, a, b, 0, 0, up, cols / tw), l = (g[0] * 0.3 + g[1] * 0.59 + g[2] * 0.11) / 255; for (let q = 0; q < 3; q++) { const flat = dark ? base[q] + (ink[q] - base[q]) * Math.min(0.4, up * 0.5) : base[q] * (0.86 + l * 0.24); img.data[o + q] = (flat + (g[q] * 1.12 - flat) * (1 - pal.far)) * (1 - s * (dark ? -0.25 : 0.24)); } img.data[o + 3] = 255; } }
@@ -125,7 +114,7 @@ async function drawLand(x, map, box, pal, k, { pins, places, w, look }) {
     const a = p + (hash(i, j) - 0.5) * step * 0.7, b = q + (hash(j, i + 9) - 0.5) * step * 0.6, [ca, cb] = cell(a, b), up = land.up(ca, cb); if (up < 0.02) continue;
     if (up > 0.3 && hash(i + 3, j) < 0.42 + up * 0.4) { const s = (9 + up * 17) * k; x.globalAlpha = 0.85; x.fillStyle = pal.land; x.beginPath(); x.moveTo(a - s * 0.75, b + s * 0.4); x.lineTo(a - s * 0.1, b - s * 0.7); x.lineTo(a + s * 0.12, b - s * 0.5); x.lineTo(a + s * 0.75, b + s * 0.4); x.fill(); x.stroke(); x.globalAlpha = 0.55; x.beginPath(); for (let n = 0; n < 4; n++) { x.moveTo(a + s * (0.05 + n * 0.14), b + s * (-0.5 + n * 0.2)); x.lineTo(a + s * (0.0 + n * 0.14), b + s * 0.3); } x.stroke(); continue; }
     if (up > 0.3) continue; const g = land.cover(ca, cb); if (!g.tree || hash(i, j + 5) > g.thick * 0.75) continue; const s = 4.6 * k; x.globalAlpha = 0.6; x.fillStyle = pal.land; x.beginPath(); if (/pine/.test(g.tree)) { x.moveTo(a - s * 0.7, b + s * 0.6); x.lineTo(a, b - s * 1.3); x.lineTo(a + s * 0.7, b + s * 0.6); x.closePath(); } else x.arc(a, b - s * 0.3, s * 0.8, 0, 7); x.fill(); x.stroke(); x.beginPath(); x.moveTo(a, b + s * 0.5); x.lineTo(a, b + s * 1.2); x.stroke(); }
-  x.globalAlpha = 1; x.strokeStyle = pal.ink; x.lineWidth = 2.5 * k; x.stroke(shore);
+  x.globalAlpha = 1; x.fillStyle = pal.sea; x.fill(ponds); x.strokeStyle = pal.ink; x.lineWidth = 1.6 * k; x.stroke(ponds); x.lineWidth = 2.5 * k; x.stroke(shore);
   const path = (pts) => { x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); };
   x.globalAlpha = 0.75; x.lineWidth = 2 * k; for (const r of land.rivers) { path(r.points.map((q) => [gx(q.x), gy(q.y)])); x.stroke(); }
   for (const r of roads.filter(now)) { path(readPoints(r.points).map((q) => to(...q))); x.setLineDash([9 * k, 6 * k]); x.lineWidth = 2.2 * k * Math.min(2, r.width || 1); x.stroke(); x.setLineDash([]); }
@@ -136,7 +125,7 @@ async function drawLand(x, map, box, pal, k, { pins, places, w, look }) {
   pinsOn(x, w, places, to, pal, k);
   for (const { t, pts } of realms) if (t.name) { const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]); w.put(t.name.toUpperCase(), (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, 25 * k, { wide: 0.18, colour: pal.accent, spots: [[0, 0], [0, -1.6], [0, 1.6], [0, 3], [0, -3]] }); }
   for (const l of labels.filter(now)) if (l.text) w.put(l.text, ...to(l.x, l.y), 21 * k, { italic: true, wide: 0.06, spots: [[0, 0], [0, 1.4], [0, -1.4]] });
-  return { dry: (a, b) => land.up(...land.cell(a, b)) > 0, region: { x: 0, y: 0, w: W, h: H }, pins };
+  return { dry: (a, b) => land.up(...land.cell(a, b)) > 0 && !land.lakeDepth(...land.cell(a, b)), region: { x: 0, y: 0, w: W, h: H }, pins };
 }
 
 const drawnMaps = new Map(); let line = Promise.resolve();

@@ -7,6 +7,7 @@ import ImportGlobalTradeModal from '@/components/ImportGlobalTradeModal';
 import PlanetExportsPanel from '@/components/PlanetExportsPanel';
 import { FILTER_CATEGORIES as CATEGORIES } from '@/lib/resourceCategories';
 import GoodIcon from '@/components/GoodIcon';
+import { confirmDelete } from '@/lib/dialogs';
 
 const RARITY_STYLES = {
   common: { bg: 'rgba(156,163,175,0.15)', text: '#9ca3af', label: 'Common' },
@@ -57,6 +58,7 @@ export default function GlobalTradeManager({ universeId, universeName, onClose }
   }, [search, activeCategory, goods]);
 
   const handleDelete = async (good) => {
+    if (!(await confirmDelete(`“${good.name}”`, 'It leaves the universe’s resources. Planets it was assigned to keep their own copies. This cannot be undone.'))) return;
     try {
       await base44.entities.TradeGood.delete(good.id);
       setGoods(prev => prev.filter(g => g.id !== good.id));

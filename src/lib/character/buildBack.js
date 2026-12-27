@@ -1,22 +1,22 @@
 import * as THREE from 'three';
 import { creased, isPlain } from '@/lib/room/finer';
-import { batWing, featherWing } from './wings';
+import { batWing, fairyWings, featherWing } from './wings';
 import { mesh, place, cyl, sphere, box, cone, capsule, METAL } from './mesh';
+import { drape } from './drape';
 
 const BAT = [[0, 0], [0.25, 0.3], [0.6, 0.5], [0.85, 0.42], [0.78, 0.12], [0.62, -0.05], [0.5, 0.12], [0.38, -0.12], [0.26, 0.05], [0.12, -0.15]];
 const FEATHER = [[0, 0], [0.3, 0.35], [0.7, 0.55], [0.92, 0.48], [0.85, 0.25], [0.7, 0.02], [0.5, -0.2], [0.3, -0.32], [0.12, -0.18]];
 
 // Items on the back socket (local -z points away from the body).
-export function buildBack(g, a, d) {
-  const { rt, shoulderY, H, W } = d;
+export function buildBack(rig, a, d) {
+  const { shoulderY, H, W } = d, g = rig.sockets.back;
   const s = new THREE.Group();
   s.scale.setScalar(H);
   switch (a.back) {
     case 'cape': {
-      const len = shoulderY * 0.92;
-      const m = mesh(new THREE.CylinderGeometry(rt * 1.12, rt * 1.9, len, 24, 1, true, Math.PI / 2, Math.PI), a.primary, { double: true });
-      m.scale.z = 0.8;
-      g.add(place(m, 0, -len / 2 + 0.06, rt * 0.65 - 0.02));
+      // from shoulder to shoulder round the back of the neck, and down to the ankles
+      const { chest } = rig.partDims, y0 = rig.rest.chest[1] + chest.len * 0.97, len = y0 - 0.1 * shoulderY, x0 = chest.width * 0.5, z0 = chest.depth * 0.56;
+      drape(rig, { rows: 26, cols: 30, round: false, from: 'chest', color: a.primary, at: (r, c) => { const t = Math.PI * (0.58 + c * 0.84), w = 1 + 0.75 * r; return [Math.sin(t) * x0 * w, y0 - len * r - (r ? 0 : 0.03 * Math.abs(Math.sin(t))), Math.cos(t) * z0 * (1 + 0.9 * r) - 0.012]; } });
       break;
     }
     case 'wings_bat':
@@ -25,11 +25,12 @@ export function buildBack(g, a, d) {
       const parts = isPlain() ? flat() : (bat ? batWing() : featherWing()).map((p) => creased(p, bat ? 1 : 0.7));
       [-1, 1].forEach((side) => parts.forEach((geo) => {
         const w = mesh(geo, bat ? a.secondary : '#f5f5f4', { double: true });
-        w.scale.set(side * 0.9 * H, 0.9 * H, parts[0].index ? 1 : 0.9 * H);
+        const k = 0.9 * H * (a.traits?.wings ?? 1); w.scale.set(side * k, k, parts[0].index ? 1 : k);
         g.add(place(w, side * 0.04, 0, -0.03, 0, side * 0.45, 0));
       }));
       break;
     }
+    case 'wings_fairy': g.add(fairyWings(a.primary, a.secondary, H * (a.traits?.wings ?? 1))); break;
     case 'quiver': {
       const q = place(new THREE.Group(), 0, -0.05, -0.07, 0, 0, 0.45);
       q.add(cyl(0.06, 0.5, '#5b3a22'));
@@ -60,7 +61,8 @@ export function buildBack(g, a, d) {
 
 const WOODLIGHT = '#a47148';
 
-export function buildTail(g, a, d) {
+export function buildTail(sock, a, d) {
+  const g = new THREE.Group(); g.scale.setScalar(a.traits?.tail ?? 1); sock.add(g);
   const { H, W } = d;
   if (a.tail === 'demon') {
     const pts = [[0, 0, 0], [0, -0.25, -0.25], [0, -0.2, -0.55], [0, 0.05, -0.75]].map(([x, y, z]) => new THREE.Vector3(x, y * H, z * H));

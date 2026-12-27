@@ -3,6 +3,7 @@
 // look and export as they always did.
 
 export const DEFAULT_BOOK = {
+  look: '',                   // the ready-made look last chosen
   // null = the plain page margin on all sides; else inches { top, bottom, inside, outside }
   margins: null,
   justify: false, indent: false,
@@ -48,6 +49,32 @@ export const LOOKS = [
   { id: 'tome', label: 'Fantasy tome', book: { margins: { top: 1, bottom: 1, inside: 1, outside: 0.9 }, justify: true, indent: true, chapter_start: 'right', chapter_align: 'center', chapter_space: 0.12, chapter_ornament: 'leaf', drop_cap: true, scene_break: 'stars', head_left: '', head_right: '', num_pos: 'bottom-center', num_style: 'dashes', accent: '#7a4a1e', border: 'scroll', border_inset: 0.4, paper: '#f7eed9', bg_url: '' } },
   { id: 'storybook', label: 'Storybook', book: { margins: { top: 1, bottom: 1, inside: 1, outside: 1 }, justify: false, indent: false, chapter_start: 'page', chapter_align: 'center', chapter_space: 0, chapter_ornament: 'stars', drop_cap: true, scene_break: 'leaf', head_left: '', head_right: '', num_pos: 'bottom-outside', num_style: 'plain', accent: '#3f7a4f', border: 'vine', border_inset: 0.4, paper: '#fffdf6', bg_url: '' } },
 ];
+
+// What a look never touches.
+const OWN = ['author', 'num_from', 'spread', 'pictures', 'look'];
+const NAMES = {
+  margins: 'margins', justify: 'paragraphs', indent: 'paragraphs', scene_break: 'scene breaks',
+  chapter_start: 'chapter openings', chapter_align: 'chapter openings', chapter_space: 'chapter openings', chapter_ornament: 'chapter openings', drop_cap: 'large first letter',
+  head_left: 'top line', head_right: 'top line', num_pos: 'page numbers', num_style: 'page numbers',
+  border: 'border', border_inset: 'border', border_skip_first: 'border', accent: 'colours', paper: 'colours', bg_url: 'background picture', bg_opacity: 'background picture',
+};
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const lookBook = (l) => ({ ...DEFAULT_BOOK, ...l.book });
+// The look the pages have now: the one last chosen or, for older documents, the closest.
+const lookOf = (book) => LOOKS.find((l) => l.id === book.look)
+  || LOOKS.map((l) => [l, Object.keys(NAMES).filter((k) => same(book[k], lookBook(l)[k])).length]).sort((a, b) => b[1] - a[1])[0][0];
+
+// A look for a book that keeps what the writer changed since the last look
+// (all: false), or the look exactly as it comes. Returns { patch, kept: ['margins', …] }.
+export function applyLook(book, look, { all = false } = {}) {
+  const was = lookBook(lookOf(book)), next = lookBook(look), patch = { look: look.id }, kept = new Set();
+  for (const [k, v] of Object.entries(next)) {
+    if (OWN.includes(k)) continue;
+    if (!all && !same(book[k], was[k]) && !same(book[k], v)) kept.add(NAMES[k]);
+    else patch[k] = v;
+  }
+  return { patch, kept: [...kept] };
+}
 
 // Page 1 is a right-hand page, so right-hand pages are the odd ones (index 0, 2…).
 export const isRight = (index) => index % 2 === 0;

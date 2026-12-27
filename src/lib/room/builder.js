@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { feel } from '@/lib/grain/feel';
+import { along } from '@/lib/grain/wear';
 import { finer, roomLevel } from './finer';
 
 // Collects many small shapes and joins those that share a material into one
@@ -13,7 +15,7 @@ export class Builder {
     const M = this.base.clone().multiply(m instanceof THREE.Matrix4 ? m : place(m)); if (this.fine) geo = finer(geo, M, this.fine);
     let g = geo.index ? geo.toNonIndexed() : geo.clone();
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k) && !(k === 'color' && geo.userData.coloured)) g.deleteAttribute(k); // (coloured: its corners have colours of their own)
-    g.applyMatrix4(M);
+    g.applyMatrix4(M); along(g, geo, M);
     g.userData = { ...g.userData, piece: this.piece }; /* (copies of one shape share theirs) */ (this.parts[mat] ||= []).push(g);
     return this;
   }
@@ -126,7 +128,7 @@ export function platingTexture(seed = 7, cells = 5) {
   cut(0, 0, N, N, 6);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  return feel(t, 'metal');
 }
 
 // how much there is to see of a shape, once

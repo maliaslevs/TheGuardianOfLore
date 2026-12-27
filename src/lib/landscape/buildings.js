@@ -9,7 +9,11 @@ import { shellModel } from './biggerInside';
 import { outerMats, outerModel, outerOn } from './outerShape';
 import { ORDER, createSea, mixed } from './seaBasins';
 import { PLAIN_YEAR } from './yearLook';
-import { creased, isPlain } from '@/lib/room/finer';
+import { createOutside, madeAt, madeFor } from '@/lib/grain/outside';
+import { creased } from '@/lib/room/finer';
+import { byDetail, isPlain } from '@/lib/detailSetting';
+import { MAP_SKY, windowGlass } from '@/lib/grain/glass';
+import { grimeMaterial } from '@/lib/grain/grime';
 
 // Floorplans, hamlets, towns, cities and kingdoms standing on the 3D map, always at
 // their true size beside the land: they only look bigger as you come nearer. From
@@ -44,8 +48,8 @@ export const coloursOf = (map) => (isSettlement(map) ? TOWN_COLOURS : placeKind(
 
 // `metre`: table units in a metre; `unit`: table units in one of the map's
 //   seaHue(x, z): the colour of the sea there, as it is painted · pools: where the hollows are, for the sea of the whole map
-export function createBuildings({ layer, metre, heightHere, sea = 0, unit = 0.03, seaHue = null, pools = null, floating = false, year = PLAIN_YEAR }) { // year: the seasons of its scene (see yearLook)
-  const deep = floating ? null : createSea({ layer, sea, heightHere, hue: seaHue, pools });
+export function createBuildings({ layer, metre, heightHere, waterAt = () => null, sea = 0, unit = 0.03, seaHue = null, waters = null, pools = null, floating = false, year = PLAIN_YEAR }) { // year: the seasons of its scene (see yearLook)
+  const deep = floating ? null : createSea({ layer, sea, heightHere, hue: seaHue, pools, waters });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.98, 1.015, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd166', transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, side: THREE.DoubleSide })); ring.visible = false; const rings = []; let marked = [];
   // a ring around each chosen building
   const circle = () => {
@@ -69,7 +73,7 @@ export function createBuildings({ layer, metre, heightHere, sea = 0, unit = 0.03
     if (b.owner) { const o = b.owner, k = b.kid, [dx, dz] = o.model.settlement ? turned(o, (k.x - o.model.middle[0]) * TOWN_M * o.s, (k.y - o.model.middle[1]) * TOWN_M * o.s) : turned(o, k.d[0] * unit * o.look.size, k.d[1] * unit * o.look.size); b.x = o.x + dx; b.z = o.z + dz; }
     const s = scaleOf(b), r = b.model.extent * 0.3 * s; let y = -9; for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const h = heightHere(b.x + i * r, b.z + j * r); y = Math.max(y, h); if (b.model.settlement) { y = h; break; } }
     if (b.model.walk?.decks) { // a dock: at the water's edge its boards lie at one height over the sea; inland, just clear of the ground
-      let wet = false; for (let i = 0; i < 24 && !wet; i++) { const a = i * 2.4, q = Math.sqrt((i + 0.5) / 24) * 0.5, [dx, dz] = turned(b, Math.cos(a) * q * b.model.width * s, Math.sin(a) * q * b.model.depth * s); wet = heightHere(b.x + dx, b.z + dz) <= sea + 0.0002; } y = wet ? sea : y - ((DECK - 0.4) * s) / flat;
+      let wet = null; for (let i = 0; i < 24 && wet === null; i++) { const a = i * 2.4, q = Math.sqrt((i + 0.5) / 24) * 0.5, [dx, dz] = turned(b, Math.cos(a) * q * b.model.width * s, Math.sin(a) * q * b.model.depth * s); wet = heightHere(b.x + dx, b.z + dz) <= sea + 0.0002 ? sea : waterAt(b.x + dx, b.z + dz); } y = wet !== null ? wet : y - ((DECK - 0.4) * s) / flat;
     }
     b.s = s; b.y = Math.max(sea, y); if (b.sunk && (again || !b.dug || b.dug[0] !== b.x || b.dug[1] !== b.z || b.dug[2] !== s)) { b.dug = [b.x, b.z, s]; sink(b, again); }
     if (!b.model.settlement && sunk(b)) { const h = Math.min(...[[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([i, j]) => bedY(b, i * r * 0.8, j * r * 0.8))); b.y = sea + (h * (deep.bed(b.x, b.z)?.s || s)) / flat; b.base.value = h; }
@@ -83,9 +87,9 @@ export function createBuildings({ layer, metre, heightHere, sea = 0, unit = 0.03
     const { spots } = b.model, up = b.s / flat, lift = new Float32Array(spots.length), dry = new Uint8Array(spots.length);
     const under = (dx, dz) => { const q = deep.bed(b.x + dx, b.z + dz); return q && q.k < 0.93 ? -q.deep : null; };
     if (b.sunk) spots.forEach(([x, z, r], i) => { let low = 0, any = true; for (const [p, q] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) { const h = under(...turned(b, (x + p * 0.7) * b.s, (z + q * 0.7) * b.s)); if (h === null) any = false; else low = Math.min(low, h); } dry[i] = any && low < -4 ? 1 : 0; lift[i] = low - 0.16; });
-    else spots.forEach(([x, z, r], i) => { const [dx, dz] = turned(b, x * b.s, z * b.s), h = heightHere(b.x + dx, b.z + dz); let low = h; const e = r * 0.7 * b.s; for (const [p, q] of [[e, 0], [-e, 0], [0, e], [0, -e]]) low = Math.min(low, heightHere(b.x + dx + p, b.z + dz + q)); dry[i] = h > sea + 0.0004 && low > sea - 0.0001 ? 1 : 0; lift[i] = (h - b.y) / up; });
+    else spots.forEach(([x, z, r], i) => { const [dx, dz] = turned(b, x * b.s, z * b.s), h = heightHere(b.x + dx, b.z + dz); let low = h; const e = r * 0.7 * b.s; for (const [p, q] of [[e, 0], [-e, 0], [0, e], [0, -e]]) low = Math.min(low, heightHere(b.x + dx + p, b.z + dz + q)); dry[i] = h > sea + 0.0004 && low > sea - 0.0001 && waterAt(b.x + dx, b.z + dz) === null ? 1 : 0; lift[i] = (h - b.y) / up; });
     for (const m of b.group.children) { if (!m.userData.own) continue; const { own, from } = m.userData, p = m.geometry.attributes.position, a = p.array; for (let i = 0; i < own.length; i++) { const k = own[i], o = i * 3; if (dry[k]) { a[o] = from[o]; a[o + 1] = from[o + 1] + lift[k]; a[o + 2] = from[o + 2]; } else { a[o] = spots[k][0]; a[o + 1] = -40; a[o + 2] = spots[k][1]; } } p.needsUpdate = true; m.geometry.boundingSphere = null; }
-    if (b.ground) { const g = b.ground.geometry, p = g.attributes.position, c = g.attributes.color; for (let i = 0; i < p.count; i++) { const [dx, dz] = turned(b, p.getX(i) * b.s, p.getZ(i) * b.s), h = b.sunk ? under(dx, dz) : heightHere(b.x + dx, b.z + dz); p.setY(i, b.sunk ? (h ?? 0) + 0.12 : (h - b.y) / up + 0.1); c.setW(i, (b.sunk ? h !== null && h < -4 : h > sea + 0.0004) ? 1 : 0); } p.needsUpdate = c.needsUpdate = true; g.boundingSphere = null; }
+    if (b.ground) { const g = b.ground.geometry, p = g.attributes.position, c = g.attributes.color; for (let i = 0; i < p.count; i++) { const [dx, dz] = turned(b, p.getX(i) * b.s, p.getZ(i) * b.s), h = b.sunk ? under(dx, dz) : heightHere(b.x + dx, b.z + dz); p.setY(i, b.sunk ? (h ?? 0) + 0.12 : (h - b.y) / up + 0.1); c.setW(i, (b.sunk ? h !== null && h < -4 : h > sea + 0.0004 && waterAt(b.x + dx, b.z + dz) === null) ? 1 : 0); } p.needsUpdate = c.needsUpdate = true; g.boundingSphere = null; }
   };
   // a kingdom's border, laid over hill and dale
   const spanOf = (b) => (b.model.settlement ? b.s : unit * b.look.size); // what its border is measured in
@@ -105,8 +109,18 @@ export function createBuildings({ layer, metre, heightHere, sea = 0, unit = 0.03
     const wearIt = (t) => { f.map?.dispose(); f.map = f.emissiveMap = t; f.color.set(t ? '#ffffff' : hue); f.emissive.set(t ? '#ffffff' : hue); f.emissiveIntensity = t ? 0.22 : 1; if (!t) f.emissive.multiplyScalar(0.22); f.needsUpdate = true; }; if (f.map) wearIt(null); if (!src) return;
     const img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => { if (b.arms === key && all.get(b.id) === b) wearIt(clothOf(img, 6.2 / 3.6, 'middle', hue)); }; img.onerror = () => console.warn('banner picture not loaded'); img.src = src;
   };
+  // ── what it is made of, once one is near enough to see it ──
+  const outside = createOutside(), GO_BY_HUE = new Set(['trim', 'inside', 'pole', 'frames']);
+  const clad = (b, on = true) => {
+    b.clad = on; b.foul.value = b.sunk ? 0 : (b.look.gr ?? 1) * 0.85; if (b.mats.soil) b.mats.soil.visible = on && !b.sunk && !b.ghost && b.foul.value > 0; if (on) outside.start(); const m = b.model, of = on && madeFor(m.kingdom ? 'castle' : b.map.building_type, m.settlement ? null : b.map.shell ? coloursOf(b.map) : m.colours, b.look), town = m.settlement;
+    for (const q of b.group.children) {
+      const k = q.name, g = b.worn[k]; if (!g) continue; if (!on) { q.geometry.deleteAttribute('made'); continue; }
+      const what = k === 'walls' ? (town ? b.look.wm || (b.sunk ? 'sea' : 'town') : of.walls) : k === 'roof' ? (town ? b.look.rm || (b.sunk ? 'sea' : 'town') : of.roof) : k === 'flag' ? 'cloth' : k === 'panes' ? { metal: 'metal', stone: 'stone' }[m.outer?.made] : GO_BY_HUE.has(k) ? (town && b.sunk ? 'sea' : null) : undefined; if (what !== undefined) q.geometry.setAttribute('made', madeAt(g, what, k === 'roof'));
+    }
+    if (on && !town) for (const [k, usual] of [['walls', 0.9], ['roof', 0.8]]) { const metal = of[k] === 'metal'; b.mats[k].roughness = metal ? 0.5 : usual; b.mats[k].metalness = metal ? 0.3 : 0; }
+  };
   const paint = (b) => {
-    const c = b.map.shell ? coloursOf(b.map) : b.model.colours, { mats } = b;
+    const c = b.map.shell ? coloursOf(b.map) : b.model.colours, { mats } = b; if (b.clad) clad(b);
     if (b.model.settlement) { for (const k of ['walls', 'roof']) { const hue = k === 'walls' ? b.look.wall : b.look.roof, m = b.group.children.find((q) => q.name === k); mats[k].color.set(hue || '#ffffff'); if (m) m.geometry.setAttribute('color', hue ? b.worn[k].userData.plain : b.worn[k].attributes.color); } mats.walls.emissive.set(b.look.wall || c.wall).multiplyScalar(0.1); mats.roof.emissive.set(b.look.roof || c.roof).multiplyScalar(0.05); if (b.model.wallHue) mats.trim.emissive.set(b.model.wallHue).multiplyScalar(0.3); /* (its wall, also where the sun is behind it) */ tone(b); return; }
     mats.walls.color.set(b.look.wall || c.wall); mats.roof.color.set(b.look.roof || c.roof); for (const [k, v] of [['walls', 0.13], ['roof', 0.06]]) mats[k].emissive.copy(mats[k].color).multiplyScalar(v); // (walls in the shade keep their colour)
     if (b.model.kingdom) { const hue = b.look.flag || c.flag; mats.flag.color.set(hue); mats.flag.emissive.set(hue).multiplyScalar(0.22); b.band.forEach((m) => m.material.color.set(hue)); arms(b, hue); }
@@ -124,24 +138,25 @@ export function createBuildings({ layer, metre, heightHere, sea = 0, unit = 0.03
   const wear = (b, q) => {
     b.worn = q ? q.geo : b.model.geo; b.ends = q?.storeys || null; b.finely = q ? facesOf(q.geo) : 0;
     for (const m of b.group.children) { const g = m.name && b.worn[m.name]; if (!g) continue; m.geometry.dispose(); m.geometry = shapeOf(g); if (g.attributes.yearly && !b.sunk) m.customDepthMaterial = year.solidShade; if (g.userData.own) Object.assign(m.userData, { own: g.userData.own, from: g.attributes.position.array }); }
-    if (b.model.settlement) settle(b); paint(b); lift(b);
+    if (b.model.settlement) settle(b); b.clad = !!q; paint(b); lift(b);
   };
-  const farOff = (b, x, z, d) => Math.hypot(Math.max(0, Math.hypot(b.x - x, b.z - z) - b.model.extent * 0.5 * b.s), d) / b.s / (b.model.settlement ? NEAR_TOWN : NEAR); // below 1: near
+  const farOff = (b, x, z, d) => Math.hypot(Math.max(0, Math.hypot(b.x - x, b.z - z) - b.model.extent * 0.5 * b.s), d) / b.s / (b.model.settlement ? NEAR_TOWN : NEAR) / byDetail(1, 1, 1.8); // below 1: near
   const api = {
     all,
     // the eye is d from a spot: → whether anything is drawn another way now (at most one place is made finer at a time, as each takes a moment)
     nearer(x, z, d) {
-      if (isPlain()) return false; let any = false, sum = 0; const may = []; for (const b of all.values()) { if (b.ghost || !b.model.near) continue; const far = farOff(b, x, z, d); if (b.finely && far > 1.35) { wear(b, null); any = true; } else if (b.finely) sum += b.finely; else if (far < 1) may.push([far, b]); }
-      if (!may.length) return any; may.sort((p, q) => p[0] - q[0]); for (const [, b] of may) { if (sum + facesOf(b.model.geo) * 2 > MOST_NEAR) continue; const q = finely(b.model); if (q) wear(b, q); return true; } return any;
+      if (isPlain()) return false; let any = outside.ready(), sum = 0; const may = []; for (const b of all.values()) { if (b.ghost) continue; const far = farOff(b, x, z, d); if (b.clad && !b.finely && far > 1.35) clad(b, false); if (!b.model.near) { if (far < 1 && !b.clad) { clad(b); return true; } continue; } if (b.finely && far > 1.35) { wear(b, null); any = true; } else if (b.finely) sum += b.finely; else if (far < 1) may.push([far, b]); }
+      if (!may.length) return any; may.sort((p, q) => p[0] - q[0]); for (const [, b] of may) { if (sum + facesOf(b.model.geo) * 2 > MOST_NEAR * byDetail(1, 1, 2.5)) { if (b.clad) continue; clad(b); return true; } const q = finely(b.model); if (q) wear(b, q); else clad(b); return true; } return any;
     },
     // `inside`: what it holds (see insideOf)
     add(id, map, x, z, look, { ghost = false, inside = { kids: [], edge: null }, owner = null, kid = null } = {}) {
       this.remove(id); look = parseLook(look); const [ax, az] = owner?.model.kingdom ? turned(owner, kid.d[0] * unit * owner.look.size, kid.d[1] * unit * owner.look.size) : [0, 0], wet = (!owner || owner.model.kingdom) && wetAt(map, look, x + ax, z + az, (isSettlement(map) ? 45 : 14) * metre * look.size), model = modelOf(map, look, inside, wet), group = new THREE.Group(), std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...(ghost ? { transparent: true, opacity: 0.72 } : {}), ...o }), pick = owner ? owner.id : id;
-      const mats = { walls: std(), trim: std(), roof: std({ roughness: 0.8 }), inside: std(), clear: std({ color: '#d3e8ec', transparent: true, opacity: ghost ? 0.25 : 0.42, depthWrite: false, roughness: 0.12, metalness: 0.15 }), glass: std(map.building_type === 'ship' ? { color: '#efe6d2' } : map.building_type === 'starship' ? { color: '#bfe6fb', emissive: '#2f8fd0', emissiveIntensity: 0.75, roughness: 0.25 } : { color: '#ffdc98', emissive: '#c98a34', emissiveIntensity: 0.45, roughness: 0.3 }), ...(model.kingdom ? { flag: std(), pole: std() } : {}), ...(model.outer ? outerMats(model.outer, ghost ? { transparent: true, opacity: 0.72 } : {}) : {}) };
-      if (!wet && !(owner && sunk(owner))) { ['walls', 'trim', 'roof', 'frames'].forEach((k) => mats[k] && year.solid(mats[k])); year.glass(mats.glass); }
-      const b = { id, map, model, group, mats, look, x, z, storey: null, ghost, owner, kid, kids: [], inside, band: [], worn: model.geo, sunk: wet, base: { value: 0 }, edge: (model.kingdom && !inside.bordered) || model.settlement ? inside.edge : null };
+      const mats = { walls: std(), trim: std(), roof: std({ roughness: 0.8 }), inside: std(), clear: windowGlass({ vertexColors: true, opacity: ghost ? 0.15 : 0.22, sky: MAP_SKY }), glass: map.building_type === 'ship' ? std({ color: '#efe6d2' }) /* (its sails) */ : windowGlass({ solid: true, sky: MAP_SKY, vertexColors: true, ...(map.building_type === 'starship' ? { color: '#5fa3c4', emissive: '#2f8fd0', emissiveIntensity: 0.45 } : { emissive: '#ffab4e', emissiveIntensity: 0.42 }), ...(ghost ? { transparent: true, opacity: 0.72 } : {}) }), ...(model.kingdom ? { flag: std(), pole: std() } : {}), ...(model.outer ? outerMats(model.outer, ghost ? { transparent: true, opacity: 0.72 } : {}) : {}) };
+      if (!wet && !(owner && sunk(owner))) { ['walls', 'trim', 'roof', 'frames'].forEach((k) => mats[k] && year.solid(mats[k])); year.glass(mats.glass, map.building_type !== 'starship'); }
+      const foul = { value: 0 }; if (model.geo.soil) { mats.soil = grimeMaterial(foul, true); mats.soil.visible = false; }
+      const b = { foul, id, map, model, group, mats, look, x, z, storey: null, ghost, owner, kid, kids: [], inside, band: [], worn: model.geo, sunk: wet, base: { value: 0 }, edge: (model.kingdom && !inside.bordered) || model.settlement ? inside.edge : null };
       for (const [k, g] of Object.entries(model.geo)) {
-        const own = g.userData.own, m = new THREE.Mesh(shapeOf(g), mats[k]); m.name = k; m.castShadow = !ghost && k !== 'glass' && k !== 'clear'; m.receiveShadow = !ghost; m.frustumCulled = false; m.userData.building = pick; if (g.attributes.yearly && !wet) m.customDepthMaterial = year.solidShade; if (own) Object.assign(m.userData, { own, from: g.attributes.position.array }); group.add(m);
+        const own = g.userData.own, m = new THREE.Mesh(shapeOf(g), mats[k]); m.name = k; if (k === 'soil') { m.raycast = () => {}; m.renderOrder = -1; } m.castShadow = !ghost && !['glass', 'clear', 'soil'].includes(k); m.receiveShadow = !ghost; m.frustumCulled = false; m.userData.building = pick; if (g.attributes.yearly && !wet) m.customDepthMaterial = year.solidShade; if (own) Object.assign(m.userData, { own, from: g.attributes.position.array }); group.add(m);
       }
       if (model.settlement) { // the lanes and ponds on its ground, and a sheet to click on between the houses
         const nx = Math.max(28, Math.min(90, Math.round(model.width / 9))), nz = Math.max(4, Math.round((nx * model.depth) / model.width)), g = new THREE.PlaneGeometry(model.width, model.depth, nx, nz).rotateX(-Math.PI / 2); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 4).fill(1), 4));
@@ -149,6 +164,7 @@ export function createBuildings({ layer, metre, heightHere, sea = 0, unit = 0.03
         const m = new THREE.Mesh(g, mats.ground); m.receiveShadow = !ghost; m.frustumCulled = false; m.renderOrder = 1; m.userData.building = pick; b.ground = m; group.add(m);
       }
       if (sunk(b)) for (const m of group.children) { const k = m.name || 'lanes', clear = k === 'clear' || !m.name; m.renderOrder = k === 'lanes' ? ORDER.lanes : clear ? ORDER.clear : ORDER.solid; m.castShadow = m.receiveShadow = false; if (clear) Object.assign(m.material, mixed); else m.material.transparent = false; if (k === 'glass' && b.model.sea) { m.material.color.set('#ffffff'); m.material.emissive.set('#000000'); } deep.soak(m.material, b.base, k === 'glass' ? 0.85 : 0); }
+      if (!ghost) for (const [k, m] of Object.entries(mats)) if (!['glass', 'clear', 'ground', 'core', 'shine', 'soil', 'pole', 'flag'].includes(k)) outside.wear(m, foul); else if (k === 'pole' || k === 'flag') outside.wear(m);
       if (b.edge) b.band = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -200, toneMapped: false })); m.frustumCulled = false; m.renderOrder = 2; layer.add(m); return m; });
       all.set(id, b); layer.add(group); b.kids = inside.kids.map((k) => this.add(`${id}/${k.id}`, k.map, x, z, k.look, { ghost, owner: b, kid: k, inside: k.inside })); if (model.settlement && !owner) b.kids.forEach((k) => k.group.children.forEach((m) => { m.userData.kid = k.kid.id; })); // (a house of a town can be picked by itself)
       paint(b); if (!owner) { place(b, true); circle(); } lift(b); return b;
@@ -177,7 +193,7 @@ export function createBuildings({ layer, metre, heightHere, sea = 0, unit = 0.03
     trueSize(id) { const b = all.get(id); if (!b) return b; const { model: m, look: { size } } = b; const under = !!sunk(b), wetHere = !b.owner && canSink(b.map, { ...b.look, deep: true }) && wetAt(b.map, { ...b.look, deep: true }, b.x, b.z, 14 * metre * size); if (m.kingdom) { const e = b.inside.edge || [], k = (i) => (Math.max(...e.map((q) => q[i])) - Math.min(...e.map((q) => q[i]))) * size; return { across: [k(0), k(1)], storeys: [], drawn: true, castle: withCastle(b.look, b.inside.kids), kids: b.kids.length }; } return { width: m.width * size, depth: m.depth * size, height: m.height * size, storeys: m.storeys, drawn: m.drawn, under, wet: wetHere, bare: !!m.settlement && !m.geo.walls && !m.geo.roof, kids: b.kids.length }; },
     sea: deep, sunkAt: (id) => { const b = all.get(id); return !!b && !!sunk(b); }, canSink, // (what lies in open water where nothing may stand)
     meshes: () => [...all.values()].filter((b) => !b.ghost).flatMap((b) => b.group.children),
-    dispose() { rings.forEach((c) => { layer.remove(c); c.geometry.dispose(); }); ring.geometry.dispose(); ring.material.dispose(); [...all.values()].filter((b) => !b.owner).forEach((b) => this.remove(b.id)); deep?.dispose(); },
+    dispose() { rings.forEach((c) => { layer.remove(c); c.geometry.dispose(); }); ring.geometry.dispose(); ring.material.dispose(); [...all.values()].filter((b) => !b.owner).forEach((b) => this.remove(b.id)); deep?.dispose(); outside.dispose(); },
   };
   // moved from the land into the sea, or back: it is built the other way
   const again = (b, look, storey) => { const wet = wetAt(b.map, look, b.x, b.z, (isSettlement(b.map) ? 45 : 14) * metre * look.size); if (wet === !!b.sunk) return false; api.add(b.id, b.map, b.x, b.z, look, { ghost: b.ghost, inside: b.inside }); if (storey !== undefined || b.storey !== null) { const now = all.get(b.id); now.storey = storey === undefined ? b.storey : storey; lift(now); } return true; };

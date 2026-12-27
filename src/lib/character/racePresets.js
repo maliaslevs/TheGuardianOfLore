@@ -1,18 +1,25 @@
-// One-click ancestry starting points; each patch overrides body shape and a few features.
-// height, build, head size, arm and leg length, muscle and fat (0–1; usual 0.35 and 0.25)
-const b = (height, build, head, arms, legs, muscle = 0.35, fat = 0.25) => ({ height, build, head, arms, legs, muscle, fat });
+import { DEFAULT_FACE } from './face/spec';
+import { REGIONS } from './rig/bodyShape';
+import { SKIN } from './skin';
+
+// Species to begin with: one skeleton for all of them, so that whatever is worn or posed goes over from one to another.
+// height, build, head size, arm and leg length, muscle and fat (0–1; usual 0.35 and 0.25), and places with a size of their own
+const b = (height, build, head, arms, legs, muscle = 0.35, fat = 0.25, more = {}) => ({ height, build, head, arms, legs, muscle, fat, ...REGIONS, ...more });
+const f = (o = {}) => ({ ...DEFAULT_FACE, ...o }), kind = (id, label, body, look, face, skin = {}, traits = {}) => ({ id, label, patch: { ears: 'round', horns: 'none', tusks: 'none', tail: 'none', ...look, body, face: f(face), skinLook: { ...SKIN, ...skin }, traits: { ears: 1, horns: 1, wings: 1, tail: 1, ...traits } } });
 
 export const RACE_PRESETS = [
-  { id: 'human', label: 'Human', patch: { body: b(1, 1, 1, 1, 1), skin: '#e0ac8a', ears: 'round', horns: 'none', tail: 'none' } },
-  { id: 'elf', label: 'Elf', patch: { body: b(1.06, 0.85, 0.95, 1.02, 1.1, 0.25, 0.1), skin: '#f6d7c3', ears: 'long', horns: 'none', tail: 'none', facialHair: 'none' } },
-  { id: 'dwarf', label: 'Dwarf', patch: { body: b(0.72, 1.4, 1.15, 0.9, 0.72, 0.55, 0.4), skin: '#c68863', ears: 'round', horns: 'none', tail: 'none', facialHair: 'long_beard' } },
-  { id: 'halfling', label: 'Halfling', patch: { body: b(0.62, 0.95, 1.2, 0.95, 0.85, 0.25, 0.45), skin: '#e0ac8a', ears: 'pointed', horns: 'none', tail: 'none' } },
-  { id: 'orc', label: 'Orc', patch: { body: b(1.12, 1.45, 1.05, 1.1, 1, 0.75, 0.3), skin: '#6f8f4e', ears: 'pointed', horns: 'none', tail: 'none' } },
-  { id: 'goblin', label: 'Goblin', patch: { body: b(0.6, 0.8, 1.4, 1.15, 0.85, 0.2, 0.1), skin: '#8fae5b', ears: 'long', horns: 'none', tail: 'none' } },
-  { id: 'tiefling', label: 'Tiefling', patch: { body: b(1, 0.95, 1, 1, 1.05), skin: '#b04a4a', ears: 'pointed', horns: 'demon', tail: 'demon' } },
-  { id: 'dragonkin', label: 'Dragonkin', patch: { body: b(1.12, 1.25, 1, 1.05, 1, 0.6, 0.2), skin: '#3f7f73', ears: 'round', horns: 'spikes', tail: 'lizard' } },
-  { id: 'beastfolk', label: 'Beastfolk', patch: { body: b(0.95, 1, 1.05, 1, 1), skin: '#c58f4a', ears: 'beast', horns: 'none', tail: 'fox' } },
-  { id: 'giant', label: 'Giant', patch: { body: b(1.38, 1.5, 0.9, 1.1, 1.05, 0.6, 0.45), skin: '#9a8fb8', ears: 'round', horns: 'none', tail: 'none' } },
-  { id: 'undead', label: 'Undead', patch: { body: b(1, 0.75, 1, 1.05, 1, 0.1, 0), skin: '#b8c2b0', ears: 'round', horns: 'none', tail: 'none' } },
-  { id: 'faefolk', label: 'Fae', patch: { body: b(0.8, 0.75, 1.15, 0.95, 1.05, 0.2, 0.15), skin: '#5b7fb5', ears: 'long', horns: 'none', tail: 'none', back: 'wings_feather' } },
+  kind('human', 'Human', b(1, 1, 1, 1, 1), { features: 0.35, skin: '#e0ac8a' }),
+  kind('elf', 'Elf', b(1.06, 0.88, 0.95, 1.02, 1.1, 0.28, 0.1), { features: 0.15, skin: '#f6d7c3', ears: 'long', facialHair: 'none' }, { shape: 'diamond', eye: 'cat', nose: 'straight', brow: 'arched' }),
+  kind('tiefling', 'Demon', b(1.03, 0.98, 1, 1, 1.05, 0.45, 0.15), { features: 0.45, skin: '#b04a4a', ears: 'long', horns: 'demon', hornColor: '#3a2a2e', tail: 'demon' }, { shape: 'diamond', eye: 'cat', pupil: 'slit', nose: 'straight', brow: 'arched', mood: 'smirk' }),
+  kind('faefolk', 'Fairy', b(0.86, 0.78, 1.1, 0.96, 1.06, 0.2, 0.15), { features: 0.08, skin: '#f3c9b5', ears: 'pointed', back: 'wings_fairy' }, { shape: 'heart', eye: 'round', nose: 'upturned', brow: 'soft', eyeSize: 1.08, blush: 0.8 }, { freckles: 0.4, shine: 0.5 }, { ears: 1.15 }),
+  kind('orc', 'Orc', b(1.12, 1.38, 1.04, 1.08, 1, 0.8, 0.25, { neck: 1.2, shoulders: 1.08 }), { features: 0.95, skin: '#6f8f4e', ears: 'pointed', tusks: 'large' }, { shape: 'square', nose: 'broad', brow: 'bushy', lip: 'full', jaw: 1.12, mood: 'confident' }, { shine: 0.5 }),
+  kind('dwarf', 'Dwarf', b(0.74, 1.34, 1.12, 0.9, 0.75, 0.6, 0.42), { features: 0.92, skin: '#c68863', facialHair: 'long_beard' }, { shape: 'square', nose: 'round', brow: 'bushy' }, { shine: 0.45 }),
+  kind('halfling', 'Halfling', b(0.66, 0.96, 1.14, 0.95, 0.88, 0.25, 0.42), { features: 0.35, skin: '#e0ac8a', ears: 'pointed' }, { shape: 'round', nose: 'round', mood: 'smile', blush: 0.75 }, { freckles: 0.45 }),
+  kind('goblin', 'Goblin', b(0.64, 0.84, 1.3, 1.14, 0.86, 0.25, 0.1, { hands: 1.15, feet: 1.12 }), { features: 0.7, skin: '#8fae5b', ears: 'long', tusks: 'small' }, { shape: 'triangle', nose: 'hooked', eye: 'round', brow: 'tapered', mood: 'smirk', eyeSize: 1.1 }, { shine: 0.5 }, { ears: 1.35 }),
+  kind('dragonkin', 'Dragonkin', b(1.12, 1.22, 1, 1.05, 1, 0.65, 0.2), { features: 0.8, skin: '#3f7f73', ears: 'pointed', horns: 'spikes', hornColor: '#e8e0cc', tail: 'lizard' }, { shape: 'diamond', nose: 'flat', pupil: 'slit', brow: 'none', eye: 'narrow' }, { shine: 0.6, pores: 0.45 }),
+  kind('beastfolk', 'Beastfolk', b(0.97, 1, 1.04, 1, 1), { features: 0.45, skin: '#c58f4a', ears: 'beast', tail: 'fox' }, { shape: 'heart', nose: 'small', eye: 'cat', pupil: 'slit' }, { freckles: 0.4 }),
+  kind('giant', 'Giant', b(1.36, 1.42, 0.9, 1.08, 1.05, 0.65, 0.4), { features: 0.95, skin: '#9a8fb8' }, { shape: 'square', nose: 'broad', brow: 'bushy' }),
+  kind('undead', 'Undead', b(1, 0.78, 1, 1.05, 1, 0.1, 0), { features: 0.6, skin: '#b8c2b0' }, { shape: 'long', eye: 'sleepy', pupil: 'none', nose: 'narrow', lip: 'thin', cheeks: 0.4, blush: 0, eyeDepth: 0.8 }, { shine: 0.1 }),
 ];
+// what changes when someone becomes another species: wings go again with the species they came with
+export const becomes = (a, p) => ({ race: p.id, ...p.patch, back: p.patch.back || (a.back?.startsWith('wings_') ? 'none' : a.back), body: { ...a.body, ...p.patch.body } });

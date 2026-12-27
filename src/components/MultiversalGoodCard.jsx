@@ -1,14 +1,7 @@
 import React from 'react';
 import { Copy, CheckSquare, Square, Trash2, Pencil } from 'lucide-react';
 import GoodIcon from '@/components/GoodIcon';
-
-const RARITY_STYLES = {
-  common: { bg: 'rgba(156,163,175,0.15)', text: '#9ca3af', label: 'Common' },
-  uncommon: { bg: 'rgba(74,222,128,0.15)', text: '#4ade80', label: 'Uncommon' },
-  rare: { bg: 'rgba(96,165,250,0.15)', text: '#60a5fa', label: 'Rare' },
-  very_rare: { bg: 'rgba(167,139,250,0.15)', text: '#a78bfa', label: 'Very Rare' },
-  legendary: { bg: 'rgba(251,191,36,0.15)', text: '#fbbf24', label: 'Legendary' },
-};
+import { RARITY_STYLES } from '@/components/ResourceCard';
 
 // One resource in a universe, merged across every planet that provides it.
 export default function MultiversalGoodCard({ item, planets, selected, onToggle, onOpen, onRemove, onEdit, accent }) {

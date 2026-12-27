@@ -4,7 +4,7 @@ import { Palette, Check } from 'lucide-react';
 const COLOR_FIELDS = [
   { key: 'bg', label: 'Background' },
   { key: 'surface', label: 'Surface / Cards' },
-  { key: 'primary', label: 'Primary' },
+  { key: 'primary', label: 'Main' },
   { key: 'accent', label: 'Accent' },
   { key: 'text', label: 'Text' },
 ];
@@ -38,7 +38,7 @@ export default function CustomThemeBuilder({ colors, onChange }) {
       </div>
       <div className="mt-4 h-12 rounded-lg" style={{ background: 'hsl(var(--background))' }}>
         <div className="flex h-full items-center justify-center gap-3">
-          <span className="rounded-full px-3 py-1 text-xs font-medium" style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}>Primary</span>
+          <span className="rounded-full px-3 py-1 text-xs font-medium" style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}>Main</span>
           <span className="rounded-full px-3 py-1 text-xs font-medium" style={{ background: 'hsl(var(--accent))', color: 'hsl(var(--accent-foreground))' }}>Accent</span>
           <span className="text-xs" style={{ color: 'hsl(var(--foreground))' }}>Text</span>
         </div>

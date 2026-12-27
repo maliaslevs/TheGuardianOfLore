@@ -288,7 +288,7 @@ export default function LoreTemplatesSection({ world, onWorldChange }) {
               )}
               {f.kind === 'trade' && (
                 <div className="mt-2 flex flex-wrap items-center gap-3 rounded-md border p-2" style={border}>
-                  <span className="text-xs" style={muted}>📦 A dropdown of the economy’s trade products (this planet’s Economic Bank first); each one opens its resource page.</span>
+                  <span className="text-xs" style={muted}>📦 A dropdown of the economy’s trade products (this planet’s Resource Bank first); each one opens its resource page.</span>
                   <label className="flex items-center gap-2 text-xs" style={fg}>
                     <input type="checkbox" checked={!!f.multi} onChange={(e) => setField(i, { multi: e.target.checked })} /> Several can be picked
                   </label>

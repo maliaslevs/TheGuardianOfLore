@@ -96,8 +96,8 @@ export default function usePlaceBorders({ worldId, map, setMaps, setPins, setWor
       return true;
     } catch (err) { wrong('It was not moved', err); return false; }
   };
-  // the colours a whole town was given where it stands: its houses keep them when they become real
-  const huesOf = async (mapId) => { const l = (await base44.entities.MapPin.filter({ linked_map_id: mapId })).map((p) => parseLook(p.building_look)).find((q) => q.wall || q.roof); return l ? { ...(l.wall ? { wall: l.wall } : {}), ...(l.roof ? { roof: l.roof } : {}) } : null; };
+  // the colours and materials a whole town was given where it stands: its houses keep them when they become real
+  const huesOf = async (mapId) => { const l = (await base44.entities.MapPin.filter({ linked_map_id: mapId })).map((p) => parseLook(p.building_look)).find((q) => q.wall || q.roof || q.wm || q.rm); return l ? Object.fromEntries(['wall', 'roof', 'wm', 'rm'].filter((k) => l[k]).map((k) => [k, l[k]])) : null; };
   // The houses that are only drawn on a town's map become real ones, while it stands on the open map.
   // sea: how it is built where it lies under the sea; there they stay part of the drawing, drawn as they are down there
   const makeReal = async (town, kind, maps, sea = null) => {

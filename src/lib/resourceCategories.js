@@ -57,12 +57,15 @@ export function migratedCategory(g) {
   return null;
 }
 
+// The category a resource counts under, whether or not it has been moved to the finer ones yet.
+export const categoryOf = (g) => migratedCategory(g) || g.category;
+
 // User-made categories are stored as category 'custom' (older ones: 'custom_ingredient')
 // plus the name in custom_category. Filters/selects address them as `custom:<name>`.
 export const isUserCategory = (g) => (g.category === 'custom' || g.category === 'custom_ingredient') && !!g.custom_category;
 export const userCategoryKey = (name) => `custom:${name}`;
 export const matchesResourceCategory = (g, key) => key === 'all'
-  || (key.startsWith('custom:') ? isUserCategory(g) && g.custom_category === key.slice(7) : g.category === key);
+  || (key.startsWith('custom:') ? isUserCategory(g) && g.custom_category === key.slice(7) : categoryOf(g) === key);
 
 // Display label, using the user's own name for custom categories.
 export function categoryLabel(g) {
@@ -92,12 +95,31 @@ export function isMaterialCategory(category) {
 }
 
 // A resource's own tags win; the category only supplies the starting value.
-export const resourceIsIngredient = (g) => g.isIngredient ?? isIngredientCategory(g.category);
-export const resourceIsMaterial = (g) => g.isMaterial ?? isMaterialCategory(g.category);
+export const resourceIsIngredient = (g) => g.isIngredient ?? isIngredientCategory(categoryOf(g));
+export const resourceIsMaterial = (g) => g.isMaterial ?? isMaterialCategory(categoryOf(g));
 
 export const parseTags = (raw) => {
   try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
 };
+
+// What a copy of a resource takes with it to another planet or universe.
+export const resourceCopy = (g) => ({
+  name: g.name,
+  category: categoryOf(g),
+  custom_category: g.custom_category || '',
+  subcategory: g.subcategory || '',
+  description: g.description || '',
+  base_value: g.base_value ?? 1,
+  unit: g.unit || 'unit',
+  rarity: g.rarity || 'common',
+  icon: g.icon || '📦',
+  image_url: g.image_url || '',
+  isIngredient: resourceIsIngredient(g),
+  isMaterial: resourceIsMaterial(g),
+  tags: g.tags || '[]',
+});
+// (copies made before own categories were kept have none written down)
+export const sameResource = (a, b) => a.name === b.name && categoryOf(a) === categoryOf(b) && (!a.custom_category || !b.custom_category || a.custom_category === b.custom_category);
 
 export const RARITIES = [
   { key: 'common', label: 'Common', color: '#9ca3af' },

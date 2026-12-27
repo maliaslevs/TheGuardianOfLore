@@ -1,11 +1,14 @@
 import LoadingTale from '@/components/LoadingTale';
 import React, { useState, useEffect, useMemo } from 'react';
 import { base44 } from '@/api/base44Client';
+import { fetchAll } from '@/lib/fetchAll';
 import { X, Search, Sparkles, Download, Check, Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { CATEGORY_ICONS, CATEGORY_COLORS } from '@/components/LoreCard';
 import { linkCardToWorld } from '@/lib/linkedLore';
+import { LORE_FILTERS } from '@/lib/loreCategoryList';
+import { customKey, matchesCategory } from '@/hooks/useLoreCategories';
 
 export default function ImportLoreModal({ currentWorldId, currentUniverseId, onClose, onImported }) {
   const [entries, setEntries] = useState([]);
@@ -27,7 +30,7 @@ export default function ImportLoreModal({ currentWorldId, currentUniverseId, onC
       const [us, ws, allEntries] = await Promise.all([
         base44.entities.Universe.list('-created_date'),
         base44.entities.World.list(),
-        base44.entities.LoreEntry.list('-updated_date', 500),
+        fetchAll(base44.entities.LoreEntry, null, '-updated_date'),
       ]);
       setUniverses(us);
       setWorlds(ws);
@@ -55,7 +58,7 @@ export default function ImportLoreModal({ currentWorldId, currentUniverseId, onC
 
   const filtered = useMemo(() => {
     let result = entries;
-    if (category !== 'all') result = result.filter(e => e.category === category);
+    result = result.filter(e => matchesCategory(e, category));
     if (universeFilter !== 'all') result = result.filter(e => e.universe_id === universeFilter);
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -85,7 +88,9 @@ export default function ImportLoreModal({ currentWorldId, currentUniverseId, onC
     onImported();
   };
 
-  const categories = ['all', 'character', 'location', 'faction', 'artifact', 'event', 'history', 'religion', 'species', 'custom'];
+  // (only the categories these cards are in)
+  const own = [...new Set(entries.filter(e => e.category === 'custom' && e.custom_category).map(e => e.custom_category))].sort((x, y) => x.localeCompare(y));
+  const categories = [...LORE_FILTERS, ...own.map(n => ({ value: customKey(n), label: `✨ ${n}` }))].filter(c => c.value === 'all' || entries.some(e => matchesCategory(e, c.value)));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -126,14 +131,14 @@ export default function ImportLoreModal({ currentWorldId, currentUniverseId, onC
         <div className="flex flex-wrap gap-1.5 border-b px-6 py-3" style={{ borderColor: 'hsl(var(--border))' }}>
           {categories.map(c => (
             <button
-              key={c}
-              onClick={() => setCategory(c)}
-              className="rounded-lg px-2.5 py-1 text-xs font-medium capitalize transition-colors"
-              style={category === c
+              key={c.value}
+              onClick={() => setCategory(c.value)}
+              className="rounded-lg px-2.5 py-1 text-xs font-medium transition-colors"
+              style={category === c.value
                 ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }
                 : { background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}
             >
-              {c}
+              {c.label}
             </button>
           ))}
           <div className="ml-auto flex items-center gap-2">

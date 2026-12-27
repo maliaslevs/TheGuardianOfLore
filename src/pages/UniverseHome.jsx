@@ -17,7 +17,7 @@ import WorldEditorModal from '@/components/WorldEditorModal';
 import { moveBody } from '@/lib/moveBody';
 import SolarSystemModal from '@/components/SolarSystemModal';
 import GalaxyModal from '@/components/GalaxyModal';
-import GalaxyTemplateModal from '@/components/GalaxyTemplateModal';
+import SpaceTemplatesModal from '@/components/SpaceTemplatesModal';
 import BranchUniverseModal from '@/components/BranchUniverseModal';
 import { useTheme } from '@/lib/ThemeContext';
 import { applyUniverseTheme } from '@/lib/applyWorldTheme';
@@ -276,7 +276,7 @@ export default function UniverseHome() {
               onEditBody={setEditingBody}
               onEditGalaxy={setEditingGalaxy}
               onBranch={() => setDialog('branch')}
-              onGalaxyTemplates={() => setDialog('templates')}
+              onTemplates={() => setDialog('templates')}
               renderBodyExtra={planetTools}
             />
           ))}
@@ -330,7 +330,7 @@ export default function UniverseHome() {
           onSave={updateGalaxy} onDelete={deleteGalaxy} />
       )}
       {dialog === 'templates' && (
-        <GalaxyTemplateModal universeId={id} galaxies={galaxies} solarSystems={systems} onClose={() => setDialog(null)} onChanged={reload} />
+        <SpaceTemplatesModal universeId={id} worlds={worlds} galaxies={galaxies} solarSystems={systems} onClose={() => setDialog(null)} onChanged={reload} />
       )}
       {dialog === 'branch' && universe && (
         <BranchUniverseModal sourceUniverse={universe} universe={universe} onClose={() => setDialog(null)}

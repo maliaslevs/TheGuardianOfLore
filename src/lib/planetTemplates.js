@@ -15,7 +15,7 @@
 // 'card' (a dropdown of your lore cards in the categories in `from`) or
 // 'planet' (a dropdown of the universe's planets), 'language' (a dropdown
 // of the universe's languages) or 'trade' (a dropdown of the economy's trade
-// products: the Economic Banks and universe-wide goods) or 'currency' (a
+// products: the Resource Banks and universe-wide goods) or 'currency' (a
 // dropdown of the economy's currencies) or 'career' (a dropdown of the
 // careers in the Resource Banks).
 // A card can also have its own fields of these kinds (LoreEntry.field_types:

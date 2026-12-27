@@ -22,5 +22,17 @@
     "founded_era_id": { "type": "string", "title": "From era (empty = always)" },
     "until_era_id": { "type": "string", "title": "Until era (empty = still shown)" }
   },
-  "required": ["world_id", "text"]
+  "required": ["world_id", "text"],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
 }

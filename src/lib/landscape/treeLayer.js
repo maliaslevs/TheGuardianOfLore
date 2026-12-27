@@ -1,6 +1,8 @@
 import { base44 } from '@/api/base44Client';
 import { goodCave } from './caveList';
 import { addCliff, goodCliff } from './cliffs';
+import { MOST_LAKES, moveLake, packLake, unpackLake } from './lakes';
+import { moveFine, noFine, readFine, writeFine } from './fineLand';
 import { TREES } from './trees';
 
 // The trees someone has planted on a map. Woods are painted: every spot of the
@@ -20,7 +22,7 @@ const FULL = 18500, STEPS = 0xfffff, SIZE = 40;
 const upload = async (text) => (await base44.integrations.Core.UploadPublicFile({ file: new File([text], `trees_${Date.now().toString(36)}.json`, { type: 'application/json' }) })).file_url;
 const goodLook = (l) => Array.isArray(l) && TREES[l[0]] && [l[1], l[2]].every((c) => /^#[0-9a-f]{6}$/i.test(c));
 
-export const noTrees = (w, h) => ({ w, h, cover: null, groves: [], single: [], wild: {}, knolls: [], cliffs: [], caves: [], file: {} }); // caves: what was dug into the rock (see caves) // cliffs: the lines of sheer cliffs (see cliffs) // knolls: little hills too small for the land's grid, [x, y, radius, height] // file: the one last sent, so the same trees aren’t sent twice
+export const noTrees = (w, h) => ({ w, h, cover: null, groves: [], single: [], wild: {}, knolls: [], cliffs: [], caves: [], lakes: [], fine: noFine(), file: {} }); // fine: what was shaped finer than the land's grid (see fineLand), always with a link of its own beside the trees' // lakes: those above the sea (see lakes) // caves: what was dug into the rock (see caves) // cliffs: the lines of sheer cliffs (see cliffs) // knolls: little hills too small for the land's grid, [x, y, radius, height] // file: the one last sent, so the same trees aren’t sent twice
 export const hasTrees = (t) => !!t && (t.single.length > 0 || Object.keys(t.wild).length > 0 || !!t.cover?.some((v) => v));
 
 // Places are kept to about a metre, so that a tree looks the same once saved and loaded.
@@ -45,7 +47,7 @@ const picture = (t) => { // only the part of the map that has something
 
 // `saved` as it was stored → the trees of a map w × h units big
 export async function readTrees(saved, w, h) {
-  const t = noTrees(w, h); if (!saved) return t;
+  const t = noTrees(w, h); if (!saved) return t; const fine = readFine(saved.fine);
   try {
     const s = saved.url ? await (await fetch(saved.url)).json() : saved; if (saved.url) Object.assign(t.file, { text: JSON.stringify(s), url: saved.url });
     if (s.cover) {
@@ -55,36 +57,40 @@ export async function readTrees(saved, w, h) {
     }
     if (s.single) t.single = unpacked(s.single, s.looks || [], w, h);
     t.wild = Object.fromEntries(Object.entries(s.wild || {}).filter(([, l]) => goodLook(l)));
+    if (Array.isArray(s.lakes)) t.lakes = s.lakes.map(unpackLake).filter(Boolean).slice(0, MOST_LAKES);
     if (Array.isArray(s.caves)) t.caves = s.caves.filter(goodCave);
     if (Array.isArray(s.cliffs)) t.cliffs = s.cliffs.filter(goodCliff);
     if (Array.isArray(s.knolls)) t.knolls = s.knolls.filter((q) => Array.isArray(q) && q.length === 4 && q.every(Number.isFinite));
   } catch (err) { console.error('trees not loaded', err); t.failed = saved; } // kept as they are: never saved over
-  return t;
+  t.fine = await fine; return t;
 }
 
 // The trees → what to store with the map (null: none). `rest`: how long the rest of the record is.
 export async function writeTrees(t, rest = 0) {
-  if (t.failed) return t.failed; const pic = t.cover && picture(t), out = { v: 1 };
+  const fine = await writeFine(t.fine), and = (v) => (fine ? { ...v, fine } : v); if (t.failed) return and(t.failed); const pic = t.cover && picture(t), out = { v: 1 };
   if (pic) { out.cover = pic.cover; out.at = pic.at; out.groves = Object.fromEntries(t.groves.map((g, n) => [n, g]).filter(([n, g]) => g && pic.used.has(n))); }
   if (t.single.length) Object.assign(out, packed(t)); if (Object.keys(t.wild).length) out.wild = t.wild;
   const knolls = (t.knolls || []).filter((q) => Math.abs(q[3]) > 1e-6); if (knolls.length) out.knolls = knolls.map((q) => q.map((v) => Math.round(v * 1e5) / 1e5));
   if (t.cliffs?.length) out.cliffs = t.cliffs.map((l) => l.map((v) => Math.round(v * 1e4) / 1e4));
   if (t.caves?.length) out.caves = t.caves.map((q) => q.map((v) => Number(v.toPrecision(9))));
-  if (Object.keys(out).length === 1) return null; const text = JSON.stringify(out); if (rest + text.length < FULL) return out;
-  if (t.file.text !== text) Object.assign(t.file, { url: await upload(text), text }); return { url: t.file.url };
+  if (t.lakes?.length) out.lakes = t.lakes.map(packLake);
+  if (Object.keys(out).length === 1) return fine ? { fine } : null; const text = JSON.stringify(out); if (rest + text.length + JSON.stringify(fine || '').length < FULL) return and(out);
+  if (t.file.text !== text) Object.assign(t.file, { url: await upload(text), text }); return and({ url: t.file.url });
 }
 
 // The flat map gained sea around its edge, so all that is on it moved: moves [{ s, sy, ox, oy }…]
 //   or { gone: 1 for each spot (map units) that was painted anew } — the trees planted there make way for what grows on that biome
 // cliffs: those carved on the flat map since (where they are now)
 export async function moveTrees(saved, moves, w, h, rest = 0, cliffs = null, cliffNear = 1) { // cliffNear: older ones within this of a new one give way to it
-  const t = await readTrees(saved, w, h); if (t.failed) throw new Error('The trees could not be moved with the land');
+  const t = await readTrees(saved, w, h); if (t.failed || t.fine.failed) throw new Error('The trees could not be moved with the land');
   for (const { gone, s, sy, ox, oy } of moves) {
     if (gone) { t.cover?.forEach((v, i) => { if (v && gone[i]) t.cover[i] = 0; }); t.single = t.single.filter((q) => !gone[Math.min(h - 1, Math.floor(q.y)) * w + Math.min(w - 1, Math.floor(q.x))]); continue; }
     if (t.cover) { const next = new Uint8Array(w * h); for (let y = Math.max(0, Math.ceil(oy)); y < Math.min(h, oy + h * sy); y++) for (let x = Math.max(0, Math.ceil(ox)); x < Math.min(w, ox + w * s); x++) next[y * w + x] = t.cover[Math.min(h - 1, Math.floor((y - oy) / sy)) * w + Math.min(w - 1, Math.floor((x - ox) / s))]; t.cover = next; }
     t.single = t.single.map((q) => settleTree({ ...q, x: q.x * s + ox, y: q.y * sy + oy }, w, h));
     t.cliffs = t.cliffs.map((l) => l.map((v, i) => (i % 2 ? v * sy + oy : v * s + ox)));
     t.caves = t.caves.map(([x, y, r, h, v]) => [x * s + ox, y * sy + oy, r * s, h, v]);
+    t.lakes = t.lakes.map((l) => moveLake(l, s, sy, ox, oy));
+    moveFine(t.fine, s, sy, ox, oy);
     t.knolls = t.knolls.map(([x, y, r, k]) => [x * s + ox, y * sy + oy, r * s, k]);
   }
   if (cliffs?.length) t.cliffs = cliffs.reduce((all, l) => addCliff(all, l, cliffNear), t.cliffs);

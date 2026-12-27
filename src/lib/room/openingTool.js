@@ -11,6 +11,19 @@ import { bandOf, freeSpot, isWindow, openingBase, openingHeights, openingKind, p
 //   on: { over(state), choose({ wall, id } | null), place({ wall, s, lo, hi }), move({ wall, id, s, lo, hi }), remove(), copy(), full() }   s: squares along the plan's wall · lo, hi: metres, if it isn't at its usual height
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), STEP = 0.05;
 
+// A door, archway or window by itself, as it will be: its middle at x = 0, its foot at y = 0. → the builder with its parts, in the paints of DOOR_PAINT and 'dim'
+//   o: the opening · wide, lo, hi: metres · home: the kind of building · rev: seen from the other end of its wall
+export function openingShapes(o, { wide, lo, hi, home = '', rev = false }) {
+  const b = new Builder(), g = openingShape(o.kind, { u1: wide, lo, hi, arched: ARCHED_HOMES.has(home), home, o, rev }), P = (a, y, z) => [a - wide / 2, y - lo, z], turn = (m, a, e, w, d, z) => { const x = e[0] - a[0], y = e[1] - a[1], l = Math.hypot(x, y); if (l > 0.004) b.add(m, new THREE.BoxGeometry(l, w, d), { p: P((a[0] + e[0]) / 2, (a[1] + e[1]) / 2, z), r: [0, 0, Math.atan2(y, x)] }); };
+  const fill = (m, z) => { const s = new THREE.Shape(g.line.map(([a, y]) => new THREE.Vector2(a - wide / 2, y - lo))); b.add(m, new THREE.ShapeGeometry(s), { p: [0, 0, z] }); };
+  const base = openingBase(o.kind);
+  if (isWindow(o.kind)) { fill('glass', 0); g.line.forEach((p, i) => turn('door', p, g.line[(i + 1) % g.line.length], 0.07, 0.05, 0.02)); const m = wide / 2, c = (lo + hi) / 2, half = g.line.filter(([, y]) => Math.abs(y - c) < (hi - lo) * 0.2), w = half.length ? Math.max(...half.map(([a]) => Math.abs(a - m))) : m; if (base === 'window') { turn('door', [m, g.bot(m)], [m, g.top(m)], 0.035, 0.03, 0.015); turn('door', [m - w, c], [m + w, c], 0.035, 0.03, 0.015); } }
+  else if (base === 'arch' || base === 'secret') fill('dim', 0);
+  else { if (g.v.see) fill('dim', -0.01); for (const p of doorParts({ ...g, far: false }, { planky: !['manor', 'temple', 'other'].includes(home) })) { if (p.t === 'fill') fill(p.m, 0); else if (p.t === 'pane') b.add(p.m, new THREE.PlaneGeometry(p.u1 - p.u0, p.y1 - p.y0), { p: P((p.u0 + p.u1) / 2, (p.y0 + p.y1) / 2, 0) }); else if (p.t === 'bar') turn(p.m, p.a, p.b, p.w, p.d, p.z + 0.01); else if (p.t === 'box') b.add(p.m, new THREE.BoxGeometry(p.w, p.h, p.d), { p: P(p.u, p.y, p.z + 0.01) }); else b.add(p.m, p.t === 'ball' ? new THREE.SphereGeometry(p.r, 8, 6) : p.t === 'disc' ? new THREE.CircleGeometry(p.r, 24) : new THREE.TorusGeometry(p.r, p.w, 6, 20), { p: P(p.u, p.y, p.z + 0.01) }); } }
+  if (base !== 'secret') for (let i = 1; i < g.line.length; i++) turn('door', g.line[i - 1], g.line[i], 0.08, 0.07, 0.01);
+  return b;
+}
+
 export function createOpeningTool({ room, get, on }) {
   const S = room.ship.measured, { M } = S, walls = S.loops.flatMap((l) => l.walls), tall = S.tall;
   const group = new THREE.Group(), box = new THREE.BoxGeometry(1, 1, 1), edges = new THREE.EdgesGeometry(box), made = [];
@@ -31,14 +44,9 @@ export function createOpeningTool({ room, get, on }) {
   const paint = Object.fromEntries(Object.entries(DOOR_PAINT).map(([k, c]) => { const m = new THREE.MeshStandardMaterial({ color: c[1], roughness: k === 'iron' || k === 'brass' ? 0.45 : 0.75, metalness: k === 'iron' || k === 'brass' ? 0.6 : 0, side: THREE.DoubleSide, transparent: true, opacity: k === 'glass' ? 0.6 : 0.94, emissive: c[1], emissiveIntensity: 0.18 }); made.push(m); return [k, m]; }));
   let shown = null, shownAs = ''; const unshow = () => { if (shown) { group.remove(shown); shown.traverse((o) => o.geometry?.dispose()); } shown = null; shownAs = ''; };
   const preview = (wall, u, wide, o) => {
-    const [lo, hi] = span(wall, o), key = JSON.stringify([o.kind, wide, lo, hi, o.c, o.mc, o.sd, wall.he.from === wall.w.a]), base = openingBase(o.kind); for (const k of ['door', 'iron', 'brass']) { const h = doorHue(o, k) || DOOR_PAINT[k][1]; paint[k].color.set(h); paint[k].emissive.set(h); }
+    const [lo, hi] = span(wall, o), key = JSON.stringify([o.kind, wide, lo, hi, o.c, o.mc, o.sd, wall.he.from === wall.w.a]); for (const k of ['door', 'iron', 'brass']) { const h = doorHue(o, k) || DOOR_PAINT[k][1]; paint[k].color.set(h); paint[k].emissive.set(h); }
     if (key !== shownAs) {
-      unshow(); shownAs = key; const b = new Builder(), g = openingShape(o.kind, { u1: wide, lo, hi, arched: ARCHED_HOMES.has(S.kind), home: S.kind, o, rev: wall.he.from !== wall.w.a }), P = (a, y, z) => [a - wide / 2, y - lo, z], turn = (m, a, e, w, d, z) => { const x = e[0] - a[0], y = e[1] - a[1], l = Math.hypot(x, y); if (l > 0.004) b.add(m, new THREE.BoxGeometry(l, w, d), { p: P((a[0] + e[0]) / 2, (a[1] + e[1]) / 2, z), r: [0, 0, Math.atan2(y, x)] }); };
-      const fill = (m, z) => { const s = new THREE.Shape(g.line.map(([a, y]) => new THREE.Vector2(a - wide / 2, y - lo))); b.add(m, new THREE.ShapeGeometry(s), { p: [0, 0, z] }); };
-      if (isWindow(o.kind)) { fill('glass', 0); g.line.forEach((p, i) => turn('door', p, g.line[(i + 1) % g.line.length], 0.07, 0.05, 0.02)); const m = wide / 2, c = (lo + hi) / 2, half = g.line.filter(([, y]) => Math.abs(y - c) < (hi - lo) * 0.2), w = half.length ? Math.max(...half.map(([a]) => Math.abs(a - m))) : m; if (base === 'window') { turn('door', [m, g.bot(m)], [m, g.top(m)], 0.035, 0.03, 0.015); turn('door', [m - w, c], [m + w, c], 0.035, 0.03, 0.015); } }
-      else if (base === 'arch' || base === 'secret') fill('dim', 0);
-      else { if (g.v.see) fill('dim', -0.01); for (const p of doorParts({ ...g, far: false }, { planky: !['manor', 'temple', 'other'].includes(S.kind) })) { if (p.t === 'fill') fill(p.m, 0); else if (p.t === 'pane') b.add(p.m, new THREE.PlaneGeometry(p.u1 - p.u0, p.y1 - p.y0), { p: P((p.u0 + p.u1) / 2, (p.y0 + p.y1) / 2, 0) }); else if (p.t === 'bar') turn(p.m, p.a, p.b, p.w, p.d, p.z + 0.01); else if (p.t === 'box') b.add(p.m, new THREE.BoxGeometry(p.w, p.h, p.d), { p: P(p.u, p.y, p.z + 0.01) }); else b.add(p.m, p.t === 'ball' ? new THREE.SphereGeometry(p.r, 8, 6) : p.t === 'disc' ? new THREE.CircleGeometry(p.r, 24) : new THREE.TorusGeometry(p.r, p.w, 6, 20), { p: P(p.u, p.y, p.z + 0.01) }); } }
-      if (base !== 'secret') for (let i = 1; i < g.line.length; i++) turn('door', g.line[i - 1], g.line[i], 0.08, 0.07, 0.01); shown = b.build(paint); group.add(shown);
+      unshow(); shownAs = key; shown = openingShapes(o, { wide, lo, hi, home: S.kind, rev: wall.he.from !== wall.w.a }).build(paint); group.add(shown);
     }
     const [x, z] = wall.at(u, wall.h + 0.03), n = wall.normal(u); shown.position.set(x, lo, z); shown.rotation.y = Math.atan2(n[0], n[1]);
   };

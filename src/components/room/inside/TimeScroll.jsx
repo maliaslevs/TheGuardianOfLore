@@ -1,7 +1,7 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
 import { Pencil } from 'lucide-react';
+import { still as calm } from '@/lib/motion';
 
-const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // The whole of time on one long scroll, unrolled between two rollers. On a
 // narrow screen it hangs down instead.

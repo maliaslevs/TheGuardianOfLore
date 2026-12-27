@@ -7,6 +7,7 @@ import { createFurniture, hitsOf } from './furniture';
 import { isNight } from './outside';
 import { drawButton, drawScreen, drawSign, makeScreen } from './screens';
 import { bodyCanvas, canvasTexture } from './space';
+import { windowGlass } from '@/lib/grain/glass';
 
 // The spaceship, built from code: a ribbed corridor of consoles and windows
 // leading to a cockpit. Metres; the front window is towards −z.
@@ -34,13 +35,13 @@ export function createShip({ landed = false } = {}) {
   const plate = platingTexture(7, 5), plate2 = platingTexture(23, 4);
   const mats = {
     hull: new THREE.MeshStandardMaterial({ map: plate, bumpMap: plate, bumpScale: 0.6, roughness: 0.34, metalness: 0.12 }),
-    smooth: new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.1 }),
-    trim: new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.75 }),
+    smooth: new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.1, userData: { stuff: 'plaster' } }),
+    trim: new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.75, userData: { stuff: 'brushed' } }),
     seats: new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.05 }),
     grate: new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.8 }),
     light: basic(), glow: basic(), accent: basic(),
     leaf: new THREE.MeshStandardMaterial({ color: '#3f8f4f', roughness: 0.6, side: THREE.DoubleSide }),
-    glass: new THREE.MeshBasicMaterial({ color: '#a9d8ff', transparent: true, opacity: 0.035, depthWrite: false, side: THREE.DoubleSide }),
+    glass: windowGlass({ opacity: 0.025, mirror: 0.22 }),
     holo: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
   };
   const b = new Builder(), kit = createFurniture(group, b);
@@ -267,8 +268,10 @@ export function createShip({ landed = false } = {}) {
     },
   });
   mirror.rotation.x = -Math.PI / 2; mirror.position.set(0, 0, (BACK + FRONT) / 2);
-  const plainMat = new THREE.MeshStandardMaterial({ map: plate2.clone(), roughness: 0.22, metalness: 0.3 }); plainMat.map.repeat.set(3.3, 8); plainMat.map.needsUpdate = true;
+  const plainMat = new THREE.MeshStandardMaterial({ map: plate2.clone(), roughness: 0.5, metalness: 0.2 }); plainMat.map.repeat.set(3.3, 8); plainMat.map.needsUpdate = true;
   const plainFloor = new THREE.Mesh(floorGeo, plainMat); plainFloor.rotation.copy(mirror.rotation); plainFloor.position.copy(mirror.position); plainFloor.visible = false;
+  let polished = true; const floors = () => { mirror.visible = polished && !plainFloor.userData.base; plainFloor.visible = !mirror.visible; }; // (a painted floor shows its paint instead of mirroring)
+  plainFloor.userData.tag = 'floor'; plainFloor.userData.onPaint = floors;
   group.add(mirror, plainFloor);
 
   // ── lamps ──
@@ -399,7 +402,7 @@ export function createShip({ landed = false } = {}) {
     setFolded(ids, now = false) { stations.forEach((s, id) => { if (!s.fold) return; const to = ids.includes(id) ? 0 : 1; if (to !== s.fold.to) { s.fold.to = to; const p = press.get(id); if (p && !now) p.down = 1; redrawButton(id); } if (now) s.fold.up = to; fold(s); }); },
     setContent(next) { content = next; stations.forEach((s, id) => { if (s.fold) { s.off = !next[id]; fold(s); if (press.has(id)) press.get(id).hold.visible = !s.off; } }); Object.keys(next).forEach((id) => { redraw(id); redrawButton(id); }); },
     setSystem,
-    setPolish(on) { mirror.visible = on; plainFloor.visible = !on; },
+    setPolish(on) { polished = on; floors(); },
     highlight(id, worldId, toggle) { press.forEach((p, k) => { if (p.hot !== (k === toggle)) { p.hot = k === toggle; redrawButton(k); } }); stations.forEach((s, k) => { if (s.halo) s.halo.material.opacity = k === id ? 0.95 : 0; }); bodies.forEach((x) => { x.mesh.material.uniforms.hot.value = x.mesh.userData.world.id === worldId ? 1 : 0; }); },
     update(dt, still) {
       time.value += still ? 0 : dt;

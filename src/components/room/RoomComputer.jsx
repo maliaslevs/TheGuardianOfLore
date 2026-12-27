@@ -66,7 +66,7 @@ export default forwardRef(function RoomComputer({ apps, at, page: inside, rect, 
   const here = apps.filter((a) => page === spot(a) && (!a.to.includes('?') || path.includes(a.to.split('?')[1]))).pop() || apps.find((a) => roleOf(a) !== 'home' && page.startsWith(`${spot(a)}/`));
   const bar = 'flex h-7 items-center gap-1.5 rounded px-2 hover:bg-white/15 disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white';
   return (
-    <section aria-label={`${app?.title || 'Computer'} screen`} className="absolute z-40 flex flex-col overflow-hidden rounded-lg text-xs shadow-2xl transition-[opacity,clip-path] duration-300 motion-reduce:transition-none"
+    <section aria-label={`${app?.title || 'Computer'} screen`} className="absolute z-40 flex flex-col overflow-hidden rounded-lg text-xs shadow-2xl transition-[opacity,clip-path] duration-300 can-still"
       style={{ ...box, visibility: at ? 'visible' : 'hidden', color: look.text, fontFamily: look.words, opacity: at ? 1 : 0, clipPath: at ? 'inset(0)' : 'inset(49% 0)', background: look.glass, border: `2px solid ${design.screens}`, boxShadow: `0 0 40px ${design.screens}55` }}>
       <div className="flex h-10 shrink-0 items-center gap-1 px-2" style={{ borderBottom: `1px solid ${design.screens}66`, background: `linear-gradient(${design.screens}2e, transparent)` }}>
         <button className={bar} disabled={!back} onClick={() => win()?.history.back()} title="Back" aria-label="Back"><ArrowLeft className="h-4 w-4" /></button>

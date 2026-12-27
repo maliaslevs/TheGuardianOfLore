@@ -35,7 +35,7 @@ export function createCaveBrush(s) {
       const hit = meets(ray); if (!hit) return null; const n = near(), dir = new THREE.Vector3(), e = r * 0.35, h = (x, z) => n.heightHere(x, z) * n.flat;
       if (hit.inside) { dir.copy(ray.direction); dir.y *= 0.6; } else { dir.set(h(hit.x + e, hit.z) - h(hit.x - e, hit.z), 0, h(hit.x, hit.z + e) - h(hit.x, hit.z - e)).divideScalar(2 * e); if (dir.length() > 0.3) { dir.normalize(); dir.y = -0.03; } else { dir.copy(ahead()); dir.y = -0.45; } } dir.normalize();
       // beside the sea it is an arch that stands in the water's edge (its floor is level there, see closeUp)
-      let wet = false; for (let i = 0; i < 12; i++) if (n.heightHere(hit.x + Math.cos(i * 0.5236) * r * 2.5, hit.z + Math.sin(i * 0.5236) * r * 2.5) <= 0.0003) wet = true;
+      let wet = false; for (let i = 0; i < 12; i++) if (n.heightHere(hit.x + Math.cos(i * 0.5236) * r * 2.5, hit.z + Math.sin(i * 0.5236) * r * 2.5) <= 0.0003 || n.inLake(hit.x + Math.cos(i * 0.5236) * r * 2.5, hit.z + Math.sin(i * 0.5236) * r * 2.5)) wet = true;
       const head = new THREE.Vector3(hit.x, hit.y, hit.z), out = []; k = { head, dir, r, speed: r * (0.7 + 4.3 * clamp(quick, 0, 1)), at: now, last: head.clone(), least: wet ? r * 0.3 : -Infinity, moved: now - 1e3 }; head.addScaledVector(dir, r * (hit.inside ? 0.1 : 0.25)); head.y = Math.max(head.y, k.least); k.ray = ray.clone(); drop(out, true); return out;
     },
     // the pointer has moved, or was held still, until now

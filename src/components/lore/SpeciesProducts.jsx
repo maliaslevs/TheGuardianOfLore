@@ -8,7 +8,7 @@ import SpeciesPartsDialog from '@/components/lore/SpeciesPartsDialog';
 
 // On a species card (or the species' own resource page): the resources that
 // come from it (its meat, leather, wool… or fruit, bark, wood…), each opening
-// its page in the Economic Bank, and a button to make more from its parts.
+// its page in the Resource Bank, and a button to make more from its parts.
 // A species linked onto several planets is one species: products made from
 // its card on any of those planets are listed on every one of them.
 export default function SpeciesProducts({ entryId, worldId, entry: given }) {

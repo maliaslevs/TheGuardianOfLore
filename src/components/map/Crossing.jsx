@@ -12,7 +12,7 @@ export default function Crossing({ shot, sea = '#050810', gone, words, onEnd }) 
   }, [shot]);
   useEffect(() => { const t = setTimeout(() => end.current(), gone ? 700 : 25000); return () => clearTimeout(t); }, [gone]);
   return (
-    <div ref={box} data-crossing className="pointer-events-none absolute inset-0 z-20 overflow-hidden transition-opacity duration-500 motion-reduce:transition-none" style={{ background: sea, opacity: gone ? 0 : 1 }}>
+    <div ref={box} data-crossing className="pointer-events-none absolute inset-0 z-20 overflow-hidden transition-opacity duration-500 can-still" style={{ background: sea, opacity: gone ? 0 : 1 }}>
       <div role="status" className="absolute bottom-20 left-1/2 -translate-x-1/2 rounded-full px-4 py-1.5 text-xs backdrop-blur-md" style={{ background: 'hsl(var(--popover))', color: 'hsl(var(--popover-foreground))', border: '1px solid hsl(var(--border))' }}>{words}</div>
     </div>
   );

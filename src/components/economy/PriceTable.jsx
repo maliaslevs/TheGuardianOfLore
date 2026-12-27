@@ -5,6 +5,7 @@ import { base44 } from '@/api/base44Client';
 import { Button } from '@/components/ui/button';
 import GoodIcon from '@/components/GoodIcon';
 import { isCurrency, toBase, fromBase, suggestedPrice, regionCurrency, primaryCurrencyOf, formatAmount, formatPrice, currencyLabel } from '@/lib/tradePrices';
+import { confirmDelete } from '@/lib/dialogs';
 
 // The documented prices of trade goods, kingdom by kingdom, each in its own
 // currency. On a resource (good): one row per kingdom, compared in any
@@ -123,6 +124,8 @@ export default function PriceTable({ worldId, universeId, good = null, region = 
     } catch (err) { console.error(err); }
   };
   const remove = async (id) => {
+    const row = rows.find((x) => x.p.id === id);
+    if (!(await confirmDelete(`the price of ${row?.g?.name || 'this resource'} in ${row?.r?.title || 'this place'}`))) return;
     try { await base44.entities.TradePrice.delete(id); load(); } catch (err) { console.error(err); }
   };
   const formProps = { good, region, goods, regions, currencies, partOf, onSave: save, onCancel: () => setEditing(null) };
@@ -134,7 +137,7 @@ export default function PriceTable({ worldId, universeId, good = null, region = 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Coins className="h-4 w-4" style={{ color: '#eab308' }} />
         <h3 className="text-sm font-semibold" style={{ color: 'hsl(var(--card-foreground))' }}>{good ? 'Prices by kingdom' : 'Local prices'}</h3>
-        {region && <span className="text-xs" style={muted}>{own ? `Currency here: ${currencyLabel(own)}${ownIsPrimary ? '' : ' (from the Economic Bank)'}` : 'No currency of its own yet: set this card’s Primary Currency, or assign one to it in the Economic Bank.'}</span>}
+        {region && <span className="text-xs" style={muted}>{own ? `Currency here: ${currencyLabel(own)}${ownIsPrimary ? '' : ' (from the Resource Bank)'}` : 'No currency of its own yet: set this card’s Primary Currency, or assign one to it in the Resource Bank.'}</span>}
         {good && rows.length > 0 && currencies.length > 0 && (
           <label className="ml-auto flex items-center gap-1.5 text-xs" style={muted}>Compare in
             <select value={compare?.id || ''} onChange={(e) => setCompareId(e.target.value)} className="rounded-md border bg-transparent px-1.5 py-0.5 text-xs" style={{ ...fieldStyle, background: 'transparent' }}>
@@ -188,7 +191,7 @@ export default function PriceTable({ worldId, universeId, good = null, region = 
         {editing === 'new' && <PriceForm {...formProps} />}
       </div>
       {currencies.length === 0 && (
-        <p className="mt-2 text-[11px]" style={muted}>Tip: add currencies in the Economic Bank (Currency category). A currency’s base value sets its exchange rate. A kingdom’s Primary Currency (on its card) is the currency its prices start in.</p>
+        <p className="mt-2 text-[11px]" style={muted}>Tip: add currencies in the Resource Bank (Currency category). A currency’s base value sets its exchange rate. A kingdom’s Primary Currency (on its card) is the currency its prices start in.</p>
       )}
     </div>
   );

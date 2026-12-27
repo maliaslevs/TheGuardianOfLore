@@ -4,10 +4,10 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { curlLeaf, run, slideLeaf } from '@/lib/room/inside/leaf';
 import { RIBBONS, foldRows, layPages, numberOf, pageOf, placeAt, spreadAt, stepFrom, tabsOf } from '@/lib/room/inside/pages';
 import { sound } from '@/lib/room/use/sounds';
+import { still } from '@/lib/motion';
 
 const GAP = 40, SMOOTH = 34, // (milliseconds spent on measuring at a time)
   CONTENTS = '__contents', measured = new Map(); // measured: how many pages each thing took, kept while the app is open
-const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // How big a page is in the space there is: one page on a narrow screen, two on a wide one.
 export function pageSize({ w, h, aspect: own, side = 74 }) {

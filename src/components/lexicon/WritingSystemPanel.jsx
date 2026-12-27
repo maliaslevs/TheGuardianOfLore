@@ -10,6 +10,7 @@ import FontPreview from './FontPreview';
 import FontTemplateExport from './FontTemplateExport';
 import FontResources from './FontResources';
 import { useConlangFont } from '@/lib/useConlangFont';
+import { confirmDelete } from '@/lib/dialogs';
 
 const SUB_TABS = [
   { key: 'characters', label: 'Glyphs', icon: Type },
@@ -88,6 +89,12 @@ export default function WritingSystemPanel({ languageId, language, universeId, w
   };
 
   const deleteWS = async (id) => {
+    const of = { writing_system_id: id };
+    const [glyphs, files] = await Promise.all([base44.entities.WritingCharacter.filter(of), base44.entities.ConlangFont.filter(of)]);
+    const with_ = [glyphs.length && `${glyphs.length} character${glyphs.length === 1 ? '' : 's'}`, files.length && `${files.length} font${files.length === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
+    if (!(await confirmDelete(`the writing system “${writingSystems.find(ws => ws.id === id)?.name || ''}”`, `${with_ ? `Its ${with_} ${glyphs.length + files.length === 1 ? 'is' : 'are'} deleted too. ` : ''}This cannot be undone.`))) return;
+    for (const g of glyphs) await base44.entities.WritingCharacter.delete(g.id);
+    for (const x of files) await base44.entities.ConlangFont.delete(x.id);
     await base44.entities.WritingSystem.delete(id);
     setWritingSystems(prev => prev.filter(ws => ws.id !== id));
     if (activeWSId === id) setActiveWSId(writingSystems.find(ws => ws.id !== id)?.id || null);

@@ -303,10 +303,16 @@ export function createUsing({ room, onChange = () => {}, onFlick, onDark = () =>
   const begin = async (id, hit, use) => {
     const mine = ++turnOf, T = look(id, hit), u = use || T?.use; if (!T || !u || dead) return; if (deed) await drop(false); if (mine !== turnOf || dead) return; const isStance = u.do === 'sit' || u.do === 'lie'; if (stance && (isStance || !reachable(T))) await rise(false); if (mine !== turnOf || dead) return; say = '';
     const j = newJob(), d = { id, node: T.node, name: T.name, job: j, acts: [], busy: true }; job = j;
-    if (isStance) { j.stance = true; const was = stance; await guard(async () => { await STANCE[u.do](j, T, u.how); }); if (j.over || !stance || stance === was) endJob(j); tell(); return; }
+    if (isStance) { j.stance = true; D.taken(id, true); j.undo.push(() => D.taken(id, false)); // (whoever sits there makes room for you)
+      const was = stance; await guard(async () => { await STANCE[u.do](j, T, u.how); }); if (j.over || !stance || stance === was) endJob(j); tell(); return; }
     deed = d; tell(); const r = await guard(() => (DEEDS[u.do] || DEEDS.touch)(j, T, u.how, u.and)); d.busy = false; if (deed !== d) return; if (!r) { await drop(false); return; } Object.assign(d, r, { acts: (r.acts || []).filter(Boolean) }); tell();
   };
   const api = {
+    // where one of your characters would sit or lie on a piece, near `at` → { p, yaw, dir, lie, how } or null
+    seatFor(id, at) { const u = D.canSeat(id), lie = u?.do === 'lie', T = u && look(id, lie ? null : { at }); if (!T) return null; const s = lie ? bedOf(T, u.how) : seatOf(T, u.how), ahead3 = front(T); // (with their back to its back, also between the slats)
+      if (!lie && !['ride', 'bike', 'beside', 'row', 'drive'].includes(u.how) && !/table|council/.test(T.it.q || '') && [0.1, 0.2, 0.3, 0.4, 0.5].some((h) => D.feel(id, s.p.clone().addScaledVector(UP, h), ahead3.clone().negate(), 0.6))) s.yaw = atan2(-ahead3.x, -ahead3.z); const f = V(-sin(s.yaw), 0, -cos(s.yaw)); if (lie || ['ride', 'bike'].includes(u.how)) return { lie, how: u.how, ...s };
+      // far enough forward for their knees to be over the edge; rest: how high its footrest or step is
+      let e = 0.3, rest = null; for (; e < 1; e += 0.05) { const h = D.feel(id, s.p.clone().addScaledVector(f, e).addScaledVector(UP, 0.3), DOWN, 4); if (!h || h.p.y < s.p.y - 0.2) { rest = h ? h.p.y : null; break; } } if (e < 1 && e > 0.4) s.p.addScaledVector(f, min(0.4, e - 0.4)); return { lie, how: u.how, rest, ...s }; },
     // a piece was clicked · hit: { at, name }
     pick(id, hit) { if (deed && deed.id === id) { if (deed.main && !deed.busy) busy(deed, deed.main); return; } begin(id, hit); },
     act(k) { const from = deed || stance, a = from?.acts?.find(([i]) => i === k); if (a) busy(from, a[2]); }, leave: () => { if (waiting) endJob(waiting); if (coming()) { turnOf++; endJob(job); tell(); } else end(); }, active: () => !!(stance || deed || coming()), sitting: () => !!stance, state: () => ({ stance: stance && { id: stance.id, how: stance.how, eye: stance.eye?.toArray(), k: stance.k, acts: stance.acts.map((a) => a[0]) }, deed: deed && { id: deed.id, busy: deed.busy, acts: deed.acts.map((a) => a[0]) }, say }),

@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react';
 import { FilePlus2 } from 'lucide-react';
+import useModelShelf from '@/hooks/useModelShelf';
+import { houseId, shelveGroups } from '@/lib/models/shelf';
 import useShellPictures from '@/hooks/useShellPictures';
 import { houseShell, shellsFor } from '@/lib/landscape/houseShells';
 
@@ -10,7 +12,7 @@ const Tile = ({ on, label, title, onClick, children }) => (
 // What a new floorplan of a kind of building starts from: an empty sheet, or one of the ready-made buildings with its rooms drawn.
 //   value: the building's key, '' for an empty sheet · onChange(key, building)
 export default function TemplatePicker({ type, value, onChange, furnished, onFurnished }) {
-  const groups = useMemo(() => shellsFor(type), [type]), pics = useShellPictures(groups.flatMap(([, l]) => l.map((s) => s.key))), one = value && houseShell(value);
+  const { shelf } = useModelShelf(), groups = useMemo(() => shelveGroups(shellsFor(type), shelf, (s) => houseId(s.key), (g) => `${g} (buildings)`), [type, shelf]), pics = useShellPictures(groups.flatMap(([, l]) => l.map((s) => s.key))), one = value && houseShell(value);
   return (
     <div className="mt-3 text-xs" style={muted}>
       <span className="mb-1 block font-medium">Template</span>

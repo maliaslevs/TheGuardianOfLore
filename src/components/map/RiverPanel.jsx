@@ -11,6 +11,20 @@ const sizeOf = (r) => {
   return max <= 0.3 ? 'stream' : max <= 0.75 ? 'river' : 'great';
 };
 
+// The usual river colors, and any other.
+function Swatches({ value, onPick, what }) {
+  return (
+    <div className="flex items-center gap-1">
+      {SWATCHES.map((c) => (
+        <button key={c} type="button" onClick={() => onPick(c)} title={`Use this color for ${what}`} aria-pressed={value === c}
+          className="h-5 w-5 rounded-full border-2" style={{ background: c, borderColor: value === c ? 'hsl(var(--foreground))' : 'transparent' }} />
+      ))}
+      <input type="color" value={value || SWATCHES[0]} onChange={(e) => onPick(e.target.value)} title={`Any color for ${what}`} aria-label={`Any color for ${what}`}
+        className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent p-0" />
+    </div>
+  );
+}
+
 export default function RiverPanel({
   rivers = [], riverTool, onToolChange, onAuto, autoBusy, onDelete, riverColor, onColorChange,
   drawSize = 'river', onDrawSize, onResize,
@@ -45,9 +59,10 @@ export default function RiverPanel({
         </button>
       </div>
 
+      <div className="text-[11px] font-medium" style={muted}>New rivers</div>
       {onDrawSize && (
         <div className="flex items-center gap-2">
-          <span className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>Size</span>
+          <span className="w-8 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>Size</span>
           <div className="flex flex-1 gap-1 rounded-md p-0.5" style={{ background: 'hsl(var(--muted))' }}>
             {SIZES.map((s) => (
               <button key={s.id} onClick={() => onDrawSize(s.id)} title={`Draw a ${s.label.toLowerCase()}`}
@@ -61,17 +76,8 @@ export default function RiverPanel({
       )}
 
       <div className="flex items-center gap-2">
-        <span className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>Color</span>
-        <div className="flex gap-1">
-          {SWATCHES.map((c) => (
-            <button
-              key={c}
-              onClick={() => onColorChange(c)}
-              className="h-5 w-5 rounded-full border-2"
-              style={{ background: c, borderColor: riverColor === c ? 'hsl(var(--foreground))' : 'transparent' }}
-            />
-          ))}
-        </div>
+        <span className="w-8 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>Color</span>
+        <Swatches value={riverColor} onPick={onColorChange} what="new rivers" />
       </div>
 
       {rivers.length > 0 ? (
@@ -84,7 +90,7 @@ export default function RiverPanel({
               <div key={r.id} className="rounded-md text-xs" style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--foreground))', opacity: here ? 1 : 0.55 }}>
                 <div className="flex items-center gap-2 px-2 py-1">
                   {onUpdate && (
-                    <button onClick={() => setOpenId(open ? null : r.id)} className="opacity-60 hover:opacity-100" title="Name and eras">
+                    <button onClick={() => setOpenId(open ? null : r.id)} className="opacity-60 hover:opacity-100" title="Name, color and eras">
                       <ChevronRight className={`h-3 w-3 transition-transform ${open ? 'rotate-90' : ''}`} />
                     </button>
                   )}
@@ -108,6 +114,7 @@ export default function RiverPanel({
                     <input defaultValue={r.name || ''} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== r.name) onUpdate(r, { name: v }); }}
                       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} placeholder="River name"
                       className="w-full rounded border bg-transparent px-1.5 py-1 text-xs" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }} />
+                    <Swatches value={r.color || '#8fe0ff'} onPick={(color) => onUpdate(r, { color })} what={r.name || 'this river'} />
                     {eras.length > 0 ? (
                       <>
                         <EraRangeFields eras={eras} fromId={r.founded_era_id} untilId={r.until_era_id} fromLabel="Flows from" untilLabel="Dried up / gone"

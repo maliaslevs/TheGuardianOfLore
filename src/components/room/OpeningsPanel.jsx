@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import EditHead, { EDIT_DOCK } from '@/components/room/EditHead';
 import { Copy, Sparkles, Trash2 } from 'lucide-react';
 import DoorColours from '@/components/map/DoorColours';
@@ -6,6 +6,8 @@ import { canLink } from '@/lib/doorLinks';
 import Catalogue from '@/components/map/Catalogue';
 import usePicks from '@/hooks/usePicks';
 import { OPENING_SECTIONS } from '@/lib/catalogue';
+import useModelShelf from '@/hooks/useModelShelf';
+import { openId, shelve } from '@/lib/models/shelf';
 import OpeningIcon from '@/components/map/OpeningIcon';
 import MetreSlider from '@/components/room/MetreSlider';
 import { OPENING_GROUPS, OPENING_KINDS, isDoor, isWindow, openingBase, newSeed, openingHeights, openingKind } from '@/lib/floorplan';
@@ -33,7 +35,7 @@ export default function OpeningsPanel({ room, home, kind, onKind, copy, opening,
   useEffect(() => { tool.current?.chosen(); }, [opening?.id]);
 
   const o = opening, tall = Math.min(1.7, H / 2.8), [lo, hi] = o ? openingHeights(o, tall) : [0, 0], win = o && isWindow(o.kind), top = Math.max(0.6, H - 0.22);
-  const picks = usePicks('openings');
+  const picks = usePicks('openings'), { shelf } = useModelShelf(), offered = useMemo(() => shelve(WITH_WIDTHS, shelf, { idOf: (k) => openId(k.id) }), [shelf]);
   const kinds = OPENING_GROUPS.map((g) => [g, OPENING_KINDS.filter((k) => k.group === g)]);
   return (
     <section aria-label="Doors and windows" className={EDIT_DOCK} style={style}>
@@ -57,7 +59,7 @@ export default function OpeningsPanel({ room, home, kind, onKind, copy, opening,
               <button className={small} onClick={act.remove}><Trash2 className="h-3.5 w-3.5" /> Take it out</button>
             </div>
           </div>)}
-        <Catalogue dark name="kinds" sections={WITH_WIDTHS} picks={picks} value={copy?.o.kind || kind} onPick={(k) => onKind(k.id)} placeholder="Search doors and windows…" cols="grid-cols-2" picture={(k) => <OpeningIcon kind={k.id} w={104} h={96} home={home} />} />
+        <Catalogue dark name="kinds" sections={offered} picks={picks} value={copy?.o.kind || kind} onPick={(k) => onKind(k.id)} placeholder="Search doors and windows…" cols="grid-cols-2" picture={(k) => <OpeningIcon kind={k.id} w={104} h={96} home={home} />} />
       </div>
     </section>
   );

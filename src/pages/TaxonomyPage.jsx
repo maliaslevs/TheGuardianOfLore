@@ -11,6 +11,8 @@ import { applyWorldTheme, applyUniverseTheme } from '@/lib/applyWorldTheme';
 import EvolutionGraph from '@/components/EvolutionGraph';
 import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
+import { toast } from '@/components/ui/use-toast';
+import { confirmDelete } from '@/lib/dialogs';
 
 const RANKS = [
   { rank: 'kingdom', label: 'Kingdom' },
@@ -195,14 +197,9 @@ export default function TaxonomyPage() {
           base44.entities.Taxon.filter({ universe_id: id }),
           base44.entities.World.filter({ universe_id: id }),
         ]);
-        if (t.length === 0) {
-          const created = await base44.entities.Taxon.bulkCreate(
-            DEFAULT_TAXA.map(d => ({ ...d, universe_id: id }))
-          );
-          setTaxa(created);
-        } else {
-          setTaxa(t);
-        }
+        // The built-in ranks come once; a list the writer emptied stays empty.
+        setTaxa(t.length === 0 && !u.taxa_seeded ? await addDefaults() : t);
+        if (!u.taxa_seeded) await base44.entities.Universe.update(id, { taxa_seeded: true });
         setHabitableWorlds(w.filter(world => (world.planet_type || 'habitable_planet') === 'habitable_planet'));
         const species = await base44.entities.LoreEntry.filter({ universe_id: id, category: 'species' });
         setSpeciesEntries(species);
@@ -213,15 +210,30 @@ export default function TaxonomyPage() {
     setLoading(false);
   };
 
+  const addDefaults = () => base44.entities.Taxon.bulkCreate(DEFAULT_TAXA.map(d => ({ ...d, universe_id: id })));
+  const handleAddDefaults = async () => {
+    setDuplicating(true);
+    try { const made = await addDefaults(); setTaxa(prev => [...prev, ...made]); }
+    catch (err) { console.error(err); toast({ title: 'Not added', description: 'Please try again.', variant: 'destructive' }); }
+    setDuplicating(false);
+  };
+
   const handleDuplicate = async () => {
     if (!universeId) return;
     setDuplicating(true);
     try {
       const universeTaxa = await base44.entities.Taxon.filter({ universe_id: universeId });
-      const defaults = universeTaxa.filter(t => !t.world_id);
-      if (defaults.length === 0) return;
+      const key = (t) => `${t.rank}|${(t.name || '').trim().toLowerCase()}`;
+      const here = new Set(taxa.map(key));
+      const all = universeTaxa.filter(t => !t.world_id);
+      const missing = all.filter(t => !here.has(key(t))); // what the planet already has isn't added twice
+      if (missing.length === 0) {
+        toast({ title: all.length ? 'Already here' : 'Nothing to copy', description: all.length ? `${world?.name || 'This planet'} already has all ${all.length} of the universe’s taxa.` : 'The universe has no taxa of its own yet.' });
+        setDuplicating(false);
+        return;
+      }
       const created = await base44.entities.Taxon.bulkCreate(
-        defaults.map(t => ({
+        missing.map(t => ({
           universe_id: universeId,
           world_id: id,
           rank: t.rank,
@@ -230,8 +242,11 @@ export default function TaxonomyPage() {
         }))
       );
       setTaxa(prev => [...prev, ...created]);
+      const had = all.length - missing.length;
+      toast({ title: `Copied ${missing.length} ${missing.length === 1 ? 'taxon' : 'taxa'}`, description: had ? `${had} already here ${had === 1 ? 'was' : 'were'} left as ${had === 1 ? 'it is' : 'they are'}.` : undefined });
     } catch (err) {
       console.error(err);
+      toast({ title: 'Not copied', description: 'Please try again.', variant: 'destructive' });
     }
     setDuplicating(false);
   };
@@ -257,6 +272,8 @@ export default function TaxonomyPage() {
   };
 
   const handleDelete = async (taxonId) => {
+    const t = taxa.find(x => x.id === taxonId);
+    if (!(await confirmDelete(`“${t?.name || 'this taxon'}”`, 'Creature cards that name it keep the name as text. This cannot be undone.'))) return;
     await base44.entities.Taxon.delete(taxonId);
     setTaxa(prev => prev.filter(t => t.id !== taxonId));
   };
@@ -365,7 +382,7 @@ export default function TaxonomyPage() {
                   {duplicating ? 'Duplicating...' : 'Duplicate from Universe'}
                 </Button>
                 <span className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  Copies all universe-level taxa here so you can rename and customize them.
+                  Copies the universe’s taxa this planet doesn’t have yet, so you can rename and customize them.
                 </span>
               </div>
             )}
@@ -381,6 +398,10 @@ export default function TaxonomyPage() {
               }}
             />
           ) : (
+            <>
+            {!isWorldMode && !planetHasOwn && shownTaxa.length === 0 && (
+              <Button variant="outline" className="mb-4" onClick={handleAddDefaults} disabled={duplicating}>Add the {DEFAULT_TAXA.length} built-in taxa</Button>
+            )}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {RANKS.map(r => (
                 <TaxonRankSection
@@ -394,6 +415,7 @@ export default function TaxonomyPage() {
                 />
               ))}
             </div>
+            </>
           )}
         </div>
       </main>

@@ -4,11 +4,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { toast } from '@/components/ui/use-toast';
 import useMapSettings, { saveMapSettings } from '@/hooks/useMapSettings';
 import { confirmDialog, promptDialog } from '@/lib/dialogs';
-import { FINISH, finishOf, swatchOf } from '@/lib/room/finishes';
+import useSwatch from '@/hooks/useSwatch';
+import { FINISH, finishOf } from '@/lib/room/finishes';
 
 // Paints saved under a name, on the user's account: they are there in every room of every world.
 //   { id, name, paint: a surface's style (see surfaces.js), made: what the wall is made of, where that was known }
-const MOST = 80, NAME = 60, KEEP = ['c', 'f', 'src', 'ar', 'z', 'r', 'm', 'o', 'g'], PATTERNS = Object.fromEntries(FINISH);
+const MOST = 80, NAME = 60, KEEP = ['c', 'f', 'src', 'ar', 'z', 'r', 'm', 'o', 'g', 'k', 'w', 'u', 't'], PATTERNS = Object.fromEntries(FINISH);
 const good = (list) => (Array.isArray(list) ? list.filter((p) => p?.id && p.paint && typeof p.paint === 'object') : []);
 export const paintOf = (s) => Object.fromEntries(KEEP.filter((k) => s?.[k] !== undefined).map((k) => [k, s[k]]));
 export const usePaints = () => good(useMapSettings().paint_presets);
@@ -18,7 +19,7 @@ const LIKE = { brick: 'bricks', stone: 'blocks', planks: 'boards', logs: 'boards
 // the paint for something that is not a wall of that material (furniture, a floor): the material becomes the pattern that looks like it
 export const paintFor = (p) => (!p.paint.f && LIKE[p.made] ? { ...p.paint, f: LIKE[p.made] } : p.paint);
 function Swatch({ paint, made }) {
-  const f = paint.f || LIKE[made], src = f === 'pic' ? paint.src : f && f !== 'plain' && finishOf(f) ? swatchOf(f) : '';
+  const f = paint.f || LIKE[made], drawn = useSwatch(f && f !== 'pic' && f !== 'plain' && finishOf(f) ? f : ''), src = f === 'pic' ? paint.src : drawn;
   return <span className="relative mb-1 block h-9 w-full overflow-hidden rounded" style={{ background: paint.c || '#d8d2c4' }}>{src && <img src={src} alt="" className="h-full w-full object-cover" style={paint.c ? { mixBlendMode: 'multiply' } : undefined} />}</span>;
 }
 

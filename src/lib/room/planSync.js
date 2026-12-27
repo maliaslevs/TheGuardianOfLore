@@ -54,8 +54,8 @@ export function toDecor(S, items, goes = () => false, faces = null) {
     }
     // what stood on something that has gone, or been moved on the plan, is on the floor
     if (put === 'stand' && e.y > 0.05 && !e.h && e.y < 1.4 && S.area.inside(x, z) && !items.some((t) => t !== it && !(up && isStage(t)) && over(t, it.x, it.y, 0.12))) y = 0; if (put === 'stand' || put === 'flat') y += up;
-    const own = o.k === 'plan' ? o.q : ''; if (faces && (put === 'stand' || put === 'flat') && !mayCross(own)) {
-      const parts = outlineOf(own, (it.w || 1) * M, (it.h || 1) * M, it.d3).map((q) => turned(q, (it.rot || 0) * DEG)); if (S.area.inside(x, z) && inWalls(x, z, parts, faces, { bare: true }) > 0.02) { const q = putClear(x, z, parts, faces); if (q.fits) off.set(it.id, [q.x - x, q.y - z]); }
+    const own = o.k === 'plan' ? o.q : ''; if (faces && (put === 'stand' || put === 'flat') && !mayCross(own) && !o.sat) {
+      const small = o.k === 'person' ? 0.4 * (o.s || 1) : 99, parts = outlineOf(own, Math.min(small, (it.w || 1) * M), Math.min(small, (it.h || 1) * M), it.d3).map((q) => turned(q, (it.rot || 0) * DEG)); if (S.area.inside(x, z) && inWalls(x, z, parts, faces, { bare: true }) > 0.02) { const q = putClear(x, z, parts, faces); if (q.fits) off.set(it.id, [q.x - x, q.y - z]); }
     }
     return { ...o, p: [r3(p[0]), r3(y), r3(p[1])] };
   }).filter(Boolean);

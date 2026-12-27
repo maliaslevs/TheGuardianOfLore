@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { still } from '@/lib/motion';
 
 const KEYS = { w: [1, 0, 0, 0], arrowup: [1, 0, 0, 0], s: [-1, 0, 0, 0], arrowdown: [-1, 0, 0, 0], a: [0, -1, 0, 0], d: [0, 1, 0, 0], e: [0, 0, 1, 0], q: [0, 0, -1, 0], arrowleft: [0, 0, 0, 1], arrowright: [0, 0, 0, -1] };
 const NEAR = 0.01;        // pivot distance while flying
@@ -10,7 +11,7 @@ const typing = (e) => e.target?.closest?.('input, textarea, select, [contentedit
 // beside a planet. `edge()` is how far out you can go.
 export function createFlight({ camera, controls, bodies, edge, onStart }) {
   const held = new Set(), vel = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3(), side = new THREE.Vector3(), at = new THREE.Vector3(), scale = new THREE.Vector3();
-  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const smooth = !still();
   const was = new THREE.Vector3(); let riding = null;
   let active = false, fast = false, last = performance.now();
 

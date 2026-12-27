@@ -36,7 +36,7 @@ function stepFor({ low, high, steep, count }, sea, step) {
 // One touch of the brush. orig: the land as the stroke began; stroke: what the stroke remembers. The steps suit all the
 // land it has covered: when more of it calls for others, those cut so far are cut again (stroke.redone: where).
 export function terraceDab(hm, cols, rows, { gx, gy, radius, strength, hardness, seaLevel: sea, orig, stroke, step, share = 1 }) {
-  const c = stroke.calm ||= calmed(orig, cols, rows, sea), mask = stroke.mask ||= new Float32Array(cols * rows), land = stroke.land ||= { low: 1, high: sea, steep: new Uint32Array(BINS), count: 0, x0: cols, y0: rows, x1: -1, y1: -1 }, rate = clamp(0.25 + strength * 6, 0.25, 0.9) * share;
+  const c = stroke.calm ||= calmed(orig, cols, rows, sea), mask = stroke.mask ||= new Float32Array(cols * rows), land = stroke.land ||= { low: Infinity, high: sea, steep: new Uint32Array(BINS), count: 0, x0: cols, y0: rows, x1: -1, y1: -1 }, rate = clamp(0.25 + strength * 6, 0.25, 0.9) * share;
   const r = { x0: Math.max(0, Math.floor(gx - radius)), y0: Math.max(0, Math.floor(gy - radius)), x1: Math.min(cols - 1, Math.ceil(gx + radius)), y1: Math.min(rows - 1, Math.ceil(gy + radius)) };
   for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) {
     const fall = bell(Math.hypot(x - gx, y - gy) / radius, hardness * 0.5); if (!fall || orig[y][x] <= sea) continue;

@@ -1,9 +1,10 @@
 import React, { useState, useMemo } from 'react';
-import { base44 } from '@/api/base44Client';
-import { X, Globe2, Rocket, Copy, ArrowRight, Check, AlertTriangle } from 'lucide-react';
+import { X, Globe2, Rocket, Copy, ArrowRight, Check, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { linkCardToWorld } from '@/lib/linkedLore';
+import { linkCardToWorld, moveCardToWorld } from '@/lib/linkedLore';
+import { HOLDS_LORE } from '@/lib/universeReligions';
 import { bodyColor } from '@/lib/planetTextures';
+import { toast } from '@/components/ui/use-toast';
 
 export default function BulkMigrateModal({ entries, universes, worlds, onClose, onCompleted }) {
   const [mode, setMode] = useState('copy');
@@ -11,43 +12,28 @@ export default function BulkMigrateModal({ entries, universes, worlds, onClose, 
   const [selectedWorld, setSelectedWorld] = useState(null);
   const [showConfirm, setShowConfirm] = useState(false);
   const [processing, setProcessing] = useState(false);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(null); // { count, there }
 
   const filteredWorlds = useMemo(() => {
     if (!selectedUniverse) return [];
-    return worlds.filter(w => w.universe_id === selectedUniverse.id && (w.planet_type || 'habitable_planet') === 'habitable_planet');
+    return worlds.filter(w => w.universe_id === selectedUniverse.id && HOLDS_LORE(w));
   }, [selectedUniverse, worlds]);
 
   const handleExecute = async () => {
     setProcessing(true);
     try {
-      const newRecords = entries.map(e => ({
-        world_id: selectedWorld.id,
-        universe_id: selectedUniverse.id,
-        title: e.title,
-        category: e.category,
-        species_subtype: e.species_subtype || '',
-        custom_category: e.custom_category || '',
-        cover_image: e.cover_image || '',
-        structured_fields: e.structured_fields || '{}',
-        body: e.body || '',
-        relationships: e.relationships || '[]',
-        order: e.order || 0,
-      }));
-
-      if (mode === 'copy') {
-        // Linked copies: one per world, refreshed instead of duplicated.
-        for (const e of entries) {
-          await linkCardToWorld(e, selectedWorld);
-        }
-      } else {
-        await base44.entities.LoreEntry.bulkCreate(newRecords);
-        await base44.entities.LoreEntry.deleteMany({ id: { $in: entries.map(e => e.id) } });
+      let there = 0;
+      for (const e of entries) {
+        // Copy: linked copies, one per world, refreshed instead of duplicated.
+        // Move: the card itself goes, so nothing on it or pointing to it is lost.
+        if (mode === 'copy') await linkCardToWorld(e, selectedWorld);
+        else if (await moveCardToWorld(e, selectedWorld) === 'there') there += 1;
       }
-      setDone(true);
+      setDone({ count: entries.length - there, there });
       setTimeout(() => { onCompleted(); }, 1500);
     } catch (err) {
       console.error(err);
+      toast({ title: `Some cards could not be ${mode === 'copy' ? 'copied' : 'moved'}`, description: 'Nothing was deleted. Please try again.', variant: 'destructive' });
     }
     setProcessing(false);
   };
@@ -63,10 +49,10 @@ export default function BulkMigrateModal({ entries, universes, worlds, onClose, 
             <Check className="h-8 w-8" style={{ color: 'hsl(var(--primary-foreground))' }} />
           </div>
           <p className="mt-4 text-lg font-semibold" style={{ color: 'hsl(var(--card-foreground))' }}>
-            {mode === 'copy' ? 'Copied' : 'Moved'} {entries.length} {entries.length === 1 ? 'entry' : 'entries'}!
+            {mode === 'copy' ? 'Copied' : 'Moved'} {done.count} {done.count === 1 ? 'entry' : 'entries'}!
           </p>
           <p className="mt-1 text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-            {selectedWorld.name} now has the lore.
+            {done.there ? `${done.there} already on ${selectedWorld.name}, so left as ${done.there === 1 ? 'it was' : 'they were'}.` : `${selectedWorld.name} now has the lore.`}
           </p>
         </div>
       </div>
@@ -91,8 +77,8 @@ export default function BulkMigrateModal({ entries, universes, worlds, onClose, 
 
         {showConfirm ? (
           <div className="space-y-5 p-6">
-            <div className="flex items-start gap-3 rounded-lg border p-4" style={{ borderColor: mode === 'move' ? 'hsl(var(--destructive))' : 'hsl(var(--border))', background: 'hsl(var(--muted))' }}>
-              <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" style={{ color: mode === 'move' ? 'hsl(var(--destructive))' : 'hsl(var(--muted-foreground))' }} />
+            <div className="flex items-start gap-3 rounded-lg border p-4" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--muted))' }}>
+              <Info className="h-5 w-5 shrink-0 mt-0.5" style={{ color: 'hsl(var(--muted-foreground))' }} />
               <div>
                 <p className="text-sm font-medium" style={{ color: 'hsl(var(--foreground))' }}>
                   {mode === 'copy' ? 'Copy' : 'Move'} {entries.length} {entries.length === 1 ? 'entry' : 'entries'} to {selectedWorld.name}?
@@ -100,7 +86,7 @@ export default function BulkMigrateModal({ entries, universes, worlds, onClose, 
                 <p className="mt-1 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
                   {mode === 'copy'
                     ? 'Cards are linked into the destination world and keep sharing the original\'s details. Originals stay in place.'
-                    : 'Entries will be deleted from their current worlds and recreated in the destination. This cannot be undone.'}
+                    : 'The cards go to the destination world with everything on them. Pins, events and links to them keep working.'}
                 </p>
               </div>
             </div>
@@ -141,7 +127,7 @@ export default function BulkMigrateModal({ entries, universes, worlds, onClose, 
                     : { borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}>
                   <ArrowRight className="h-5 w-5" />
                   <span className="font-medium">Move</span>
-                  <span className="text-xs opacity-70">Delete originals</span>
+                  <span className="text-xs opacity-70">Take them off their planet</span>
                 </button>
               </div>
             </div>
@@ -171,7 +157,7 @@ export default function BulkMigrateModal({ entries, universes, worlds, onClose, 
                   <Rocket className="h-3.5 w-3.5" /> Select Destination World
                 </h3>
                 {filteredWorlds.length === 0 ? (
-                  <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>No habitable worlds in this universe.</p>
+                  <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>No planets or moons with a Lore Library in this universe.</p>
                 ) : (
                   <div className="max-h-32 space-y-1 overflow-y-auto">
                     {filteredWorlds.map(w => (
@@ -196,7 +182,7 @@ export default function BulkMigrateModal({ entries, universes, worlds, onClose, 
           {showConfirm ? (
             <>
               <Button variant="outline" onClick={() => setShowConfirm(false)}>Back</Button>
-              <Button variant={mode === 'move' ? 'destructive' : 'default'} onClick={handleExecute} disabled={processing}>
+              <Button onClick={handleExecute} disabled={processing}>
                 {processing ? 'Processing...' : `Confirm ${mode === 'copy' ? 'Copy' : 'Move'}`}
               </Button>
             </>

@@ -141,7 +141,7 @@ const reachOf = (theme, look, b) => ({ hw: b.x + ({ office: 0.75, sea: 0.6, gard
 // all of its settings as a room of a building of that type
 const fullLook = (design, F, type, tall = 0) => {
   const theme = themeOf(design), full = { ...planDefaults(type), ...Object.fromEntries(Object.entries(F.look).filter(([, v]) => v)), high: r3(F.high + tall) };
-  for (const k of ['lights', 'accent', 'paper', 'ink', 'screens', 'bright', 'lamps_off', 'time', 'time_was', 'time_fixed', 'out', 'sway', 'daylight', 'font_title', 'font_text', 'font_size', 'sky1', 'sky2']) if (design[k] !== undefined && design[k] !== '') full[k] = design[k];
+  for (const k of ['lights', 'accent', 'paper', 'ink', 'screens', 'bright', 'lamps_off', 'time', 'time_was', 'time_fixed', 'out', 'sway', 'daylight', 'weather', 'weather_much', 'hear', 'grain', 'grime', 'glass_tint', 'glass_shine', 'fine', 'prints', 'dust', 'edges', 'gloss', 'font_title', 'font_text', 'font_size', 'sky1', 'sky2']) if (design[k] !== undefined && design[k] !== '') full[k] = design[k];
   if (theme === 'ship' && !design.out) full.out = 'space'; if (!design.out && WORLD_DESIGNS[theme]?.out) full.out = WORLD_DESIGNS[theme].out; return full;
 };
 // …for rooms added to it: { look, floor, floor_color }

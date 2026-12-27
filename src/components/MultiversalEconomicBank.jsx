@@ -2,18 +2,16 @@ import LoadingTale from '@/components/LoadingTale';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
-import { Search, Coins, Sparkles, ChevronDown, ChevronRight, Copy, Plus, Trash2, CheckSquare, Square, X } from 'lucide-react';
+import { fetchAll } from '@/lib/fetchAll';
+import { Search, Coins, Sparkles, ChevronDown, ChevronRight, Copy, Plus, Trash2, CheckSquare, Square } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import SyncTradeGoodModal from '@/components/SyncTradeGoodModal';
-import BulkSyncTradeGoodModal from '@/components/BulkSyncTradeGoodModal';
 import CreateTradeGoodModal from '@/components/CreateTradeGoodModal';
-import TradeGoodEditor from '@/components/TradeGoodEditor';
 import { matchesResourceCategory } from '@/lib/resourceCategories';
 import ResourceCategoryChips from '@/components/ResourceCategoryChips';
 import MultiversalGoodCard from '@/components/MultiversalGoodCard';
-import MultiversalRemoveDialog from '@/components/MultiversalRemoveDialog';
-
+import useGoodDialogs from '@/hooks/useGoodDialogs';
+import { mergeGoods } from '@/lib/mergeGoods';
 
 export default function MultiversalEconomicBank({ universes, worlds, theme, universeId = '' }) {
   const [goods, setGoods] = useState([]);
@@ -21,13 +19,9 @@ export default function MultiversalEconomicBank({ universes, worlds, theme, univ
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
   const [collapsedUniverses, setCollapsedUniverses] = useState({});
-  const [syncGood, setSyncGood] = useState(null);
-  const [editingItem, setEditingItem] = useState(null);
   const [selectedIds, setSelectedIds] = useState(new Set());
-  const [showBulkSync, setShowBulkSync] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
-  const [removing, setRemoving] = useState(null);
 
   useEffect(() => {
     loadGoods();
@@ -35,11 +29,13 @@ export default function MultiversalEconomicBank({ universes, worlds, theme, univ
 
   const loadGoods = async () => {
     try {
-      const all = await base44.entities.TradeGood.list('-updated_date', 500);
+      const all = await fetchAll(base44.entities.TradeGood, null, '-updated_date');
       setGoods(all);
     } catch (err) { console.error(err); }
     setLoading(false);
   };
+
+  const { show, dialogs } = useGoodDialogs({ universes, worlds, reload: loadGoods });
 
   const worldName = (wid) => worlds.find(w => w.id === wid)?.name || '';
 
@@ -62,16 +58,13 @@ export default function MultiversalEconomicBank({ universes, worlds, theme, univ
     const map = {};
     filtered.forEach(g => {
       const uid = g.universe_id || '__unknown__';
-      if (!map[uid]) map[uid] = { universe: universes.find(u => u.id === uid), byName: {} };
-      // Same resource on several planets of one universe becomes a single card.
-      const key = (g.name || '').trim().toLowerCase();
-      const item = map[uid].byName[key] ||= { key: `${uid}:${key}`, good: g, ids: [], worldIds: [] };
-      item.ids.push(g.id);
-      if (g.world_id && !item.worldIds.includes(g.world_id)) item.worldIds.push(g.world_id);
+      if (!map[uid]) map[uid] = { universe: universes.find(u => u.id === uid), goods: [] };
+      map[uid].goods.push(g);
     });
+    // Same resource on several planets of one universe becomes a single card.
     return Object.values(map).map(gr => ({
       universe: gr.universe,
-      items: Object.values(gr.byName).sort((a, b) => a.good.name.localeCompare(b.good.name)),
+      items: mergeGoods(gr.goods).sort((a, b) => a.good.name.localeCompare(b.good.name)),
     }));
   }, [filtered, universes]);
 
@@ -83,15 +76,6 @@ export default function MultiversalEconomicBank({ universes, worlds, theme, univ
   });
 
   const toggleUniverse = (uid) => setCollapsedUniverses(prev => ({ ...prev, [uid]: !prev[uid] }));
-
-  const toggleSelect = (id) => {
-    setSelectedIds(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
 
   const clearSelection = () => setSelectedIds(new Set());
 
@@ -148,7 +132,7 @@ export default function MultiversalEconomicBank({ universes, worlds, theme, univ
             <span className="text-sm font-medium" style={{ color: 'hsl(var(--foreground))' }}>{selectedIds.size} selected</span>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={() => setShowBulkSync(true)} className="gap-1.5">
+            <Button variant="secondary" size="sm" onClick={() => show({ copyMany: filtered.filter(g => selectedIds.has(g.id)), onDone: clearSelection })} className="gap-1.5">
               <Copy className="h-3.5 w-3.5" /> Copy to Universe
             </Button>
             <Button variant="destructive" size="sm" onClick={() => setShowDeleteConfirm(true)} className="gap-1.5">
@@ -218,9 +202,9 @@ export default function MultiversalEconomicBank({ universes, worlds, theme, univ
                         planets={item.worldIds.map(worldName).filter(Boolean)}
                         selected={item.ids.every(i => selectedIds.has(i))}
                         onToggle={() => toggleItem(item)}
-                        onEdit={() => setEditingItem(item)}
-                        onRemove={() => setRemoving({ records: goods.filter(g => item.ids.includes(g.id)), universeName: group.universe?.name })}
-                        onOpen={() => { if (selectedIds.size > 0) toggleItem(item); else setSyncGood(item.good); }} />
+                        onEdit={() => show({ edit: item })}
+                        onRemove={() => show({ remove: goods.filter(g => item.ids.includes(g.id)), from: group.universe?.name })}
+                        onOpen={() => { if (selectedIds.size > 0) toggleItem(item); else show({ copy: item.good }); }} />
                     ))}
                   </div>
                 )}
@@ -254,15 +238,7 @@ export default function MultiversalEconomicBank({ universes, worlds, theme, univ
         </div>
       )}
 
-      {removing && (
-        <MultiversalRemoveDialog
-          records={removing.records}
-          universeName={removing.universeName}
-          worlds={worlds}
-          onClose={() => setRemoving(null)}
-          onChanged={loadGoods}
-        />
-      )}
+      {dialogs}
 
       {showCreate && (
         <CreateTradeGoodModal
@@ -270,43 +246,6 @@ export default function MultiversalEconomicBank({ universes, worlds, theme, univ
           worlds={worlds}
           onClose={() => setShowCreate(false)}
           onCreated={() => { setShowCreate(false); loadGoods(); }}
-        />
-      )}
-
-      {editingItem && (
-        <TradeGoodEditor
-          good={editingItem.good}
-          universeId={editingItem.good.universe_id}
-          worldId={editingItem.good.world_id}
-          onClose={() => setEditingItem(null)}
-          onSaved={async (data) => {
-            // the same resource on its other planets and settlements changes too (each keeps its own place)
-            const shared = { ...data };
-            ['universe_id', 'world_id', 'settlement_id', 'is_custom'].forEach((k) => delete shared[k]);
-            const others = editingItem.ids.filter((i) => i !== editingItem.good.id);
-            if (others.length) await base44.entities.TradeGood.bulkUpdate(others.map((id) => ({ id, ...shared }))).catch((err) => console.error(err));
-            loadGoods();
-          }}
-        />
-      )}
-
-      {syncGood && (
-        <SyncTradeGoodModal
-          good={syncGood}
-          universes={universes}
-          worlds={worlds}
-          onClose={() => setSyncGood(null)}
-          onSynced={() => { setSyncGood(null); loadGoods(); }}
-        />
-      )}
-
-      {showBulkSync && (
-        <BulkSyncTradeGoodModal
-          goods={filtered.filter(g => selectedIds.has(g.id))}
-          universes={universes}
-          worlds={worlds}
-          onClose={() => setShowBulkSync(false)}
-          onSynced={() => { setShowBulkSync(false); setSelectedIds(new Set()); loadGoods(); }}
         />
       )}
     </div>

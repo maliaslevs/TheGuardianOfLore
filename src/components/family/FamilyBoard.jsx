@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Users, UserPlus } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
+import { fetchAll } from '@/lib/fetchAll';
 import { Button } from '@/components/ui/button';
 import useFamilyBoards from '@/hooks/useFamilyBoards';
 import useFamilyBoardData from '@/hooks/useFamilyBoardData';
@@ -29,7 +30,7 @@ export default function FamilyBoard({ world, entries, onEntryClick, onEntriesCha
   // Every character in the universe, so a family line can reach across planets.
   useEffect(() => {
     if (!world?.universe_id) return;
-    base44.entities.LoreEntry.filter({ universe_id: world.universe_id, category: 'character' }, 'title', 500)
+    fetchAll(base44.entities.LoreEntry, { universe_id: world.universe_id, category: 'character' }, 'title')
       .then(setUniverseChars).catch(() => {});
     base44.entities.World.filter({ universe_id: world.universe_id })
       .then((ws) => setWorldNames(Object.fromEntries(ws.map((w) => [w.id, w.name])))).catch(() => {});

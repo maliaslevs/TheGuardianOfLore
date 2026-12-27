@@ -25,7 +25,7 @@ export const caseOpt = (it, k) => it[k] ?? CASE_DEFAULTS[styleOf(it)][k];
 // → { group, box, shelf }
 export function buildCase(it, { tones, design, theme, paints, own, papers }) {
   const st = styleOf(it), W = clamp(caseOpt(it, 'w'), 0.3, 4), n = shelvesOf(it), T = 0.03, g = new THREE.Group(), [rough, metal, grain] = FIN[caseOpt(it, 'fin')] || FIN.oiled;
-  const mat = own(new THREE.MeshStandardMaterial({ color: it.c || (caseOpt(it, 'fin') === 'stone' ? tones.stone : tones.wood), roughness: rough, metalness: metal, map: grain ? paints.get('wood', '#ffffff').map : null }));
+  const mat = own(new THREE.MeshStandardMaterial({ color: it.c || (caseOpt(it, 'fin') === 'stone' ? tones.stone : tones.wood), roughness: rough, metalness: metal, map: grain ? paints.get('wood', '#ffffff').map : null, userData: { tone: caseOpt(it, 'fin') === 'stone' ? 'stone' : metal > 0.5 ? 'metal' : grain ? 'wood' : 'paint' } }));
   const box = (w, h, d, x, y, z, m = mat, to = g) => { const o = new THREE.Mesh(own(new THREE.BoxGeometry(w, h, d)), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
   const ends = caseOpt(it, 'be') !== 'none' ? 0.035 : 0, rows = [], tags = []; let bounds;
   const row = (x, y, z, w, h, d) => rows.push({ m: new THREE.Matrix4().makeTranslation(x + ends, y, z), w: w - ends * 2, h, d });

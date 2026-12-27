@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { syncSpeciesResources } from '@/lib/speciesResources';
-import { useParams, Link, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
-import SidebarRailToggle from '@/components/SidebarRailToggle';
-import { Globe2, BookOpen, Clock, Map as MapIcon, Network, Settings as SettingsIcon, Coins, Plus, Search, Trash2, Briefcase, Loader2, Download, MapPin } from 'lucide-react';
+import AppRail, { RailLink } from '@/components/AppRail';
+import { BookOpen, Clock, Map as MapIcon, Network, Settings as SettingsIcon, Coins, Plus, Search, Trash2, Briefcase, Loader2, Download, MapPin } from 'lucide-react';
 import { useTheme } from '@/lib/ThemeContext';
 import { applyWorldTheme } from '@/lib/applyWorldTheme';
 import TradeGoodEditor from '@/components/TradeGoodEditor';
@@ -18,15 +18,8 @@ import CareersPanel from '@/components/careers/CareersPanel';
 import RemoveResourceDialog from '@/components/RemoveResourceDialog';
 import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
-import GoodIcon from '@/components/GoodIcon';
-
-const RARITY_STYLES = {
-  common: { bg: 'rgba(156,163,175,0.15)', text: '#9ca3af', label: 'Common' },
-  uncommon: { bg: 'rgba(74,222,128,0.15)', text: '#4ade80', label: 'Uncommon' },
-  rare: { bg: 'rgba(96,165,250,0.15)', text: '#60a5fa', label: 'Rare' },
-  very_rare: { bg: 'rgba(167,139,250,0.15)', text: '#a78bfa', label: 'Very Rare' },
-  legendary: { bg: 'rgba(251,191,36,0.15)', text: '#fbbf24', label: 'Legendary' },
-};
+import { Button } from '@/components/ui/button';
+import ResourceCard, { ResourceAction } from '@/components/ResourceCard';
 
 // Comprehensive default trade goods seeded once per world
 const DEFAULT_GOODS = [
@@ -168,10 +161,12 @@ export default function EconomicBank() {
   const loadGoods = async () => {
     setLoading(true);
     try {
-      const all = await base44.entities.TradeGood.filter({ world_id: id });
+      const [all, w] = await Promise.all([base44.entities.TradeGood.filter({ world_id: id }), base44.entities.World.get(id)]);
+      // The built-in resources come once; a list the writer emptied stays empty.
       if (all.length === 0) {
-        await seedDefaults();
+        if (w.goods_seeded) { setGoods([]); setFiltered([]); } else await seedDefaults(w);
       } else {
+        if (!w.goods_seeded) await base44.entities.World.update(id, { goods_seeded: true });
         // One-time backfill: resources without type tags get them from their
         // category. After that each resource's own tags are never overwritten.
         // Older broad categories (produce, beverage) are split into the finer ones.
@@ -204,18 +199,19 @@ export default function EconomicBank() {
     setLoading(false);
   };
 
-  const seedDefaults = async () => {
+  const seedDefaults = async (w = world) => {
     setSeeding(true);
     try {
       const records = DEFAULT_GOODS.map(g => ({
         ...g,
-        universe_id: world?.universe_id || '',
+        universe_id: w?.universe_id || '',
         world_id: id,
         is_custom: false,
         isIngredient: isIngredientCategory(g.category),
         isMaterial: isMaterialCategory(g.category),
       }));
       await base44.entities.TradeGood.bulkCreate(records);
+      await base44.entities.World.update(id, { goods_seeded: true });
       const all = await base44.entities.TradeGood.filter({ world_id: id });
       setGoods(all);
       setFiltered(all);
@@ -264,48 +260,17 @@ export default function EconomicBank() {
 
   return (
     <div className="flex h-screen" style={{ background: 'hsl(var(--background))' }}>
-      <aside className="app-rail fixed left-0 top-0 z-30 flex h-screen w-60 flex-col border-r transition-all duration-200"
-        style={{ background: 'hsl(var(--sidebar-background))', borderColor: 'hsl(var(--sidebar-border))' }}>
-        <Link to="/" className="flex items-center gap-2 border-b px-5 py-5" style={{ borderColor: 'hsl(var(--sidebar-border))' }}>
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: 'hsl(var(--primary))' }}>
-            <Globe2 className="h-5 w-5" style={{ color: 'hsl(var(--primary-foreground))' }} />
-          </div>
-          <span className="text-lg font-bold" style={{ color: 'hsl(var(--foreground))' }}>The Guardian of Lore</span>
-        </Link>
-        <div className="flex-1 overflow-y-auto p-4">
-          <BackLink fallback={`/world/${id}`} fallbackLabel={world?.name} />
-          <h2 className="mt-1 font-bold" style={{ color: 'hsl(var(--foreground))' }}>{world?.name}</h2>
-        </div>
-        <div className="space-y-1 border-t p-3" style={{ borderColor: 'hsl(var(--sidebar-border))' }}>
-          {world?.enable_map !== false && (
-            <Link to={`/world/${id}/map`} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[hsl(var(--muted))]" style={{ color: 'hsl(var(--sidebar-foreground))' }}>
-              <MapIcon className="h-4 w-4" /> Map Studio
-            </Link>
-          )}
-          {world?.enable_lore !== false && (
-            <Link to={`/world/${id}/lore`} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[hsl(var(--muted))]" style={{ color: 'hsl(var(--sidebar-foreground))' }}>
-              <BookOpen className="h-4 w-4" /> Lore Library
-            </Link>
-          )}
-          <Link to={`/world/${id}/economy`} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium" style={{ background: 'hsl(var(--sidebar-accent))', color: 'hsl(var(--sidebar-accent-foreground))' }}>
-            <Coins className="h-4 w-4" /> Resource Bank
-          </Link>
-          {world?.enable_timeline !== false && (
-            <Link to={`/world/${id}/timeline`} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[hsl(var(--muted))]" style={{ color: 'hsl(var(--sidebar-foreground))' }}>
-              <Clock className="h-4 w-4" /> Timeline
-            </Link>
-          )}
-          {world?.enable_taxonomy !== false && (
-            <Link to={`/world/${id}/taxonomy`} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[hsl(var(--muted))]" style={{ color: 'hsl(var(--sidebar-foreground))' }}>
-              <Network className="h-4 w-4" /> Taxonomy
-            </Link>
-          )}
-          <Link to={`/world/${id}/settings`} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[hsl(var(--muted))]" style={{ color: 'hsl(var(--sidebar-foreground))' }}>
-            <SettingsIcon className="h-4 w-4" /> Settings
-          </Link>
-        </div>
-        <SidebarRailToggle />
-      </aside>
+      <AppRail footer={<>
+        {world?.enable_map !== false && <RailLink icon={MapIcon} label="Map Studio" to={`/world/${id}/map`} />}
+        {world?.enable_lore !== false && <RailLink icon={BookOpen} label="Lore Library" to={`/world/${id}/lore`} />}
+        <RailLink icon={Coins} label="Resource Bank" to={`/world/${id}/economy`} active />
+        {world?.enable_timeline !== false && <RailLink icon={Clock} label="Timeline" to={`/world/${id}/timeline`} />}
+        {world?.enable_taxonomy !== false && <RailLink icon={Network} label="Taxonomy" to={`/world/${id}/taxonomy`} />}
+        <RailLink icon={SettingsIcon} label="Settings" to={`/world/${id}/settings`} />
+      </>}>
+        <BackLink fallback={`/world/${id}`} fallbackLabel={world?.name} />
+        <h2 className="mt-1 font-bold" style={{ color: 'hsl(var(--foreground))' }}>{world?.name}</h2>
+      </AppRail>
 
       <main className="ml-60 flex-1 overflow-y-auto p-6">
         <div className="mx-auto max-w-6xl">
@@ -393,74 +358,18 @@ export default function EconomicBank() {
           ) : (
             <>
             <SettlementTradeDashboard goods={goods} settlements={settlements} theme={theme} />
+            {goods.length === 0 && (
+              <div className="mb-4 flex flex-col items-center gap-3 rounded-xl border border-dashed py-14 text-center" style={{ borderColor: 'hsl(var(--border))' }}>
+                <Coins className="h-10 w-10 opacity-20" style={{ color: 'hsl(var(--foreground))' }} />
+                <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>No resources here yet. Add your own, or bring in the built-in ones.</p>
+                <Button variant="outline" onClick={() => seedDefaults()}>Add the {DEFAULT_GOODS.length} built-in resources</Button>
+              </div>
+            )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {filtered.map(good => {
-                const rarity = RARITY_STYLES[good.rarity] || RARITY_STYLES.common;
-                return (
-                  <Link key={good.id} to={`/world/${id}/resource/${good.id}`}
-                    className="group block rounded-xl border p-4 transition-shadow hover:shadow-lg"
-                    style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--card))' }}>
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <GoodIcon good={good} className="h-12 w-12 rounded-lg text-2xl" style={{ background: 'hsl(var(--muted))' }} />
-                        <div>
-                          <h3 className="font-semibold" style={{ color: 'hsl(var(--card-foreground))' }}>{good.name}</h3>
-                          {good.subcategory && (
-                            <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>{good.subcategory}</p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-end gap-1">
-                        {resourceIsIngredient(good) && (
-                          <span className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: 'rgba(74,222,128,0.15)', color: '#4ade80' }}>Ingredient</span>
-                        )}
-                        {resourceIsMaterial(good) && (
-                          <span className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: 'rgba(245,158,11,0.15)', color: '#f59e0b' }}>Material</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {good.description && (
-                      <p className="mt-2 line-clamp-2 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>{good.description}</p>
-                    )}
-                    {parseTags(good.tags).length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {parseTags(good.tags).map(t => (
-                          <span key={t} className="rounded-full px-2 py-0.5 text-[10px]" style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}>{t}</span>
-                        ))}
-                      </div>
-                    )}
-
-                    {good.settlement_id && (() => {
-                      const s = settlements.find(x => x.id === good.settlement_id);
-                      return s ? (
-                        <div className="mt-2 flex items-center gap-1 text-[10px]" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                          <MapPin className="h-2.5 w-2.5" /> {s.title}
-                          {s.custom_category && <span className="opacity-60"> · {s.custom_category}</span>}
-                        </div>
-                      ) : null;
-                    })()}
-
-                    <div className="mt-3 flex items-center justify-between border-t pt-3" style={{ borderColor: 'hsl(var(--border))' }}>
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-lg font-bold tabular-nums" style={{ color: 'hsl(var(--foreground))' }}>{good.base_value}</span>
-                        <span className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>per {good.unit || 'unit'}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <span className="rounded-full px-2 py-0.5 text-xs font-medium" style={{ background: rarity.bg, color: rarity.text }}>
-                          {rarity.label}
-                        </span>
-                        <button title="Remove resource"
-                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRemovingGood(good); }}
-                          className="rounded-md p-1 opacity-0 transition-opacity hover:bg-[hsl(var(--muted))] group-hover:opacity-100"
-                          style={{ color: 'hsl(var(--destructive))' }}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
+              {filtered.map(good => (
+                <ResourceCard key={good.id} good={good} to={`/world/${id}/resource/${good.id}`} settlement={settlements.find(x => x.id === good.settlement_id)}
+                  actions={<ResourceAction icon={Trash2} title="Remove resource" danger onClick={() => setRemovingGood(good)} />} />
+              ))}
             </div>
             </>
           )}

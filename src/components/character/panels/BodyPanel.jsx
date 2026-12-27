@@ -1,17 +1,22 @@
 import React, { useState } from 'react';
 import { Download, Link2, Unlink, RotateCcw, Copy } from 'lucide-react';
-import { POSES, PALETTES } from '@/lib/character/catalog';
+import { DEFAULT_APPEARANCE, PALETTES } from '@/lib/character/catalog';
 import { RACE_PRESETS } from '@/lib/character/racePresets';
 import { PART_GROUPS, PART_LABEL, BONE, isPaired, sideOf, baseOf } from '@/lib/character/rig/skeleton';
 import { partDims, setPartValue, resetPart, copySide, editTargets } from '@/lib/character/rig/bodyShape';
-import { listKits } from '@/lib/character/rig/partKits';
+import { kitsIn, listKits } from '@/lib/character/rig/partKits';
+import { curveOf } from '@/lib/character/body';
 import { downloadReferenceBody } from '@/lib/character/rig/exportRig';
-import OptionChips, { FieldLabel } from '../controls/OptionChips';
+import { FieldLabel } from '../controls/OptionChips';
 import ColorField from '../controls/ColorField';
 import RangeField from '../controls/RangeField';
+import Sliders from '../controls/Sliders';
 
 const pct = (v) => `${Math.round(v * 100)}%`;
-const WHOLE = [['height', 'Height', 0.55, 1.4], ['build', 'Build', 0.7, 1.6], ['torso', 'Torso length', 0.8, 1.25], ['muscle', 'Muscle', 0, 1], ['fat', 'Fat', 0, 1]];
+// models to choose from: those not archived, and any this body is already made of
+const offered = (assets, shape) => { const has = new Set(kitsIn({ shape })); return assets.filter((x) => !x.archived || has.has(`asset:${x.id}`)); };
+const WHOLE = [['fat', 'Softness', 0, 1], ['muscle', 'Muscle', 0, 1], ['build', 'Build', 0.7, 1.6], ['curve', 'Curves', 0, 1]];
+const PLACES = [['head', 'Head', 0.7, 1.5], ['neck', 'Neck', 0.7, 1.5], ['shoulders', 'Shoulders', 0.75, 1.35], ['bust', 'Chest', 0.5, 1.7], ['waist', 'Waist', 0.7, 1.4], ['hips', 'Hips', 0.75, 1.35], ['glutes', 'Seat', 0.6, 1.7], ['torso', 'Torso length', 0.8, 1.25], ['arms', 'Arm length', 0.7, 1.3], ['arm', 'Arms', 0.7, 1.5], ['hands', 'Hands', 0.75, 1.4], ['legs', 'Leg length', 0.7, 1.3], ['thighs', 'Thighs', 0.7, 1.5], ['calves', 'Calves', 0.7, 1.5], ['feet', 'Feet', 0.75, 1.4]];
 const SIZE = [['len', 'Length', 0.6, 1.6], ['width', 'Width', 0.6, 1.7], ['depth', 'Depth', 0.6, 1.7]];
 const LIMB_LABEL = { arm: 'Whole arm', leg: 'Whole leg' };
 const chip = (on) => `rounded-md border px-2.5 py-1 text-xs transition-colors ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:bg-muted'}`;
@@ -25,7 +30,7 @@ function PartEditor({ a, set, part, setPart, assets }) {
   const setVal = (k, v) => setShape(setPartValue(shape, part, k, v));
   const both = editTargets(part, shape).length > 1;
   const side = sideOf(part);
-  const kits = listKits(assets);
+  const kits = listKits(offered(assets, shape));
   const limb = bone.limb;
 
   return (
@@ -101,38 +106,32 @@ function PartEditor({ a, set, part, setPart, assets }) {
 }
 
 export default function BodyPanel({ a, set, part, setPart, assets = [] }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), kind = RACE_PRESETS.find((p) => p.id === a.race), usual = kind?.patch.body || DEFAULT_APPEARANCE.body;
   const shape = a.shape;
   const setBody = (k, v) => set({ body: { ...a.body, [k]: v } });
   const pick = (base) => setPart(isPaired(base) ? `${base}_${sideOf(part || '') || 'L'}` : base);
-  const kits = listKits(assets);
+  const kits = listKits(offered(assets, shape));
+  // every size back to what is usual for their species; colours and models of single parts stay
+  const resetAll = () => set({ body: { ...usual }, shape: { ...shape, limbs: DEFAULT_APPEARANCE.shape.limbs, parts: Object.fromEntries(Object.entries(shape.parts).map(([id, { color, model }]) => [id, { ...(color ? { color } : {}), ...(model ? { model } : {}) }]).filter(([, p]) => Object.keys(p).length)) } });
 
   return (
     <div className="space-y-5">
-      <div>
-        <FieldLabel>Ancestry presets</FieldLabel>
-        <div className="grid grid-cols-3 gap-1.5">
-          {RACE_PRESETS.map((p) => (
-            <button key={p.id} type="button" onClick={() => set({ race: p.id, ...p.patch, body: { ...a.body, ...p.patch.body } })}
-              className={`rounded-md border px-2 py-2 text-xs font-medium ${a.race === p.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:bg-muted'}`}>
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <OptionChips label="Pose" options={POSES} value={a.pose} onChange={(v) => set({ pose: v })} />
-
       <div className="space-y-3">
         <FieldLabel>Whole body</FieldLabel>
-        {WHOLE.map(([k, label, min, max]) => (
-          <RangeField key={k} label={label} value={a.body[k]} min={min} max={max} format={pct} onChange={(v) => setBody(k, v)} />
-        ))}
-        <ColorField label="Skin" value={a.skin} swatches={PALETTES.skin} onChange={(v) => set({ skin: v })} />
+        <RangeField label="Height" value={a.body.height} min={Math.min(usual.height * 0.85, a.body.height)} max={Math.max(usual.height * 1.15, a.body.height)} format={(v) => `${pct(v / usual.height)} · ${(v * 1.75).toFixed(2)} m`} onChange={(v) => setBody('height', v)} />
+        <Sliders rows={WHOLE} values={{ ...a.body, curve: curveOf(a) }} onChange={setBody} />
+      </div>
+
+      <div className="space-y-3">
+        <FieldLabel>Proportions</FieldLabel>
+        <Sliders rows={PLACES} values={a.body} onChange={setBody} />
+        <button type="button" onClick={resetAll} className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted"><RotateCcw className="h-3 w-3" /> Reset proportions</button>
+        <p className="text-[11px] text-muted-foreground">Clothes follow every slider. Resetting goes back to what is usual for {kind ? `a ${kind.label.toLowerCase()}`.replace('a elf', 'an elf').replace('a orc', 'an orc').replace('a undead', 'an undead') : 'them'}.</p>
       </div>
 
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <FieldLabel>Body parts</FieldLabel>
+          <FieldLabel>One part at a time</FieldLabel>
           <button type="button" onClick={() => set({ shape: { ...shape, link: !shape.link } })}
             title={shape.link ? 'Left and right are edited together' : 'Left and right are edited separately'}
             className={`mb-1.5 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] ${shape.link ? 'border-primary text-primary' : 'border-border text-muted-foreground'}`}>
