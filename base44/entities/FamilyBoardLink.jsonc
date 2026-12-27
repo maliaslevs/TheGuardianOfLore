@@ -1,0 +1,57 @@
+{
+  "name": "FamilyBoardLink",
+  "type": "object",
+  "properties": {
+    "board_id": {
+      "type": "string",
+      "title": "Family Board ID"
+    },
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "from_card_id": {
+      "type": "string",
+      "title": "From Card ID (parent)"
+    },
+    "to_card_id": {
+      "type": "string",
+      "title": "To Card ID (child)"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "parent",
+        "partner"
+      ],
+      "enumColors": [
+        "purple",
+        "pink"
+      ],
+      "default": "parent",
+      "title": "Link Kind"
+    },
+    "color": {
+      "type": "string",
+      "default": "#f97316",
+      "title": "Line Color"
+    }
+  },
+  "required": [
+    "board_id",
+    "from_card_id",
+    "to_card_id"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

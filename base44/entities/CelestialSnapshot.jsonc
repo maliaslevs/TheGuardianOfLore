@@ -1,0 +1,60 @@
+{
+  "name": "CelestialSnapshot",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "Snapshot Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "timestamp": {
+      "type": "number",
+      "title": "Simulation Timestamp (seconds since epoch)"
+    },
+    "star_date": {
+      "type": "string",
+      "title": "Star Date Label"
+    },
+    "event_id": {
+      "type": "string",
+      "title": "Linked Timeline Event ID"
+    },
+    "universal_stardate": {
+      "type": "number",
+      "title": "Universal Stardate"
+    },
+    "celestial_state": {
+      "type": "string",
+      "title": "Complete Celestial State (JSON: all body positions, rotations, relationships)"
+    },
+    "is_permanent": {
+      "type": "boolean",
+      "default": true,
+      "title": "Permanent Historical Record"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name",
+    "timestamp"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

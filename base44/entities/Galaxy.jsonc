@@ -1,0 +1,83 @@
+{
+  "name": "Galaxy",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "color": {
+      "type": "string",
+      "default": "#7C3AED",
+      "title": "Primary Gas Color"
+    },
+    "gas_color_secondary": {
+      "type": "string",
+      "default": "#1E1B4B",
+      "title": "Secondary Gas Color"
+    },
+    "gas_size": {
+      "type": "number",
+      "default": 40,
+      "title": "Gas Cloud Size"
+    },
+    "gas_density": {
+      "type": "number",
+      "default": 0.6,
+      "title": "Gas Density"
+    },
+    "gas_turbulence": {
+      "type": "number",
+      "default": 0.5,
+      "title": "Gas Turbulence"
+    },
+    "orbit_radius": {
+      "type": "number",
+      "default": 300,
+      "title": "Orbit Radius (around universe center)"
+    },
+    "orbit_speed": {
+      "type": "number",
+      "default": 0.01,
+      "title": "Orbit Speed"
+    },
+    "orbit_offset": {
+      "type": "number",
+      "default": 0,
+      "title": "Orbit Offset"
+    },
+    "parent_galaxy_id": {
+      "type": "string",
+      "title": "Parent Galaxy ID (orbits around this galaxy)"
+    },
+    "label_color": {
+      "type": "string",
+      "default": "#ffffff",
+      "title": "Label Text Color"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

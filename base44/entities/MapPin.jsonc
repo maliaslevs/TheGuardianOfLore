@@ -1,0 +1,111 @@
+{
+  "name": "MapPin",
+  "type": "object",
+  "properties": {
+    "map_id": {
+      "type": "string",
+      "title": "Map ID"
+    },
+    "lore_entry_id": {
+      "type": "string",
+      "title": "Lore Entry ID"
+    },
+    "linked_map_id": {
+      "type": "string",
+      "title": "Linked Sub-Map ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID"
+    },
+    "x": {
+      "type": "number",
+      "title": "X Position"
+    },
+    "y": {
+      "type": "number",
+      "title": "Y Position"
+    },
+    "label": {
+      "type": "string",
+      "title": "Pin Label"
+    },
+    "color": {
+      "type": "string",
+      "title": "Pin Color"
+    },
+    "label_color": {
+      "type": "string",
+      "title": "Label Background Color"
+    },
+    "label_text_color": {
+      "type": "string",
+      "title": "Label Text Color"
+    },
+    "font": {
+      "type": "string",
+      "title": "Label Font (CSS font family)"
+    },
+    "symbol": {
+      "type": "string",
+      "default": "dot",
+      "title": "Pin Symbol"
+    },
+    "size": {
+      "type": "number",
+      "default": 1,
+      "title": "Pin Size (scale)"
+    },
+    "show_ring": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show White Border Around Pin"
+    },
+    "show_outline": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show Territory Outline (linked sub-map area)"
+    },
+    "portal_to": {
+      "type": "string",
+      "title": "Portal pin: the pocket universe (World id) it leads to"
+    },
+    "landform": {
+      "type": "string",
+      "title": "Landform type (volcano, cave, waterfall…); empty for an ordinary pin"
+    },
+    "landform_states": {
+      "type": "string",
+      "title": "JSON: the landform's state by era id ('' = base map), e.g. a volcano erupting"
+    },
+    "building_look": {
+      "type": "string",
+      "title": "JSON: how a linked floorplan stands on the 3D map: turn (degrees clockwise), size, wall and roof colours"
+    },
+    "founded_era_id": {
+      "type": "string",
+      "title": "Era the place was founded (pin hidden before it)"
+    },
+    "until_era_id": {
+      "type": "string",
+      "title": "Era from which the place no longer exists"
+    }
+  },
+  "required": [
+    "map_id",
+    "x",
+    "y"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

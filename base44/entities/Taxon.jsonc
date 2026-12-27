@@ -1,0 +1,51 @@
+{
+  "name": "Taxon",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID (blank = universe-level default)"
+    },
+    "rank": {
+      "type": "string",
+      "enum": [
+        "kingdom",
+        "phylum",
+        "class",
+        "order",
+        "family",
+        "genus"
+      ],
+      "title": "Taxonomic Rank"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Definition / Description"
+    }
+  },
+  "required": [
+    "universe_id",
+    "rank",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

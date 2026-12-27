@@ -1,0 +1,185 @@
+{
+  "name": "WorldMap",
+  "type": "object",
+  "properties": {
+    "world_id": {
+      "type": "string",
+      "title": "World ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "Map Name"
+    },
+    "scale_type": {
+      "type": "string",
+      "enum": [
+        "world",
+        "continent",
+        "region",
+        "town",
+        "interior"
+      ],
+      "default": "continent",
+      "title": "Scale Type"
+    },
+    "map_kind": {
+      "type": "string",
+      "enum": [
+        "landmass",
+        "island",
+        "floating_island",
+        "pocket_universe",
+        "kingdom",
+        "city",
+        "town",
+        "hamlet",
+        "floorplan"
+      ],
+      "title": "Kind of place (groups the Map Studio list; older maps go by scale)"
+    },
+    "building_type": {
+      "type": "string",
+      "title": "Floorplan: kind of building (house, inn, temple, castle, tower, manor, ship, cave, dungeon, other); the plan itself is in canvas_data"
+    },
+    "float_levels": {
+      "type": "string",
+      "title": "Floating island height per era (JSON: era id or '' for the base map -> tower | low_clouds | medium_clouds | high_clouds | atmospheric)"
+    },
+    "sort_order": {
+      "type": "number",
+      "title": "Position in the Map Studio list"
+    },
+    "parent_map_id": {
+      "type": "string",
+      "title": "Parent Map ID"
+    },
+    "parent_rect": {
+      "type": "string",
+      "title": "Area on Parent Map (JSON {x, y, w, h} in parent map units)"
+    },
+    "preview_url": {
+      "type": "string",
+      "title": "Small preview image of the map (kept up to date by the Map Studio; shown on boards)"
+    },
+    "focus_outline": {
+      "type": "string",
+      "title": "Territory Outline (JSON [[x, y], ...] in this map's units; land outside it is faded)"
+    },
+    "border_style": {
+      "type": "string",
+      "title": "Border Display (JSON {showBorders, showLabels, labelSize, lineWidth, fill})"
+    },
+    "canvas_data": {
+      "type": "string",
+      "title": "Canvas Data (JSON)"
+    },
+    "canvas_data_2": {
+      "type": "string",
+      "title": "Canvas Data, second part (a long drawing is spread over these; see src/lib/mapStore.js)"
+    },
+    "canvas_data_3": {
+      "type": "string",
+      "title": "Canvas Data, third part"
+    },
+    "canvas_data_4": {
+      "type": "string",
+      "title": "Canvas Data, fourth part"
+    },
+    "heightmap_url": {
+      "type": "string",
+      "title": "Heightmap File URL (sculpted terrain grid)"
+    },
+    "cols": {
+      "type": "number",
+      "title": "Terrain Grid Columns"
+    },
+    "rows": {
+      "type": "number",
+      "title": "Terrain Grid Rows"
+    },
+    "sea_level": {
+      "type": "number",
+      "default": 0.4,
+      "title": "Sea Level"
+    },
+    "width": {
+      "type": "number",
+      "default": 800,
+      "title": "Width"
+    },
+    "height": {
+      "type": "number",
+      "default": 600,
+      "title": "Height"
+    },
+    "seed": {
+      "type": "string",
+      "title": "Generation Seed"
+    },
+    "globe_lat": {
+      "type": "number",
+      "default": 0,
+      "title": "Globe Latitude"
+    },
+    "globe_lng": {
+      "type": "number",
+      "default": 0,
+      "title": "Globe Longitude"
+    },
+    "globe_scale": {
+      "type": "number",
+      "default": 0.5,
+      "title": "Globe Scale"
+    },
+    "globe_rotation": {
+      "type": "number",
+      "default": 0,
+      "title": "Globe Rotation (degrees)"
+    },
+    "on_globe": {
+      "type": "boolean",
+      "default": true,
+      "title": "Shown on Globe"
+    },
+    "appears_era_id": {
+      "type": "string",
+      "title": "First era this landmass exists in (empty = always)"
+    },
+    "gone_era_id": {
+      "type": "string",
+      "title": "Era from which this landmass no longer exists (empty = never)"
+    },
+    "era_presence": {
+      "type": "string",
+      "title": "Per-era presence (JSON { eraId: true/false }); later eras inherit the latest setting"
+    },
+    "rulers": {
+      "type": "string",
+      "title": "Distances measured on this map, kept until deleted (JSON [{id, pts: [[x, y], ...]}, ...] in this map's units)"
+    },
+    "beach": {
+      "type": "string",
+      "title": "What this landmass's beaches are made of: auto (sand, with some gravel north of the equator) | sand | mixed | gravel (empty or none = no beach all along the coast)"
+    },
+    "map_theme": {
+      "type": "string",
+      "title": "Map style for this map (empty = the planet default)"
+    }
+  },
+  "required": [
+    "world_id",
+    "scale_type"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

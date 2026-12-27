@@ -1,0 +1,164 @@
+{
+  "name": "TradeGood",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID"
+    },
+    "settlement_id": {
+      "type": "string",
+      "title": "Settlement ID (LoreEntry location)"
+    },
+    "species_entry_id": {
+      "type": "string",
+      "title": "Species Lore Entry ID (auto-added from the Lore Library)"
+    },
+    "source_species_id": {
+      "type": "string",
+      "title": "For animal products (meat, fur, leather, dairy…): the species lore card it comes from"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "grain",
+        "vegetable",
+        "fruit",
+        "legume",
+        "protein",
+        "seafood",
+        "dairy",
+        "nut_seed",
+        "fungus",
+        "herb",
+        "spice",
+        "oil_fat",
+        "sweetener",
+        "alcoholic",
+        "non_alcoholic",
+        "reagent",
+        "custom_ingredient",
+        "produce",
+        "beverage",
+        "jewel",
+        "metal",
+        "textile",
+        "fiber",
+        "livestock",
+        "timber",
+        "material",
+        "currency",
+        "custom"
+      ],
+      "default": "custom",
+      "title": "Category"
+    },
+    "custom_category": {
+      "type": "string",
+      "title": "Custom Ingredient Category Name (when category = custom_ingredient)"
+    },
+    "subcategory": {
+      "type": "string",
+      "title": "Subtype / Variety"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "base_value": {
+      "type": "number",
+      "default": 1,
+      "title": "Base Value (relative)"
+    },
+    "unit": {
+      "type": "string",
+      "default": "unit",
+      "title": "Unit of Measure"
+    },
+    "rarity": {
+      "type": "string",
+      "enum": [
+        "common",
+        "uncommon",
+        "rare",
+        "very_rare",
+        "legendary"
+      ],
+      "default": "common",
+      "title": "Rarity"
+    },
+    "is_custom": {
+      "type": "boolean",
+      "default": false,
+      "title": "Custom Trade Good"
+    },
+    "is_example": {
+      "type": "boolean",
+      "default": false,
+      "title": "Example Trade Good (visible to all users)"
+    },
+    "isIngredient": {
+      "type": "boolean",
+      "default": false,
+      "title": "Tagged as Ingredient (defaults from category, editable per resource)"
+    },
+    "isMaterial": {
+      "type": "boolean",
+      "title": "Tagged as Material (defaults from category, editable per resource)"
+    },
+    "tags": {
+      "type": "string",
+      "title": "Custom Tags (JSON array of strings)"
+    },
+    "icon": {
+      "type": "string",
+      "title": "Icon (emoji)"
+    },
+    "image_url": {
+      "type": "string",
+      "title": "Picture (shown in place of the icon when set)"
+    },
+    "is_multiversal_copy": {
+      "type": "boolean",
+      "default": false,
+      "title": "Is Multiversal Copy"
+    },
+    "source_record_id": {
+      "type": "string",
+      "title": "Source Record ID (for multiversal copies)"
+    }
+  },
+  "required": [
+    "universe_id",
+    "world_id",
+    "name",
+    "category"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "data.is_example": true
+        }
+      ]
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

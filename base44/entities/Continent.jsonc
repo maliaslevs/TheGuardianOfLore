@@ -1,0 +1,110 @@
+{
+  "name": "Continent",
+  "type": "object",
+  "properties": {
+    "world_id": {
+      "type": "string",
+      "title": "World ID"
+    },
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "heightmap_url": {
+      "type": "string",
+      "title": "Heightmap File URL (uploaded binary)"
+    },
+    "cols": {
+      "type": "number",
+      "default": 200,
+      "title": "Grid Columns"
+    },
+    "rows": {
+      "type": "number",
+      "default": 140,
+      "title": "Grid Rows"
+    },
+    "seed": {
+      "type": "string",
+      "title": "Procedural Seed"
+    },
+    "pos_x": {
+      "type": "number",
+      "default": 0,
+      "title": "Position X (world units, center)"
+    },
+    "pos_y": {
+      "type": "number",
+      "default": 0,
+      "title": "Position Y (world units, center)"
+    },
+    "rotation": {
+      "type": "number",
+      "default": 0,
+      "title": "Rotation (degrees)"
+    },
+    "scale": {
+      "type": "number",
+      "default": 3,
+      "title": "Scale (world units per grid cell)"
+    },
+    "sea_level": {
+      "type": "number",
+      "default": 0.4,
+      "title": "Sea Level"
+    },
+    "globe_lat": {
+      "type": "number",
+      "title": "Globe Latitude (degrees)"
+    },
+    "globe_lng": {
+      "type": "number",
+      "title": "Globe Longitude (degrees)"
+    },
+    "globe_scale": {
+      "type": "number",
+      "default": 0.5,
+      "title": "Globe Scale (patch size)"
+    },
+    "globe_rotation": {
+      "type": "number",
+      "default": 0,
+      "title": "Globe Rotation (degrees)"
+    },
+    "locked": {
+      "type": "boolean",
+      "default": false,
+      "title": "Locked"
+    },
+    "hidden": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hidden"
+    },
+    "order_index": {
+      "type": "number",
+      "default": 0,
+      "title": "Z-Order (higher = drawn on top)"
+    }
+  },
+  "required": [
+    "world_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

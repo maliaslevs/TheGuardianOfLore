@@ -1,0 +1,40 @@
+{
+  "name": "SpaceTemplate",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "planet"
+      ],
+      "title": "Template Type"
+    },
+    "name": {
+      "type": "string",
+      "title": "Template Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "template_data": {
+      "type": "string",
+      "title": "Template Data (JSON: worlds with original IDs, physical orbital data included)"
+    }
+  },
+  "required": [
+    "kind",
+    "name",
+    "template_data"
+  ],
+  "rls": {
+    "create": true,
+    "read": true,
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

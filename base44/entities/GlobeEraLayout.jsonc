@@ -1,0 +1,34 @@
+{
+  "name": "GlobeEraLayout",
+  "type": "object",
+  "properties": {
+    "world_id": {
+      "type": "string",
+      "title": "World ID"
+    },
+    "era_id": {
+      "type": "string",
+      "title": "Era ID"
+    },
+    "positions": {
+      "type": "string",
+      "title": "Landmass Positions (JSON {mapId: {globe_lat, globe_lng, globe_scale, globe_rotation}})"
+    }
+  },
+  "required": [
+    "world_id",
+    "era_id"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

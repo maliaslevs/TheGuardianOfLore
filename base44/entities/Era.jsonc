@@ -1,0 +1,52 @@
+{
+  "name": "Era",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID (blank = universe-level)"
+    },
+    "name": {
+      "type": "string",
+      "title": "Era Name"
+    },
+    "abbreviation": {
+      "type": "string",
+      "title": "Era Abbreviation (e.g. SA)"
+    },
+    "start_stardate": {
+      "type": "number",
+      "title": "Era Start Stardate (universal Stardate at this era's Year 0)"
+    },
+    "order_index": {
+      "type": "number",
+      "default": 0,
+      "title": "Order Index"
+    },
+    "color": {
+      "type": "string",
+      "default": "#7C3AED",
+      "title": "Era Color"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

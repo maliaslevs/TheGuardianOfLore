@@ -1,0 +1,72 @@
+{
+  "name": "Biome",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe"
+    },
+    "name": {
+      "type": "string",
+      "title": "Biome name"
+    },
+    "color": {
+      "type": "string",
+      "title": "Paint colour (unique per biome)"
+    },
+    "allow_snow": {
+      "type": "boolean",
+      "default": true,
+      "title": "Snow can form on high, cold ground"
+    },
+    "roughness": {
+      "type": "number",
+      "default": 0.15,
+      "title": "Surface texture (0 smooth to 1 rough)"
+    },
+    "secondary_color": {
+      "type": "string",
+      "title": "Second colour, shown in the pattern (hex)"
+    },
+    "pattern": {
+      "type": "string",
+      "enum": ["none", "stripes", "diagonal", "checks", "dots", "waves", "patches", "speckle"],
+      "default": "none",
+      "title": "How the second colour is laid over the paint colour"
+    },
+    "pattern_size": {
+      "type": "number",
+      "default": 8,
+      "title": "Size of one repeat of the pattern, in map units"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "plants": {
+      "type": "string",
+      "title": "What grows here by itself (JSON): { mix: [[kind, trunk colour, leaf colour]...], thick, size, vary }; an empty mix = nothing grows; empty = the biome's usual trees"
+    },
+    "builtin_id": {
+      "type": "string",
+      "title": "Set on records that only say what grows on one of the app's own biomes: that biome's id"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name",
+    "color"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

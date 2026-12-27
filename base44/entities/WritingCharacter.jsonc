@@ -1,0 +1,59 @@
+{
+  "name": "WritingCharacter",
+  "type": "object",
+  "properties": {
+    "writing_system_id": {
+      "type": "string",
+      "title": "Writing System ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "Character Name"
+    },
+    "transliteration": {
+      "type": "string",
+      "title": "Transliteration"
+    },
+    "unicode_value": {
+      "type": "string",
+      "title": "Unicode Value (codepoint, e.g. U+0041)"
+    },
+    "glyph": {
+      "type": "string",
+      "title": "Glyph Preview (the character itself)"
+    },
+    "strokes": {
+      "type": "string",
+      "title": "Hand-drawn Glyph Strokes (JSON array of {w, p: [x, y, ...]} on a 100x100 grid)"
+    },
+    "pronunciation": {
+      "type": "string",
+      "title": "Pronunciation (IPA)"
+    },
+    "notes": {
+      "type": "string",
+      "title": "Notes"
+    },
+    "sort_order": {
+      "type": "number",
+      "default": 0,
+      "title": "Sort Order"
+    }
+  },
+  "required": [
+    "writing_system_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "CustomTheme",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "title": "Theme Name"
+    },
+    "colors": {
+      "type": "string",
+      "title": "Colors (JSON)"
+    }
+  },
+  "required": [
+    "name",
+    "colors"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

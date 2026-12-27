@@ -1,0 +1,68 @@
+{
+  "name": "TimelineView",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "View Name"
+    },
+    "view_mode": {
+      "type": "string",
+      "enum": [
+        "cards",
+        "linear",
+        "board"
+      ],
+      "default": "cards",
+      "enumColors": [
+        "blue",
+        "purple",
+        "green"
+      ],
+      "title": "View Mode"
+    },
+    "era_filter": {
+      "type": "string",
+      "default": "all",
+      "title": "Era Filter (era id, or 'all')"
+    },
+    "show_planetary_events": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show Planetary Events"
+    },
+    "show_universal_events": {
+      "type": "boolean",
+      "default": true,
+      "title": "Show Universal Events"
+    },
+    "visible_world_ids": {
+      "type": "string",
+      "title": "Visible World IDs (JSON object)"
+    },
+    "board_id": {
+      "type": "string",
+      "title": "Board ID"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "GalaxyTemplate",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "title": "Template Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "universe_id": {
+      "type": "string",
+      "title": "Source Universe ID"
+    },
+    "template_data": {
+      "type": "string",
+      "title": "Template Data (JSON: galaxies, systems, worlds with original IDs)"
+    }
+  },
+  "required": [
+    "name",
+    "template_data"
+  ],
+  "rls": {
+    "create": true,
+    "read": true,
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

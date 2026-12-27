@@ -1,0 +1,245 @@
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=IM+Fell+English&family=MedievalSharp&family=Uncial+Antiqua&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 3.9%;
+    --primary: 0 0% 9%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 0 0% 96.1%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 96.1%;
+    --muted-foreground: 0 0% 45.1%;
+    --accent: 0 0% 96.1%;
+    --accent-foreground: 0 0% 9%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 89.8%;
+    --input: 0 0% 89.8%;
+    --ring: 0 0% 3.9%;
+    --chart-1: 12 76% 61%;
+    --chart-2: 173 58% 39%;
+    --chart-3: 197 37% 24%;
+    --chart-4: 43 74% 66%;
+    --chart-5: 27 87% 67%;
+    --radius: 0.5rem;
+    --font-heading: ui-sans-serif, system-ui, sans-serif;
+    --font-body: ui-sans-serif, system-ui, sans-serif;
+    --font-display: ui-sans-serif, system-ui, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    --background: 0 0% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 0 0% 3.9%;
+    --card-foreground: 0 0% 98%;
+    --popover: 0 0% 3.9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 0 0% 9%;
+    --secondary: 0 0% 14.9%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 0 0% 14.9%;
+    --muted-foreground: 0 0% 63.9%;
+    --accent: 0 0% 14.9%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 0 0% 14.9%;
+    --input: 0 0% 14.9%;
+    --ring: 0 0% 83.1%;
+    --chart-1: 220 70% 50%;
+    --chart-2: 160 60% 45%;
+    --chart-3: 30 80% 55%;
+    --chart-4: 280 65% 60%;
+    --chart-5: 340 75% 55%;
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 3.7% 15.9%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+}
+
+
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body;
+  }
+}
+
+/* Form controls follow the theme: checkboxes, radios and sliders take its
+   accent colour, and dropdowns open in its colours. */
+input[type='checkbox'], input[type='radio'], input[type='range'], progress {
+  accent-color: hsl(var(--primary));
+}
+select:where(*) {
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+:where(select option, select optgroup) {
+  background-color: hsl(var(--popover));
+  color: hsl(var(--popover-foreground));
+}
+:where(select option:disabled) { color: hsl(var(--muted-foreground)); }
+
+/* Browsers that let the open dropdown be styled (Chrome, Edge 135+): the
+   whole menu is drawn in the theme instead of the system's. Elsewhere the
+   menu follows the theme's light or dark colour scheme. */
+@supports (appearance: base-select) {
+  :where(select:not([multiple]):not([size])),
+  :where(select:not([multiple]):not([size]))::picker(select) {
+    appearance: base-select;
+  }
+  :where(select:not([multiple]):not([size])) { cursor: pointer; align-items: center; }
+  :where(select:not([multiple]):not([size]))::picker-icon {
+    color: hsl(var(--muted-foreground));
+    transition: rotate 0.15s ease;
+  }
+  :where(select:not([multiple]):not([size]):open)::picker-icon { rotate: 180deg; }
+  :where(select:not([multiple]):not([size]))::picker(select) {
+    background: hsl(var(--popover));
+    color: hsl(var(--popover-foreground));
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    padding: 0.25rem;
+    margin-block: 0.25rem;
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+    max-height: min(24rem, 60vh);
+  }
+  :where(select:not([multiple]):not([size]) option) {
+    background: transparent;
+    color: inherit;
+    padding: 0.35rem 0.6rem;
+    border-radius: calc(var(--radius) - 2px);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  :where(select:not([multiple]):not([size]) option:hover),
+  :where(select:not([multiple]):not([size]) option:focus-visible) {
+    background: hsl(var(--accent));
+    color: hsl(var(--accent-foreground));
+    outline: none;
+  }
+  :where(select:not([multiple]):not([size]) option:checked) {
+    background: hsl(var(--primary) / 0.15);
+    color: hsl(var(--popover-foreground));
+    font-weight: 500;
+  }
+  :where(select:not([multiple]):not([size]) option:disabled) {
+    background: transparent;
+    color: hsl(var(--muted-foreground));
+    cursor: default;
+  }
+  :where(select:not([multiple]):not([size]) option)::checkmark { color: hsl(var(--primary)); }
+}
+
+/* A collapsed left column shrinks to a rail that keeps its own toggle visible */
+html.rail-collapsed .app-rail > *:not(.rail-toggle) {
+  display: none;
+}
+/* the map's list and the documents' side panel sit beside the page at every size, so they narrow on phones too */
+html.rail-collapsed .app-rail.map-rail,
+html.rail-collapsed .app-rail.doc-rail {
+  width: 3rem;
+}
+html.rail-collapsed .app-rail.doc-rail + main {
+  margin-left: 3rem;
+}
+@media (min-width: 768px) {
+  html.rail-collapsed .app-rail {
+    width: 3rem;
+  }
+  html.rail-collapsed .app-rail > *:not(.rail-toggle) {
+    display: none;
+  }
+  html.rail-collapsed .app-rail + main {
+    margin-left: 3rem;
+  }
+}
+
+.auto-lore-link {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: text-decoration-style 0.15s ease, opacity 0.15s ease;
+}
+.auto-lore-link:hover {
+  text-decoration-style: solid;
+  opacity: 0.75;
+}
+/* Boards: a card's own title font (set per card) */
+[data-board-title-font] .board-title { font-family: var(--board-title-font) !important; }
+[data-title-font] .board-title { font-family: var(--title-font) !important; }
+
+/* Documents: the in-app writer, shown as a page */
+.doc-writer .written-doc .ql-toolbar.ql-snow {
+  position: sticky; top: 0; z-index: 10; margin: 0 auto 16px; border: 1px solid #d4d4d8; border-radius: 10px;
+  background: #fafafa; font-family: ui-sans-serif, system-ui, sans-serif; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+}
+.doc-writer .written-doc .ql-container.ql-snow {
+  border: none; background: #fff; color: #111; font-family: inherit; font-size: inherit;
+  min-height: var(--page-min-h); box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
+}
+.doc-writer .written-doc .ql-editor { padding: var(--page-pad); min-height: var(--page-min-h); line-height: inherit; }
+.doc-writer .written-doc .ql-editor.ql-blank::before { left: var(--page-left); right: var(--page-right); color: #9ca3af; }
+.written-doc h1, .written-doc h2, .written-doc h3 { font-family: var(--heading-font, inherit); }
+.written-doc .ql-editor h1, .written-doc.ql-editor h1 { margin-bottom: 0.4em; }
+.written-doc .ql-editor h2, .written-doc.ql-editor h2, .written-doc .ql-editor h3, .written-doc.ql-editor h3 { margin: 0.6em 0 0.3em; }
+/* pictures with text around them (their outlines are added by lib/book/pictures.js) */
+.written-doc img[data-wrap="left"] { float: left; }
+.written-doc img[data-wrap="right"] { float: right; }
+.written-doc img[data-wrap="center"] { display: block; margin: 0.6em auto; }
+.doc-writer .written-doc .ql-editor img { cursor: pointer; }
+.doc-writer .written-doc .ql-editor hr.page-break { border: 0; border-top: 2px dashed #b8a4e3; margin: 14px 0; height: 14px; position: relative; overflow: visible; }
+.doc-writer .written-doc .ql-editor hr.page-break::after { content: 'New page'; position: absolute; left: 50%; top: -9px; transform: translateX(-50%); background: #fff; padding: 0 8px; font: 11px/16px ui-sans-serif, system-ui, sans-serif; color: #7c5cc4; }
+/* book typesetting, in the writer and on the pages */
+.book-justify p:not([class*="ql-align"]), .book-justify li:not([class*="ql-align"]) { text-align: justify; }
+.book-indent p:not([class*="ql-align"]) { text-indent: 1.5em; }
+.book-indent h1 + p, .book-indent h2 + p, .book-indent h3 + p, .book-indent hr + p, .book-indent .book-ornament + p, .book-indent p.book-first, .book-indent .ql-editor > p:first-child, .book-indent.ql-editor > p:first-child { text-indent: 0; }
+/* the hidden layout the pages are made from */
+.book-flow .ql-editor { orphans: 2; widows: 2; text-rendering: geometricPrecision; }
+.book-flow .ql-editor h1, .book-flow .ql-editor h2, .book-flow .ql-editor h3 { break-after: avoid; break-inside: avoid; }
+.book-flow .ql-editor img { break-inside: avoid; }
+.book-flow .ql-editor hr.page-break { border: 0; margin: 0; height: 0; break-after: column; }
+.book-flow .ql-editor h1.book-chapter { padding-top: var(--chapter-space, 0); }
+.book-flow .ql-editor li::before { content: none !important; }
+.book-flow .ql-editor .book-li { display: inline-block; width: 1.2em; margin-left: -1.5em; margin-right: 0.3em; text-align: right; white-space: nowrap; text-indent: 0; }
+.book-flow .ql-editor .book-ornament { text-align: center; text-indent: 0; margin: 0.6em 0; white-space: pre; break-inside: avoid; }
+.book-flow .ql-editor .book-under-title { margin: 0 0 1.2em; break-before: avoid; break-after: avoid; }
+
+/* stepping through a teleportation crystal */
+.gol-teleport { background: radial-gradient(circle, #fff 0%, #c4b5fd 45%, #6d28d9 100%); opacity: 0; animation: gol-teleport 1.1s ease-out; }
+@keyframes gol-teleport { 0% { opacity: 0; } 24% { opacity: 1; } 45% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gol-teleport { animation: none; } }
+
+/* The Save button in the corner makes room for the tutorial (see SaveButton.jsx, TutorialGuide.jsx) */
+[data-guide='button'] .save-corner { bottom: 5.25rem; right: 1.5rem; }
+[data-guide='panel'] .save-corner { right: 22.5rem; }

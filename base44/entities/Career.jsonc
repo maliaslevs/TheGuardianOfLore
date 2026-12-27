@@ -1,0 +1,146 @@
+{
+  "name": "Career",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "Planet the career is from (World ID)"
+    },
+    "planet_ids": {
+      "type": "string",
+      "title": "Other planets it also applies to (JSON array of World ids)"
+    },
+    "name": {
+      "type": "string",
+      "title": "Career name"
+    },
+    "group_id": {
+      "type": "string",
+      "title": "Job group (CareerGroup id); empty = ungrouped"
+    },
+    "kind": {
+      "type": "string",
+      "title": "Real, fictional, or a label of the user's own"
+    },
+    "icon": {
+      "type": "string",
+      "title": "Icon (emoji)"
+    },
+    "image_url": {
+      "type": "string",
+      "title": "Picture URL"
+    },
+    "description": {
+      "type": "string",
+      "title": "Job description"
+    },
+    "duties": {
+      "type": "string",
+      "title": "Duties (JSON array of strings)"
+    },
+    "skills": {
+      "type": "string",
+      "title": "Skills (JSON array of strings)"
+    },
+    "tools": {
+      "type": "string",
+      "title": "Tools and equipment (JSON array of strings)"
+    },
+    "training": {
+      "type": "string",
+      "title": "How someone enters the career"
+    },
+    "workplace": {
+      "type": "string",
+      "title": "Where the work happens"
+    },
+    "social_status": {
+      "type": "string",
+      "title": "Social standing"
+    },
+    "danger": {
+      "type": "string",
+      "title": "How dangerous the work is"
+    },
+    "ranks": {
+      "type": "string",
+      "title": "Career ladder (JSON array of {title, description, wage})"
+    },
+    "wage_amount": {
+      "type": "number",
+      "title": "Typical pay"
+    },
+    "wage_currency_id": {
+      "type": "string",
+      "title": "Pay currency (TradeGood id, category currency); empty = base value"
+    },
+    "wage_period": {
+      "type": "string",
+      "title": "Pay period (per day, per job...)"
+    },
+    "resource_ids": {
+      "type": "string",
+      "title": "Resources it makes or uses (JSON array of TradeGood ids)"
+    },
+    "location_ids": {
+      "type": "string",
+      "title": "Where it is practised (JSON array of location lore card ids)"
+    },
+    "faction_ids": {
+      "type": "string",
+      "title": "Guilds, orders or factions (JSON array of faction lore card ids)"
+    },
+    "species_ids": {
+      "type": "string",
+      "title": "Species known for it (JSON array of species lore card ids)"
+    },
+    "people_ids": {
+      "type": "string",
+      "title": "Notable people (JSON array of character lore card ids)"
+    },
+    "tags": {
+      "type": "string",
+      "title": "Tags (JSON array of strings)"
+    },
+    "custom_fields": {
+      "type": "string",
+      "title": "Fields of the user's own (JSON array of {label, value})"
+    },
+    "notes": {
+      "type": "string",
+      "title": "Notes"
+    },
+    "sort_order": {
+      "type": "number",
+      "title": "Order within its group"
+    },
+    "hidden": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hidden from the list"
+    },
+    "default_key": {
+      "type": "string",
+      "title": "Name of the built-in career it was seeded from, if any"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

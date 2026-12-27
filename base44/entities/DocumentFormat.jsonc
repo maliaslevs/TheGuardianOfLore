@@ -1,0 +1,30 @@
+{
+  "name": "DocumentFormat",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "title": "Format name"
+    },
+    "settings": {
+      "type": "string",
+      "title": "Saved format (JSON: page size, margins, fonts, text size, line spacing and book design, without the pictures)"
+    }
+  },
+  "required": [
+    "name",
+    "settings"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

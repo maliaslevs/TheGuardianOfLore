@@ -1,0 +1,42 @@
+{
+  "name": "CharacterAsset",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "title": "Model Name"
+    },
+    "file_uri": {
+      "type": "string",
+      "title": "Private File URI"
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "glb",
+        "gltf",
+        "obj",
+        "fbx",
+        "stl"
+      ],
+      "title": "File Format"
+    }
+  },
+  "required": [
+    "name",
+    "file_uri",
+    "format"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

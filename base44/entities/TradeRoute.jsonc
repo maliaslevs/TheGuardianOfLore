@@ -1,0 +1,16 @@
+{
+  "name": "TradeRoute",
+  "type": "object",
+  "properties": {
+    "world_id": { "type": "string", "title": "World ID" },
+    "map_id": { "type": "string", "title": "Map ID" },
+    "name": { "type": "string", "title": "Name" },
+    "color": { "type": "string", "default": "#f59e0b", "title": "Colour" },
+    "road_ids": { "type": "string", "title": "Roads it uses (JSON array of Road IDs)" },
+    "goods": { "type": "string", "title": "Goods carried (JSON array of TradeGood IDs)" },
+    "founded_era_id": { "type": "string", "title": "Opens in era (empty = always)" },
+    "until_era_id": { "type": "string", "title": "Closes in era (empty = still running)" },
+    "notes": { "type": "string", "title": "Notes" }
+  },
+  "required": ["world_id", "map_id"]
+}

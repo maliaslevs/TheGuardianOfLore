@@ -1,0 +1,77 @@
+{
+  "name": "SolarSystem",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "galaxy_id": {
+      "type": "string",
+      "title": "Galaxy ID"
+    },
+    "parent_body_id": {
+      "type": "string",
+      "title": "Parent Body ID (universe-level body to orbit around)"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "position_x": {
+      "type": "number",
+      "default": 0,
+      "title": "Position X"
+    },
+    "position_y": {
+      "type": "number",
+      "default": 0,
+      "title": "Position Y"
+    },
+    "position_z": {
+      "type": "number",
+      "default": 0,
+      "title": "Position Z"
+    },
+    "orbit_radius": {
+      "type": "number",
+      "default": 100,
+      "title": "Orbit Radius (around parent body)"
+    },
+    "orbit_speed": {
+      "type": "number",
+      "default": 0.05,
+      "title": "Orbit Speed"
+    },
+    "orbit_offset": {
+      "type": "number",
+      "default": 0,
+      "title": "Orbit Offset"
+    },
+    "label_color": {
+      "type": "string",
+      "default": "#ffffff",
+      "title": "Label Text Color"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

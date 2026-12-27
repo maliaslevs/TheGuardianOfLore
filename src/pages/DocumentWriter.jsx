@@ -1,0 +1,358 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import ReactQuill from 'react-quill';
+import 'react-quill/dist/quill.snow.css';
+import { Globe2, Download, FilePlus2, FileDown, Trash2, Loader2, ZoomIn, ZoomOut, PenLine, BookOpen } from 'lucide-react';
+import SidebarRailToggle from '@/components/SidebarRailToggle';
+import BackLink from '@/components/BackLink';
+import FontSelect from '@/components/map/FontSelect';
+import ImagePickerDialog from '@/components/gallery/ImagePickerDialog';
+import { SideButton, Connections, DocumentFolderField } from '@/components/documents/DocumentSidebar';
+import { toast } from '@/components/ui/use-toast';
+import { ensureFont } from '@/lib/fonts';
+import { usePageLabel } from '@/lib/navHistory';
+import steadySave from '@/lib/steadySave';
+import { hold, letGo, useSaver } from '@/lib/saveHub';
+import SaveButton from '@/components/SaveButton';
+import { PAGE_SIZES, parsePage, writtenToPdf, uploadPdf, deleteDocument, linkDocument, DocLink } from '@/lib/pdfDocs';
+import { saveDoc } from '@/lib/longText';
+import { useAIEnabled, useAIExtra } from '@/lib/aiSettings';
+import LoreLibrarian from '@/components/LoreLibrarian';
+import ContinuityChecker from '@/components/ai/ContinuityChecker';
+import { confirmDialog } from '@/lib/dialogs';
+import { insertPageBreak } from '@/lib/book/quillFormats';
+import { pictureCss } from '@/lib/book/pictures';
+import { pageGeometry } from '@/lib/book/layout';
+import { bookOf } from '@/lib/book/settings';
+import PictureBar from '@/components/documents/book/PictureBar';
+import BookPages from '@/components/documents/book/BookPages';
+import BookDesignPanel from '@/components/documents/book/BookDesignPanel';
+import ExportBookDialog from '@/components/documents/book/ExportBookDialog';
+import SavedFormats from '@/components/documents/book/SavedFormats';
+import { uploadToLibrary } from '@/lib/imageLibrary';
+import { newId } from '@/lib/pdfDocs';
+
+const TOOLBAR = [
+  [{ header: [1, 2, 3, false] }, { size: ['small', false, 'large', 'huge'] }],
+  ['bold', 'italic', 'underline', 'strike'],
+  [{ color: [] }, { background: [] }],
+  [{ align: [] }, { list: 'ordered' }, { list: 'bullet' }, { indent: '-1' }, { indent: '+1' }],
+  ['blockquote', 'link', 'image', 'pagebreak'],
+  ['clean'],
+];
+const PX_PER_PT = 96 / 72;
+
+// Writing a document in the app, on pages of a chosen size, with its own
+// fonts; it can be downloaded as a PDF or saved as a PDF in Documents.
+export default function DocumentWriter({ initialDoc, world, worldId }) {
+  const navigate = useNavigate();
+  const [doc, setDoc] = useState(initialDoc);
+  const [body, setBody] = useState(initialDoc.body || '');
+  const [ps, setPs] = useState(() => parsePage(initialDoc.page_settings));
+  const [status, setStatus] = useState('saved');   // saved | saving | failed
+  const [busy, setBusy] = useState('');
+  const [zoom, setZoom] = useState(1);
+  const [pickingImage, setPickingImage] = useState(false);
+  const [view, setView] = useState('write');       // write | pages
+  const [exporting, setExporting] = useState(false);
+  const [wrapCss, setWrapCss] = useState('');       // the outlines text follows
+  const [picture, setPicture] = useState(null);     // the clicked <img> in the writer
+  const [picVersion, setPicVersion] = useState(0);
+  const [page, setCurrentPage] = useState(0);       // the clicked page in Pages
+  const [decoration, setDecoration] = useState(null);
+  const [pageCount, setPageCount] = useState(0);
+  const quillRef = useRef(null);
+  const paperRef = useRef(null);
+  const scrollRef = useRef(null);
+  const aiEnabled = useAIEnabled(), canCheck = useAIExtra('continuity');
+  const savedBody = useRef(initialDoc.body || '');
+  const savedPs = useRef(initialDoc.page_settings || '');
+  usePageLabel(`${doc.title} · Documents`);
+
+  useEffect(() => { ensureFont(ps.font); if (ps.heading_font) ensureFont(ps.heading_font); }, [ps.font, ps.heading_font]);
+
+  // Save the text and page setup shortly after they change, and when leaving.
+  const save = useRef(null), gone = useRef(false);
+  save.current = async () => {
+    const pageJson = JSON.stringify(ps);
+    if (body === savedBody.current && pageJson === savedPs.current) { setStatus((s) => (s === 'saving' ? 'saved' : s)); return; }
+    const before = [savedBody.current, savedPs.current];
+    savedBody.current = body;
+    savedPs.current = pageJson; letGo(`doc:${doc.id}`); // (this has all that an earlier one had)
+    try {
+      await saveDoc(doc.id, { body, page_settings: pageJson });
+      if (savedBody.current === body && savedPs.current === pageJson) setStatus('saved'); // nothing newer is on its way
+    } catch (err) {
+      console.error(err);
+      if (savedBody.current === body && savedPs.current === pageJson) { [savedBody.current, savedPs.current] = before; setStatus('failed'); if (gone.current) hold(`doc:${doc.id}`, () => saveDoc(doc.id, { body, page_settings: pageJson })); }
+    }
+  };
+  useEffect(() => {
+    setStatus('saving');
+    const t = setTimeout(() => save.current(), body.length > 100000 ? 2000 : 800); // long ones a little less often
+    return () => clearTimeout(t);
+  }, [body, ps]);
+  useEffect(() => {
+    if (status === 'saved') return undefined;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [status]);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; save.current(); }; }, []);
+  useEffect(() => { if (status !== 'failed') return undefined; const t = setInterval(() => save.current(), 6000); return () => clearInterval(t); }, [status]); // tried again by itself
+  useSaver({ busy: () => status === 'saving', failed: () => status === 'failed', flush: () => save.current() });
+
+  const modules = useMemo(() => ({
+    toolbar: { container: TOOLBAR, handlers: { image: () => setPickingImage(true), pagebreak() { insertPageBreak(this.quill); } } },
+    clipboard: { matchVisual: false },
+  }), []);
+  const insertImages = (assets) => {
+    setPickingImage(false);
+    const q = quillRef.current?.getEditor();
+    if (!q) return;
+    let at = (q.getSelection(true) || { index: q.getLength() }).index;
+    for (const a of assets) { q.insertEmbed(at, 'image', a.url, 'user'); at += 1; }
+    q.setSelection(at, 0);
+    if (assets.length === 1) setPicture(q.getLeaf(at)[0]?.domNode?.nodeName === 'IMG' ? q.getLeaf(at)[0].domNode : null);
+  };
+  useEffect(() => {
+    let live = true;
+    pictureCss(body, '.doc-writer .written-doc .ql-editor').then((css) => { if (live) { setWrapCss(css); setPicVersion((v) => v + 1); } });
+    return () => { live = false; };
+  }, [body]);
+  // Goes to some words in the text and selects them (from Check continuity).
+  const showWords = (quote) => {
+    setView('write');
+    setTimeout(() => {
+      const q = quillRef.current?.getEditor();
+      if (!q) return;
+      const flat = (t) => t.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/\s/g, ' ').toLowerCase(); // (the same length)
+      // letter by letter, with a stand-in for each picture, as the editor counts them
+      const all = flat(q.getContents().ops.map((o) => (typeof o.insert === 'string' ? o.insert : '\u0001')).join('')), want = flat(quote).trim().replace(/^["'. ]+|["'. ]+$/g, '');
+      const at = [want, want.slice(0, 40), want.slice(0, 20)].map((w) => (w.length > 3 ? [all.indexOf(w), w.length] : [-1, 0])).find(([i]) => i >= 0);
+      if (!at) { toast({ title: 'Those words aren’t in the text any more' }); return; }
+      q.setSelection(at[0], at[1], 'user');
+      const b = q.getBounds(at[0]), box = scrollRef.current;
+      if (box) box.scrollTo({ top: box.scrollTop + q.root.getBoundingClientRect().top + b.top - box.getBoundingClientRect().top - box.clientHeight / 3, behavior: 'smooth' });
+    }, view === 'write' ? 0 : 400);
+  };
+  const closePicture = useCallback(() => setPicture(null), []);
+  const clickPaper = (e) => {
+    if (e.target.nodeName === 'IMG' && e.target.closest('.ql-editor')) setPicture(e.target);
+    else if (!e.target.closest('[role="dialog"]')) setPicture(null);
+  };
+
+  const setPage = (patch) => setPs((p) => ({ ...p, ...(typeof patch === 'function' ? patch(p) : patch) }));
+  const book = bookOf(ps);
+  const geo = pageGeometry(ps);
+  const setSpread = (on) => {
+    setPage((p) => ({ book: { ...(p.book || {}), spread: on } }));
+    const room = (scrollRef.current?.clientWidth || 1200) - 64;
+    setZoom(on ? Math.max(0.3, Math.min(1, Math.floor((room / (geo.W * 2)) * 100) / 100)) : 1);
+  };
+  const openView = (v) => { setPicture(null); setDecoration(null); setView(v); if (v === 'write') setZoom(1); else if (book.spread) setSpread(true); };
+  const moveDecoration = useCallback((id, patch) => setPs((p) => ({ ...p, book: { ...p.book, pictures: (p.book?.pictures || []).map((x) => (x.id === id ? { ...x, ...patch } : x)) } })), []);
+  const gotLayout = useCallback((l) => setPageCount(l.pages.length), []);
+  // a saved format: keeps this document's own pictures, author and numbering
+  const applyFormat = (f) => setPs((p) => ({ ...p, ...f, book: { ...(f.book || {}), pictures: p.book?.pictures || [], author: p.book?.author || '', num_from: p.book?.num_from || 1 } }));
+  // picture files dropped onto a page in Pages: uploaded and placed where they land
+  const dropOnPage = async (e) => {
+    const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith('image/'));
+    const el = e.target.closest?.('[data-page]');
+    if (!files.length || !el) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect(), at = Number(el.dataset.page);
+    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    setBusy(`Uploading ${files.length === 1 ? 'the picture' : `${files.length} pictures`}…`);
+    try {
+      const assets = await Promise.all(files.map((f) => uploadToLibrary(f, { world_id: worldId, universe_id: doc.universe_id || '' })));
+      const made = assets.map((a, i) => ({ id: newId(), url: a.url, x: Math.max(0, x - 0.15) + i * 0.03, y: Math.max(0, y - 0.1) + i * 0.03, w: 0.3, rot: 0, opacity: 1, behind: true, on: 'page', page: at }));
+      setPs((p) => ({ ...p, book: { ...(p.book || {}), pictures: [...(p.book?.pictures || []), ...made] } }));
+      setCurrentPage(at);
+      setDecoration(made[made.length - 1].id);
+    } catch (err) {
+      toast({ title: 'Couldn’t upload the picture', description: err.message, variant: 'destructive' });
+    }
+    setBusy('');
+  };
+  const saveField = (patch) => { setDoc((d) => ({ ...d, ...patch })); steadySave('Document', doc.id, patch, 'The document’s details'); };
+
+  const makePdf = async () => writtenToPdf({ ...doc, body, page_settings: JSON.stringify(ps) }, { dpi: 200 });
+  const saveAsPdf = async () => {
+    setBusy('Saving a PDF copy…');
+    try {
+      const bytes = await makePdf();
+      const rec = await uploadPdf(new File([bytes], `${doc.title || 'Document'}.pdf`, { type: 'application/pdf' }), { worldId, universeId: doc.universe_id || world?.universe_id, folderId: doc.folder_id || '' });
+      // the copy keeps the same links (to lore cards, events and maps)
+      const links = await DocLink.filter({ document_id: doc.id });
+      await Promise.all(links.map((l) => linkDocument(rec, l.target_type, l.target_id)));
+      toast({ title: 'Saved as a PDF in Documents', description: 'You can now highlight, draw on and rearrange its pages.' });
+      navigate(`/world/${worldId}/documents/${rec.id}`);
+    } catch (err) {
+      toast({ title: 'Couldn’t save the PDF', description: err.message, variant: 'destructive' });
+    }
+    setBusy('');
+  };
+  const removeDoc = async () => {
+    if (!(await confirmDialog({ title: `Delete “${doc.title}”?`, message: "Its text, its links and its cards on boards are removed. This can't be undone.", danger: true }))) return;
+    save.current = async () => {};
+    await deleteDocument(doc);
+    navigate(`/world/${worldId}/documents`, { replace: true });
+  };
+
+  const pageW = Math.round(geo.W * zoom);
+  const minH = Math.round(geo.H * zoom);
+  const pad = [geo.top, geo.outside, geo.bottom, geo.inside].map((v) => `${v * zoom}px`).join(' ');
+  const fg = { color: 'hsl(var(--foreground))' };
+  const muted = { color: 'hsl(var(--muted-foreground))' };
+  const field = 'w-full rounded-md border bg-transparent px-2 py-1 text-xs outline-none';
+  const border = { borderColor: 'hsl(var(--sidebar-border))' };
+
+  return (
+    <div className="flex h-screen" style={{ background: 'var(--bg-gradient, hsl(var(--background)))' }}>
+      <aside className="app-rail doc-rail fixed left-0 top-0 z-30 flex h-screen w-72 flex-col border-r transition-all duration-200"
+        style={{ background: 'hsl(var(--sidebar-background))', borderColor: 'hsl(var(--sidebar-border))' }}>
+        <Link to="/" className="flex items-center gap-2 border-b px-5 py-5" style={border}>
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: 'hsl(var(--primary))' }}>
+            <Globe2 className="h-5 w-5" style={{ color: 'hsl(var(--primary-foreground))' }} />
+          </div>
+          <span className="text-lg font-bold" style={fg}>The Guardian of Lore</span>
+        </Link>
+        <div className="flex-1 space-y-5 overflow-y-auto p-4">
+          <BackLink fallback={`/world/${worldId}/documents`} fallbackLabel="Documents" />
+          <div className="space-y-2">
+            <input key={`t:${doc.id}`} defaultValue={doc.title} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== doc.title) saveField({ title: v }); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+              className="w-full rounded-md border bg-transparent px-2 py-1 text-base font-bold outline-none focus:ring-1" style={{ ...fg, ...border }} title="Rename" />
+            <textarea key={`d:${doc.id}`} defaultValue={doc.description || ''} rows={2} placeholder="What is this? (optional)"
+              onBlur={(e) => { if (e.target.value !== (doc.description || '')) saveField({ description: e.target.value }); }}
+              className={`${field} resize-y focus:ring-1`} style={{ ...fg, ...border }} />
+            <SaveButton className="flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-xs font-medium hover:opacity-80" style={{ ...fg, ...border }} />
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider" style={muted}>Page</p>
+            <select value={ps.size} onChange={(e) => setPage({ size: e.target.value })} className={field} style={{ ...fg, ...border, background: 'hsl(var(--sidebar-background))' }}>
+              {PAGE_SIZES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+            <div className="flex gap-1">
+              {[[false, 'Portrait'], [true, 'Landscape']].map(([v, label]) => (
+                <button key={label} onClick={() => setPage({ landscape: v })} className="flex-1 rounded-md border px-2 py-1 text-[11px]"
+                  style={ps.landscape === v ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))', borderColor: 'transparent' } : { ...muted, ...border }}>{label}</button>
+              ))}
+            </div>
+            <label className="flex items-center justify-between gap-2 text-[11px]" style={muted}>Margins
+              <span className="flex items-center gap-1.5">
+                <input type="range" min="0.25" max="2" step="0.25" value={ps.margin} onChange={(e) => { const v = Number(e.target.value); setPage((p) => ({ margin: v, book: { ...(p.book || {}), margins: null } })); }} className="w-24" />
+                <span className="w-10 tabular-nums">{ps.margin} in</span>
+              </span>
+            </label>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider" style={muted}>Text</p>
+            <label className="block text-[11px]" style={muted}>Font
+              <FontSelect value={ps.font} onChange={(v) => setPage({ font: v || 'Georgia, "Times New Roman", serif' })} className="mt-0.5 text-xs" />
+            </label>
+            <label className="block text-[11px]" style={muted}>Heading font
+              <FontSelect value={ps.heading_font || ''} onChange={(v) => setPage({ heading_font: v })} allowDefault="Same as the text" className="mt-0.5 text-xs" />
+            </label>
+            <label className="flex items-center justify-between text-[11px]" style={muted}>Size
+              <span className="flex items-center gap-1.5">
+                <input type="range" min="8" max="20" step="0.5" value={ps.font_size} onChange={(e) => setPage({ font_size: Number(e.target.value) })} className="w-24" />
+                <span className="w-10 tabular-nums">{ps.font_size} pt</span>
+              </span>
+            </label>
+            <label className="flex items-center justify-between text-[11px]" style={muted}>Line spacing
+              <span className="flex items-center gap-1.5">
+                <input type="range" min="1" max="2.5" step="0.05" value={ps.line_height} onChange={(e) => setPage({ line_height: Number(e.target.value) })} className="w-24" />
+                <span className="w-10 tabular-nums">{ps.line_height.toFixed(2)}</span>
+              </span>
+            </label>
+          </div>
+
+          <SavedFormats ps={ps} onApply={applyFormat} />
+
+          {view === 'pages' && (
+            <BookDesignPanel ps={ps} setPage={setPage} page={page} pageCount={pageCount} selected={decoration} onSelect={setDecoration}
+              meta={{ world_id: worldId, universe_id: doc.universe_id || '' }} />
+          )}
+
+          {aiEnabled && (
+            <LoreLibrarian worldId={worldId} universeId={doc.universe_id || world?.universe_id} worldName={world?.name} focusKeys={[`document:${doc.id}`]} focusLabel={`the document “${doc.title}”`}
+              buttonLabel="Ask the Librarian about this" buttonClassName="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))] border-[hsl(var(--sidebar-border))] text-[hsl(var(--sidebar-foreground))]" />
+          )}
+          {canCheck && <ContinuityChecker docId={doc.id} title={doc.title} html={body} worldId={worldId} universeId={doc.universe_id || world?.universe_id} onShow={showWords} buttonClassName="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))] border-[hsl(var(--sidebar-border))] text-[hsl(var(--sidebar-foreground))]" />}
+          <DocumentFolderField doc={doc} worldId={worldId} onMoved={(v) => setDoc((d) => ({ ...d, folder_id: v }))} />
+          <Connections doc={doc} worldId={worldId} universeId={doc.universe_id || world?.universe_id} />
+
+          <div className="space-y-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider" style={muted}>File</p>
+            <SideButton icon={Download} onClick={() => setExporting(true)} disabled={!!busy}>Download as PDF</SideButton>
+            <SideButton icon={FilePlus2} onClick={saveAsPdf} disabled={!!busy}>Save a PDF copy in Documents</SideButton>
+            {doc.original_url && (
+              <SideButton icon={FileDown} onClick={() => { const a = document.createElement('a'); a.href = doc.original_url; a.download = doc.file_name || ''; a.target = '_blank'; a.rel = 'noopener'; a.click(); }}>
+                Download the original ({doc.file_name || 'file'})
+              </SideButton>
+            )}
+            <SideButton icon={Trash2} onClick={removeDoc} danger>Delete this document</SideButton>
+          </div>
+        </div>
+        <SidebarRailToggle />
+      </aside>
+
+      <main className="ml-72 flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center gap-3 border-b px-4 py-2 text-xs" style={{ background: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', ...fg }}>
+          <div className="flex overflow-hidden rounded-md border" style={{ borderColor: 'hsl(var(--border))' }}>
+            {[['write', 'Write', PenLine], ['pages', 'Pages', BookOpen]].map(([v, label, Icon]) => (
+              <button key={v} onClick={() => openView(v)} aria-pressed={view === v} className="flex items-center gap-1.5 px-3 py-1.5"
+                style={view === v ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' } : undefined}><Icon className="h-3.5 w-3.5" /> {label}</button>
+            ))}
+          </div>
+          {view === 'pages' && (
+            <>
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!book.spread} onChange={(e) => setSpread(e.target.checked)} /> Book spread</label>
+              <span style={muted}>{pageCount ? `${pageCount} page${pageCount === 1 ? '' : 's'}` : ''}</span>
+              <button onClick={() => setExporting(true)} className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 hover:bg-[hsl(var(--muted))]" style={{ borderColor: 'hsl(var(--border))' }}><Download className="h-3.5 w-3.5" /> Download as PDF</button>
+            </>
+          )}
+          <div className="ml-auto flex items-center gap-1 rounded-lg border px-1 py-0.5" style={{ borderColor: 'hsl(var(--border))' }}>
+            <button title="Zoom out" onClick={() => setZoom((z) => Math.max(0.3, +(z - 0.1).toFixed(2)))} className="rounded p-1 hover:bg-[hsl(var(--muted))]"><ZoomOut className="h-4 w-4" /></button>
+            <button title="Actual size" onClick={() => setZoom(1)} className="w-11 text-xs tabular-nums">{Math.round(zoom * 100)}%</button>
+            <button title="Zoom in" onClick={() => setZoom((z) => Math.min(2, +(z + 0.1).toFixed(2)))} className="rounded p-1 hover:bg-[hsl(var(--muted))]"><ZoomIn className="h-4 w-4" /></button>
+          </div>
+        </div>
+        <div ref={scrollRef} className="doc-writer relative flex-1 overflow-auto" style={{ background: 'hsl(var(--muted))' }}>
+          <style>{wrapCss}</style>
+          {view === 'pages' ? (
+            <div className="px-8 pb-16 pt-6" onDragOver={(e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); }} onDrop={dropOnPage}>
+              <BookPages body={body} ps={ps} title={doc.title || ''} zoom={zoom} selected={decoration} onSelect={setDecoration} onPicture={moveDecoration} onPage={setCurrentPage} onLayout={gotLayout} />
+            </div>
+          ) : (
+          <div className="flex justify-center px-8 pb-16 pt-4">
+            <div ref={paperRef} className="relative" style={{ width: pageW }} onClick={clickPaper}>
+              <ReactQuill ref={quillRef} theme="snow" value={body} onChange={setBody} modules={modules} placeholder="Start writing…"
+                className={`written-doc${book.justify ? ' book-justify' : ''}${book.indent ? ' book-indent' : ''}`}
+                style={{
+                  '--page-pad': pad, '--page-left': `${geo.inside * zoom}px`, '--page-right': `${geo.outside * zoom}px`, '--pt': `${PX_PER_PT * zoom}px`, '--page-min-h': `${minH}px`,
+                  fontFamily: ps.font, fontSize: `${ps.font_size * PX_PER_PT * zoom}px`, lineHeight: ps.line_height,
+                  ...(ps.heading_font ? { '--heading-font': ps.heading_font } : {}),
+                }} />
+              {picture && <PictureBar img={picture} quill={quillRef.current.getEditor()} wrapRef={paperRef} version={picVersion} onChanged={() => setPicVersion((v) => v + 1)} onClose={closePicture} />}
+            </div>
+          </div>
+          )}
+        </div>
+        {busy && (
+          <div className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-sm shadow-lg" style={{ background: 'hsl(var(--card))', ...fg }}>
+            <Loader2 className="h-4 w-4 animate-spin" /> {busy}
+          </div>
+        )}
+      </main>
+
+      <ExportBookDialog open={exporting} onClose={() => setExporting(false)} doc={{ ...doc, body, page_settings: JSON.stringify(ps) }} />
+      <ImagePickerDialog open={pickingImage} onClose={() => setPickingImage(false)} onPick={insertImages}
+        meta={{ world_id: worldId, universe_id: doc.universe_id || '' }} />
+    </div>
+  );
+}

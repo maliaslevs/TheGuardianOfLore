@@ -1,0 +1,103 @@
+{
+  "name": "guardian-of-lore",
+  "productName": "The Guardian of Lore",
+  "version": "1.0.3",
+  "description": "Build and explore your worlds, on your own computer.",
+  "author": "The Guardian of Lore",
+  "private": true,
+  "type": "module",
+  "main": "main/main.js",
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4"
+  },
+  "scripts": {
+    "content": "node scripts/content.mjs",
+    "start": "electron .",
+    "test": "node test/library.test.mjs && node test/app.test.mjs && node test/windows.test.mjs",
+    "pack": "npm run content && electron-builder --publish never"
+  },
+  "build": {
+    "appId": "com.guardianoflore.desktop",
+    "productName": "The Guardian of Lore",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main/**",
+      "launcher/**",
+      "build/icon.png",
+      "updates.json",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "content",
+        "to": "content"
+      }
+    ],
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "npmRebuild": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "To record how words sound in your languages."
+      }
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Office",
+      "maintainer": "The Guardian of Lore"
+    },
+    "artifactName": "Guardian-of-Lore-${version}-${os}-${arch}.${ext}",
+    "toolsets": {
+      "appimage": "1.0.3",
+      "nsis": "1.2.1"
+    }
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "name": "TimelineBoardCard",
+  "type": "object",
+  "properties": {
+    "board_id": {
+      "type": "string",
+      "title": "Board ID (universe:<id> or world:<id> for timeline boards, board:<id> for planet boards)"
+    },
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID (blank = universe board)"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "note",
+        "heading",
+        "lore",
+        "event",
+        "image",
+        "link",
+        "map",
+        "column",
+        "pdf",
+        "table",
+        "drawing"
+      ],
+      "default": "note",
+      "title": "Card Kind"
+    },
+    "x": {
+      "type": "number",
+      "default": 0,
+      "title": "X Position"
+    },
+    "y": {
+      "type": "number",
+      "default": 0,
+      "title": "Y Position"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "body": {
+      "type": "string",
+      "title": "Body Text"
+    },
+    "color": {
+      "type": "string",
+      "title": "Accent Color"
+    },
+    "lore_entry_id": {
+      "type": "string",
+      "title": "Linked Lore Entry ID"
+    },
+    "image_url": { "type": "string", "title": "Picture (image cards)" },
+    "url": { "type": "string", "title": "Web address (link cards)" },
+    "drawing_data": { "type": "string", "title": "Drawing cards: a pen/highlighter stroke or shape (JSON: tool, points relative to x/y, color, width)" },
+    "table_data": { "type": "string", "title": "Table cards: rows of cells with their text and colours (JSON)" },
+    "column_id": { "type": "string", "title": "Column card it sits inside (empty = loose on the board)" },
+    "column_order": { "type": "number", "title": "Position inside its column (top first)" },
+    "document_id": { "type": "string", "title": "PDF document (pdf cards)" },
+    "map_id": { "type": "string", "title": "Map (map cards)" },
+    "width": { "type": "number", "title": "Width (resizable cards)" },
+    "title_font": { "type": "string", "title": "Title font (CSS font family; empty = board font)" },
+    "body_font": { "type": "string", "title": "Text font (CSS font family; empty = board font)" },
+    "text_color": { "type": "string", "title": "Text colour (empty = board colour)" },
+    "bg_color": { "type": "string", "title": "Fill colour (empty = the board theme's fill for this kind of card)" },
+    "height": { "type": "number", "title": "Height (columns)" },
+    "event_id": {
+      "type": "string",
+      "title": "Linked Timeline Event ID"
+    }
+  },
+  "required": [
+    "board_id",
+    "universe_id",
+    "kind"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

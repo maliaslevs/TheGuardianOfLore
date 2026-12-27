@@ -1,0 +1,125 @@
+{
+  "name": "Document",
+  "type": "object",
+  "properties": {
+    "world_id": {
+      "type": "string",
+      "title": "Planet"
+    },
+    "universe_id": {
+      "type": "string",
+      "title": "Universe"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "pdf",
+        "written",
+        "sheet"
+      ],
+      "default": "pdf",
+      "title": "An uploaded/blank PDF, a document written in the app, or a spreadsheet"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "color": {
+      "type": "string",
+      "title": "Tile colour on the Documents page (hex; empty = default)"
+    },
+    "folder_id": {
+      "type": "string",
+      "title": "Folder (empty = not in a folder)"
+    },
+    "body": {
+      "type": "string",
+      "title": "Text of a written document (HTML)"
+    },
+    "page_settings": {
+      "type": "string",
+      "title": "Page setup of a written document (JSON: size, landscape, margin, font, heading_font, font_size, line_height); font, size and preview cells of a spreadsheet"
+    },
+    "sheet_data": {
+      "type": "string",
+      "title": "Cells of a spreadsheet (JSON; zipped or split up when long)"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "file_url": {
+      "type": "string",
+      "title": "PDF file (current version)"
+    },
+    "original_url": {
+      "type": "string",
+      "title": "File as first uploaded"
+    },
+    "thumbnail_url": {
+      "type": "string",
+      "title": "Picture of the first page"
+    },
+    "file_name": {
+      "type": "string",
+      "title": "Original file name"
+    },
+    "size": {
+      "type": "number",
+      "title": "File size (bytes)"
+    },
+    "page_count": {
+      "type": "number",
+      "default": 0,
+      "title": "Pages (or sheets)"
+    },
+    "text_content": {
+      "type": "string",
+      "title": "The PDF's words, read from the file (for the Lore Librarian and search)"
+    },
+    "annotations": {
+      "type": "string",
+      "title": "Highlights, drawings and notes on the pages (JSON array)"
+    },
+    "tags": {
+      "type": "string",
+      "title": "Tags (comma separated)"
+    },
+    "order": {
+      "type": "number",
+      "default": 0,
+      "title": "Order"
+    },
+    "shelf_order": {
+      "type": "number",
+      "title": "Place on the bookshelf in 3D rooms (empty = after the placed ones, by title)"
+    },
+    "cover_url": {
+      "type": "string",
+      "title": "Cover picture"
+    },
+    "series": {
+      "type": "string",
+      "title": "Series the book belongs to (empty = none)"
+    },
+    "series_number": {
+      "type": "number",
+      "title": "Book number in its series"
+    }
+  },
+  "required": [
+    "world_id"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

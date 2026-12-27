@@ -1,0 +1,3 @@
+- New default pictures for characters without a picture of their own.
+- Three AI helpers, each with its own switch in AI Settings: make cards from what you tell the Librarian, for you to approve; talk to your characters; and check your chapters for continuity. AI stays off until you turn it on.
+- A guide to setting up a free AI on your own computer.

@@ -1,0 +1,78 @@
+{
+  "name": "WritingSystem",
+  "type": "object",
+  "properties": {
+    "language_id": {
+      "type": "string",
+      "title": "Language ID"
+    },
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "script_type": {
+      "type": "string",
+      "enum": [
+        "alphabet",
+        "abjad",
+        "abugida",
+        "syllabary",
+        "logography",
+        "mixed",
+        "custom"
+      ],
+      "default": "alphabet",
+      "title": "Script Type"
+    },
+    "writing_direction": {
+      "type": "string",
+      "enum": [
+        "ltr",
+        "rtl",
+        "ttb",
+        "btt"
+      ],
+      "default": "ltr",
+      "title": "Writing Direction"
+    },
+    "character_order": {
+      "type": "string",
+      "title": "Character Order (JSON array of character IDs)"
+    },
+    "notes": {
+      "type": "string",
+      "title": "Notes"
+    }
+  },
+  "required": [
+    "language_id",
+    "universe_id",
+    "name",
+    "script_type",
+    "writing_direction"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

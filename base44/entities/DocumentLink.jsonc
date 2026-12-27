@@ -1,0 +1,20 @@
+{
+  "name": "DocumentLink",
+  "type": "object",
+  "properties": {
+    "document_id": { "type": "string", "title": "PDF document" },
+    "world_id": { "type": "string", "title": "Planet of the document" },
+    "universe_id": { "type": "string", "title": "Universe" },
+    "target_type": { "type": "string", "enum": ["lore", "event", "map"], "title": "What it is linked to" },
+    "target_id": { "type": "string", "title": "ID of the lore card, event or map" },
+    "page": { "type": "number", "title": "Page to open at (optional)" },
+    "note": { "type": "string", "title": "Note" }
+  },
+  "required": ["document_id", "target_type", "target_id"],
+  "rls": {
+    "create": true,
+    "read": { "created_by": "{{user.email}}" },
+    "update": { "created_by": "{{user.email}}" },
+    "delete": { "created_by": "{{user.email}}" }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "name": "MediaAsset",
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string",
+      "title": "File URL"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "image"
+      ],
+      "default": "image",
+      "title": "Kind"
+    },
+    "mime": {
+      "type": "string",
+      "title": "File type"
+    },
+    "size": {
+      "type": "number",
+      "title": "File size (bytes)"
+    },
+    "width": {
+      "type": "number",
+      "title": "Width (px)"
+    },
+    "height": {
+      "type": "number",
+      "title": "Height (px)"
+    },
+    "tags": {
+      "type": "string",
+      "title": "Tags (comma separated)"
+    },
+    "universe_id": {
+      "type": "string",
+      "title": "Universe it was first added in"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "Planet it was first added in"
+    },
+    "lore_entry_id": {
+      "type": "string",
+      "title": "Lore card it was first added to"
+    },
+    "map_id": {
+      "type": "string",
+      "title": "Map this picture was saved from (a snapshot of it)"
+    }
+  },
+  "required": [
+    "url"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

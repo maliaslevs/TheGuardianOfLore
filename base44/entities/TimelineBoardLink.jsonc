@@ -1,0 +1,47 @@
+{
+  "name": "TimelineBoardLink",
+  "type": "object",
+  "properties": {
+    "board_id": {
+      "type": "string",
+      "title": "Board ID (universe:<id> or world:<id>)"
+    },
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "from_card_id": {
+      "type": "string",
+      "title": "From Card ID"
+    },
+    "to_card_id": {
+      "type": "string",
+      "title": "To Card ID"
+    },
+    "label": { "type": "string", "title": "Label on the arrow" },
+    "label_font": { "type": "string", "title": "Label font (CSS font family)" },
+    "no_arrow": { "type": "boolean", "title": "A plain line with no arrowhead (for two-way ties like partners and siblings)" },
+    "color": {
+      "type": "string",
+      "default": "#f97316",
+      "title": "Arrow Color"
+    }
+  },
+  "required": [
+    "board_id",
+    "from_card_id",
+    "to_card_id"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

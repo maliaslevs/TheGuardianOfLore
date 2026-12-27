@@ -1,0 +1,102 @@
+{
+  "name": "Recipe",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "meal",
+        "drink",
+        "dessert",
+        "preserve",
+        "potion",
+        "spell",
+        "ritual",
+        "enchantment",
+        "alchemy"
+      ],
+      "default": "meal",
+      "title": "Kind"
+    },
+    "icon": {
+      "type": "string",
+      "title": "Icon (emoji)"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "ingredients": {
+      "type": "string",
+      "title": "Ingredients / Components (JSON array of {name, quantity, trade_good_id})"
+    },
+    "instructions": {
+      "type": "string",
+      "title": "Instructions / Steps"
+    },
+    "effects": {
+      "type": "string",
+      "title": "Effects / Flavor"
+    },
+    "yield_amount": {
+      "type": "string",
+      "title": "Yield / Serves"
+    },
+    "prep_time": {
+      "type": "string",
+      "title": "Preparation / Casting Time"
+    },
+    "difficulty": {
+      "type": "string",
+      "enum": [
+        "easy",
+        "moderate",
+        "hard",
+        "master"
+      ],
+      "default": "easy",
+      "title": "Difficulty"
+    },
+    "settlement_id": {
+      "type": "string",
+      "title": "Origin Settlement ID (LoreEntry location)"
+    },
+    "notes": {
+      "type": "string",
+      "title": "Notes"
+    },
+    "custom_fields": {
+      "type": "string",
+      "title": "Custom Fields (JSON array of {label, value})"
+    }
+  },
+  "required": [
+    "world_id",
+    "name",
+    "kind"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

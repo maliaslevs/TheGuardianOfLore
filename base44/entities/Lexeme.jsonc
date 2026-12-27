@@ -1,0 +1,109 @@
+{
+  "name": "Lexeme",
+  "type": "object",
+  "properties": {
+    "language_id": {
+      "type": "string",
+      "title": "Language ID"
+    },
+    "word": {
+      "type": "string",
+      "title": "Word (Conlang)"
+    },
+    "native_script": {
+      "type": "string",
+      "title": "Native Script Spelling"
+    },
+    "romanization": {
+      "type": "string",
+      "title": "Romanization"
+    },
+    "translation": {
+      "type": "string",
+      "title": "Translation"
+    },
+    "part_of_speech": {
+      "type": "string",
+      "title": "Part of Speech"
+    },
+    "pronunciation": {
+      "type": "string",
+      "title": "Pronunciation (IPA)"
+    },
+    "pronunciation_audio_url": {
+      "type": "string",
+      "title": "Pronunciation Audio File URL (MP3)"
+    },
+    "pronunciation_audio_ipa": {
+      "type": "string",
+      "title": "IPA the audio file was generated from"
+    },
+    "definition": {
+      "type": "string",
+      "title": "Definition"
+    },
+    "etymology": {
+      "type": "string",
+      "title": "Etymology"
+    },
+    "origin": {
+      "type": "string",
+      "title": "Origin (in-universe source)"
+    },
+    "linked_lore_entry_ids": {
+      "type": "string",
+      "title": "Linked Lore Entry IDs (JSON array)"
+    },
+    "notes": {
+      "type": "string",
+      "title": "Notes"
+    },
+    "is_multiversal_copy": {
+      "type": "boolean",
+      "default": false,
+      "title": "Is Multiversal Copy"
+    },
+    "source_record_id": {
+      "type": "string",
+      "title": "Source Record ID (for multiversal copies)"
+    },
+    "is_root": {
+      "type": "boolean",
+      "default": false,
+      "title": "Is Root Word"
+    },
+    "parent_lexeme_id": {
+      "type": "string",
+      "title": "Parent Lexeme ID (immediate parent in derivation chain)"
+    },
+    "root_lexeme_id": {
+      "type": "string",
+      "title": "Root Lexeme ID (ultimate root of the word family)"
+    },
+    "derivation_path": {
+      "type": "string",
+      "title": "Derivation Path (JSON array of affixes used and their order)"
+    },
+    "derivation_depth": {
+      "type": "number",
+      "default": 0,
+      "title": "Derivation Depth (0 = root, 1 = direct derivative, etc.)"
+    }
+  },
+  "required": [
+    "language_id",
+    "word"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

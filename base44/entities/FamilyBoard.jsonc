@@ -1,0 +1,54 @@
+{
+  "name": "FamilyBoard",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "Board Name"
+    },
+    "seeded": {
+      "type": "boolean",
+      "default": false,
+      "title": "Already Filled With Characters"
+    },
+    "view_x": {
+      "type": "number",
+      "default": 40,
+      "title": "Camera Offset X"
+    },
+    "view_y": {
+      "type": "number",
+      "default": 40,
+      "title": "Camera Offset Y"
+    },
+    "view_zoom": {
+      "type": "number",
+      "default": 1,
+      "title": "Camera Zoom"
+    }
+  },
+  "required": [
+    "world_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

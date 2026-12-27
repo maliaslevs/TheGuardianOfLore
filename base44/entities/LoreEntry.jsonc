@@ -1,0 +1,152 @@
+{
+  "name": "LoreEntry",
+  "type": "object",
+  "properties": {
+    "world_id": {
+      "type": "string",
+      "title": "World ID"
+    },
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "character",
+        "location",
+        "faction",
+        "artifact",
+        "event",
+        "history",
+        "religion",
+        "deity",
+        "species",
+        "magic_system",
+        "recipe",
+        "spell",
+        "custom"
+      ],
+      "default": "character",
+      "title": "Category"
+    },
+    "field_types": {
+      "type": "string",
+      "title": "Fields added to this card as a dropdown of lore cards (JSON object: field name -> {kind: 'card', from: [category or 'custom:<name>'], multi})"
+    },
+    "ingredients": {
+      "type": "string",
+      "title": "Food recipe ingredients / spell or ritual components (JSON array of {quantity, name, type, good_id, note}; type is an ingredient category, good_id a TradeGood)"
+    },
+    "species_subtype": {
+      "type": "string",
+      "enum": [
+        "plant",
+        "animal"
+      ],
+      "title": "Species Subtype"
+    },
+    "is_sentient": {
+      "type": "boolean",
+      "default": false,
+      "title": "Sentient Species"
+    },
+    "custom_category": {
+      "type": "string",
+      "title": "Custom Category Name"
+    },
+    "gallery": {
+      "type": "string",
+      "title": "Pictures on this card (JSON [{url, caption}]); cover_image is the one shown as its cover"
+    },
+    "cover_image": {
+      "type": "string",
+      "title": "Cover Image URL"
+    },
+    "cover_crop": {
+      "type": "string",
+      "title": "How the cover is framed in previews (JSON {url, x, y, zoom}: the focus in percent of the picture, and how far zoomed in)"
+    },
+    "structured_fields": {
+      "type": "string",
+      "title": "Structured Fields (JSON)"
+    },
+    "body": {
+      "type": "string",
+      "title": "Rich Text Body"
+    },
+    "relationships": {
+      "type": "string",
+      "title": "Relationships (JSON array of IDs)"
+    },
+    "linked_recipe_ids": {
+      "type": "string",
+      "title": "Linked Spells / Rituals (JSON array of Recipe IDs)"
+    },
+    "appearance": {
+      "type": "string",
+      "title": "Character Appearance (JSON: body, face, hair, outfit, gear, custom 3D models)"
+    },
+    "citation": {
+      "type": "string",
+      "title": "Citation / Source Reference"
+    },
+    "auto_link": {
+      "type": "boolean",
+      "default": true,
+      "title": "Auto-link references to other entries"
+    },
+    "link_exclusions": {
+      "type": "string",
+      "title": "Link Exclusions (JSON array of entry IDs)"
+    },
+    "order": {
+      "type": "number",
+      "default": 0,
+      "title": "Display Order"
+    },
+    "is_example": {
+      "type": "boolean",
+      "default": false,
+      "title": "Example Entry (visible to all users)"
+    },
+    "is_multiversal_copy": {
+      "type": "boolean",
+      "default": false,
+      "title": "Is Multiversal Copy"
+    },
+    "source_record_id": {
+      "type": "string",
+      "title": "Source Record ID (for multiversal copies)"
+    }
+  },
+  "required": [
+    "world_id",
+    "universe_id",
+    "title",
+    "category"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "$or": [
+        {
+          "created_by": "{{user.email}}"
+        },
+        {
+          "data.is_example": true
+        }
+      ]
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "name": "TradePrice",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID (the planet the price is documented on)"
+    },
+    "good_id": {
+      "type": "string",
+      "title": "Trade good (TradeGood id)"
+    },
+    "region_id": {
+      "type": "string",
+      "title": "Kingdom, region or place where this price holds (location or faction lore card id)"
+    },
+    "currency_id": {
+      "type": "string",
+      "title": "Currency it is priced in (a TradeGood of category currency); empty = base value"
+    },
+    "amount": {
+      "type": "number",
+      "title": "Price, in the currency, per unit"
+    },
+    "unit": {
+      "type": "string",
+      "title": "Per (unit); empty = the good's own unit"
+    },
+    "note": {
+      "type": "string",
+      "title": "Note (when, where exactly, why it differs)"
+    }
+  },
+  "required": [
+    "universe_id",
+    "world_id",
+    "good_id",
+    "region_id",
+    "amount"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

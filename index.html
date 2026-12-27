@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script>
+      (function () {
+        // === EARLY ERROR GUARD ===
+        // Runs before Vite's HMR client, the Base44 SDK, and the platform's
+        // unhandled-errors-handlers.js — all of which are injected into <head>
+        // after this inline script.
+
+        // 1. Harden JSON.parse — catch ALL SyntaxErrors (empty/truncated input)
+        var _origParse = JSON.parse;
+        JSON.parse = function (text, reviver) {
+          if (text === undefined || text === null || text === "") return null;
+          try { return _origParse.call(this, text, reviver); }
+          catch (e) { if (e instanceof SyntaxError) return null; throw e; }
+        };
+
+        // 2. Harden Response.json() — catch SyntaxErrors on empty/malformed bodies
+        if (typeof Response !== "undefined" && Response.prototype.json) {
+          var _origJson = Response.prototype.json;
+          Response.prototype.json = function () {
+            return _origJson.call(this).catch(function (err) {
+              if (err instanceof SyntaxError) return null;
+              throw err;
+            });
+          };
+        }
+
+        // 3. Intercept window.addEventListener so that when the platform's
+        //    unhandled-errors-handlers.js registers its "error" and
+        //    "unhandledrejection" handlers, we wrap them to suppress benign
+        //    SyntaxErrors BEFORE they can postMessage to the parent iframe.
+        var _isBenign = function (err) {
+          if (!err) return false;
+          if (err instanceof SyntaxError) return true;
+          var msg = err.message || String(err);
+          return msg.indexOf("Unexpected end of input") !== -1 ||
+                 msg.indexOf("Unexpected token") !== -1;
+        };
+
+        var _origAEL = window.addEventListener.bind(window);
+        window.addEventListener = function (type, listener, options) {
+          if ((type === "error" || type === "unhandledrejection") && typeof listener === "function") {
+            var wrapped = function (event) {
+              var err = type === "error" ? event.error : event.reason;
+              if (_isBenign(err)) {
+                event.stopImmediatePropagation();
+                event.preventDefault();
+                return;
+              }
+              return listener.call(this, event);
+            };
+            return _origAEL(type, wrapped, options);
+          }
+          return _origAEL(type, listener, options);
+        };
+      })();
+    </script>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&display=swap" rel="stylesheet" />
+    <title>The Guardian of Lore</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

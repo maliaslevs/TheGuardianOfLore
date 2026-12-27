@@ -1,0 +1,51 @@
+{
+  "name": "MapEraLayer",
+  "type": "object",
+  "properties": {
+    "world_id": {
+      "type": "string",
+      "title": "Planet"
+    },
+    "era_id": {
+      "type": "string",
+      "title": "Era"
+    },
+    "map_id": {
+      "type": "string",
+      "title": "Landmass (empty for the whole planet)"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "paint",
+        "ocean"
+      ],
+      "title": "Layer type"
+    },
+    "image_url": {
+      "type": "string",
+      "title": "Uploaded image for this era"
+    },
+    "snapshot": {
+      "type": "boolean",
+      "title": "Paint layer holds the whole painting from this era on (earlier eras and the base map no longer show under it)"
+    }
+  },
+  "required": [
+    "world_id",
+    "era_id",
+    "kind"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

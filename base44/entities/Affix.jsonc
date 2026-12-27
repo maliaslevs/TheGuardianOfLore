@@ -1,0 +1,67 @@
+{
+  "name": "Affix",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "language_id": {
+      "type": "string",
+      "title": "Language ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "form": {
+      "type": "string",
+      "title": "Form (e.g. ka-, -an, -er)"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "prefix",
+        "suffix",
+        "infix",
+        "circumfix",
+        "interfix"
+      ],
+      "title": "Affix Type"
+    },
+    "meaning": {
+      "type": "string",
+      "title": "Meaning"
+    },
+    "grammatical_function": {
+      "type": "string",
+      "title": "Grammatical Function"
+    },
+    "notes": {
+      "type": "string",
+      "title": "Notes"
+    },
+    "example_usage": {
+      "type": "string",
+      "title": "Example Usage"
+    }
+  },
+  "required": [
+    "language_id",
+    "name",
+    "form",
+    "type"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

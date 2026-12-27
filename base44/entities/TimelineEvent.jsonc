@@ -1,0 +1,77 @@
+{
+  "name": "TimelineEvent",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "title": {
+      "type": "string",
+      "title": "Event Title"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "linked_entry_ids": {
+      "type": "string",
+      "title": "Linked Lore Entry IDs (JSON array)"
+    },
+    "source_lore_entry_id": {
+      "type": "string",
+      "title": "Lore Entry that created this event (auto-synced)"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World / Planet ID"
+    },
+    "era_id": {
+      "type": "string",
+      "title": "Era ID"
+    },
+    "year": {
+      "type": "number",
+      "default": 0,
+      "title": "Year (planetary calendar reference)"
+    },
+    "month": {
+      "type": "number",
+      "default": 1,
+      "title": "Month (planetary calendar reference)"
+    },
+    "day": {
+      "type": "number",
+      "default": 1,
+      "title": "Day (planetary calendar reference)"
+    },
+    "universal_stardate": {
+      "type": "number",
+      "title": "Universal Stardate (authoritative timestamp)"
+    },
+    "level_id": {
+      "type": "string",
+      "title": "Evolution Level Reached at This Event (empty = level unchanged)"
+    },
+    "cross_link_id": {
+      "type": "string",
+      "title": "Source Event ID (set when copied onto another planet's timeline)"
+    }
+  },
+  "required": [
+    "universe_id",
+    "title"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

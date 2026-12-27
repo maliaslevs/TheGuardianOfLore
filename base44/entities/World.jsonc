@@ -1,0 +1,339 @@
+{
+  "name": "World",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "system_id": {
+      "type": "string",
+      "title": "Solar System ID"
+    },
+    "parent_id": {
+      "type": "string",
+      "title": "Parent Body ID (orbits around this body)"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "has_local_name": {
+      "type": "boolean",
+      "default": true,
+      "title": "Named by Local Inhabitants (false = use registry designation)"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "cover_image": {
+      "type": "string",
+      "title": "Cover Image URL"
+    },
+    "planet_type": {
+      "type": "string",
+      "enum": [
+        "habitable_planet",
+        "sun",
+        "moon",
+        "gas_giant",
+        "dead_planet",
+        "asteroid",
+        "comet",
+        "black_hole",
+        "quasar",
+        "nebula",
+        "pulsar",
+        "wormhole",
+        "space_station"
+      ],
+      "enumColors": [
+        "green",
+        "yellow",
+        "gray",
+        "purple",
+        "red",
+        "gray",
+        "blue",
+        "gray",
+        "purple",
+        "pink",
+        "blue",
+        "purple",
+        "blue"
+      ],
+      "default": "habitable_planet",
+      "title": "Planet Type"
+    },
+    "texture_preset": {
+      "type": "string",
+      "title": "Texture Preset"
+    },
+    "planet_color": {
+      "type": "string",
+      "default": "#7C3AED",
+      "title": "Planet Color"
+    },
+    "planet_style": {
+      "type": "object",
+      "title": "Planet Surface Style",
+      "description": "Surface designer: { enabled, pattern, colors[], scale, warp, contrast, land, bands, ice, shimmer, clouds, cloud_color, glow, glow_color, shading, seed }"
+    },
+    "planet_size": {
+      "type": "number",
+      "default": 1.0,
+      "title": "Planet Size"
+    },
+    "has_ring": {
+      "type": "boolean",
+      "default": false,
+      "title": "Has Ring"
+    },
+    "ring_color": {
+      "type": "string",
+      "default": "#C4B5A0",
+      "title": "Ring Color"
+    },
+    "ring_radius": {
+      "type": "number",
+      "default": 2.0,
+      "title": "Ring Radius (relative to body)"
+    },
+    "orbit_radius": {
+      "type": "number",
+      "default": 5,
+      "title": "Orbit Radius"
+    },
+    "orbit_speed": {
+      "type": "number",
+      "default": 0.3,
+      "title": "Orbit Speed"
+    },
+    "orbit_offset": {
+      "type": "number",
+      "default": 0,
+      "title": "Orbit Offset"
+    },
+    "label_color": {
+      "type": "string",
+      "default": "#ffffff",
+      "title": "Label Text Color"
+    },
+    "sidereal_day_hours": {
+      "type": "number",
+      "title": "Sidereal Day (hours)"
+    },
+    "orbital_period_days": {
+      "type": "number",
+      "title": "Orbital Period (sidereal days)"
+    },
+    "axial_tilt_degrees": {
+      "type": "number",
+      "default": 0,
+      "title": "Axial Tilt (degrees)"
+    },
+    "planet_radius_km": {
+      "type": "number",
+      "title": "Planet Radius (km)"
+    },
+    "retrograde_rotation": {
+      "type": "boolean",
+      "default": false,
+      "title": "Retrograde Rotation"
+    },
+    "evolution_level_id": {
+      "type": "string",
+      "title": "Evolution Level ID"
+    },
+    "level_history": {
+      "type": "string",
+      "title": "Level History (JSON array of {level_id, event_id, stardate})"
+    },
+    "theme": {
+      "type": "string",
+      "enum": [
+        "cosmic",
+        "grimoire",
+        "atlas",
+        "clean",
+        "ocean",
+        "forest",
+        "sunset",
+        "cyberpunk",
+        "monochrome",
+        "arctic",
+        "custom",
+        "inherit"
+      ],
+      "enumColors": [
+        "purple",
+        "purple",
+        "yellow",
+        "gray",
+        "blue",
+        "green",
+        "pink",
+        "purple",
+        "gray",
+        "blue",
+        "blue",
+        "gray"
+      ],
+      "default": "inherit",
+      "title": "Theme (inherit = use universe theme)"
+    },
+    "theme_colors": {
+      "type": "string",
+      "title": "Custom theme colours (JSON {bg, surface, primary, accent, text}) when theme is 'custom'"
+    },
+    "accent_color": {
+      "type": "string",
+      "title": "Custom Accent Color"
+    },
+    "enable_map": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Map Studio"
+    },
+    "enable_lore": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Lore Library"
+    },
+    "enable_timeline": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Timeline"
+    },
+    "enable_taxonomy": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Taxonomy"
+    },
+    "enable_economy": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Economic Bank"
+    },
+    "careers_seeded": {
+      "type": "boolean",
+      "default": false,
+      "title": "Built-in careers were added to the Resource Bank once"
+    },
+    "enable_trade": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Trade (civilization-level commerce)"
+    },
+    "hidden_trade_routes": {
+      "type": "string",
+      "title": "Hidden Trade Routes (JSON array of removed route keys)"
+    },
+    "semi_major_axis_au": {
+      "type": "number",
+      "title": "Orbit size in AU (bodies orbiting a star)"
+    },
+    "semi_major_axis_km": {
+      "type": "number",
+      "title": "Orbit size in km (moons)"
+    },
+    "eccentricity": {
+      "type": "number",
+      "title": "Orbital eccentricity (0 = circle)"
+    },
+    "inclination_deg": {
+      "type": "number",
+      "title": "Orbital inclination (degrees)"
+    },
+    "mass_earth": {
+      "type": "number",
+      "title": "Mass (Earth masses)"
+    },
+    "mass_solar": {
+      "type": "number",
+      "title": "Mass (Suns, for stars)"
+    },
+    "luminosity_solar": {
+      "type": "number",
+      "title": "Luminosity (Suns, for stars)"
+    },
+    "retrograde_orbit": {
+      "type": "boolean",
+      "title": "Orbits backwards (retrograde)"
+    },
+    "ocean_paint_url": {
+      "type": "string",
+      "title": "Ocean colours (uploaded image covering the whole globe)"
+    },
+    "peak_height_km": {
+      "type": "number",
+      "title": "Height of the tallest possible mountain in km (empty = 8.85, as Everest)"
+    },
+    "globe_relief": {
+      "type": "number",
+      "title": "Globe mountain height exaggeration (1 = true scale)"
+    },
+    "globe_ocean_level": {
+      "type": "number",
+      "title": "Globe ocean level slider (0 to 1)"
+    },
+    "is_pocket_universe": {
+      "type": "boolean",
+      "default": false,
+      "title": "A pocket universe (belongs to the whole universe, reached through portal pins; not listed as a body)"
+    },
+    "pocket_timeline_world_id": {
+      "type": "string",
+      "title": "Pocket universe: the planet whose timeline (calendar and events) it follows; blank = its own"
+    },
+    "pocket_card_id": {
+      "type": "string",
+      "title": "Pocket universe: its lore card"
+    },
+    "room_design": {
+      "type": "string",
+      "title": "Office look, colours and fonts (JSON)"
+    },
+    "clock": {
+      "type": "string",
+      "title": "The planet's clock (JSON: the time it shows, how fast its days pass, whether it is held)"
+    },
+    "office_room": {
+      "type": "string",
+      "title": "The floorplan room the planet's office is in (JSON: map, floor, room)"
+    },
+    "plot_holes": {
+      "type": "string",
+      "title": "Plot holes found on the timeline (JSON list)"
+    },
+    "plot_holes_dismissed": {
+      "type": "string",
+      "title": "Plot holes set aside (JSON list of keys)"
+    },
+    "map_theme": {
+      "type": "string",
+      "title": "Default map style for this planet (atlas, satellite, political, ancient)"
+    },
+    "lore_templates": {
+      "type": "string",
+      "title": "This planet's lore card templates (JSON: { category or custom:Name: { v: 2, fields: [{ name, builtIn, kind: auto | text | long | choice | date | card, choices, from: [category or custom:Name] for card fields, multi, value }], removed: [usual field names] } }; older { mode, fields } templates are read too)"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

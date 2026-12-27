@@ -1,0 +1,82 @@
+{
+  "name": "WorldTemplate",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "Template Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "planet_type": {
+      "type": "string",
+      "title": "Default Planet Type"
+    },
+    "theme": {
+      "type": "string",
+      "title": "Theme"
+    },
+    "accent_color": {
+      "type": "string",
+      "title": "Accent Color"
+    },
+    "enable_map": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Map Studio"
+    },
+    "enable_lore": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Lore Library"
+    },
+    "enable_timeline": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Timeline"
+    },
+    "enable_taxonomy": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Taxonomy"
+    },
+    "enable_economy": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Resource Bank"
+    },
+    "enable_trade": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Trade"
+    },
+    "theme_colors": {
+      "type": "string",
+      "title": "Custom Theme Colors (JSON)"
+    },
+    "eras": {
+      "type": "string",
+      "title": "Eras (JSON array)"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": true,
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

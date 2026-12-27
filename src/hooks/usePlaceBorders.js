@@ -1,0 +1,133 @@
+import { createElement, useRef } from 'react';
+import { base44 } from '@/api/base44Client';
+import { toast } from '@/components/ui/use-toast';
+import { ToastAction } from '@/components/ui/toast';
+import { confirmDialog } from '@/lib/dialogs';
+import { borderPlan, unborderMoves } from '@/lib/placeBorders';
+import { KIND_WORD, placeKind } from '@/lib/landscape/places3d';
+import { houseShell, shellOn, shellPlan } from '@/lib/landscape/houseShells';
+import { parseLook } from '@/lib/landscape/planBuilding';
+import { serializePlan } from '@/lib/floorplan';
+import { ownPlan } from '@/lib/savedHouses';
+import { askSaveHouse } from '@/lib/saveHouseDialog';
+import { parseTownDoc, serializeTownDoc, townEdge } from '@/lib/town/townDoc';
+import { drawnAgain, realTown, sunkTown } from '@/lib/town/realHouses';
+import { standsOn } from '@/lib/landscape/places3d';
+
+const inBatches = async (entity, list) => { for (let i = 0; i < list.length; i += 400) await entity.bulkUpdate(list.slice(i, i + 400)); }; // (500 at most in one go)
+const dropPins = async (ids) => { if (ids.length < 4) await Promise.all(ids.map((id) => base44.entities.MapPin.delete(id))); else for (let i = 0; i < ids.length; i += 100) await base44.entities.MapPin.deleteMany({ id: { $in: ids.slice(i, i + 100) } }); };
+const wrong = (title, err, description = 'Please try again in a moment.') => { console.error(err); toast({ title, description, variant: 'destructive' }); };
+
+// Ready-made houses, and borders that make a hamlet, town or city of what stands inside them.
+//   metres: how many metres one unit of the open map is
+export default function usePlaceBorders({ worldId, map, setMaps, setPins, setWorldPins, eraId, metres, metric, universeId, onMade }) { // onMade(pin, map): a place was made on this map
+  const both = (f) => { setPins(f); setWorldPins(f); }, count = useRef(0);
+  const era = eraId ? { founded_era_id: eraId } : {};
+
+  // A house shows at once and is saved behind it. mapId: a town's own map, when it is put down inside its border.
+  const addHouse = async ({ x, y, look, mapId = map.id }) => {
+    const id = `tmp-${Date.now()}-${count.current++}`, fields = { map_id: mapId, world_id: worldId, x, y, label: '', building_look: JSON.stringify(look), ...era }, here = mapId === map.id;
+    const add = (p) => { if (here) setPins((l) => [...l, p]); setWorldPins((l) => [...l, p]); }; add({ id, ...fields });
+    try {
+      const pin = await base44.entities.MapPin.create(fields), swap = (l) => (l.some((p) => p.id === id) ? l.map((p) => (p.id === id ? pin : p)) : l); both(swap); return pin;
+    } catch (err) { both((l) => l.filter((p) => p.id !== id)); wrong('The house was not placed', err); return null; }
+  };
+  // Many at once, on one map: [{ x, y, look }] → their pins, in the same order, or null
+  const addMany = async (list, mapId) => {
+    const t = Date.now(), fields = list.map(({ x, y, look }) => ({ map_id: mapId, world_id: worldId, x, y, label: '', building_look: JSON.stringify(look), ...era })), tmp = fields.map((f) => ({ id: `tmp-${t}-${count.current++}`, ...f })), ids = new Set(tmp.map((p) => p.id)), made = [], here = mapId === map.id;
+    if (here) setPins((l) => [...l, ...tmp]); setWorldPins((l) => [...l, ...tmp]);
+    try {
+      for (let i = 0; i < fields.length; i += 200) made.push(...await base44.entities.MapPin.bulkCreate(fields.slice(i, i + 200)));
+      const left = [...made], pins = tmp.map((p) => { const k = left.findIndex((q) => q.x === p.x && q.y === p.y); return k < 0 ? null : left.splice(k, 1)[0]; }); if (pins.some((p) => !p)) throw new Error('not every house came back');
+      const by = new Map(tmp.map((p, i) => [p.id, pins[i]])); both((l) => l.map((p) => by.get(p.id) || p)); return pins;
+    } catch (err) { both((l) => l.filter((p) => !ids.has(p.id))); if (made.length) await dropPins(made.map((p) => p.id)).catch((e) => console.error(e)); wrong('The houses were not placed', err); return null; }
+  };
+  const removeHouses = async (list) => {
+    const ids = new Set(list.map((p) => p.id)); both((l) => l.filter((p) => !ids.has(p.id)));
+    try { await dropPins(list.map((p) => p.id)); return true; }
+    catch (err) { const back = await base44.entities.MapPin.filter({ world_id: worldId }).catch(() => null); if (back) { setWorldPins(back); setPins(back.filter((p) => p.map_id === map.id)); } wrong('Not every house was removed', err); return false; }
+  };
+  // A ready-made house becomes a floorplan of its own, the same shape as its outside. furnish: with furniture in its rooms
+  const houseToPlan = async (pin, name, furnish = false) => {
+    const key = shellOn(pin), s = houseShell(key); if (!s) return null; let made = null;
+    try {
+      const { plan, building_type } = s.own ? ownPlan(key, universeId) : shellPlan(key, metric, furnish), { shell, ...look } = parseLook(pin.building_look); // eslint-disable-line no-unused-vars
+      for (const k of Object.keys(look)) if (!look[k]) delete look[k]; for (const k of ['wall', 'roof']) if (!look[k] && s[k]) look[k] = s[k];
+      made = await base44.entities.WorldMap.create({ world_id: worldId, name: name || s.label, scale_type: 'interior', map_kind: 'floorplan', building_type, parent_map_id: pin.map_id, width: 800, height: 600, on_globe: false, canvas_data: serializePlan(plan) });
+      const patch = { linked_map_id: made.id, label: made.name, building_look: JSON.stringify(look) }; await base44.entities.MapPin.update(pin.id, patch);
+      setMaps((l) => [...l, made]); both((l) => l.map((p) => (p.id === pin.id ? { ...p, ...patch } : p))); return made;
+    } catch (err) { if (made) base44.entities.WorldMap.delete(made.id).catch(() => {}); wrong('The floorplan was not made', err); return null; }
+  };
+
+  // ring: the border on the open map · inside: the pins of the buildings in it
+  const makePlace = async ({ name, kind, ring, inside }) => {
+    const plan = borderPlan(ring, inside, metres), ids = new Set(inside.map((p) => p.id)); let made = null, pin = null, moved = false;
+    try {
+      made = await base44.entities.WorldMap.create({ world_id: worldId, name, scale_type: 'town', map_kind: kind, parent_map_id: map.id, on_globe: false, seed: Math.random().toString(36).substring(7), ...(map.map_theme ? { map_theme: map.map_theme } : {}), ...plan.map });
+      pin = await base44.entities.MapPin.create({ map_id: map.id, world_id: worldId, ...plan.pin, label: name, linked_map_id: made.id, ...era });
+      const moves = plan.moves.map((q) => ({ ...q, map_id: made.id })); if (moves.length) { moved = true; await inBatches(base44.entities.MapPin, moves); }
+      const plans = [...new Set(inside.map((p) => p.linked_map_id).filter(Boolean))]; if (plans.length) await base44.entities.WorldMap.bulkUpdate(plans.map((id) => ({ id, parent_map_id: made.id, parent_rect: '' })));
+      const by = new Map(moves.map((q) => [q.id, q])), now = inside.map((p) => ({ ...p, ...by.get(p.id) }));
+      setMaps((l) => [...l.map((m) => (plans.includes(m.id) ? { ...m, parent_map_id: made.id, parent_rect: '' } : m)), made]);
+      setWorldPins((l) => [...l.filter((p) => !ids.has(p.id)), ...now, pin]); setPins((l) => [...l.filter((p) => !ids.has(p.id)), pin]);
+      toast({ title: `${name} is on the map`, description: `${inside.length ? `The ${inside.length === 1 ? 'building' : `${inside.length} buildings`} inside its border belong${inside.length === 1 ? 's' : ''} to it now.` : 'Put houses inside its border and they belong to it.'} Open its map to paint its streets.` });
+      onMade?.(pin, made); return pin;
+    } catch (err) { // everything back as it was
+      if (moved) await inBatches(base44.entities.MapPin, inside.map((p) => ({ id: p.id, map_id: map.id, x: p.x, y: p.y }))).catch((e) => console.error(e));
+      await Promise.all([pin && base44.entities.MapPin.delete(pin.id), made && base44.entities.WorldMap.delete(made.id)].filter(Boolean)).catch((e) => console.error(e));
+      wrong(`${KIND_WORD[kind][0].toUpperCase()}${KIND_WORD[kind].slice(1)} not made`, err, 'The buildings are where they were. Please try again.'); return null;
+    }
+  };
+  // A building moved to a spot inside a border belongs to that place from then on. host: see placeAt
+  const joinPlace = async (pin, host, look) => {
+    const patch = { map_id: host.map.id, x: host.x, y: host.y, building_look: JSON.stringify(look) };
+    try {
+      await base44.entities.MapPin.update(pin.id, patch); setPins((l) => l.filter((p) => p.id !== pin.id)); setWorldPins((l) => [...l.filter((p) => p.id !== pin.id), { ...pin, ...patch }]);
+      if (pin.linked_map_id) { await base44.entities.WorldMap.update(pin.linked_map_id, { parent_map_id: host.map.id, parent_rect: '' }); setMaps((l) => l.map((m) => (m.id === pin.linked_map_id ? { ...m, parent_map_id: host.map.id, parent_rect: '' } : m))); }
+      return true;
+    } catch (err) { wrong('It was not moved', err); setPins((l) => l.map((p) => (p.id === pin.id ? { ...pin } : p))); return false; }
+  };
+  // …and one moved out of its border stands on the land again: at x, y on the open map
+  const leavePlace = async (pin, { x, y, look }) => {
+    const patch = { map_id: map.id, x, y, building_look: JSON.stringify(look) }, now = { ...pin, ...patch };
+    try {
+      await base44.entities.MapPin.update(pin.id, patch); both((l) => [...l.filter((p) => p.id !== pin.id), now]);
+      if (pin.linked_map_id) { await base44.entities.WorldMap.update(pin.linked_map_id, { parent_map_id: map.id, parent_rect: '' }); setMaps((l) => l.map((m) => (m.id === pin.linked_map_id ? { ...m, parent_map_id: map.id, parent_rect: '' } : m))); }
+      return true;
+    } catch (err) { wrong('It was not moved', err); return false; }
+  };
+  // the colours a whole town was given where it stands: its houses keep them when they become real
+  const huesOf = async (mapId) => { const l = (await base44.entities.MapPin.filter({ linked_map_id: mapId })).map((p) => parseLook(p.building_look)).find((q) => q.wall || q.roof); return l ? { ...(l.wall ? { wall: l.wall } : {}), ...(l.roof ? { roof: l.roof } : {}) } : null; };
+  // The houses that are only drawn on a town's map become real ones, while it stands on the open map.
+  // sea: how it is built where it lies under the sea; there they stay part of the drawing, drawn as they are down there
+  const makeReal = async (town, kind, maps, sea = null) => {
+    if (!town || town.drawing_missing) return false; let pins = null; const keep = async (doc) => { const canvas_data = serializeTownDoc(doc); await base44.entities.WorldMap.update(town.id, { canvas_data }); setMaps((l) => l.map((m) => (m.id === town.id ? { ...m, canvas_data } : m))); };
+    try {
+      const fresh = await base44.entities.WorldMap.get(town.id), now = { ...town, canvas_data: fresh.canvas_data }, byId = new Map(maps.map((m) => [m.id, m])), there = (await base44.entities.MapPin.filter({ map_id: town.id })).map((pin) => ({ pin, map: standsOn(pin, byId) })).filter((q) => q.map && placeKind(q.map) === 'floorplan'), before = parseTownDoc(now.canvas_data, now.seed || now.id), v = sea ? sunkTown(now, kind, before, sea, there) : realTown(now, kind, before, there), hues = sea ? null : await huesOf(town.id); if (hues) v.houses.forEach((h) => Object.assign(h.look, hues));
+      if (v.houses.length) { pins = await addMany(v.houses, town.id); if (!pins) return false; } await keep(v.doc); const kept = serializeTownDoc(v.doc);
+      const back = async () => { try { const m = await base44.entities.WorldMap.get(town.id), cur = parseTownDoc(m.canvas_data, m.seed || m.id); await keep(m.canvas_data === kept ? before : drawnAgain(cur, before, v.doc)); if (pins) await removeHouses(pins); } catch (err) { wrong('It was not put back', err); } };
+      if (sea) { toast({ duration: 20000, title: `${town.name} is yours to change`, description: 'Its houses, corals and lanes are on its map now. Open it to move or add some, under Undersea, Merfolk and Atlantis.', action: createElement(ToastAction, { altText: 'Put it back as it was', onClick: back }, 'Undo') }); return true; }
+      toast({ duration: 20000, title: `${v.houses.length} ${v.houses.length === 1 ? 'house' : 'houses'} in ${town.name} made real`, description: `Click one to choose it.${v.kept ? ` ${v.kept} other ${v.kept === 1 ? 'thing stays' : 'things stay'} part of the drawing.` : ''}`, action: createElement(ToastAction, { altText: 'Put it back as it was', onClick: back }, 'Undo') }); return true;
+    } catch (err) { if (pins) await removeHouses(pins); wrong('The houses were not made', err, `${town.name} is as it was. Please try again.`); return false; }
+  };
+  // The other way round: its buildings stand on the land again, by themselves.
+  const dissolvePlace = async (pin, town) => {
+    let back = null; // puts everything where it was, as long as the place itself still stands
+    const e = townEdge(town); if (!e) return false; const doc = parseTownDoc(town.canvas_data, town.id), drawn = doc.strokes.length + doc.stamps.length + (doc.streets?.length || 0) > 0 || !!doc.wall?.kind;
+    try {
+      const mine = await base44.entities.MapPin.filter({ map_id: town.id }), elsewhere = (await base44.entities.MapPin.filter({ linked_map_id: town.id })).filter((p) => p.id !== pin.id);
+      if (elsewhere.length) { toast({ title: `${town.name} also stands somewhere else`, description: 'Remove it from there first, then take its border away here.' }); return false; }
+      if (!await confirmDialog({ title: `Take the border of “${town.name}” away?`, message: `${mine.length ? `Its ${mine.length === 1 ? 'building stays' : `${mine.length} buildings and pins stay`} where ${mine.length === 1 ? 'it stands' : 'they stand'} on the land.` : 'Nothing stands inside it.'} ${drawn ? 'The streets, paint and elements drawn on its own map are deleted with it.' : 'Its own map is deleted.'}${pin.lore_entry_id ? ' Its lore card is kept.' : ''} This can’t be undone.`, confirmLabel: 'Take it away', danger: true })) return false;
+      const places = mine.filter((p) => p.linked_map_id || shellOn(p)), at = new Map(unborderMoves(pin, e.at, metres, mine).map((q) => [q.id, q])), moves = mine.map((p) => { const { building_look, ...q } = at.get(p.id); return { ...q, map_id: map.id, ...(places.includes(p) ? { building_look } : {}) }; });
+      const inside = (await base44.entities.WorldMap.filter({ parent_map_id: town.id })).map((m) => m.id);
+      back = async () => { await inBatches(base44.entities.MapPin, mine.map((p) => ({ id: p.id, map_id: town.id, x: p.x, y: p.y, building_look: p.building_look || '' }))); if (inside.length) await base44.entities.WorldMap.bulkUpdate(inside.map((id) => ({ id, parent_map_id: town.id }))); };
+      await inBatches(base44.entities.MapPin, moves); if (inside.length) await base44.entities.WorldMap.bulkUpdate(inside.map((id) => ({ id, parent_map_id: map.id, parent_rect: '' })));
+      await base44.entities.MapPin.delete(pin.id); back = null; await base44.entities.WorldMap.delete(town.id);
+      await Promise.all([['Territory', 'map_id'], ['Road', 'map_id'], ['MapLabel', 'map_id'], ['MapEraLayer', 'map_id'], ['River', 'continent_id']].map(([n, k]) => base44.entities[n].deleteMany({ [k]: town.id }).catch((err) => console.warn(`${n} not tidied`, err))));
+      const by = new Map(moves.map((q) => [q.id, q])), now = mine.map((p) => ({ ...p, ...by.get(p.id) }));
+      setMaps((l) => l.filter((m) => m.id !== town.id).map((m) => (inside.includes(m.id) ? { ...m, parent_map_id: map.id, parent_rect: '' } : m)));
+      setWorldPins((l) => [...l.filter((p) => p.id !== pin.id && !by.has(p.id)), ...now]); setPins((l) => [...l.filter((p) => p.id !== pin.id && !by.has(p.id)), ...now]); return true;
+    } catch (err) { let safe = !!back; if (back) await back().catch((e2) => { safe = false; console.error(e2); }); wrong('The border was not taken away', err, safe ? 'Everything is where it was. Please try again.' : 'Please reload the page and look before trying again.'); return false; }
+  };
+  return { add: addHouse, addMany, remove: removeHouses, toPlan: houseToPlan, border: makePlace, unborder: dissolvePlace, join: joinPlace, leave: leavePlace, real: makeReal, huesOf, save: (m, look) => askSaveHouse({ map: m, look, universeId }) };
+}

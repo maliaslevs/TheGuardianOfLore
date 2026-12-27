@@ -1,0 +1,96 @@
+{
+  "name": "Calendar",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID (blank = universe-level Star-date calendar)"
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "universe",
+        "world"
+      ],
+      "default": "universe",
+      "title": "Scope"
+    },
+    "name": {
+      "type": "string",
+      "title": "Calendar Name"
+    },
+    "epoch_name": {
+      "type": "string",
+      "title": "Epoch Name (e.g. 'After Empire')"
+    },
+    "epoch_year": {
+      "type": "number",
+      "default": 0,
+      "title": "Epoch Year (year that maps to year 0)"
+    },
+    "epoch_stardate": {
+      "type": "number",
+      "default": 0,
+      "title": "Epoch Stardate (universal stardate at calendar year 0, month 1, day 1)"
+    },
+    "months": {
+      "type": "string",
+      "title": "Months (JSON array of {name, days, season})"
+    },
+    "seasons": {
+      "type": "string",
+      "title": "Seasons (JSON array of {name, color})"
+    },
+    "days_per_year": {
+      "type": "number",
+      "title": "Total Days Per Year (computed)"
+    },
+    "solar_day_hours": {
+      "type": "number",
+      "title": "Solar Day in Hours (planetary, computed)"
+    },
+    "sidereal_day_hours": {
+      "type": "number",
+      "title": "Sidereal Day in Hours (planetary input)"
+    },
+    "orbital_period_days": {
+      "type": "number",
+      "title": "Orbital Period in Sidereal Days (planetary input)"
+    },
+    "axial_tilt_degrees": {
+      "type": "number",
+      "default": 0,
+      "title": "Axial Tilt in Degrees (planetary input)"
+    },
+    "planet_radius_km": {
+      "type": "number",
+      "title": "Planet Radius in km (planetary input)"
+    },
+    "retrograde": {
+      "type": "boolean",
+      "default": false,
+      "title": "Retrograde Rotation (planetary input)"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name",
+    "scope"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "name": "River",
+  "type": "object",
+  "properties": {
+    "world_id": {
+      "type": "string",
+      "title": "World ID"
+    },
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "continent_id": {
+      "type": "string",
+      "title": "Continent ID (landmass this river belongs to)"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "manual"
+      ],
+      "default": "auto",
+      "title": "Kind (auto-traced from terrain, or hand-drawn)"
+    },
+    "points": {
+      "type": "string",
+      "title": "Points (JSON array of [x, y, width] in continent grid coords)"
+    },
+    "color": {
+      "type": "string",
+      "default": "#8fe0ff",
+      "title": "Color"
+    },
+    "order_index": {
+      "type": "number",
+      "default": 0,
+      "title": "Order"
+    },
+    "hidden": {
+      "type": "boolean",
+      "default": false,
+      "title": "Hidden"
+    },
+    "founded_era_id": { "type": "string", "title": "Flows from era (empty = always)" },
+    "until_era_id": { "type": "string", "title": "Gone from era (empty = still flows)" }
+  },
+  "required": [
+    "world_id",
+    "continent_id",
+    "points"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

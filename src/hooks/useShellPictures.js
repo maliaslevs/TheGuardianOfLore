@@ -1,0 +1,21 @@
+import { useEffect, useRef, useState } from 'react';
+import { useOwnVersion } from '@/hooks/useOwnHouses';
+import { shellMap } from '@/lib/landscape/houseShells';
+import { pictureOf, readyFor } from '@/lib/landscape/buildingArt';
+
+// Small pictures of ready-made buildings, drawn a few at a time so the page never waits for them: → { key: address }
+export default function useShellPictures(keys) {
+  const version = useOwnVersion(), sig = `${version}|${keys.join()}`, shots = useRef({}), was = useRef(version), [, again] = useState(0);
+  if (was.current !== version) { was.current = version; shots.current = {}; } // (one of the person's own has changed)
+  useEffect(() => {
+    let live = true, t = 0; const todo = keys.filter((k) => !shots.current[k]); if (!todo.length) return undefined;
+    const draw = () => {
+      if (!live) return; const end = performance.now() + 20;
+      while (todo.length && performance.now() < end) { const k = todo.shift(); try { shots.current[k] = pictureOf(shellMap(k), null, 64); } catch (err) { console.error(`No picture of ${k}`, err); } }
+      again((n) => n + 1); if (todo.length) t = setTimeout(draw, 0);
+    };
+    t = setTimeout(async () => { await readyFor(todo.map(shellMap)); draw(); }, 0);
+    return () => { live = false; clearTimeout(t); };
+  }, [sig]);
+  return shots.current;
+}

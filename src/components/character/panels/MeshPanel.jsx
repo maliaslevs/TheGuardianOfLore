@@ -1,0 +1,74 @@
+import React, { useState } from 'react';
+import { Upload, Loader2 } from 'lucide-react';
+import { SLOTS } from '@/lib/character/catalog';
+import { uploadCharacterModel, MODEL_ACCEPT } from '@/lib/character/characterModelFiles';
+import { FieldLabel } from '../controls/OptionChips';
+import CustomMeshRow from './CustomMeshRow';
+import MeshLibraryRow from './MeshLibraryRow';
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+export default function MeshPanel({ a, set, assets, reloadAssets }) {
+  const [slot, setSlot] = useState('body');
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+  const add = (asset) => set({ customs: [...a.customs, { id: uid(), asset_id: asset.id, slot, scale: 1, rotX: 0, rotY: 0, offsetY: slot === 'head' ? 0.12 : 0, color: null }] });
+  // body part files become the body's part models; others are attached
+  const place = (asset) => (slot === 'parts' ? set({ shape: { ...a.shape, kit: `asset:${asset.id}` } }) : add(asset));
+  const update = (id, patch) => set({ customs: a.customs.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+
+  const upload = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploading(true);
+    setError('');
+    try {
+      const asset = await uploadCharacterModel(file);
+      await reloadAssets();
+      place(asset);
+    } catch (err) {
+      setError(err.message || 'Upload failed.');
+    }
+    setUploading(false);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <FieldLabel>Attach new models to</FieldLabel>
+        <select value={slot} onChange={(e) => setSlot(e.target.value)} className="h-9 w-full rounded-md border border-input bg-card px-2 text-sm text-foreground">
+          <option value="parts">Body parts (arms, legs, hands, feet…)</option>
+          {SLOTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
+        {slot === 'parts' && (
+          <p className="text-xs text-muted-foreground">A file of body parts modelled on the reference body (Body tab), each part named after it (upperArm_L, foot_R…). It becomes this character's body; choose it for other characters in Body › Body part models.</p>
+        )}
+        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border px-4 py-4 text-sm text-muted-foreground hover:bg-muted">
+          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          {uploading ? 'Uploading…' : 'Upload 3D model'}
+          <input type="file" accept={MODEL_ACCEPT} className="hidden" disabled={uploading} onChange={upload} />
+        </label>
+        <p className="text-xs text-muted-foreground">GLB, GLTF (single file), OBJ, FBX or STL. GLB keeps textures best.</p>
+        {error && <p className="text-xs text-destructive">{error}</p>}
+      </div>
+      {a.customs.length > 0 && (
+        <div className="space-y-2">
+          <FieldLabel>On this character</FieldLabel>
+          {a.customs.map((c) => (
+            <CustomMeshRow key={c.id} item={c} asset={assets.find((x) => x.id === c.asset_id)}
+              onChange={(p) => update(c.id, p)} onRemove={() => set({ customs: a.customs.filter((x) => x.id !== c.id) })} />
+          ))}
+        </div>
+      )}
+      <div className="space-y-1.5">
+        <FieldLabel>Your model library</FieldLabel>
+        {assets.length === 0 && <p className="text-xs text-muted-foreground">Uploaded models appear here and can be reused on any character.</p>}
+        {assets.map((asset) => (
+          <MeshLibraryRow key={asset.id} asset={asset} onAdd={() => place(asset)}
+            onDeleted={(id) => { set({ customs: a.customs.filter((x) => x.asset_id !== id) }); reloadAssets(); }} />
+        ))}
+      </div>
+    </div>
+  );
+}

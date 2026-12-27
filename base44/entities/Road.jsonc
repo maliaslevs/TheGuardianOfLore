@@ -1,0 +1,20 @@
+{
+  "name": "Road",
+  "type": "object",
+  "properties": {
+    "world_id": { "type": "string", "title": "World ID" },
+    "map_id": { "type": "string", "title": "Map ID (the landmass or sub-map it is drawn on)" },
+    "name": { "type": "string", "title": "Name" },
+    "style": {
+      "type": "string",
+      "enum": ["dirt", "paved", "sea"],
+      "default": "dirt",
+      "title": "Style (dirt track, paved road, sea lane)"
+    },
+    "width": { "type": "number", "default": 1, "title": "Thickness (1 = normal)" },
+    "points": { "type": "string", "title": "Path (JSON [[x, y], ...] in map units)" },
+    "founded_era_id": { "type": "string", "title": "Built in era (empty = always)" },
+    "until_era_id": { "type": "string", "title": "Gone from era (empty = still exists)" }
+  },
+  "required": ["world_id", "map_id", "points"]
+}

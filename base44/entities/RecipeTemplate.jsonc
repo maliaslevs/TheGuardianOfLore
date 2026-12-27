@@ -1,0 +1,40 @@
+{
+  "name": "RecipeTemplate",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "title": "Template Name"
+    },
+    "group": {
+      "type": "string",
+      "enum": [
+        "food",
+        "magic"
+      ],
+      "default": "food",
+      "title": "Group (food recipes or magic)"
+    },
+    "data": {
+      "type": "string",
+      "title": "Saved Layout (JSON: kind, icon, difficulty, times, text fields, ingredients, custom_fields)"
+    }
+  },
+  "required": [
+    "name",
+    "group",
+    "data"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

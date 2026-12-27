@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'" />
+  <title>The Guardian of Lore</title>
+  <link rel="stylesheet" href="launcher.css" />
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <header></header>
+  <main>
+    <section class="hero">
+      <img src="../build/icon.png" alt="" width="132" height="132" />
+      <h1>The Guardian of Lore</h1>
+      <p class="tag" id="tag">Your worlds, on your own computer.</p>
+      <button id="open" class="gold">Open my worlds</button>
+      <p id="trouble" class="bad" role="alert" hidden></p>
+    </section>
+    <aside>
+      <section class="card" aria-live="polite">
+        <h2>Version <span id="version">…</span></h2>
+        <p id="news">Looking for updates…</p>
+        <div id="notes" class="notes" tabindex="0" hidden></div>
+        <progress id="bar" max="1" value="0" hidden></progress>
+        <div class="row"><button id="update" class="gold small" hidden>Install update</button><button id="again" class="quiet">Check again</button></div>
+        <label id="pick" hidden>Use version <select id="versions"></select></label>
+      </section>
+      <section class="card">
+        <h2>Your library</h2>
+        <p id="library">…</p>
+        <p id="tip" class="dim" hidden>To bring in worlds from the online app, make a backup there (Backup, then Download). Then open your worlds here and choose Backup, then Upload.</p>
+        <div class="row"><button id="folder" class="quiet">Show folder</button><button id="copies" class="quiet">Safety copies</button></div>
+      </section>
+    </aside>
+  </main>
+  <dialog id="safety">
+    <h2>Safety copies</h2>
+    <p class="dim">Your worlds are copied once a day and before every update. Going back to a copy replaces what is here now; that is copied first, so you can undo it.</p>
+    <ul id="list"></ul>
+    <p id="said" class="bad" role="alert"></p>
+    <div class="row"><button id="copy" class="quiet">Make a copy now</button><button id="done" class="gold small">Done</button></div>
+  </dialog>
+  <script src="launcher.js"></script>
+</body>
+</html>

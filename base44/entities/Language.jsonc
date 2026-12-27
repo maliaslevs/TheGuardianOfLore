@@ -1,0 +1,71 @@
+{
+  "name": "Language",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID (blank = universe-level)"
+    },
+    "name": {
+      "type": "string",
+      "title": "Language Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "phonology": {
+      "type": "string",
+      "title": "Phonology (JSON: consonants, vowels, syllableStructures)"
+    },
+    "orthography": {
+      "type": "string",
+      "title": "Orthography Rules (JSON: rules, defaultPronunciation)"
+    },
+    "grammar": {
+      "type": "string",
+      "title": "Grammar Sections (JSON array of {title, body})"
+    },
+    "sentence_structure": {
+      "type": "string",
+      "title": "Sentence Structure (JSON: {pattern: [slot keys]})"
+    },
+    "parts_of_speech": {
+      "type": "string",
+      "title": "Parts of Speech (JSON array of {name, gloss, color})"
+    },
+    "phrasebook": {
+      "type": "string",
+      "title": "Phrasebook (JSON array of {phrase, translation, notes})"
+    },
+    "is_multiversal_copy": {
+      "type": "boolean",
+      "default": false,
+      "title": "Is Multiversal Copy"
+    },
+    "source_record_id": {
+      "type": "string",
+      "title": "Source Record ID (for multiversal copies)"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

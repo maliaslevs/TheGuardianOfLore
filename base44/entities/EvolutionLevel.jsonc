@@ -1,0 +1,49 @@
+{
+  "name": "EvolutionLevel",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "level": {
+      "type": "string",
+      "title": "Level (number or 'X')"
+    },
+    "name": {
+      "type": "string",
+      "title": "Level Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "order_index": {
+      "type": "number",
+      "default": 0,
+      "title": "Order Index (for sorting)"
+    },
+    "color": {
+      "type": "string",
+      "default": "#7C3AED",
+      "title": "Badge Color"
+    }
+  },
+  "required": [
+    "universe_id",
+    "level",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

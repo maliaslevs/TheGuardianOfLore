@@ -1,0 +1,65 @@
+{
+  "name": "MapTemplate",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "title": "Template Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "universe_id": {
+      "type": "string",
+      "title": "Universe ID"
+    },
+    "world_id": {
+      "type": "string",
+      "title": "World ID (blank = universe-level)"
+    },
+    "canvas_data": {
+      "type": "string",
+      "title": "Canvas Data (JSON: heightmap, moisture, temperature, seed, seaLevel)"
+    },
+    "preview_image": {
+      "type": "string",
+      "title": "Preview Image (data URL)"
+    },
+    "scale_type": {
+      "type": "string",
+      "enum": [
+        "continent",
+        "region",
+        "town",
+        "interior"
+      ],
+      "default": "continent",
+      "title": "Scale Type"
+    },
+    "width": {
+      "type": "number",
+      "default": 800,
+      "title": "Width"
+    },
+    "height": {
+      "type": "number",
+      "default": 600,
+      "title": "Height"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": true,
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

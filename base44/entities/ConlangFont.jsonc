@@ -1,0 +1,60 @@
+{
+  "name": "ConlangFont",
+  "type": "object",
+  "properties": {
+    "writing_system_id": {
+      "type": "string",
+      "title": "Writing System ID"
+    },
+    "language_id": {
+      "type": "string",
+      "title": "Language ID"
+    },
+    "name": {
+      "type": "string",
+      "title": "Font Name"
+    },
+    "file_url": {
+      "type": "string",
+      "title": "Font File URL"
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "ttf",
+        "otf",
+        "woff",
+        "woff2"
+      ],
+      "title": "Font Format"
+    },
+    "is_default": {
+      "type": "boolean",
+      "default": false,
+      "title": "Default Font"
+    },
+    "notes": {
+      "type": "string",
+      "title": "Notes"
+    }
+  },
+  "required": [
+    "writing_system_id",
+    "language_id",
+    "name",
+    "file_url",
+    "format"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

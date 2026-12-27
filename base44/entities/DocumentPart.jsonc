@@ -1,0 +1,16 @@
+{
+  "name": "DocumentPart",
+  "type": "object",
+  "properties": {
+    "document_id": { "type": "string", "title": "Document" },
+    "field": { "type": "string", "enum": ["body", "sheet_data", "text_content", "annotations"], "title": "Which text of the document this is a piece of" },
+    "data": { "type": "string", "title": "One piece of a long text (zipped)" }
+  },
+  "required": ["document_id", "field"],
+  "rls": {
+    "create": true,
+    "read": { "created_by": "{{user.email}}" },
+    "update": { "created_by": "{{user.email}}" },
+    "delete": { "created_by": "{{user.email}}" }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "name": "SavedHouse",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "building_type": {
+      "type": "string",
+      "title": "Building Type"
+    },
+    "wall": {
+      "type": "string",
+      "title": "Usual colour of its walls (hex)"
+    },
+    "roof": {
+      "type": "string",
+      "title": "Usual colour of its roof (hex)"
+    },
+    "source_map_id": {
+      "type": "string",
+      "title": "The floorplan it was saved from"
+    },
+    "from_universe": {
+      "type": "string",
+      "title": "The universe that floorplan is in"
+    },
+    "retired": {
+      "type": "boolean",
+      "default": false,
+      "title": "Taken off the list (those already on maps stay)"
+    },
+    "canvas_data": {
+      "type": "string",
+      "title": "Its floorplan (JSON), or its first part"
+    },
+    "canvas_data_2": {
+      "type": "string",
+      "title": "Second part of a larger floorplan"
+    },
+    "canvas_data_3": {
+      "type": "string",
+      "title": "Third part"
+    },
+    "canvas_data_4": {
+      "type": "string",
+      "title": "Fourth part"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

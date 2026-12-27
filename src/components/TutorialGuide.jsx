@@ -1,0 +1,319 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { GraduationCap, X, Check, ChevronDown } from 'lucide-react';
+import { base44 } from '@/api/base44Client';
+import { isTutorialUniverse } from '@/lib/tutorialUniverse';
+import { useTutorialSpot } from '@/lib/tutorialSpot';
+
+// The tutorial guide: a panel in the corner of every page (drag it by its title) while you are in
+// the tutorial universe (and on the pages shared by all universes, such as
+// the Multiversal Library, after visiting it). It says what the page you are
+// on does; any step in the list can be opened to read about it.
+
+// Steps in tour order. `match` is tested against the path (most specific
+// steps are checked first, see MATCH_ORDER); `spot` is what a page has open
+// inside it (see lib/tutorialSpot.js) and wins over the path. Steps with
+// neither are read from the list (they live inside other pages).
+const TUTORIAL_STEPS = [
+  { part: 'Start here',
+    id: 'home', title: 'Universe Home', match: /^\/universe\/[^/]+\/home/,
+    description: 'Each universe has a home page. Universe Tools open the universe-wide Lore Library, Timeline, Taxonomy, Resource Bank, Languages, Boards, Documents, Planetary Registry and Images, in the universe’s own theme. Bodies in the Universe is a folding tree from super-galaxies down to moons; Manage Universe (galaxies, systems, bodies, templates, trade) and Pocket Universes sit here too. Every section folds away, and the sidebar jumps to each one. The app can be open in several windows at once, such as a map beside a document: use the arrow button at the foot of the sidebar, or your profile menu. In the desktop app, Ctrl or Cmd + N opens another window too.',
+    tip: 'Press Open on the Universe View to go aboard, or unfold Bodies in the Universe to find the planet Verdania.',
+  },
+  {
+    id: 'universe', title: 'Universe control room and 3D view', match: /^\/universe\/[^/]+\/?$/,
+    description: 'Opening a universe puts you in its 3D control room: a spaceship to begin with, or any other kind of room. Its screens and furniture open the Lore Library, Timeline, Boards and the rest, and a hologram shows your solar systems. The Space Hatch takes you out among the planets: fly with W A S D, E and Q for up and down, Shift for speed. Click a planet to read about it and enter it. Classic view leaves the room for the plain pages.',
+    tip: 'Open Go to, choose the Space Hatch, and fly to the green planet Verdania.',
+  },
+  {
+    id: 'registry', title: 'Planetary Registry', match: /^\/universe\/[^/]+\/registry/,
+    description: 'Every planet, moon and star by solar system, with buttons for its settings, appearance, orbit and civilization level. Appearance holds the surface designer: palettes of up to eight colours, patterns, clouds, glow and ready-made looks.',
+    tip: 'Open Verdania’s appearance and give it another pattern.',
+  },
+  {
+    id: 'world', title: 'Planet page', match: /^\/world\/[^/]+\/?$/,
+    description: 'A planet’s page gathers its tools: the Planetary Control Room, Map Studio, Lore Library, Timeline, Taxonomy, Resource Bank, Careers, Boards and Documents, plus Settings. Some tools unlock with the planet’s civilization level: Taxonomy at Level 1, the Resource Bank and Careers at Level 3. Ask the Librarian answers questions about everything you have written for this planet. Your work saves by itself; the Save button, or ⌘S (Ctrl+S on Windows), saves everything at once and tells you if something couldn’t be saved.',
+    tip: 'Open the Lore Library first: the tutorial cards there show what cards can hold.',
+  },
+  { part: 'Your lore',
+    id: 'lore', title: 'Lore Library', match: /^\/world\/[^/]+\/lore\/?$/,
+    description: 'Every lore card for this planet: characters, locations, factions, species, artifacts, events, religions, deities, magic systems, food recipes, spells and rituals, and categories of your own. Filter, search, switch between grid and list, and select several cards (hover and tick, or Shift/⌘-click) to export, copy or delete them together.',
+    tip: 'Open “Aria Thornwood” to see a character card.',
+  },
+  {
+    id: 'card', title: 'Lore cards', match: /^\/world\/[^/]+\/lore\/[^/]+/,
+    description: 'A card’s fields follow its planet’s template. Many are dropdowns that pick other cards, planets, languages, careers, trade products or currencies, and link to them. Any mention of another card’s name links to it, with a preview on hover. Cards have picture galleries, long-text sections, attached PDFs, relationships, and the maps they are pinned on. Places list their trade goods and local prices.',
+    tip: 'Click Edit and look at a field’s dropdown, or open the Elmsreach card to see its Primary Currency and Local prices.',
+  },
+  {
+    id: 'creator', title: 'Character creator (3D)',
+    description: 'A character card has an Appearance section that opens the 3D creator: body, face, hair, outfit and gear. The body is jointed, and every part can be sized on its own (both sides together or apart) with its own muscle, fat and colour. Bring your own 3D part models from Blender, and download the character as a .glb file.',
+    tip: 'Open Aria Thornwood’s card and press Create appearance in its Appearance section.',
+  },
+  {
+    id: 'import', title: 'Bringing in what you have', match: /^\/world\/[^/]+\/settings\/files/,
+    description: 'Already have notes? “Bring in your existing lore” has a Word template for each kind of card, and more for things such as timelines, languages and careers. Fill one in, or upload your own Word, Google Docs, Notion, Obsidian or text files. You see every card it found, and anything it couldn’t match, before a thing is saved. This page also holds the planet’s map files and body part models.',
+    tip: 'Press Template beside Character & People, write one character in it, and upload it here.',
+  },
+  {
+    id: 'timeline', title: 'Timeline', match: /\/timeline/,
+    description: 'Events in order, dated in the planet’s own calendar, grouped into eras and linked to lore cards. Eras can be added between others, and later eras move to stay after their events. “Storylines and plot holes” on a planet’s timeline follows one character, place or faction through its events, moves or reorders them, and points out what doesn’t add up. The universe timeline shows every planet’s events, with a switch for each planet.',
+    tip: 'Open the tutorial events, then add one of your own.',
+  },
+  {
+    id: 'boards', title: 'Boards', match: /\/boards/,
+    description: 'Boards are canvases for planning: place lore cards, notes, headings, pictures, links, maps, events, documents, tables and columns, join them with labelled arrows, and draw on them. Each board has its own theme. Auto-link family draws the family tree between character cards.',
+    tip: 'Open the “Tutorial board”, then double-click an empty spot to add something.',
+  },
+  {
+    id: 'documents', title: 'Documents', match: /\/documents/,
+    description: 'Write documents in the app, import Word and Pages files, or upload PDFs and mark them up. The Pages button lays a written document out for a printed book: a Book spread, ready-made looks, borders, ornaments, chapter pages, and text that flows round the shape of a picture. Spreadsheets hold lists, prices and stats with formulas, new or from Excel and CSV files. Keep it all in folders and link it to cards, events, maps and boards.',
+    tip: 'Write a page or two, press Pages, and tick Book spread.',
+  },
+  {
+    id: 'economy', title: 'Resource Bank and Careers', match: /\/(economy|resource\/)/,
+    description: 'The planet’s resources: food, materials, reagents, livestock and currencies. They come from places and species, go into recipes, and have prices in each kingdom. Currencies have exchange rates, so prices can be compared. The Careers tab starts with hundreds of real and fictional jobs in groups, with duties, skills and pay, all yours to change.',
+    tip: 'Open Bloomtide Spice to see its prices by kingdom, then look through the Careers tab.',
+  },
+  {
+    id: 'taxonomy', title: 'Taxonomy', match: /\/taxonomy/,
+    description: 'Classify the species into ranks (Kingdom, Phylum, Class, Order, Family, Genus) for the whole universe or for one planet.',
+    tip: 'Add a taxon at any rank.',
+  },
+  {
+    id: 'librarian', title: 'Lore Librarian',
+    description: 'The Librarian answers questions about your lore, like an oracle: it reads your cards, documents, timeline, boards, maps and languages, names its sources, and points out contradictions and gaps. It never writes new lore. Ask it from the planet page, the Lore Library, Documents, boards and the universe home page. In a control room it is an object to click, such as a crystal ball or a desk bell. AI is off until you turn it on in AI Settings (in the profile menu), where there is also a guide to setting up a free AI on your own computer, and switches for three extra helpers: a Librarian that can make cards for you to approve, talking to your characters, and a continuity checker for your chapters.',
+    tip: 'On the planet page, press Ask the Librarian and ask “What currency does Elmsreach use?”',
+  },
+  { part: 'Maps',
+    id: 'map3d', title: 'Map Studio: the 3D map', match: /^\/world\/[^/]+\/map/, spot: 'map3d',
+    description: 'Landmasses open in 3D Relief. Drag to move, right-drag to turn, scroll to zoom right down to the doorsteps. The tools are along the bottom: Travel flies to a spot, Roads lays roads, and Measure gives distance, area, a landmass’s size, or the climb. Every place has a pin; click it for its panel, with Go to it and Walk there. Layers shows and hides things. The list on the left holds landmasses, islands and floating islands, with the kingdoms, cities, towns and buildings on each.',
+    tip: 'Click The Gilded Stag’s pin and press Go to it to fly down to the inn.',
+  },
+  {
+    id: 'land', title: 'Shaping the land',
+    description: 'Land, on the 3D map, has three tabs. Sculpt raises, lowers and smooths, and makes mountains, canyons, lakes, islands, beaches, cliffs of the height you choose, caves dug into the side of the rock (hold to go deeper, move to steer; Walk takes you inside), and terraces with a step height. Paint lays down biomes; unpainted land picks its own by height and climate. Trees plants woods, single trees and crops in rows, with a Blend brush for the edges, and saves your own brushes. Each biome grows its own trees, which you can choose, and painting one over a wood you planted replaces those trees. Undo is always there.',
+    tip: 'Choose Land › Sculpt › Cliff, set a height, and draw a line near the shore.',
+  },
+  {
+    id: 'map', title: 'Map Studio: the 2D map', spot: 'map2d',
+    description: 'Edit in 2D, or the 2D switch at the top, opens the flat map. Its modes are along the bottom: Review to look, Sculpt for the land and rivers, Elements for pins, landforms, portals and biomes, Borders for kingdoms, Roads for roads, canals and trade routes, Labels for curved names, and Measure. Display and Generate are menus. Eras, at the top, let the map change over time. Everything you do here shows on the 3D map, and the other way round.',
+    tip: 'Choose Elements › Place and put down a volcano, then switch to 3D Relief to see it.',
+  },
+  {
+    id: 'towns', title: 'Buildings, towns and kingdoms', spot: 'town',
+    description: 'Build, on the 3D map, places things at their true size. Ready-made has 190 designs, from cottages and castles to windmills and ships; any of them can become a floorplan with rooms. Scroll while you place or move a building to turn it. New hamlet, town, city and kingdom each get a map of their own. Border draws round a piece of land and makes a town or kingdom of what stands inside. On a town’s map, lay out streets, fill them with houses, and add walls. A town whose pin stands in the sea is built under water.',
+    tip: 'Choose Build › Ready-made, pick a cottage, and set it down beside the inn.',
+  },
+  {
+    id: 'walk', title: 'Walking, the clock and seasons',
+    description: 'Walk puts you on the ground at true size: W A S D to walk, Shift to run, drag to look round, and walk into a door to go inside. Time runs by itself: the sun rises, crosses the sky and sets, and the moon and stars come out. Seasons come from the planet’s own calendar, with snow, blossom, falling leaves and fields that ripen. Clock jumps to sunrise, noon, sunset or night, or to a date, plays a whole day in under a minute with Watch a day, and pauses or turns time off. A day takes 24 minutes unless you choose otherwise.',
+    tip: 'Click The Gilded Stag’s pin, press Walk there, and go in by its front door.',
+  },
+  { part: 'Buildings and rooms',
+    id: 'floorplans', title: 'Floorplans', spot: 'floorplan',
+    description: 'Floorplans are maps of buildings: houses, inns, castles, temples, caves, docks, ships, spaceships, trains and carriages. Start from an empty sheet, a design from the pictures, or a control room. Draw walls and rooms, add floors above and below, and pick doors, windows, stairs and nearly a thousand pieces of furniture from one searchable list. Double-click a wall to add a point and bend it. The Building panel changes the roof and the shape outside. Save as ready-made keeps a building to use again.',
+    tip: 'Open The Gilded Stag from the map list, choose a room, and press Enter this room in 3D.',
+  },
+  {
+    id: 'rooms', title: 'Walking through a building', match: /^\/world\/[^/]+\/room\//,
+    description: 'Any room on a floorplan can be entered in 3D, and what you change here changes on the plan. Click a door or stairs to go through, and click things to use them: sit, sleep, cook, light a lamp. Edit room has the tabs: Decorate moves and adds furniture, Paint colours any surface and changes what one wall is made of, Doors adds doors and windows. A door can also lead to another building, planet or pocket dimension. Rooms can have curved, A-frame or glass ceilings. Stairs are made to match the room they lead to; choose some to change that, or to give them another railing or none.',
+    tip: 'Open Edit room › Paint, click one wall, and make it greenhouse glass.',
+  },
+  {
+    id: 'control', title: 'Planetary Control Room', spot: 'control',
+    description: 'A 3D room where the furniture opens your lore. The bookcase opens as real books with pages to turn, the timeline unrolls as a scroll, maps unroll, and boards hang on the wall. Under Edit room › Room, choose from 20 kinds: an office, a medieval tower, a sea ship, a treehouse, a dragon’s hoard and more, each with its own looks. Daylight comes in at the windows as the day goes by, and Ray tracing, on the same tab, sets how real the light, shadows and reflections are. Decorate adds and moves anything (scroll while you drag a piece to turn it) and sets what a piece opens. Floorplan adds more rooms to walk into. Build out… turns it into a building, to put on your map. Classic view goes back to the plain page.',
+    tip: 'Click the bookcase, then try another kind of room under Edit room › Room.',
+  },
+  { part: 'Everything else',
+    id: 'settings', title: 'Planet settings', match: /^\/world\/[^/]+\/settings/,
+    description: 'Planet settings hold the planet’s theme, its calendar with months and seasons, its civilization level, which tools are switched on, and Lore Card Templates: the fields each kind of card starts with, in order, with dropdowns you can edit and field types that pick cards, planets, languages, trade products, currencies or dates.',
+    tip: 'Open Lore Card Templates and add a field to Location cards.',
+  },
+  {
+    id: 'multiversal', title: 'Multiversal Library', match: /^\/(multiversal|universe\/[^/]+\/library)/,
+    description: 'Everything across all your universes in one place: lore cards, the economy, languages, boards, documents and images. Add, edit, delete and select several at once, copy cards and resources into another universe, and filter by universe.',
+    tip: 'Open the Languages tab and make a new language.',
+  },
+  {
+    id: 'languages', title: 'Languages', match: /^\/language\//,
+    description: 'Build a constructed language: sounds, a lexicon with word derivation, grammar, scripts and writing systems, sentence order, phrasebooks, and flashcards to study it. Species and other cards can pick a language from a dropdown.',
+    tip: 'Add a few words, then try the flashcards.',
+  },
+  {
+    id: 'backup', title: 'Backup', match: /^\/backup/,
+    description: 'Multiverse Backup saves all your universes in one file on your own computer, pictures and maps included. Upload it later to bring back only what is missing, or to move your worlds to another copy of the app. Using the same file twice adds nothing twice. Backup is also in your account menu on the first screen.',
+    tip: 'Press Download everything, and keep the file somewhere safe.',
+  },
+];
+// test specific pages before general ones
+const MATCH_ORDER = ['card', 'lore', 'import', 'settings', 'map3d', 'rooms', 'boards', 'documents', 'timeline', 'economy', 'taxonomy', 'registry', 'home', 'universe', 'world', 'multiversal', 'languages', 'backup'];
+
+const STORAGE_KEY = 'cosmolore_tutorial_progress';
+const OPEN_KEY = 'cosmolore_tutorial_open';
+const PLACE_KEY = 'cosmolore_tutorial_place';
+const ACTIVE_KEY = 'cosmolore_tutorial_active'; // the last universe visited was the tutorial
+
+// Which universe a path belongs to (by its universe or planet id), cached.
+const universeNames = new Map();
+async function universeNameFor(path) {
+  const u = path.match(/^\/universe\/([^/]+)/);
+  const w = path.match(/^\/world\/([^/]+)/);
+  const key = u ? `u:${u[1]}` : w ? `w:${w[1]}` : null;
+  if (!key) return undefined; // a page shared by every universe
+  if (universeNames.has(key)) return universeNames.get(key);
+  let name = null;
+  try {
+    const uid = u ? u[1] : (await base44.entities.World.get(w[1]))?.universe_id;
+    if (uid) name = (await base44.entities.Universe.get(uid))?.name || null;
+  } catch { name = null; }
+  universeNames.set(key, name);
+  return name;
+}
+
+const readJson = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
+
+export default function TutorialGuide() {
+  const { pathname } = useLocation(), spot = useTutorialSpot();
+  const [inTutorial, setInTutorial] = useState(false);
+  const [open, setOpen] = useState(() => readJson(OPEN_KEY, true));
+  const [completed, setCompleted] = useState(() => readJson(STORAGE_KEY, {}));
+  const [viewing, setViewing] = useState(null); // a step opened from the list
+
+  useEffect(() => {
+    let alive = true;
+    universeNameFor(pathname).then((name) => {
+      if (!alive) return;
+      if (name === undefined) { setInTutorial(sessionStorage.getItem(ACTIVE_KEY) === '1' && !['/', '/about'].includes(pathname)); return; }
+      const yes = isTutorialUniverse(name);
+      if (yes) sessionStorage.setItem(ACTIVE_KEY, '1'); else sessionStorage.removeItem(ACTIVE_KEY);
+      setInTutorial(yes);
+    });
+    return () => { alive = false; };
+  }, [pathname]);
+  useEffect(() => { setViewing(null); }, [pathname, spot]);
+
+  // Dragged by its title; until then it keeps clear of the tools of maps and rooms, which are on the right.
+  const box = useRef(null), [at, setAt] = useState(() => readJson(PLACE_KEY, null));
+  const inside = (p) => { const b = box.current; return b ? { x: Math.max(8, Math.min(window.innerWidth - b.offsetWidth - 8, p.x)), y: Math.max(8, Math.min(window.innerHeight - b.offsetHeight - 8, p.y)) } : p; };
+  useLayoutEffect(() => {
+    if (!at || !open || !inTutorial) return undefined;
+    const fit = () => setAt((p) => { const q = p && inside(p); return !p || (q.x === p.x && q.y === p.y) ? p : q; });
+    fit(); window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [open, inTutorial, viewing, spot, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drag = (e) => {
+    if (e.button || e.target.closest('button')) return;
+    const r = box.current.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, el = e.currentTarget; let last = null;
+    el.setPointerCapture(e.pointerId);
+    const move = (v) => { last = inside({ x: v.clientX - dx, y: v.clientY - dy }); setAt(last); };
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); if (last) localStorage.setItem(PLACE_KEY, JSON.stringify(last)); };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  };
+
+  useEffect(() => { const d = document.documentElement.dataset; if (inTutorial && !at && !/^\/(world\/[^/]+\/(map|room)|universe\/[^/]+\/?$)/.test(pathname) && !spot) d.guide = open ? 'panel' : 'button'; else delete d.guide; return () => { delete d.guide; }; }, [inTutorial, open, at, pathname, spot]); // (the Save button in the corner makes room)
+
+  if (!inTutorial) return null;
+
+  const spotId = spot && TUTORIAL_STEPS.find((s) => s.spot === spot)?.id;
+  const hereId = spotId || MATCH_ORDER.find((id) => TUTORIAL_STEPS.find((s) => s.id === id)?.match?.test(pathname));
+  const shownId = viewing || hereId;
+  const shown = TUTORIAL_STEPS.find((s) => s.id === shownId) || null;
+
+  const setOpenSaved = (v) => { setOpen(v); localStorage.setItem(OPEN_KEY, JSON.stringify(v)); };
+  const toggleComplete = (stepId) => {
+    const updated = { ...completed, [stepId]: !completed[stepId] };
+    setCompleted(updated);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  };
+  const total = TUTORIAL_STEPS.length;
+  const completedCount = TUTORIAL_STEPS.filter((s) => completed[s.id]).length;
+  const allDone = completedCount === total;
+  const muted = { color: 'hsl(var(--muted-foreground))' };
+
+  const corner = spot || /^\/(world\/[^/]+\/(map|room)|universe\/[^/]+\/?$)/.test(pathname) ? 'left-6' : 'right-6';
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpenSaved(true)}
+        className={`fixed bottom-6 ${corner} z-50 flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 px-5 py-3 text-sm font-medium text-white shadow-lg transition-transform hover:scale-105`}>
+        <GraduationCap className="h-5 w-5" />
+        Tutorial ({completedCount}/{total})
+      </button>
+    );
+  }
+
+  return (
+    <div ref={box} className={`fixed z-50 flex max-h-[calc(100vh-3rem)] w-80 flex-col overflow-hidden rounded-2xl border shadow-2xl ${at ? '' : `bottom-6 ${corner}`}`}
+      style={{ ...(at ? { left: at.x, top: at.y } : {}), borderColor: 'hsl(var(--border))', background: 'hsl(var(--card))' }}>
+      <div onPointerDown={drag} title="Drag to move the guide" className="flex shrink-0 cursor-move touch-none select-none items-center justify-between bg-gradient-to-r from-indigo-600 to-purple-600 px-4 py-3">
+        <div className="flex items-center gap-2 text-white">
+          <GraduationCap className="h-5 w-5" />
+          <span className="text-sm font-semibold">Tutorial Guide</span>
+        </div>
+        <button type="button" onClick={() => setOpenSaved(false)} className="text-white/70 hover:text-white" title="Fold the guide away">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="px-4 pt-3">
+        <div className="mb-1 flex items-center justify-between text-xs" style={muted}>
+          <span>Progress</span><span>{completedCount}/{total}</span>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full" style={{ background: 'hsl(var(--muted))' }}>
+          <div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all" style={{ width: `${(completedCount / total) * 100}%` }} />
+        </div>
+      </div>
+
+      {shown ? (
+        <div className="max-h-[45vh] overflow-y-auto border-b px-4 py-3" style={{ borderColor: 'hsl(var(--border))' }}>
+          <div className="mb-1 flex items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wide text-indigo-500">{shown.id === hereId ? 'You are here' : 'About'}</span>
+            {viewing && hereId && viewing !== hereId && (
+              <button type="button" onClick={() => setViewing(null)} className="ml-auto text-[11px] text-indigo-500 hover:underline">Back to this page</button>
+            )}
+          </div>
+          <h3 className="mb-1 text-sm font-semibold" style={{ color: 'hsl(var(--foreground))' }}>{shown.title}</h3>
+          <p className="mb-2 text-xs leading-relaxed" style={muted}>{shown.description}</p>
+          <div className="rounded-lg p-2 text-xs" style={{ background: 'hsl(var(--muted))' }}>
+            <span className="font-medium" style={{ color: 'hsl(var(--foreground))' }}>💡 Try it: </span>
+            <span style={muted}>{shown.tip}</span>
+          </div>
+          <button type="button" onClick={() => toggleComplete(shown.id)} className="mt-2 flex items-center gap-1.5 text-xs font-medium text-indigo-500 hover:opacity-80">
+            <Check className="h-3.5 w-3.5" />
+            {completed[shown.id] ? 'Done! (click to undo)' : 'Mark as done'}
+          </button>
+        </div>
+      ) : (
+        <p className="border-b px-4 py-3 text-xs" style={{ ...muted, borderColor: 'hsl(var(--border))' }}>Pick a step below to read about it.</p>
+      )}
+
+      <div className="max-h-48 overflow-y-auto px-2 py-2">
+        {TUTORIAL_STEPS.map((step) => (<React.Fragment key={step.id}>
+          {step.part && <p className="px-2 pb-1 pt-2 text-[11px] font-semibold" style={{ color: 'hsl(var(--foreground))' }}>{step.part}</p>}
+          <div className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs"
+            style={{ background: step.id === shownId ? 'hsl(var(--muted))' : 'transparent' }}>
+            <button type="button" onClick={() => toggleComplete(step.id)} title={completed[step.id] ? 'Done' : 'Mark as done'}
+              className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors"
+              style={{ borderColor: completed[step.id] ? '#22C55E' : 'hsl(var(--border))', background: completed[step.id] ? '#22C55E' : 'transparent' }}>
+              {completed[step.id] && <Check className="h-2.5 w-2.5 text-white" />}
+            </button>
+            <button type="button" onClick={() => setViewing(step.id === hereId ? null : step.id)} className="flex flex-1 items-center gap-1 text-left hover:underline"
+              style={{ color: step.id === shownId ? 'hsl(var(--foreground))' : 'hsl(var(--muted-foreground))' }}>
+              {step.title}
+              {step.id === shownId && <ChevronDown className="h-3 w-3 -rotate-90" />}
+            </button>
+            {step.id === hereId && <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" title="You are here" />}
+          </div>
+        </React.Fragment>))}
+      </div>
+
+      {allDone && (
+        <div className="border-t px-4 py-3 text-center" style={{ borderColor: 'hsl(var(--border))' }}>
+          <p className="text-sm font-medium" style={{ color: 'hsl(var(--foreground))' }}>🎉 Tutorial complete!</p>
+          <p className="mt-1 text-xs" style={muted}>You’re ready to build your own universe. Delete the tutorial universe whenever you like.</p>
+        </div>
+      )}
+    </div>
+  );
+}

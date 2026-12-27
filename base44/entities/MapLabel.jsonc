@@ -1,0 +1,26 @@
+{
+  "name": "MapLabel",
+  "type": "object",
+  "properties": {
+    "world_id": { "type": "string", "title": "World ID" },
+    "map_id": { "type": "string", "title": "Map ID (empty = the planet's globe)" },
+    "text": { "type": "string", "title": "Text" },
+    "x": { "type": "number", "title": "X (map units; on the globe 0–1 across the world map)" },
+    "y": { "type": "number", "title": "Y (map units; on the globe 0–1 down the world map)" },
+    "path": { "type": "string", "title": "Shaped line the text follows: control points JSON [[x, y], ...] (flat maps: map units; globe: label pixels relative to the label's spot). Empty = curve/rotation arc" },
+    "curve": { "type": "number", "default": 0, "title": "Curve (-1 to 1) when there is no path" },
+    "rotation": { "type": "number", "default": 0, "title": "Rotation in degrees when there is no path" },
+    "font": { "type": "string", "title": "Font (CSS font family)" },
+    "size": { "type": "number", "default": 16, "title": "Text size" },
+    "color": { "type": "string", "default": "#1f2937", "title": "Colour" },
+    "halo": { "type": "boolean", "default": true, "title": "Outline" },
+    "halo_color": { "type": "string", "default": "#ffffff", "title": "Outline colour" },
+    "spacing": { "type": "number", "default": 0.1, "title": "Letter spacing (em)" },
+    "text_case": { "type": "string", "enum": ["asis", "upper", "title"], "default": "asis", "title": "Lettering" },
+    "italic": { "type": "boolean", "default": false, "title": "Italic" },
+    "opacity": { "type": "number", "default": 1, "title": "Opacity" },
+    "founded_era_id": { "type": "string", "title": "From era (empty = always)" },
+    "until_era_id": { "type": "string", "title": "Until era (empty = still shown)" }
+  },
+  "required": ["world_id", "text"]
+}

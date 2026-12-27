@@ -1,0 +1,20 @@
+{
+  "name": "DocumentFolder",
+  "type": "object",
+  "properties": {
+    "world_id": { "type": "string", "title": "Planet" },
+    "universe_id": { "type": "string", "title": "Universe" },
+    "name": { "type": "string", "title": "Name" },
+    "description": { "type": "string", "title": "Description" },
+    "color": { "type": "string", "title": "Colour" },
+    "parent_id": { "type": "string", "title": "Folder it sits in (empty = top level)" },
+    "order": { "type": "number", "default": 0, "title": "Order" }
+  },
+  "required": ["world_id", "name"],
+  "rls": {
+    "create": true,
+    "read": { "created_by": "{{user.email}}" },
+    "update": { "created_by": "{{user.email}}" },
+    "delete": { "created_by": "{{user.email}}" }
+  }
+}

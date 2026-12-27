@@ -1,0 +1,79 @@
+{
+  "properties": {
+    "role": {
+      "type": "string",
+      "description": "The role of the user in the app",
+      "enum": [
+        "admin",
+        "user"
+      ]
+    },
+    "ai_settings": {
+      "type": "object",
+      "title": "AI settings",
+      "description": "AI features on/off and which AI provider drives them. API keys are never stored here.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "provider": {
+          "type": "string"
+        },
+        "models": {
+          "type": "object"
+        },
+        "base_urls": {
+          "type": "object"
+        },
+        "extras": {
+          "type": "object",
+          "description": "Extra AI helpers switched on: librarian_acts, character_chat, continuity",
+          "properties": {
+            "librarian_acts": { "type": "boolean", "default": false },
+            "character_chat": { "type": "boolean", "default": false },
+            "continuity": { "type": "boolean", "default": false }
+          }
+        }
+      }
+    },
+    "map_settings": {
+      "type": "object",
+      "title": "Map Studio settings",
+      "properties": {
+        "units": {
+          "type": "string",
+          "enum": [
+            "mi",
+            "km"
+          ],
+          "default": "mi"
+        },
+        "tree_brushes": {
+          "type": "array",
+          "description": "Saved tree brushes: { id, name, brush: which trees and colours, thickness, tree size, variation, brush size }",
+          "items": {
+            "type": "object"
+          }
+        },
+        "paint_presets": {
+          "type": "array",
+          "description": "Saved paints for rooms: { id, name, paint: colour, pattern, size, shine, metal, glow and see-through, made: what the wall is made of }",
+          "items": {
+            "type": "object"
+          }
+        },
+        "kept": {
+          "type": "object",
+          "description": "Choices that follow the person to every browser: map view, 3D layers, mountain height, planets with trade routes or universal events hidden",
+          "additionalProperties": true
+        }
+      }
+    }
+  },
+  "required": [
+    "role"
+  ],
+  "name": "User",
+  "type": "object"
+}

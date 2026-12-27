@@ -1,0 +1,106 @@
+{
+  "name": "Universe",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "title": "Name"
+    },
+    "description": {
+      "type": "string",
+      "title": "Description"
+    },
+    "cover_image": {
+      "type": "string",
+      "title": "Cover Image URL"
+    },
+    "theme": {
+      "type": "string",
+      "enum": [
+        "cosmic",
+        "grimoire",
+        "atlas",
+        "clean",
+        "ocean",
+        "forest",
+        "sunset",
+        "cyberpunk",
+        "monochrome",
+        "arctic",
+        "custom"
+      ],
+      "default": "cosmic",
+      "title": "Theme"
+    },
+    "accent_color": {
+      "type": "string",
+      "title": "Accent Color"
+    },
+    "background_style": {
+      "type": "string",
+      "title": "Custom Theme Data (JSON)"
+    },
+    "room_design": {
+      "type": "string",
+      "title": "Spaceship colours and window (JSON)"
+    },
+    "card_style": {
+      "type": "string",
+      "title": "Card Style"
+    },
+    "enable_lore_oracle": {
+      "type": "boolean",
+      "default": true,
+      "title": "Enable Lore Oracle"
+    },
+    "stardate_anchor_value": {
+      "type": "number",
+      "default": 0,
+      "title": "Universal Stardate Anchor Value"
+    },
+    "stardate_anchor_time": {
+      "type": "number",
+      "title": "Stardate Anchor Real-World Time (Unix seconds)"
+    },
+    "stardate_speed": {
+      "type": "number",
+      "default": 1,
+      "title": "Stardate Advancement Speed"
+    },
+    "stardate_epoch_name": {
+      "type": "string",
+      "title": "Stardate Epoch Name"
+    },
+    "default_event_stardate": {
+      "type": "number",
+      "title": "Default Stardate for New Events"
+    },
+    "parent_universe_id": {
+      "type": "string",
+      "title": "Parent Universe ID (the universe this one branched from)"
+    },
+    "branch_stardate": {
+      "type": "number",
+      "title": "Branch Stardate (point in the parent timeline where this branch diverges)"
+    },
+    "branch_note": {
+      "type": "string",
+      "title": "Branch Note (what changed in this timeline branch)"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

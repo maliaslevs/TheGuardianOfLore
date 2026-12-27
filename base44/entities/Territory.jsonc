@@ -1,0 +1,57 @@
+{
+  "name": "Territory",
+  "type": "object",
+  "properties": {
+    "world_id": {
+      "type": "string",
+      "title": "World ID"
+    },
+    "map_id": {
+      "type": "string",
+      "title": "Landmass Map ID"
+    },
+    "era_id": {
+      "type": "string",
+      "title": "Era ID (blank = base map, no era)"
+    },
+    "name": {
+      "type": "string",
+      "title": "Kingdom / Territory Name"
+    },
+    "color": {
+      "type": "string",
+      "default": "#f97316",
+      "title": "Border Color"
+    },
+    "points": {
+      "type": "string",
+      "title": "Border Outline (JSON array of [x, y] in map units)"
+    },
+    "lore_entry_id": {
+      "type": "string",
+      "title": "Location Lore Card (opened from the territory's label)"
+    },
+    "label_path": {
+      "type": "string",
+      "title": "Name placed by hand: path the name follows (JSON [[x, y], ...]); empty = automatic"
+    }
+  },
+  "required": [
+    "world_id",
+    "map_id",
+    "name",
+    "points"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

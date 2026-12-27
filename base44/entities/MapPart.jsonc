@@ -1,0 +1,30 @@
+{
+  "name": "MapPart",
+  "type": "object",
+  "properties": {
+    "map_id": {
+      "type": "string",
+      "title": "Map this is a piece of"
+    },
+    "data": {
+      "type": "string",
+      "title": "One piece of a large map's zipped canvas data"
+    }
+  },
+  "required": [
+    "map_id",
+    "data"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

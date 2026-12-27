@@ -1,0 +1,26 @@
+{
+  "name": "RestoredRecords",
+  "type": "object",
+  "properties": {
+    "pairs": {
+      "type": "string",
+      "title": "Things brought back from a backup",
+      "description": "Their id in the backup and the id they have now: \"old>new,old>new\". Lets the same backup be used again without adding anything twice."
+    }
+  },
+  "required": [
+    "pairs"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}
