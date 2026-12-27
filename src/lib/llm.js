@@ -11,7 +11,7 @@ import { onDesktop } from '@/lib/desktop';
 
 export const PROVIDERS = {
   ...(onDesktop ? {} : { base44: { label: 'Base44 built-in AI (default)', needsKey: false } }),
-  anthropic: { label: 'Claude (Anthropic)', needsKey: true, defaultModel: 'claude-opus-5' },
+  anthropic: { label: 'Claude (Anthropic)', needsKey: true, defaultModel: 'claude-opus-5-6' },
   ollama: { label: 'Ollama (on this computer)', baseUrl: 'http://localhost:11434/v1', needsKey: false, local: true },
   lmstudio: { label: 'LM Studio (on this computer)', baseUrl: 'http://localhost:1234/v1', needsKey: false, local: true },
   openrouter: { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', needsKey: true },
@@ -148,6 +148,7 @@ async function callAnthropic({ prompt, schema, files }, cfg) {
     if (err instanceof Anthropic.APIError) throw new Error(`AI service error (${err.status}). Try again shortly.`);
     throw err;
   }
+  if (message.stop_reason === 'schema_enforcement_failed') throw new Error('The AI did not return valid data. Please try again.');
   if (message.stop_reason === 'refusal') throw new Error('The AI declined this request.');
   return message.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
 }
@@ -179,21 +180,36 @@ async function chatCompletions(cfg, body) {
   return data?.choices?.[0]?.message?.content ?? '';
 }
 
+// How much a model of Ollama's can take in at once, in tokens (0 when it doesn't say), asked once for each model.
+const ollamaAt = (cfg) => cfg.baseUrl.replace(/\/+$/, '').replace(/\/v1$/, ''), holds = new Map();
+async function ollamaHolds(cfg, model = cfg.model) {
+  const key = `${ollamaAt(cfg)} ${model}`;
+  if (!holds.has(key)) {
+    const res = await fetch(`${ollamaAt(cfg)}/api/show`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}) }, body: JSON.stringify({ model }) }).catch(() => null);
+    if (!res?.ok) return 0; // (not running, or an old one: asked again next time)
+    const d = await res.json().catch(() => ({})), hit = Object.entries(d.model_info || {}).find(([k]) => k.endsWith('.context_length'));
+    holds.set(key, !d.capabilities || d.capabilities.includes('completion') ? Number(hit?.[1]) || 0 : -1); // (-1: it can't chat at all)
+  }
+  return holds.get(key);
+}
+const PER_TOKEN = 2.6, ANSWER = 2500; // letters in a token (fewer than usual: tables and invented names take more), and tokens kept for the answer
+
 // Ollama's own way of being asked. Unlike its OpenAI-style one it can be told how much to take in at once:
 // left alone it takes in very little, and silently drops the rest (the lore, and even what it was asked to do).
 async function callOllama({ prompt, schema, files }, cfg) {
   const texts = [], images = [];
   for (const f of files) { if (IMAGE_TYPES[f.ext]) images.push(toBase64(f.buf)); else texts.push(`--- ATTACHED FILE ---\n${await fileText(f)}\n--- END OF FILE ---`); }
   const content = [...texts, prompt, ...(schema ? [`Respond with JSON only, matching this JSON schema:\n${JSON.stringify(schema)}`] : [])].join('\n\n');
-  const need = Math.ceil(content.length / 3) + 3000; // letters to tokens, with space for the answer
+  const need = Math.ceil(content.length / PER_TOKEN) + ANSWER, most = await ollamaHolds(cfg), num_ctx = Math.min([16384, 24576, 32768, 49152, 65536].find((n) => n >= need) || 131072, most > 0 ? most : Infinity);
+  if (most > 0 && content.length / 4 > most) throw new Error(`“${cfg.model}” is too small for this: it can only take in about ${Math.round(most * 0.7 / 100) * 100} words at once. Choose a model that holds more in AI Settings, such as gemma4.`);
   let res;
   try {
-    res = await fetch(`${cfg.baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '')}/api/chat`, {
+    res = await fetch(`${ollamaAt(cfg)}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}) },
       body: JSON.stringify({
         model: cfg.model, messages: [{ role: 'user', content, ...(images.length ? { images } : {}) }], stream: false,
-        ...(schema ? { format: strictSchema(schema) } : {}), options: { num_ctx: [16384, 32768, 65536].find((n) => n >= need) || 131072 },
+        ...(schema ? { format: strictSchema(schema) } : {}), options: { num_ctx },
       }),
     });
   } catch {
@@ -290,15 +306,29 @@ export async function listModels(settings, draft) {
 }
 
 /**
- * Roughly how much library text (in characters) to send with one question,
- * for the AI chosen in AI Settings: big for Claude and Base44, small for
- * models running on this computer.
+ * How much library text (in characters) the AI chosen in AI Settings can be given with one question:
+ * big for Claude and Base44, small for models running on this computer.
+ *   chars  the usual amount · most  when the documents asked about need more
+ *   small  the model's name, when it holds too little to read the library at all
  */
-export async function contextBudget() {
-  const settings = aiSettingsOf(await base44.auth.me().catch(() => null));
-  const cfg = resolveAI(settings);
-  if (cfg.provider === 'base44') return 360000;
-  if (cfg.provider === 'anthropic') return 600000;
-  if (cfg.provider === 'openrouter' || cfg.provider === 'openai') return 240000;
-  return 28000; // Ollama, LM Studio and other local servers
+const RULES = 11000; // characters of instructions that go with a question
+export async function aiRoom(draftSettings, draft) { // (given: for settings not saved yet)
+  const settings = draftSettings || aiSettingsOf(await base44.auth.me().catch(() => null));
+  const cfg = resolveAI(settings, draft), flat = (chars, most = chars) => ({ chars, most, small: '', local: !!PROVIDERS[cfg.provider]?.local });
+  if (cfg.provider === 'base44') return flat(360000);
+  if (cfg.provider === 'anthropic') return flat(600000);
+  if (cfg.provider === 'openrouter' || cfg.provider === 'openai') return flat(240000);
+  const holdsNow = cfg.provider === 'ollama' ? await ollamaHolds(cfg) : 0;
+  if (holdsNow <= 0) return flat(28000); // LM Studio and other local servers don't say
+  const fits = Math.floor((holdsNow - ANSWER) * PER_TOKEN) - RULES;
+  return { ...flat(Math.max(3000, Math.min(28000, fits)), Math.max(3000, Math.min(72000, fits))), small: fits < 8000 ? cfg.model : '' };
+}
+export const contextBudget = async () => (await aiRoom()).chars;
+
+/** Models already on this computer that hold enough to read the library, for when the chosen one doesn't. */
+export async function roomierModels() {
+  const settings = aiSettingsOf(await base44.auth.me().catch(() => null)), cfg = resolveAI(settings);
+  if (cfg.provider !== 'ollama') return [];
+  const list = await listModels(settings).catch(() => []), held = await Promise.all(list.map((m) => ollamaHolds(cfg, m)));
+  return list.filter((m, i) => m !== cfg.model && held[i] >= 16384);
 }

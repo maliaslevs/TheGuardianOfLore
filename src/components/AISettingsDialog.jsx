@@ -7,14 +7,14 @@ import { Switch } from '@/components/ui/switch';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { onDesktop } from '@/lib/desktop';
-import { PROVIDERS, USUAL_PROVIDER, aiSettingsOf, getApiKey, setApiKey, testConnection, listModels } from '@/lib/llm';
-import { AI_EXTRAS } from '@/lib/aiSettings';
+import { PROVIDERS, USUAL_PROVIDER, getApiKey, setApiKey, testConnection, listModels, aiRoom } from '@/lib/llm';
+import { AI_EXTRAS, useAISettings } from '@/lib/aiSettings';
 import OllamaGuide from '@/components/ai/OllamaGuide';
 
 const muted = { color: 'hsl(var(--muted-foreground))' };
 
 export default function AISettingsDialog({ open, onOpenChange }) {
-  const { user, checkUserAuth } = useAuth();
+  const { user, checkUserAuth } = useAuth(), chosen = useAISettings();
   const [enabled, setEnabled] = useState(false);
   const [provider, setProvider] = useState(USUAL_PROVIDER);
   const [models, setModels] = useState({});
@@ -28,7 +28,7 @@ export default function AISettingsDialog({ open, onOpenChange }) {
 
   useEffect(() => {
     if (!open) return;
-    const s = aiSettingsOf(user);
+    const s = chosen;
     setEnabled(s.enabled);
     setProvider(PROVIDERS[s.provider] ? s.provider : USUAL_PROVIDER);
     setModels(s.models || {});
@@ -116,10 +116,11 @@ export default function AISettingsDialog({ open, onOpenChange }) {
                   style={{ borderColor: 'hsl(var(--input))', color: 'hsl(var(--foreground))', background: 'hsl(var(--background))' }}>
                   {Object.entries(PROVIDERS).map(([id, p]) => <option key={id} value={id}>{p.label}</option>)}
                 </select>
+                <p className="text-xs" style={muted}>Which is best? Claude reads the most lore at once and is the most careful; you pay Anthropic for what you use. For a free and private one, choose Ollama with gemma4. Avoid older small models such as nous-hermes2: they can’t hold enough to read your lore.</p>
                 {provider === 'base44' && <p className="text-xs" style={muted}>Uses the AI included with Base44. No setup needed.</p>}
                 {preset.local && (
                   <p className="text-xs" style={muted}>
-                    Runs on your own computer, no account needed. Download a model (for example a Hermes model) and keep the app running.
+                    Runs on your own computer, no account needed. Download a model (gemma4 is a good one for this app) and keep the app running.
                     {provider === 'ollama' && <> <button type="button" className="underline" onClick={() => setGuide(true)}>Show me how to set up Ollama</button>.</>}
                     {!onDesktop && ' Works best in Chrome or Edge; Safari blocks web pages from reaching programs on your computer.'}
                   </p>
@@ -151,7 +152,7 @@ export default function AISettingsDialog({ open, onOpenChange }) {
                 <div className="space-y-1.5">
                   <Label htmlFor="ai-model">Model</Label>
                   <div className="flex gap-2">
-                    <Input id="ai-model" list="ai-model-list" value={model} onChange={(e) => setModels({ ...models, [provider]: e.target.value })} placeholder={preset.defaultModel || 'e.g. hermes3'} />
+                    <Input id="ai-model" list="ai-model-list" value={model} onChange={(e) => setModels({ ...models, [provider]: e.target.value })} placeholder={preset.defaultModel || 'e.g. gemma4'} />
                     <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" disabled={status.busy}
                       onClick={() => run(listModels, (list) => { setFound(list); return list.length ? `Found ${list.length} models. Click the model box to pick one.` : 'No models found on this server.'; })}>
                       Find models
@@ -163,7 +164,7 @@ export default function AISettingsDialog({ open, onOpenChange }) {
 
               <div className="flex items-center gap-3">
                 <Button type="button" variant="outline" size="sm" disabled={status.busy}
-                  onClick={() => run(testConnection, (reply) => `Connected. The AI replied: "${reply}"`)}>
+                  onClick={() => run(async (...a) => [await testConnection(...a), (await aiRoom(...a)).small], ([reply, small]) => `Connected. The AI replied: "${reply}"${small ? ` But ${small} can only take in a few pages at once, which is too little for the Lore Librarian. Choose one that holds more, such as gemma4.` : ''}`)}>
                   {status.busy ? 'Checking…' : 'Test connection'}
                 </Button>
               </div>

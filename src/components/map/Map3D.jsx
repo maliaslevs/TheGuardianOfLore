@@ -11,6 +11,9 @@ import * as THREE from 'three';
 import { OrbitControls } from '@/lib/orbitControls';
 import { ArrowLeft, BoxSelect, Building2, DoorOpen, Footprints, Hand, Layers, Maximize, Minus, Mountain, MousePointer2, Orbit, Paintbrush, Pencil, Plus, Route, Ruler, Send, Trees, Users } from 'lucide-react';
 import RoadDrawPanel from '@/components/map/RoadDrawPanel';
+import RoadPoints from '@/components/map/RoadPoints';
+import { ROAD_STYLES, onRoad, roadBends, roadLine } from '@/lib/roadPath';
+import { readPoints } from '@/lib/landscape/tableMap';
 import { base44 } from '@/api/base44Client';
 import { loadLand, riverLines } from '@/lib/landscape/land';
 import { createEditor } from '@/lib/landscape/landEditor';
@@ -79,7 +82,7 @@ const TOOLS = [
   { id: 'travel', label: 'Travel', icon: Send, hint: 'Click anywhere to go down to that spot' },
   { id: 'walk', label: 'Walk', icon: Footprints, hint: 'W A S D walks, Shift runs · drag to look · walk into a door to go in' },
   { id: 'build', label: 'Build', icon: Building2, hint: 'Choose a building, town or kingdom, then click where it stands' },
-  { id: 'roads', label: 'Roads', icon: Route, hint: 'Click point by point to draw a road · double-click or Enter finishes · drag to move the map' },
+  { id: 'roads', label: 'Roads', icon: Route, hint: 'Click a road to see its points and move them · or draw a new one, point by point · drag to move the map' },
   { id: 'measure', label: 'Measure', icon: Ruler, hint: 'Click to measure · drag to move the map · right-drag to turn it' },
   { id: 'land', label: 'Land', icon: Mountain, hint: 'Sculpt, paint and plant the land' },
 ];
@@ -123,7 +126,11 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const [chosen, setChosen] = useState(null), [draft, setDraft] = useState(null), [storey, setStorey] = useState(null), saving = useRef(null);
   const [several, setSeveral] = useState(false), [group, setGroup] = useState([]), boxEl = useRef(null); // choosing several buildings to move together
   const [road, setRoad] = useState(null); // the road being drawn: its points, in map units
-  const setTool = (t) => { setToolRaw(t); if (t !== 'roads') setRoad(null); if (t !== 'select') { setSeveral(false); setGroup([]); } if (t !== 'build') { setPlacing(null); setHouse(null); setRing(null); } store('gol-map3d-tool', t); };
+  const [bent, setBent] = useState(null); // the road whose points are being moved: { id, pts }
+  const [atPoint, setAtPoint] = useState(null); // which of its points was touched last
+  const [saved, setSaved] = useState(null); // a road on its way to being saved, so that it does not vanish meanwhile
+  const onto = useRef(null); // the road that is being drawn further, if it isn't a new one
+  const setTool = (t) => { setToolRaw(t); if (t !== 'roads') { setRoad(null); setBent(null); setAtPoint(null); onto.current = null; } if (t !== 'select') { setSeveral(false); setGroup([]); } if (t !== 'build') { setPlacing(null); setHouse(null); setRing(null); } store('gol-map3d-tool', t); };
   const [buildTab, setBuildTab] = useState('places'), [house, setHouse] = useState(null), [way, setWay] = useState(() => ({ ...HOUSE_WAY, ...load('gol-map3d-houses', {}) })), laid = useRef([]), [laidN, setLaidN] = useState(0); // ready-made houses: the kind being placed, how, and those placed just now
   const [ring, setRing] = useState(null), [ringAt, setRingAt] = useState(null), metres = kmPerUnit * 1000; // a border being drawn: { pts, closed }, and where the pointer is
   const pickTool = (t) => { if (t === 'build' || t === 'measure' || brushing(t)) { choose(null); setPortal(null); } if (brushing(t)) store('gol-map3d-land', t); if (t === 'trees' && !shown.trees) keepShown((n) => ({ ...n, trees: true })); setTool(t); };
@@ -142,10 +149,15 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const setBrush = (patch) => setBrushes((b) => { const n = { ...b, [tool]: { ...b[tool], ...patch } }; store('gol-map3d-brush', n); return n; });
   // measured here or on the flat map: both show the same
   const measure = useMeasure({ map, on: tool === 'measure', onRulers, onClose: () => setTool('pan'), kmPerUnit, units, peakKm, landKey: ready ? steps : null, terrain: () => { const { terrain: t, sea } = core.current?.editor?.land || {}; return t && { heightmap: cleanLand(t.heightmap, t.cols, t.rows, sea), cols: t.cols, rows: t.rows, seaLevel: sea }; } }), lines = useRef(new Map());
-  const rulers = [...measure.rulers, ...measure.drafts, ...(ring?.pts.length ? [{ id: 'border', pts: ring.closed || !ringAt ? ring.pts : [...ring.pts, ringAt], closed: ring.closed, bare: true }] : []), ...(road?.length ? [{ id: 'road', pts: ringAt ? [...road, ringAt] : road, bare: true }] : [])], rulerSig = JSON.stringify(rulers), before = useRef(measuring);
+  const roadKind = (bent || (road && onto.current)) ? roads.find((r) => r.id === (bent?.id || onto.current))?.style : roadStyle;
+  const handles = useMemo(() => { // the points of that road, and the places between them where it can be bent
+    const pts = bent?.pts || road; if (!pts) return []; const kind = roadBends(pts, ROAD_STYLES[roadKind]?.straight);
+    return [...pts.map((at, i) => ({ key: `h${i}`, i, at })), ...(kind.pts.length === pts.length ? pts.slice(1).map((_, i) => ({ key: `hm${i + 1}`, i: i + 1, between: true, at: onRoad(kind, i, 0.5) })) : [])];
+  }, [road, bent, roadKind]);
+  const rulers = [...measure.rulers, ...measure.drafts, ...(ring?.pts.length ? [{ id: 'border', pts: ring.closed || !ringAt ? ring.pts : [...ring.pts, ringAt], closed: ring.closed, bare: true }] : []), ...(road?.length || bent ? [{ id: 'road', pts: roadLine(bent ? bent.pts : ringAt ? [...road, ringAt] : road, ROAD_STYLES[roadKind]?.straight), bare: true, thin: true }] : [])], rulerSig = JSON.stringify(rulers), before = useRef(measuring);
   useEffect(() => { onMeasure?.(tool === 'measure'); }, [tool]);
   useEffect(() => { if (before.current === measuring) return; before.current = measuring; if (measuring !== (tool === 'measure')) pickTool(measuring ? 'measure' : 'pan'); }, [measuring]);
-  const live = useRef({}); live.current = { spotting: life.spotting, beach, ring, rulers, measure, tool, onPin, pins, kmPerUnit, units, placing, brush, eraPaint, named, labels, several, group, kidPins, chosen, kindOf: (p) => placeKind(planOf(p)) };
+  const live = useRef({}); live.current = { spotting: life.spotting, beach, ring, rulers, handles, measure, tool, onPin, pins, kmPerUnit, units, placing, brush, eraPaint, named, labels, several, group, kidPins, chosen, kindOf: (p) => placeKind(planOf(p)) };
 
   const fineness = useDetail(), sharpness = () => Math.min(window.devicePixelRatio || 1, byDetail(1.25, 1.75, 2.5));
   // ── the scene ──
@@ -222,7 +234,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       if (!s.built) return; const { placing: plan } = live.current; if (live.current.spotting && s.folk?.click(e)) return;
       if (live.current.tool === 'measure') { const p = s.mapSpot(e); if (p) live.current.measure.click(p, ((camera.position.distanceTo(controls.target) * 2 * Math.tan((camera.fov * Math.PI) / 360)) / el.clientHeight / TABLE_WIDTH) * (map.width || 800) * 5); return; }
       if (live.current.ring && !live.current.ring.closed) { live.current.corner(e); return; }
-      if (live.current.tool === 'roads') { if (live.current.road) live.current.roadPoint(e); return; }
+      if (live.current.tool === 'roads') { if (live.current.road) live.current.roadPoint(e); else live.current.pickRoad(e); return; }
       const ground = s.ground(e); if (plan) { if (ground) live.current.putDown(ground.point.x, ground.point.z); return; }
       if (live.current.tool === 'travel') { if (ground) s.travel(ground.point); return; }
       if (s.folk?.click(e)) return;
@@ -353,7 +365,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       const { near } = s.built || {}, pixel = h / (2 * Math.tan((camera.fov * Math.PI) / 360)), taken = [], at2 = new Map(), { chosen: picked } = live.current;
       const show = (pt, id) => {
         const tag = tags.current.get(id); if (!tag) return; const pin = id[0] === 'p', key = id.slice(1), b = pin && near?.buildings.all.get(key), gem = pin && !b && s.crystals?.all.get(key), form = pin && !b && !gem && s.landforms?.group.visible && s.landforms.top(key); let big = 0;
-        if (b) { const roof = near.buildings.top(key); v.set(roof.x, roof.y, roof.z); big = Math.max(b.model.height, b.model.extent * 0.7) * b.s; } else if (gem) { v.set(gem.x, near.heightHere(gem.x, gem.z) * near.flat + 3.3 * near.metre, gem.z); big = 3 * near.metre; } else if (form) { v.set(form.x, form.y, form.z); big = form.big; } else { v.copy(pt); v.y = v.y * (near?.flat ?? 1) + (pin ? 0.004 : 0.12) * (near?.grow ?? 1); }
+        if (b) { const roof = near.buildings.top(key); v.set(roof.x, roof.y, roof.z); big = Math.max(b.model.height, b.model.extent * 0.7) * b.s; } else if (gem) { v.set(gem.x, near.heightHere(gem.x, gem.z) * near.flat + 3.3 * near.metre, gem.z); big = 3 * near.metre; } else if (form) { v.set(form.x, form.y, form.z); big = form.big; } else { v.copy(pt); v.y = v.y * (near?.flat ?? 1) + (pin ? 0.004 : 0.12) * (near?.grow ?? 1); if (id[0] === 'h' && near) v.y = near.heightHere(v.x, v.z) * near.flat; }
         const away = v.distanceTo(camera.position), lost = s.walk && (!pin || Math.hypot(v.x - camera.position.x, v.z - camera.position.z) > 1200 * near.metre);
         v.project(camera); let off = lost || v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1; const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
         if (pin && !off) at2.set(key, [x, y]); if (!off && b?.owner) { const o = at2.get(b.owner.id); if (!s.walk && o && Math.hypot(o[0] - x, o[1] - y) < 42) off = true; } // a kingdom's own places, once there is room for them
@@ -363,7 +375,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
         const quiet = key !== picked && taken.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]) ? '1' : '0'; if (tag.dataset.quiet !== quiet) tag.dataset.quiet = quiet; if (quiet === '0') taken.push(r); if (close === '0') taken.push(pinR);
       };
       const mine = picked && s.spots.get(`p${picked}`); if (mine) show(mine, `p${picked}`); s.spots.forEach((pt, id) => { if (id !== `p${picked}`) show(pt, id); });
-      s.rulers?.forEach((line, id) => { const el2 = lines.current.get(id); if (!el2) return; let d = '', pen = false; for (const pt of s.walk ? [] : line) { v.copy(pt); v.y = v.y * (s.built?.near.flat ?? 1) + 0.03 * (s.built?.near.grow ?? 1); v.project(camera); if (v.z > 1 || Math.abs(v.x) > 8 || Math.abs(v.y) > 8) { pen = false; continue; } d += `${pen ? 'L' : 'M'}${(((v.x + 1) / 2) * w).toFixed(1)},${(((1 - v.y) / 2) * h).toFixed(1)}`; pen = true; } if (d && line.length === 1) d += 'h0.01'; /* a first point shows as a dot */ el2.querySelectorAll('path').forEach((q) => q.setAttribute('d', d)); });
+      s.rulers?.forEach((line, id) => { const el2 = lines.current.get(id); if (!el2) return; let d = '', pen = false; for (const pt of s.walk ? [] : line) { v.copy(pt); if (id === 'road' && s.built) v.y = s.built.near.heightHere(v.x, v.z) * s.built.near.flat; else v.y = v.y * (s.built?.near.flat ?? 1) + 0.03 * (s.built?.near.grow ?? 1); v.project(camera); if (v.z > 1 || Math.abs(v.x) > 8 || Math.abs(v.y) > 8) { pen = false; continue; } d += `${pen ? 'L' : 'M'}${(((v.x + 1) / 2) * w).toFixed(1)},${(((1 - v.y) / 2) * h).toFixed(1)}`; pen = true; } if (d && line.length === 1) d += 'h0.01'; /* a first point shows as a dot */ el2.querySelectorAll('path').forEach((q) => q.setAttribute('d', d)); });
       if (needle.current) needle.current.style.transform = `rotate(${((s.walk ? s.walk.me.yaw : controls.getAzimuthalAngle()) * 180) / Math.PI}deg)`;
       if (s.walk) { setBar(null); return; }
       const span = (2 * Math.tan((camera.fov * Math.PI) / 360) * dist) / h; // table units in a screen pixel
@@ -388,7 +400,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const standSig = useMemo(() => pins.filter((p) => !isHousePin(p)).map((p) => { const m = planOf(p); return [p.id, p.x, p.y, p.linked_map_id, m && [placeKind(m), (m.canvas_data || '').length, m.building_type, m.updated_date, parseLook(p.building_look).size, ...(placeKind(m) === 'floorplan' ? [] : [insideSig(hold(m, p))])]]; }), [pins, byId, worldPins, territories]);
   const holds = pins.some((p) => { const m = planOf(p); return m && placeKind(m) !== 'floorplan'; }); useEffect(() => { if (holds) onBuildOpen?.(); }, [holds, onBuildOpen]); // what stands inside them
   const seaPlace = useMemo(() => (ocean?.src && !floatHeight ? rootOf(map, maps, ocean.lands) : null), [ocean?.src, ocean?.lands, map, maps, floatHeight]), seaSig = seaPlace && [ocean.theme, ...['globe_lat', 'globe_lng', 'globe_rotation', 'globe_scale'].map((k) => seaPlace.root[k]), seaPlace.at(0, 0), seaPlace.at(1, 1)], [seaCame, setSeaCame] = useState(0);
-  const landSig = `${map.id}|${landVersion}|${eraPaint?.key || ''}|${reload}`, sig = JSON.stringify([landSig, riverEras?.eraId, standSig, roads.map((r) => [r.id, r.points, r.width]), trades.map((r) => [r.points, r.color, r.nth]), territories.map((t) => [t.id, t.points, t.color]), lines3.lineWidth, lines3.lineOpacity, height, floatHeight, kmPerUnit, beach, fineness, seaSig]);
+  const landSig = `${map.id}|${landVersion}|${eraPaint?.key || ''}|${reload}`, sig = JSON.stringify([landSig, riverEras?.eraId, standSig, trades.map((r) => [r.points, r.color, r.nth]), territories.map((t) => [t.id, t.points, t.color]), lines3.lineWidth, lines3.lineOpacity, height, floatHeight, kmPerUnit, beach, fineness, seaSig]);
   useEffect(() => { const s = core.current; if (!s) return; s.renderer.setPixelRatio(sharpness()); s.wake(); }, [fineness]);
   useEffect(() => {
     let on = true; const alive = () => on && !!core.current;
@@ -494,8 +506,8 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
 
   // ── shaping and painting ──
   const placeTags = () => { const s = core.current; if (!s?.built) return; const { named: n, labels: ls } = live.current; s.spots = new Map([...[...n].sort((p, q) => (RANK[live.current.kindOf(p)] ?? 5) - (RANK[live.current.kindOf(q)] ?? 5)).map((p) => [`p${p.id}`, s.built.onMap(p.x, p.y)]), ...live.current.kidPins.map((k) => [`p${k.id}`, new THREE.Vector3()]), ...ls.map((l) => [`l${l.id}`, s.built.onMap(l.x, l.y)]), ]); placeRulers(); };
-  const placeRulers = () => { const s = core.current; if (!s?.built) return; for (const k of [...s.spots.keys()]) if (k[0] === 'r') s.spots.delete(k); live.current.rulers.forEach((r) => { if (!r.bare) s.spots.set(`r${r.id}`, s.built.onMap(...labelSpot(r))); }); s.rulers = new Map(live.current.rulers.map((r) => [r.id, alongRuler(ringOf(r), (map.width || 800) / 160).map((p) => { const q = s.built.onMap(...p); if (r.id === 'border' || r.id === 'road') q.y = s.built.near.heightHere(q.x, q.z); return q; })])); s.dirty = Math.max(2, s.dirty); };
-  useEffect(placeRulers, [ready, rulerSig]);
+  const placeRulers = () => { const s = core.current; if (!s?.built) return; for (const k of [...s.spots.keys()]) if (k[0] === 'r' || k[0] === 'h') s.spots.delete(k); live.current.handles.forEach((h) => s.spots.set(h.key, s.built.onMap(...h.at))); live.current.rulers.forEach((r) => { if (!r.bare) s.spots.set(`r${r.id}`, s.built.onMap(...labelSpot(r))); }); s.rulers = new Map(live.current.rulers.map((r) => [r.id, alongRuler(ringOf(r), (map.width || 800) / 160).map((p) => { const q = s.built.onMap(...p); if (r.id === 'border' || r.id === 'road') q.y = s.built.near.heightHere(q.x, q.z); return q; })])); s.dirty = Math.max(2, s.dirty); };
+  useEffect(placeRulers, [ready, rulerSig, handles]);
   const edgeTold = useRef(false);
   const strokeDone = (done, kept = true, own = false) => {
     const s = core.current; if (!s?.editor) return; if (done?.shape) { placeTags(); s.landforms?.place(true); } if (tool === 'trees') toldTrees(s, done); s.renderer.shadowMap.needsUpdate = true; setSteps({ undo: s.editor.canUndo, redo: s.editor.canRedo }); if (!done && !own) return; if (done) s.late?.push(done); if (s.editor.said === 'caves') { s.editor.said = null; toast({ title: 'No room for more caves', description: 'This map holds as many hollows as it can. Fill in some of them, or dig wider ones.' }); }
@@ -634,14 +646,38 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   }, [!!ring, ring?.closed]);
   live.current.corner = corner;
   // a road, point by point
-  const roadPoint = (e) => { const s = core.current, at = s.mapSpot(e); if (!at) return; setRoad((r) => { if (!r) return r; const last = r[r.length - 1]; if (last) { const [x, y] = s.onScreen(...last); if (Math.hypot(x - e.clientX, y - e.clientY) < 4) return r; } return [...r, at]; }); };
-  const finishRoad = async () => { const pts = road; if (!pts || pts.length < 2) return; setRoad([]); setRingAt(null); await onAddRoad({ points: pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]), style: roadStyle }); };
-  Object.assign(live.current, { road, roadPoint, finishRoad });
+  const roadPoint = (e) => { const s = core.current, at = s.mapSpot(e); if (!at) return; setAtPoint(null); setRoad((r) => { if (!r) return r; const last = r[r.length - 1]; if (last) { const [x, y] = s.onScreen(...last); if (Math.hypot(x - e.clientX, y - e.clientY) < 4) return r; } return [...r, at]; }); };
+  const tenths = (pts) => pts.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+  const endRoad = () => { setRoad(null); setRingAt(null); setAtPoint(null); onto.current = null; };
+  const finishRoad = async () => { const pts = road, id = onto.current; if (!pts || pts.length < 2) return; if (id) { endRoad(); setBent({ id, pts: tenths(pts) }); await onUpdateRoad(id, { points: tenths(pts) }); return; } const made = { points: tenths(pts), style: roadStyle }; setSaved(made); endRoad(); try { const r = await onAddRoad(made); if (r?.id) setBent((b) => b || (live.current.road ? null : { id: r.id, pts: made.points })); } finally { setSaved(null); } }; // (its points stay in sight, to be put right)
+  // a road that is there already: its points can be moved, and more of them put in
+  const openRoad = (id) => { const r = roads.find((q) => q.id === id); endRoad(); setBent(r ? { id, pts: readPoints(r.points) } : null); };
+  const pickRoad = (e) => {
+    const s = core.current; let best = null, near = 14; const far = (p, a, b) => { const x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(p[0] - a[0] - x * t, p[1] - a[1] - y * t); };
+    const at = s.mapSpot(e); if (!at) return; const one = s.onScreen(...at), two = s.onScreen(at[0] + 1, at[1]), px = Math.max(1e-3, Math.hypot(two[0] - one[0], two[1] - one[1])); // (how large a map unit looks there)
+    const half = Math.max(0.06 * s.built.near.grow, s.camera.position.distanceTo(s.controls.target) * 0.0021) * ((map.width || 800) / TABLE_WIDTH) * px;
+    for (const r of roads) { const l = roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight); for (let i = 1; i < l.length; i++) { const d = far(at, l[i - 1], l[i]) * px - half * (r.width || 1); if (d < near) { near = d; best = r.id; } } }
+    openRoad(best);
+  };
+  const setPoints = (change) => (road ? setRoad((r) => r && change(r)) : setBent((b) => b && { ...b, pts: change(b.pts) }));
+  // h: a point, or the place between two where another can be pulled out · → which point it is from now on
+  const movePoint = (h, e, begun) => { const at = core.current?.mapSpot(e); if (!at) return null; const i = h.i, add = h.between && !begun; setPoints((p) => (add ? [...p.slice(0, i), at, ...p.slice(i)] : p.map((q, k) => (k === i ? at : q)))); setAtPoint(i); return i; };
+  const dropPoint = () => { const { bent: b } = live.current; if (b) onUpdateRoad(b.id, { points: tenths(b.pts) }); };
+  const removePoint = (i) => { const pts = road || bent?.pts; if (i === null || !pts?.[i] || (bent && pts.length < 3)) return; const left = pts.filter((_, k) => k !== i); setPoints(() => left); setAtPoint(null); if (bent) onUpdateRoad(bent.id, { points: tenths(left) }); };
+  Object.assign(live.current, { road, bent, roadPoint, pickRoad, finishRoad });
+  const onRoads = tool === 'roads' && (!!road || !!bent);
   useEffect(() => {
-    if (!road) return undefined;
-    const key = (e) => { if (typing(e)) return; if (e.key === 'Enter') { e.preventDefault(); live.current.finishRoad(); } else if (e.key === 'Escape') { setRoad(null); setRingAt(null); } else if (e.key === 'Backspace') { e.preventDefault(); setRoad((r) => r && r.slice(0, -1)); } };
+    if (!onRoads) return undefined;
+    const key = (e) => { if (typing(e)) return; const { road: r } = live.current; if (e.key === 'Enter' && r) { e.preventDefault(); live.current.finishRoad(); } else if (e.key === 'Escape') { endRoad(); setBent(null); } else if (r && e.key === 'Backspace' && !e.target.closest?.('[data-road-point]')) { e.preventDefault(); setRoad((q) => q && q.slice(0, -1)); } };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
-  }, [!!road]);
+  }, [onRoads]);
+  useEffect(() => { if (bent && !roads.some((r) => r.id === bent.id)) { setBent(null); setAtPoint(null); } }, [roads, bent]); // (it was deleted, or belongs to another era)
+  // roads change while the land stays as it is; the one being drawn or moved shows at once
+  const laidSig = JSON.stringify(roads.map((r) => [r.id, r.points, r.width, r.style])), laidOf = useRef(null), trying = JSON.stringify([road, bent, roadKind, saved]);
+  useEffect(() => {
+    const s = core.current; if (!ready || !s?.built) return; const list = roads.filter((r) => r.id !== bent?.id && !(road && r.id === onto.current)); if (road?.length > 1) list.push({ points: road, style: roadKind }); if (bent) list.push({ ...roads.find((r) => r.id === bent.id), points: bent.pts });
+    if (saved) list.push(saved); const now = `${laidSig}|${trying}`, first = laidOf.current?.built !== s.built; if (!first && laidOf.current.now === now) return; const settled = first || laidOf.current.sig !== laidSig; laidOf.current = { built: s.built, now, sig: laidSig }; s.built.setRoads(list, !settled); s.wake(); s.dirty = 4;
+  }, [ready, laidSig, trying]); // eslint-disable-line react-hooks/exhaustive-deps
   // a town whose houses are only part of its drawing, or that has nothing on its map yet
   const oldTown = useMemo(() => {
     if (!houses?.real || !plan || !isSettlement(plan) || plan.drawing_missing) return {}; const doc = parseTownDoc(plan.canvas_data, plan.seed || plan.id), drawn = drawnHouses(doc).length, blank = !drawn && isBlank(doc, worldPins.filter((p) => p.map_id === plan.id));
@@ -668,12 +704,13 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     <div className="absolute inset-0 select-none overflow-hidden" style={{ background: 'radial-gradient(ellipse at 50% 35%, hsl(var(--muted)), hsl(var(--background)) 85%)' }}>
       <div ref={mount} className="absolute inset-0" role="img" aria-label={`${map.name} in 3D`} />
       <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity: ready ? 1 : 0 }}>
-        {rulers.length > 0 && <svg className="absolute inset-0 h-full w-full">{rulers.map((r) => <g key={r.id} ref={(n) => { if (n) lines.current.set(r.id, n); else lines.current.delete(r.id); }} fill="none" strokeLinecap="round" strokeLinejoin="round"><path stroke="#1f2937" strokeOpacity={0.6} strokeWidth={r.pts.length === 1 ? 12 : 5} fill={r.closed ? 'rgba(253,224,71,0.16)' : 'none'} /><path stroke="#fde047" strokeWidth={r.pts.length === 1 ? 8 : 2.5} strokeDasharray={r.bare ? undefined : '6 5'} /></g>)}</svg>}
+        {rulers.length > 0 && <svg className="absolute inset-0 h-full w-full">{rulers.map((r) => <g key={r.id} ref={(n) => { if (n) lines.current.set(r.id, n); else lines.current.delete(r.id); }} fill="none" strokeLinecap="round" strokeLinejoin="round"><path stroke="#1f2937" strokeOpacity={0.6} strokeWidth={r.pts.length === 1 ? 12 : r.thin ? 3 : 5} fill={r.closed ? 'rgba(253,224,71,0.16)' : 'none'} /><path stroke="#fde047" strokeWidth={r.pts.length === 1 ? 8 : r.thin ? 1.5 : 2.5} strokeDasharray={r.bare ? undefined : '6 5'} /></g>)}</svg>}
         {rulers.filter((r) => !r.bare).map((r) => { const text = rulerText(r, kmPerUnit, units); return (
           <span key={r.id} ref={(n) => { if (n) tags.current.set(`r${r.id}`, n); else tags.current.delete(`r${r.id}`); }} className="absolute left-0 top-0" style={{ visibility: 'hidden' }}>
             <span className="absolute bottom-1 left-2 flex items-center gap-1 whitespace-nowrap rounded px-2 py-0.5 text-[13px] font-semibold" style={{ background: 'rgba(17,24,39,0.88)', color: '#fde047' }}>{text}
               {onRulers && !r.draft && <button onClick={() => measure.remove(r.id)} title="Delete this ruler" aria-label={`Delete this ruler${text ? ` (${text})` : ''}`} className="pointer-events-auto -mr-1 rounded-full px-1 leading-none hover:bg-white/20">✕</button>}</span>
           </span>); })}
+        {handles.length > 0 && <RoadPoints handles={handles} tags={tags} chosen={atPoint} drawing={!!road} onChoose={setAtPoint} onMove={movePoint} onDrop={dropPoint} onRemove={removePoint} onFinish={finishRoad} onWheel={(e) => core.current?.wheelOn(e.nativeEvent)} />}
         {labels.map((l) => (
           <span key={l.id} ref={(n) => { if (n) tags.current.set(`l${l.id}`, n); else tags.current.delete(`l${l.id}`); }} className="absolute left-0 top-0" style={{ visibility: 'hidden' }}>
             <span className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap font-semibold" style={{ fontSize: Math.max(12, Math.min(26, (l.size || 16) * 0.95)), fontFamily: l.font || 'Georgia, serif', fontStyle: l.italic ? 'italic' : 'normal', letterSpacing: `${l.spacing || 0}em`, color: l.color || '#1f2937', opacity: l.opacity ?? 1, textTransform: l.text_case === 'upper' ? 'uppercase' : undefined, textShadow: l.halo === false ? undefined : `0 0 4px ${l.halo_color || '#fff'}, 0 0 4px ${l.halo_color || '#fff'}, 0 0 7px ${l.halo_color || '#fff'}` }}>{l.text}</span>
@@ -759,7 +796,8 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       {brushing(tool) && <LandBrushPanel follow={follow} onFollow={setFollow} inEra={!!eraPaint} kind={tool} tabs={BRUSHES} onKind={pickTool} brush={brushes[tool]} onBrush={setBrush} across={across} boreNow={boreNow} units={units} peakKm={peakKm} wild={wild} onClearTrees={() => changeTrees((e) => e.clearTrees())} biomeSet={biomeSet} state={saver.state} locked={locked} onUnlock={onBaseMap}
         onRecolour={onPaintRecolour && (async (biomeId, lookup, toColor) => { await saver.done(); await onPaintRecolour({ biomeId, lookup, toColor }); setReload((n) => n + 1); })}
         canUndo={steps.undo} canRedo={steps.redo} onUndo={() => back('undo')} onRedo={() => back('redo')} onMiddle={inMiddle} onClose={() => setTool('pan')} />}
-      {tool === 'roads' && onAddRoad && <RoadDrawPanel draft={road} style={roadStyle} onStyle={onRoadStyle} onStart={() => setRoad([])} onBack={() => setRoad((r) => r.slice(0, -1))} onFinish={finishRoad} onCancel={() => { setRoad(null); setRingAt(null); }} roads={roads} onUpdate={onUpdateRoad} onDelete={onDeleteRoad} onClose={() => setTool('pan')} />}
+      {tool === 'roads' && onAddRoad && <RoadDrawPanel draft={road} further={!!onto.current} style={roadStyle} onStyle={onRoadStyle} onStart={() => { setBent(null); setAtPoint(null); setRoad([]); }} onBack={() => setRoad((r) => r.slice(0, -1))} onFinish={finishRoad} onCancel={endRoad} open={bent?.id || null} onOpen={openRoad} points={bent?.pts.length || 0} chosen={atPoint} onRemovePoint={() => removePoint(atPoint)}
+        onFurther={() => { const b = bent; setBent(null); setAtPoint(null); onto.current = b.id; setRoad(b.pts); }} roads={roads} onUpdate={onUpdateRoad} onDelete={onDeleteRoad} onClose={() => setTool('pan')} />}
       {tool === 'measure' && <MeasurePanel measure={measure} peakKm={peakKm} onPeak={onPeak} kmPerUnit={kmPerUnit} units={units} onClose={() => setTool('pan')} className="top-16" />}
       <MapDock items={TOOLS.filter((t) => (t.id !== 'build' || onPlaceBuilding) && (t.id !== 'land' || onMapChange) && (t.id !== 'roads' || onAddRoad))} value={brushing(tool) ? 'land' : tool} onChange={(t) => pickTool(t === 'land' ? (brushing(tool) ? tool : load('gol-map3d-land', 'sculpt')) : t)} />
     </div>

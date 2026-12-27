@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Copy, ExternalLink, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { onDesktop } from '@/lib/desktop';
-import { DEFAULT_AI_SETTINGS, PROVIDERS, listModels, testConnection } from '@/lib/llm';
+import { DEFAULT_AI_SETTINGS, PROVIDERS, aiRoom, listModels, testConnection } from '@/lib/llm';
 
 const muted = { color: 'hsl(var(--muted-foreground))' };
 const line = { borderColor: 'hsl(var(--border))' };
@@ -11,7 +11,8 @@ const SYSTEMS = [['mac', 'Mac'], ['windows', 'Windows'], ['linux', 'Linux']];
 const MODELS = [
   { id: 'llama3.2:3b', memory: '8 GB', size: '2 GB', text: 'Quick and small. Fine for simple questions; it will miss things.' },
   { id: 'gemma4:e4b-it-qat', memory: '16 GB', size: '6 GB', text: 'A good middle choice for most computers.' },
-  { id: 'gemma4:12b-it-q8_0', memory: '32 GB or more', size: '13 GB', text: 'The most careful of the three. Best for checking continuity and making cards.' },
+  { id: 'gemma4:12b-it-qat', memory: '24 GB', size: '7 GB', text: 'A bigger one of the same family, a little slower.' },
+  { id: 'gemma4:12b-it-q8_0', memory: '32 GB or more', size: '13 GB', text: 'The most careful of these. Best for checking continuity and making cards.' },
 ];
 const mySystem = () => { const a = `${navigator.userAgentData?.platform || ''} ${navigator.platform || ''} ${navigator.userAgent}`; return /win/i.test(a.replace(/darwin/gi, '')) ? 'windows' : /mac|iphone|ipad/i.test(a) ? 'mac' : /linux|x11/i.test(a) ? 'linux' : 'mac'; };
 
@@ -39,6 +40,8 @@ export default function OllamaGuide({ address, onBack, onUse }) {
   const [os, setOs] = useState(mySystem);
   const [model, setModel] = useState(MODELS[1].id);
   const [look, setLook] = useState({}); // { busy, models, reply, error }
+  const [small, setSmall] = useState('');
+  useEffect(() => { let on = true; if (look.ready) aiRoom({ ...DEFAULT_AI_SETTINGS, provider: 'ollama' }, { provider: 'ollama', model, baseUrl: address || PROVIDERS.ollama.baseUrl }).then((r) => on && setSmall(r.small), () => {}); return () => { on = false; }; }, [look.ready, model, address]);
   const site = window.location.origin, terminal = os === 'windows' ? 'PowerShell (search for it in the Start menu)' : 'Terminal';
 
   const settings = { ...DEFAULT_AI_SETTINGS, enabled: true, provider: 'ollama' }, draft = { provider: 'ollama', model, baseUrl: address || PROVIDERS.ollama.baseUrl };
@@ -47,7 +50,7 @@ export default function OllamaGuide({ address, onBack, onUse }) {
     let models;
     try { models = await listModels(settings, draft); } catch (err) { console.warn(err); setLook({ error: 'reach' }); return; }
     if (!models.length) { setLook({ models, error: 'empty' }); return; }
-    const use = models.includes(model) ? model : models[0];
+    const use = models.includes(model) ? model : models.find((m) => /^gemma4/.test(m)) || models[0];
     setLook({ models, busy: `Found it. Asking ${use} to say hello (the first time can take a minute)…` });
     try { await testConnection(settings, { ...draft, model: use }); setModel(use); setLook({ models, ready: use}); } catch (err) { setLook({ models, error: 'answer', text: err.message }); }
   };
@@ -111,6 +114,7 @@ export default function OllamaGuide({ address, onBack, onUse }) {
             {look.error === 'answer' && <p className="text-xs" style={{ color: 'hsl(var(--destructive))' }}>Ollama is running, but the model didn’t answer: {look.text} A smaller model may help.</p>}
             {look.ready && (
               <div className="space-y-2 rounded-md border p-2" style={{ borderColor: 'hsl(var(--primary))' }}>
+                {small && <p className="text-xs" style={{ color: 'hsl(var(--destructive))' }}>{small} can only take in a few pages at once, too little for the Lore Librarian. Choose another, or download gemma4 in step 2.</p>}
                 <p className="flex items-center gap-1 font-medium"><Check className="h-4 w-4" style={{ color: 'hsl(var(--primary))' }} /> It works. {look.ready} answered.</p>
                 {look.models.length > 1 && <label className="block text-xs">Model to use
                   <select value={model} onChange={(e) => setModel(e.target.value)} className="mt-1 w-full rounded-md border px-2 py-1" style={{ ...line, background: 'hsl(var(--background))' }}>{look.models.map((m) => <option key={m}>{m}</option>)}</select></label>}

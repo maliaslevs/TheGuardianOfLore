@@ -7,9 +7,9 @@
     "name": { "type": "string", "title": "Name" },
     "style": {
       "type": "string",
-      "enum": ["dirt", "paved", "sea"],
+      "enum": ["dirt", "paved", "sea", "canal"],
       "default": "dirt",
-      "title": "Style (dirt track, paved road, sea lane)"
+      "title": "Style (dirt track, paved road, sea lane, canal)"
     },
     "width": { "type": "number", "default": 1, "title": "Thickness (1 = normal)" },
     "points": { "type": "string", "title": "Path (JSON [[x, y], ...] in map units)" },

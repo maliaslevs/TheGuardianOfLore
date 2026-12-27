@@ -41,6 +41,12 @@ const shapes = () => {
     hoe: mergeGeometries([(() => { const g = new THREE.CylinderGeometry(0.016, 0.018, 1.3, 6); g.translate(0, -0.55, 0); return clean(g); })(), (() => { const g = new THREE.BoxGeometry(0.16, 0.03, 0.14); g.translate(0, -1.2, 0.06); return clean(g); })()]),
     pail: (() => { const g = new THREE.CylinderGeometry(0.13, 0.1, 0.22, 12, 1, true); g.translate(0, -0.26, 0); const r = new THREE.TorusGeometry(0.125, 0.008, 4, 12, Math.PI); r.translate(0, -0.15, 0); const b = new THREE.CircleGeometry(0.115, 12); b.rotateX(-Math.PI / 2); b.translate(0, -0.2, 0); return mergeGeometries([g, r, b].map(clean)); })(),
   };
+  made.rod = clean(new THREE.CylinderGeometry(0.016, 0.005, 2.9, 5).translate(0, -1.25, 0)); made.line = clean(new THREE.CylinderGeometry(0.004, 0.004, 1, 4).translate(0, -0.5, 0));
+  // a crate of boards with battens at its corners; its shades are its own (see `tinted`)
+  { const list = [[[0.38, 0.3, 0.32, 0, 0, 0], 0.4]], add = (b, tone) => list.push([b, tone]);
+    for (const q of [-1, 0, 1]) for (const e of [-1, 1]) { const tone = 0.93 + ((q * 3 + e * 2 + 7) % 4) * 0.045; add([0.4, 0.094, 0.018, 0, q * 0.101, e * 0.162], tone); add([0.018, 0.094, 0.32, e * 0.194, q * 0.101, 0], tone - 0.05); add([0.4, 0.018, 0.102, 0, e * 0.15, q * 0.109], tone); }
+    for (const x of [-1, 1]) for (const e of [-1, 1]) add([0.045, 0.32, 0.016, x * 0.182, 0, e * 0.178], 0.78); for (const e of [-1, 1]) for (const x of [-1, 1]) add([0.016, 0.32, 0.045, e * 0.21, 0, x * 0.15], 0.74);
+    made.crate = mergeGeometries(list.map(([[w, h, d, x, y, z], tone]) => { const g = clean(new THREE.BoxGeometry(w, h, d).translate(x, y, z)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(tone), 3)); return g; })); }
   for (const k of ['limb', 'calf', 'hand', 'pelvis', 'stomach', 'chest', 'neck', 'skirt']) made[k] = clean(made[k]); made.foot = clean(made.foot); return made;
 };
 // hair as a cap over the skull, open at the face
@@ -61,14 +67,14 @@ export function lookFor(a, small = false) {
 // most: how many people there can be at once
 export function createCrowd(most) {
   const group = new THREE.Group(), S = shapes(), skin = new THREE.MeshStandardMaterial({ roughness: 0.78 }), wet = new THREE.MeshStandardMaterial({ roughness: 0.25 }), sets = {}, make = (key, geo, n, mat = skin) => { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); m.frustumCulled = false; m.count = 0; sets[key] = m; group.add(m); return m; };
-  for (const [key, each] of [['limb', 6], ['calf', 2], ['hand', 2], ['foot', 2], ['pelvis', 1], ['stomach', 1], ['chest', 1], ['neck', 1], ['head', 1], ['mouth', 1], ['brow', 1], ['short', 1], ['long', 1], ['tied', 1], ['tail', 1], ['crest', 1], ['beard', 1], ['skirt', 1], ['stool', 1], ['hoe', 1], ['pail', 1]]) make(key, S[key], most * each); for (const key of ['white', 'iris', 'pupil']) make(key, S[key], most, wet);
+  for (const [key, each] of [['limb', 6], ['calf', 2], ['hand', 2], ['foot', 2], ['pelvis', 1], ['stomach', 1], ['chest', 1], ['neck', 1], ['head', 1], ['mouth', 1], ['brow', 1], ['short', 1], ['long', 1], ['tied', 1], ['tail', 1], ['crest', 1], ['beard', 1], ['skirt', 1], ['stool', 1], ['hoe', 1], ['pail', 1], ['rod', 1], ['line', 1], ['crate', 1]]) make(key, S[key], most * each); for (const key of ['white', 'iris', 'pupil']) make(key, S[key], most, wet); const tinted = skin.clone(); tinted.vertexColors = true; sets.crate.material = tinted;
   // a skirt goes with the legs beneath it: how far the left and the right one are forward or back at its hem and half way down, as shares of its width
   const hem = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), cloth = skin.clone(); S.skirt.setAttribute('legs', hem); cloth.side = THREE.DoubleSide; sets.skirt.material = cloth;
   cloth.onBeforeCompile = (sh) => { sh.vertexShader = `attribute vec4 legs;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
     float down = clamp(1.0 - position.y, 0.0, 1.0), kn = smoothstep(-0.12, 0.72, down), ft = smoothstep(0.35, 1.05, down), lf = mix(0.0, legs.x, kn) + (legs.y - legs.x) * ft, rt = mix(0.0, legs.z, kn) + (legs.w - legs.z) * ft;
     float side = smoothstep(-0.45, 0.45, position.x), along = mix(rt, lf, side), front = smoothstep(0.0, 0.5, position.z), rear = smoothstep(0.0, 0.5, -position.z);
     along = mix(along, max(lf, rt), front * 0.8); along = mix(along, min(lf, rt), rear * 0.8); transformed.z += along; transformed.x *= 1.0 - 0.12 * down * min(1.0, abs(lf - rt)); transformed.y += 0.05 * down * abs(along);`); };
-  const FIX = { stool: new THREE.Color('#7a5b3c'), hoe: new THREE.Color('#8a6a44'), pail: new THREE.Color('#9aa3a8'), white: new THREE.Color('#fbfaf6'), pupil: new THREE.Color('#14100e'), mouth: new THREE.Color('#7a3b35') };
+  const FIX = { stool: new THREE.Color('#7a5b3c'), hoe: new THREE.Color('#8a6a44'), pail: new THREE.Color('#9aa3a8'), rod: new THREE.Color('#a5814f'), line: new THREE.Color('#dfe3e2'), crate: new THREE.Color('#a47c4c'), white: new THREE.Color('#fbfaf6'), pupil: new THREE.Color('#14100e'), mouth: new THREE.Color('#7a3b35') };
   // a soft shadow on the ground under each
   const dark = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(0.5, 'rgba(0,0,0,.28)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(), flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade = new THREE.InstancedMesh(flat, new THREE.MeshBasicMaterial({ map: dark, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), most + 80); shade.frustumCulled = false; shade.renderOrder = 2; shade.count = 0; group.add(shade);
   const Q = {}, P = {}, T = {}; for (const b of BONES) { Q[b.id] = new THREE.Quaternion(); P[b.id] = new THREE.Vector3(); T[b.id] = new THREE.Quaternion(); }
@@ -76,7 +82,10 @@ export function createCrowd(most) {
   const root = new THREE.Quaternion(), YY = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3(), one = new THREE.Vector3(), rest = (L) => (L.offs ||= Object.fromEntries(BONES.map((b) => [b.id, new THREE.Vector3(...(b.parent ? jointOffset(b, L.dims[b.parent], L.dims[b.id]) : [0, 0, 0]))])));
   const put = (key, colour, p, q, sx, sy, sz) => { const m = sets[key]; if (m.count >= m.instanceMatrix.count) return; M.compose(p, q, one.set(sx, sy, sz)).toArray(m.instanceMatrix.array, m.count * 16); colour.toArray(m.instanceColor.array, m.count * 3); m.count++; };
   // what is in somebody's right hand, which is at `p` · other: where the left hand is, for what is held with both
-  const tool = (kind, p, turn, k = 1, other = null) => { if (kind !== 'hoe') v.set(0, -1, 0); else { if (other) v.copy(other).sub(p); if (!other || v.lengthSq() < 0.01 * k * k || v.y > -0.05 * k) v.set(Math.sin(turn) * 0.62, -1, Math.cos(turn) * 0.62); v.normalize(); } put(kind, FIX[kind], p, T.pelvis.setFromUnitVectors(one.set(0, -1, 0), v), k, k, k); };
+  const DOWN = new THREE.Vector3(0, -1, 0), tip = new THREE.Vector3();
+  const tool = (kind, p, turn, k = 1, other = null) => { if (kind === 'crate') { v.copy(p); if (other) v.add(other).multiplyScalar(0.5); v.x -= Math.sin(turn) * 0.03 * k; v.z -= Math.cos(turn) * 0.03 * k; v.y += 0.2 * k; put(kind, FIX.crate, v, T.pelvis.setFromAxisAngle(YY, turn), k, k, k); return; }
+    if (kind === 'rod') { v.set(Math.sin(turn) * 0.84, 0.54, Math.cos(turn) * 0.84); tip.copy(v).multiplyScalar(2.68 * k).add(p); put(kind, FIX.rod, p, T.pelvis.setFromUnitVectors(DOWN, v), k, k, k); put('line', FIX.line, tip, T.pelvis.identity(), 1, 3.6 * k, 1); return; }
+    if (kind !== 'hoe') v.set(0, -1, 0); else { if (other) v.copy(other).sub(p); if (!other || v.lengthSq() < 0.01 * k * k || v.y > -0.05 * k) v.set(Math.sin(turn) * 0.62, -1, Math.cos(turn) * 0.62); v.normalize(); } put(kind, FIX[kind], p, T.pelvis.setFromUnitVectors(one.set(0, -1, 0), v), k, k, k); };
   const stool = (x, y, z, high, k = 1) => put('stool', FIX.stool, w.set(x, y, z), root.identity(), k, Math.max(0.1, high), k);
   return {
     group, tool, stool, begin() { for (const m of Object.values(sets)) m.count = 0; shade.count = 0; },
@@ -99,6 +108,6 @@ export function createCrowd(most) {
       return P.head.y + sy;
     },
     end() { hem.needsUpdate = true; for (const m of [...Object.values(sets), shade]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } },
-    dispose() { for (const m of Object.values(sets)) m.dispose(); shade.dispose(); cloth.dispose(); shade.material.dispose(); flat.dispose(); dark.dispose(); skin.dispose(); wet.dispose(); },
+    dispose() { for (const m of Object.values(sets)) m.dispose(); shade.dispose(); sets.crate.material.dispose(); cloth.dispose(); shade.material.dispose(); flat.dispose(); dark.dispose(); skin.dispose(); wet.dispose(); },
   };
 }

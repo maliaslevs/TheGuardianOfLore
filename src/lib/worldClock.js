@@ -11,19 +11,24 @@ import { getCurrentStardate } from './universalStardate';
 // unless it follows the universe's own star date, which never stops.
 //
 // Kept on the planet (field `clock`, JSON) and on this device; whichever was written last counts.
-//   { at: the star date, pace: 'real' or how many minutes a day takes, held: stopped, follow, fields: planted fields grow with the year, t: when it was written } or { off: true, t }
+//   { at: the star date (or, with y, the seconds since year y began: see placeOf), pace: 'real' or how many minutes a day takes, held: stopped, follow, fields: planted fields grow with the year, t: when it was written } or { off: true, t }
 export const PACES = [['real', 'As fast as real time'], [60, 'A day in an hour'], [24, 'A day in 24 minutes'], [10, 'A day in 10 minutes'], [2, 'A day in 2 minutes']];
 const USUAL = { pace: 24, held: false, follow: false, fields: true }, keyOf = (id) => `gol-clock:${id}`;
-export const parseClock = (s) => { try { const c = typeof s === 'string' ? JSON.parse(s || 'null') : s; if (!c || typeof c !== 'object') return null; if (c.off) return { off: true, t: Number(c.t) || 0 }; return Number.isFinite(c.at) ? { ...USUAL, at: c.at, pace: PACES.some(([p]) => p === c.pace) ? c.pace : USUAL.pace, held: !!c.held, follow: !!c.follow, fields: c.fields !== false, t: Number(c.t) || 0, ...(c.auto ? { auto: true } : {}) } : null; } catch { return null; } };
+export const parseClock = (s) => { try { const c = typeof s === 'string' ? JSON.parse(s || 'null') : s; if (!c || typeof c !== 'object') return null; if (c.off) return { off: true, t: Number(c.t) || 0 }; return Number.isFinite(c.at) ? { ...USUAL, at: c.at, ...(Number.isFinite(c.y) ? { y: c.y } : {}), pace: PACES.some(([p]) => p === c.pace) ? c.pace : USUAL.pace, held: !!c.held, follow: !!c.follow, fields: c.fields !== false, t: Number(c.t) || 0, ...(c.auto ? { auto: true } : {}) } : null; } catch { return null; } };
 export const newerClock = (a, b) => (!a ? b : !b ? a : !!a.auto !== !!b.auto ? (a.auto ? b : a) : b.t > a.t ? b : a);
 const DAY_SHOWN = 48; // seconds that a day takes when you watch it go by
 
-// What a star date is on a planet: the date, the time, the season, and how light it is.
-export function readAt(at, calendar, year = yearOf(calendar)) {
-  const L = year.hours * 3600, all = (at - year.epoch) / L, abs = Math.floor(all + 1e-7), share = Math.max(0, all - abs), months = year.months, dated = months.length > 0;
+// A star date billions of years away is too big a number to have seconds in it: added to, it stays as it is, and the
+// clock would stand still. Such a time is kept as a year (y) and the seconds since that year began → { at, y }
+const FAR = 1e13;
+export function placeOf(at, year) { const all = at - year.epoch, Y = year.days * year.hours * 3600; if (!(Math.abs(all) > FAR)) return { at, y: undefined }; const rest = ((all % Y) + Y) % Y; return { at: rest, y: Math.round((all - rest) / Y) }; }
+
+// What a star date is on a planet (y: see placeOf; abs is then counted from that year): the date, the time, the season, and how light it is.
+export function readAt(at, calendar, year = yearOf(calendar), y = undefined) {
+  const L = year.hours * 3600, all = (at - (y === undefined ? year.epoch : 0)) / L, abs = Math.floor(all + 1e-7), share = Math.max(0, all - abs), months = year.months, dated = months.length > 0;
   const day = dated ? ((abs % year.days) + year.days) % year.days : 0, s = seasonAt(year, day + share), lit = daylight(year.lean, s.look), sun = sunAt(share, lit), h = share * year.hours, spell = spellAt(abs + share);
-  const date = dated ? absoluteDayToDate(abs, months) : null;
-  return { at, abs, share, day, date, ...s, lit, lean: year.lean, sun, spell, part: partOf(sun), sky: skyAt(sun, s.look, year.lean, spell), time: timeWords(h), when: date ? formatDate(date.year, date.month, date.day, { ...calendar, months }) : `Day ${(abs + 1).toLocaleString('en-US')}` };
+  const date = dated ? absoluteDayToDate(abs, months) : null; if (date && y !== undefined) date.year += y;
+  return { at, abs, share, day, date, ...s, lit, lean: year.lean, sun, spell, part: partOf(sun), sky: skyAt(sun, s.look, year.lean, spell), time: timeWords(h), when: date ? formatDate(date.year, date.month, date.day, { ...calendar, months }) : `Day ${((y || 0) * year.days + abs + 1).toLocaleString('en-US')}` };
 }
 export const timeWords = (hours) => { const m = Math.floor(hours * 60 + 1e-6); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 
@@ -31,10 +36,13 @@ const local = { get(id) { try { return parseClock(localStorage.getItem(keyOf(id)
 
 // send(text): writes it on the planet · clock: seconds of real time (for tests)
 export function createClock(id, { send = null, real = () => Date.now() / 1000 } = {}) {
-  let state = null, calendar = null, year = yearOf(null), universe = null, since = 0, users = 0, last = null, timer = null, sent = 0, kept = true, sendNow = send, watch = null, waits = []; const hearing = new Set();
+  let state = null, calendar = null, year = yearOf(null), universe = null, since = 0, users = 0, last = null, timer = null, sent = 0, kept = true, sendNow = send, watch = null, waits = [], known = false; const hearing = new Set();
   const L = () => year.hours * 3600, runs = () => state && !state.off && !state.held && !state.follow && users > 0 && !(typeof document !== 'undefined' && document.visibilityState === 'hidden');
   const speed = () => (!state || state.off ? 0 : watch ? L() / DAY_SHOWN : state.follow ? universe?.stardate_speed ?? 1 : state.pace === 'real' ? 1 : L() / (state.pace * 60));
-  const now = () => (!state || state.off ? 0 : state.follow && universe ? getCurrentStardate(universe) : state.at + (since ? (real() - since) * speed() : 0));
+  // the universe's own time: where it was set, and the seconds since
+  const theirs = () => { if (!universe) return { at: 0, y: undefined }; const from = universe.stardate_anchor_value ?? 0, p = placeOf(from, year); return p.y === undefined ? { at: getCurrentStardate(universe), y: undefined } : { ...p, at: p.at + getCurrentStardate({ ...universe, stardate_anchor_value: 0 }) }; };
+  const base = (y) => (y === undefined ? year.epoch : 0), yNow = () => (state?.follow && universe ? theirs().y : state?.y);
+  const now = () => (!state || state.off ? 0 : state.follow && universe ? theirs().at : state.at + (since ? (real() - since) * speed() : 0));
   // from here on, time is counted from this moment
   const settle = () => { if (state && !state.off && !state.follow) state = { ...state, at: now() }; if (watch && (!state || state.off || state.follow || state.at >= watch.to)) watch = null; since = runs() ? real() : 0; };
   const tell = () => { last = null; hearing.forEach((f) => f()); };
@@ -45,31 +53,38 @@ export function createClock(id, { send = null, real = () => Date.now() / 1000 } 
   };
   const change = (patch) => { settle(); const { auto: _, ...was } = state; state = { ...was, ...patch }; waits = []; settle(); keep(); tell(); };
   // the morning of the day the universe has reached
-  const dawnOf = () => { const r = readAt(universe ? getCurrentStardate(universe) : 0, calendar, year); return year.epoch + (r.abs + r.sun.rise + r.lit * 0.18) * L(); };
+  const dawnOf = () => { const { at, y } = theirs(), r = readAt(at, calendar, year, y); return { at: base(y) + (r.abs + r.sun.rise + r.lit * 0.18) * L(), y }; };
   const onTo = (s) => { const r = api.read(); return api.toDay(r.abs + (r.share < s - 0.01 ? 0 : 1), s); };
   const api = {
     id,
     // what the page has just loaded: { stored: the planet's own text, calendar, universe, send }
     feed(got) {
-      settle(); if ('calendar' in got) { calendar = got.calendar; year = yearOf(calendar); } if (got.universe) universe = got.universe; if (got.send) sendNow = got.send;
-      if ('stored' in got) { const next = newerClock(newerClock(state, local.get(id)), parseClock(got.stored)); if (next && next !== state) { state = next; since = 0; waits = []; } else if (!next) { state = { ...USUAL, at: dawnOf(), t: 0, auto: true }; since = 0; waits = ['calendar', 'universe']; } }
-      const came = waits.filter((k) => got[k]); if (came.length) { waits = waits.filter((k) => !got[k]); state = { ...state, at: dawnOf() }; since = 0; } settle(); tell(); // (a clock that has just begun: what day it is only shows once these are here)
+      settle(); if ('calendar' in got) { calendar = got.calendar; year = yearOf(calendar); known = true; } if (got.universe) universe = got.universe; if (got.send) sendNow = got.send;
+      if ('stored' in got) { const next = newerClock(newerClock(state, local.get(id)), parseClock(got.stored)); if (next && next !== state) { state = next; since = 0; waits = []; } else if (!next) { state = { ...USUAL, ...dawnOf(), t: 0, auto: true }; since = 0; waits = ['calendar', 'universe']; } }
+      const came = waits.filter((k) => got[k]); if (came.length) { waits = waits.filter((k) => !got[k]); state = { ...state, ...dawnOf() }; since = 0; }
+      if (known && state && !state.off && state.y === undefined && Math.abs(state.at - year.epoch) > FAR) { state = { ...state, ...placeOf(state.at, year) }; since = 0; } // (one set before far years were kept like this)
+      settle(); tell(); // (a clock that has just begun: what day it is only shows once these are here)
     },
     get on() { return !!state && !state.off; }, get state() { return state; }, get year() { return year; }, get calendar() { return calendar; }, get kept() { return kept; }, get canJump() { return api.on && !state.follow; },
     // how many seconds of real time a day takes just now
     get watching() { return !!watch; }, get daySeconds() { const v = speed(); return api.on && (since || state.follow) && v > 0 ? L() / v : Infinity; },
-    now, read() { const at = now(); if (!last || Math.abs(last.at - at) > 0.02) last = readAt(at, calendar, year); return last; },
+    now, read() { const at = now(); if (!last || Math.abs(last.at - at) > 0.02) last = readAt(at, calendar, year, yNow()); return last; },
+    // the same for another moment, in days as read() counts them (abs + share)
+    readDay(days) { const y = yNow(); return readAt(base(y) + days * L(), calendar, year, y); },
     // the same for whatever shows the sky and the land: when the days fly by, the light stays that of noon
     scene() { const r = api.read(); if (api.daySeconds >= 40) return r; const sun = sunAt(0.5, r.lit); return { ...r, sun, part: 'day', sky: skyAt(sun, r.look, year.lean, r.spell) }; },
     // it begins on the day the universe has reached, in the morning
-    start() { if (api.on) return; state = { ...USUAL, ...(state?.off ? {} : state), at: dawnOf(), t: 0 }; since = 0; change({}); },
+    start() { if (api.on) return; state = { ...USUAL, ...(state?.off ? {} : state), ...dawnOf(), t: 0 }; since = 0; change({}); },
     // from now until this time tomorrow in less than a minute, and then on as before · again: stop there
     watchDay() { if (!api.canJump) return; if (watch) { settle(); watch = null; settle(); keep(false); tell(); return; } change({ held: false }); settle(); watch = { to: state.at + L() }; settle(); tell(); },
     stop() { state = { off: true, t: 0 }; since = 0; keep(); tell(); },
-    set(patch) { if (!api.on) return; if (patch.follow === false && state.follow) state = { ...state, at: now(), follow: false }; change(patch); },
+    set(patch) { if (!api.on) return; if (patch.follow === false && state.follow) state = { ...state, at: now(), y: yNow(), follow: false }; change(patch); },
     jump(at) { if (!api.canJump || !Number.isFinite(at)) return false; since = 0; watch = null; change({ at }); return true; },
-    toDay(abs, share = api.read().share) { return api.jump(year.epoch + (Math.floor(abs) + Math.min(0.99999, Math.max(0, share))) * L()); },
-    toDate(y, m, d) { return api.toDay(dateToAbsoluteDay(y, m, d, year.months)); },
+    toDay(abs, share = api.read().share) { return api.jump(base(state?.y) + (Math.floor(abs) + Math.min(0.99999, Math.max(0, share))) * L()); },
+    toDate(y, m, d) {
+      if (!api.canJump || !Number.isFinite(y)) return false; const { share } = api.read(), far = Math.abs(y * year.days * L()) > FAR; settle(); state = { ...state, y: far ? y : undefined };
+      return api.toDay(dateToAbsoluteDay(far ? 0 : y, m, d, year.months), share);
+    },
     toYearDay(day) { const r = api.read(); return api.toDay(r.abs - r.day + Math.max(0, Math.min(year.days - 1, Math.floor(day)))); },
     // to the middle of a season, in this year
     toRun(run) { return api.toYearDay((run.start + run.days / 2) % year.days); },

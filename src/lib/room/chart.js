@@ -5,6 +5,7 @@ import { drawPlan, floorsTopDown, parsePlan } from '@/lib/floorplan';
 import { inPoly } from '@/lib/floorplanGeom';
 import { hasBold } from '@/lib/fonts';
 import { beachOf } from '@/lib/beach';
+import { ROAD_STYLES, roadLine } from '@/lib/roadPath';
 import { kmPerMapUnit } from '@/lib/mapScale';
 import { groundColour, hash, loadLand, soft } from '@/lib/landscape/land';
 import { readPoints } from '@/lib/landscape/tableMap';
@@ -117,7 +118,7 @@ async function drawLand(x, map, box, pal, k, { pins, places, w, look }) {
   x.globalAlpha = 1; x.fillStyle = pal.sea; x.fill(ponds); x.strokeStyle = pal.ink; x.lineWidth = 1.6 * k; x.stroke(ponds); x.lineWidth = 2.5 * k; x.stroke(shore);
   const path = (pts) => { x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); };
   x.globalAlpha = 0.75; x.lineWidth = 2 * k; for (const r of land.rivers) { path(r.points.map((q) => [gx(q.x), gy(q.y)])); x.stroke(); }
-  for (const r of roads.filter(now)) { path(readPoints(r.points).map((q) => to(...q))); x.setLineDash([9 * k, 6 * k]); x.lineWidth = 2.2 * k * Math.min(2, r.width || 1); x.stroke(); x.setLineDash([]); }
+  for (const r of roads.filter(now)) { path(roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight).map((q) => to(...q))); x.setLineDash([9 * k, 6 * k]); x.lineWidth = 2.2 * k * Math.min(2, r.width || 1); x.stroke(); x.setLineDash([]); }
   const realms = terr.filter((t) => !t.era_id).map((t) => ({ t, pts: readPoints(t.points).map((q) => to(...q)) })).filter((q) => q.pts.length > 2);
   for (const { t, pts } of realms) { path(pts); x.closePath(); x.globalAlpha = 0.9; x.strokeStyle = look === 'colour' ? t.color || pal.accent : pal.accent; x.setLineDash([12 * k, 5 * k, 2 * k, 5 * k]); x.lineWidth = 2.6 * k; x.stroke(); x.setLineDash([]); }
   const edge = outlineOf(map.focus_outline); if (edge) { x.beginPath(); x.rect(box.x, box.y, box.w, box.h); edge.forEach((q, i) => (i ? x.lineTo(...to(...q)) : x.moveTo(...to(...q)))); x.closePath(); x.globalAlpha = 0.5; x.fillStyle = pal.paper; x.fill('evenodd'); path(edge.map((q) => to(...q))); x.closePath(); x.globalAlpha = 0.9; x.strokeStyle = pal.accent; x.lineWidth = 3 * k; x.stroke(); }

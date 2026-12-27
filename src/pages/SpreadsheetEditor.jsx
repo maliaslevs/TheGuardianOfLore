@@ -18,11 +18,12 @@ import SaveButton from '@/components/SaveButton';
 import { confirmDialog } from '@/lib/dialogs';
 import { ensureFont } from '@/lib/fonts';
 import { deleteDocument } from '@/lib/pdfDocs';
+import { typed } from '@/lib/sheets/typing';
 import { loadSheet, parseLook, saveSheet } from '@/lib/sheets/sheetDocs';
 import * as W from '@/lib/sheets/workbook';
 import { cellFont, geometry, textWidth, wrapLines, PX } from '@/lib/sheets/geometry';
 import { colName, parseRange } from '@/lib/sheets/refs';
-import { editText, formatValue, isDateFormat, parseInput } from '@/lib/sheets/format';
+import { editText, formatValue, isDateFormat } from '@/lib/sheets/format';
 import { isErr, recalc, valueAt } from '@/lib/sheets/formula';
 import { rangeToText, sheetToCsv, splitText, typedCell } from '@/lib/sheets/csv';
 
@@ -637,7 +638,7 @@ function Editor({ initialDoc, initialWb, world, worldId }) {
         <SheetTabs sheets={wb.sheets} active={si} onPick={show} stats={stats} {...sheetOps} />
         {busy && <div className="fixed bottom-14 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-sm shadow-lg" style={{ background: 'hsl(var(--card))', ...fg }}><Loader2 className="h-4 w-4 animate-spin" /> {busy}</div>}
       </main>
-      <EditorLibrarian key={doc.id} open={asking} onClose={() => setAsking(false)} doc={doc} what="spreadsheet" world={world} worldId={worldId} live={() => ({ key: `document:${doc.id}`, title: doc.title, text: W.workbookText(live.current.wb) })} />
+      <EditorLibrarian key={doc.id} open={asking} onClose={() => setAsking(false)} doc={doc} what="spreadsheet" world={world} worldId={worldId} live={() => ({ key: `document:${doc.id}`, title: doc.title, text: W.workbookText(live.current.wb, undefined, true), wb: live.current.wb, change: (next) => { commit(); change(next); } })} />
     </div>
   );
 }
@@ -650,14 +651,3 @@ function PlaceWatcher({ view, onMove }) {
   return null;
 }
 
-// The workbook with what was typed into one cell.
-function typed(wb, si, at, old, text) {
-  if (text === editText(old)) return wb;
-  const p = parseInput(text, old?.s?.nf || '');
-  const s = p.nf && !old?.s?.nf ? W.style({ ...old?.s, nf: p.nf }) : old?.s;
-  if (p.f) {
-    const bare = p.f.replace(/"(?:[^"]|"")*"/g, ''), open = (bare.match(/\(/g) || []).length - (bare.match(/\)/g) || []).length;
-    return W.putCells(wb, si, [{ ...at, cell: { f: p.f + ')'.repeat(Math.max(0, open)), s } }]);
-  }
-  return W.putCells(wb, si, [{ ...at, cell: { v: p.v, s, ...(old?.l && p.v !== null ? { l: old.l } : {}) } }]);
-}

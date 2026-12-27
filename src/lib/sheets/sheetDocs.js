@@ -35,7 +35,7 @@ export async function loadSheet(doc) {
 
 // All its words, for the Librarian; the first ones if the cells can't be read.
 export async function sheetText(doc) {
-  try { return workbookText(await loadSheet(doc)); } catch (err) { console.warn('Spreadsheet text', err); return doc.text_content || ''; }
+  try { return workbookText(await loadSheet(doc), undefined, true); } catch (err) { console.warn('Spreadsheet text', err); return doc.text_content || ''; }
 }
 
 // An uploaded .xlsx, .csv or .tsv. The file itself is kept too.

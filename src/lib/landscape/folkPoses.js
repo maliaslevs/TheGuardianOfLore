@@ -5,6 +5,7 @@ import { CARRY, gait } from '@/lib/character/rig/gait';
 //   t: seconds · k: 0–1, somebody's own number, so that no two are in step
 const { sin, cos, max, PI } = Math;
 const both = (id, l, r = l) => ({ [`${id}_L`]: l, [`${id}_R`]: [r[0], -r[1], -r[2]] });
+const HOLD = { stomach: [-0.05, 0, 0], ...both('upperArm', [-0.5, 0, 0.06]), ...both('lowerArm', [-1.05, 0, 0]), ...both('hand', [-0.1, 0, 0]), tool: 'crate' }; // (a crate before them)
 const WAYS = {
   // u: how far they are through a pair of steps · v: metres a second · leg: how long their legs are (see character/rig/gait.js)
   walk: (t, k, u = 0, v = 1.4, leg) => { const g = gait(u, v, { who: k, leg }); return { ...g.joints, lift: g.lift, side: g.side }; },
@@ -20,6 +21,11 @@ const WAYS = {
   pour: (t, k) => ({ ...WAYS.stand(t, k), stomach: [0.18, 0, 0], chest: [0.15, sin(t * 0.8 + k * 9) * 0.2, 0], head: [0.25, 0, 0], ...both('upperArm', [-0.75, 0, 0.08]), ...both('lowerArm', [-0.7 + sin(t * 1.3 + k * 5) * 0.1, 0, 0]), tool: 'pail' }),
   kneel: (t, k) => { const s = sin(t * 3.4 + k * 9); return { stomach: [0.22, 0, 0], chest: [0.2, 0, 0], head: [0.1, 0.1, 0], upperLeg_L: [-1.45, 0, 0.1], lowerLeg_L: [1.5, 0, 0], upperLeg_R: [-0.1, 0, -0.08], lowerLeg_R: [1.62, 0, 0], foot_R: [0.9, 0, 0], upperArm_L: [-1.05 + s * 0.12, 0, 0.05], upperArm_R: [-1.05 - s * 0.12, 0, -0.05], lowerArm_L: [-0.5, 0, 0], lowerArm_R: [-0.5, 0, 0] }; },
   craft: (t, k) => { const s = max(0, sin(t * 2.8 + k * 9)); return { ...WAYS.stand(t, k), stomach: [0.12, 0, 0], chest: [0.14, 0.05, 0], head: [0.24, 0, 0], upperArm_L: [-0.7, 0, 0.1], lowerArm_L: [-1.0, 0, 0], upperArm_R: [-0.6 - s * 0.4, 0, -0.12], lowerArm_R: [-0.9 - s * 0.7, 0, 0] }; },
+  // a rod in both hands, lifted now and then (see `tool` in folkBody.js)
+  fish: (t, k) => { const w = max(0, sin(t * 0.33 + k * 17) - 0.86) * 7, b = sin(t * 1.3 + k * 9) * 0.02; return { ...WAYS.stand(t, k), stomach: [0.05 - w * 0.12, 0, 0], chest: [0.08 - w * 0.1, 0, 0], head: [0.16, sin(t * 0.21 + k * 30) * 0.18, 0], upperArm_R: [-0.55 - w * 0.35 + b, 0, 0.02], lowerArm_R: [-1.05 - w * 0.3, 0, 0], upperArm_L: [-0.75 - w * 0.3 + b, 0, -0.12], lowerArm_L: [-0.8 - w * 0.3, 0, 0], tool: 'rod' }; },
+  // bent over a crate that is set down or picked up
+  lift: (t, k) => { const s = 0.5 + 0.5 * sin(t * 2.2 + k * 9), m = (a, b) => a + (b - a) * s; return { pelvis: [m(0.12, 0.3), 0, 0], stomach: [m(0.15, 0.4), 0, 0], chest: [m(0.12, 0.25), 0, 0], head: [-0.1, 0, 0], ...both('upperLeg', [m(-0.35, -0.85), 0.08, 0.1]), ...both('lowerLeg', [m(0.4, 0.95), 0, 0]), ...both('foot', [m(-0.15, -0.35), 0, 0]), ...both('upperArm', [m(-0.75, -0.95), 0, 0.02]), ...both('lowerArm', [m(-0.7, -0.35), 0, 0]) }; },
+  carry: (t, k, u, v, leg) => ({ ...WAYS.walk(t, k, u, v, leg), ...HOLD }), hold: (t, k) => ({ ...WAYS.stand(t, k), ...HOLD }),
   idle: (t, k) => WAYS.stand(t, k),
 };
 export const folkPose = (name, t, k, u, v, leg) => (WAYS[name] || WAYS.stand)(t, k, u, v, leg);

@@ -7,6 +7,7 @@ const goods = (l) => { const w = (l || []).map(([k, n]) => amount(k, n)); return
 const LINES = {
   plan: (l) => `The town is going to build ${a(whatOf(l))}.`, built: (l, n) => `${n(l.p)} finished ${l.h === 'home' ? 'a new house' : `the ${whatOf(l)}`}.`, dug: () => 'A new field was marked out.', child: (l, n) => `${n(l.p)} was born to ${n(l.a)} and ${n(l.b)}.`, grew: (l, n) => `${n(l.p)} is grown up now, and works as ${a(jobName(l.j))}.`,
   back: (l, n) => `${l.p ? n(l.p) : 'The merchant'} came back from ${l.w} without a bargain.`, trade: (l, n) => `${l.p ? n(l.p) : 'A merchant'} came back from ${l.w}: sold ${goods(l.s)}, brought ${goods(l.b)}.`, pedlar: (l) => `A pedlar came by: bought ${goods(l.s)}, sold ${goods(l.b)}.`,
+  sail: (l, n) => `${l.p ? `${n(l.p)} set sail` : 'The ship set sail'} for ${l.w} with ${l.s?.length ? goods(l.s) : 'coins to spend'}.`, ship: (l) => `The ship is back from ${l.w}: sold ${goods(l.s)}, brought ${goods(l.b)}.`, catch: (l, n) => `${l.p ? n(l.p) : 'The fishing boat'} came in with ${many(l.g)}.`,
   came: (l, n) => `${n(l.p)} came to live here.`, friends: (l, n) => `${n(l.p)} and ${n(l.q)} have become friends.`, close: (l, n) => `${n(l.p)} and ${n(l.q)} are now close friends.`, odds: (l, n) => `${n(l.p)} and ${n(l.q)} have fallen out.`,
   sow: (l, n) => `${n(l.p)} sowed a field of ${NAMES[l.c] || 'seeds'}.`, ripe: (l) => `The ${NAMES[l.c] || 'field'} ${/s$/.test(NAMES[l.c] || '') ? 'are' : 'is'} ripe.`, harvest: (l, n) => `${n(l.p)} brought in the ${NAMES[l.c] || 'harvest'}${l.g ? `: ${many(l.g)}` : ''}.`,
   milk: (l, n) => `${n(l.p)} did the milking: ${many(l.g)}.`, shear: (l, n) => `${n(l.p)} sheared the sheep: ${many(l.g)}.`, eggs: (l, n) => `${n(l.p)} gathered ${many(l.g)}.`,
@@ -14,10 +15,10 @@ const LINES = {
 };
 export const lineOf = (l, name) => LINES[l.k]?.(l, name) || '';
 // the routine of a farm would drown out the rest
-export const isNews = (l) => ['came', 'friends', 'close', 'odds', 'born', 'harvest', 'shear', 'plan', 'built', 'dug', 'child', 'grew', 'back', 'trade', 'pedlar'].includes(l.k);
+export const isNews = (l) => ['came', 'friends', 'close', 'odds', 'born', 'harvest', 'shear', 'plan', 'built', 'dug', 'child', 'grew', 'back', 'trade', 'pedlar', 'sail', 'ship'].includes(l.k);
 
 // The diary keeps to its size: half of it is for what changes the town, the rest for the newest of everything else.
-const BIG = new Set(['came', 'born', 'plan', 'built', 'dug', 'child', 'grew', 'back', 'trade', 'pedlar']);
+const BIG = new Set(['came', 'born', 'plan', 'built', 'dug', 'child', 'grew', 'back', 'trade', 'pedlar', 'ship']);
 export function trimLog(log, most) {
   let over = log.length - most; if (over <= 0) return log; let small = log.filter((l) => !BIG.has(l.k)).length - Math.floor(most / 2), big = log.length - small - Math.floor(most / 2) - Math.ceil(most / 2); small = Math.min(over, Math.max(0, small)); big = over - small;
   return log.filter((l) => { if (BIG.has(l.k) ? big > 0 : small > 0) { if (BIG.has(l.k)) big--; else small--; return false; } return true; });

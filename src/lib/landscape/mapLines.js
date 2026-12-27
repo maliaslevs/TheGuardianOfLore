@@ -9,7 +9,7 @@ export function routeLines(routes, roads) {
   for (const t of routes || []) for (const id of list(t.road_ids)) {
     const r = byId.get(id); if (!r) continue;
     const nth = used.get(id) || 0; used.set(id, nth + 1);
-    out.push({ map_id: r.map_id, points: r.points, width: r.width || 1, color: t.color || '#f59e0b', nth });
+    out.push({ map_id: r.map_id, points: r.points, style: r.style, width: r.width || 1, color: t.color || '#f59e0b', nth });
   }
   return out.sort((a, b) => b.nth - a.nth); // the widest lie underneath
 }

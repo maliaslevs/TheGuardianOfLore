@@ -2,6 +2,7 @@ import React, { useEffect, useReducer, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Clock, LocateFixed, MapPin, Move, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { dockStyle } from '@/components/map/MapDock';
+import { toast } from '@/components/ui/use-toast';
 import { CROPS } from '@/lib/landscape/crops';
 import { FARMING } from '@/lib/farming';
 import { ACTS, ASKED, WHENS } from '@/lib/life/acts';
@@ -12,10 +13,10 @@ import { JOBS } from '@/lib/life/jobs';
 import { BUILDS, CAPS, bedsIn, capOf, isMade, lacking, tearDown } from '@/lib/life/grow';
 import { priceOf } from '@/lib/life/goods';
 import { knownFor } from '@/lib/life/trade';
+import { HANDS, boatWords, findHand, havens, seaOf, shipWords } from '@/lib/life/harbour';
 import { PACES, doingOf, freshId, iconOf } from '@/lib/life/life';
 import { NEEDS, NEED_KEYS, TRAITS, moodWord, withTrait } from '@/lib/life/needs';
 import { tieWord } from '@/lib/life/ties';
-import { readAt } from '@/lib/worldClock';
 
 const muted = { color: 'hsl(var(--muted-foreground))' }, line = { borderColor: 'hsl(var(--border))' }, field = { ...line, background: 'hsl(var(--popover))' }, main = { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))', borderColor: 'transparent' };
 const btn = 'flex h-8 items-center justify-center gap-1.5 rounded-md border px-2 font-medium hover:bg-[hsl(var(--muted))] disabled:opacity-40', sel = 'h-8 w-full min-w-0 rounded-md border px-2';
@@ -101,6 +102,26 @@ function People({ t, life, town }) {
   );
 }
 
+// The town's harbour: its ship, its fishing boat, and who works there
+function Harbour({ t, life, town }) {
+  const P = life.port, S = seaOf(life) || {}, short = Object.keys(HANDS).filter((k) => !life.people.some((p) => p.job === k)), busy = S.q === 'load' || S.q === 'unload', cargo = ['load', 'board', 'out', 'unload'].includes(S.q) || S.q === 'away' ? Object.entries(S.load || {}) : [], to = P ? havens(life, town) : [], list = (l) => l.map(([k, n]) => amount(k, n)).join(', '), go = (id, what) => !t.inside && <button onClick={() => t.goTo(id)} aria-label={`Go to the ${what}`} title="Go to it" className="rounded p-1 hover:bg-[hsl(var(--muted))]"><LocateFixed className="h-3.5 w-3.5" /></button>;
+  if (!P) return town?.cutOff ? <p className="rounded-lg border p-2" style={line}>⚓ There is a dock near this town, but nobody can step onto it from the land. Move it so that one of its ways in touches the shore, and it becomes the town’s harbour.</p> : null;
+  return (
+    <div className="space-y-2 rounded-lg border p-2" style={line}>
+      <div className="flex items-center justify-between gap-2"><b className="truncate">⚓ {P.name || 'The harbour'}</b>{go('port', 'harbour')}</div>
+      {P.boat && <div className="flex items-center justify-between gap-2"><p>🎣 Fishing boat: {boatWords(life)}</p>{life.boat && go('port:boat', 'fishing boat')}</div>}
+      {P.ship ? <>
+        <div className="flex items-center justify-between gap-2"><p>⛵ Trading ship: {S.off && (S.q || 'port') === 'port' ? 'Stays in harbour' : shipWords(life)}</p>{S.q !== 'away' && go('port:ship', 'trading ship')}</div>
+        {busy && <Bar label={S.q === 'load' ? 'Loaded' : 'Unloaded'} value={Math.min(1, S.done / S.todo)} />}{cargo.length > 0 && <p style={muted}>Cargo: {list(cargo)}</p>}
+        {S.last && <p style={muted}>Last voyage, to {S.last.w}: {S.last.sold?.length ? `sold ${list(S.last.sold)}` : 'sold nothing'}; {S.last.got?.length ? `brought ${list(S.last.got)}` : 'brought nothing'}.</p>}
+        <label className="flex cursor-pointer items-start gap-2"><input type="checkbox" className="mt-0.5" checked={!S.off} onChange={(e) => t.change((l) => { const T = (l.trade ||= {}); (T.sea ||= { q: 'port', next: 0 }).off = !e.target.checked; })} /><span>Send the ship out to trade<span className="block" style={muted}>{to.length ? `It sails to ${to.map((o) => o.name).join(', ')}.` : P.sea === 'sea' ? 'No other town by the sea has a harbour yet, so it sails to harbours far away.' : 'No other town on this lake has a harbour yet, so it has nowhere to go.'}{life.trade?.off ? ' Trading is switched off below, so it stays in.' : ''}</span></span></label>
+      </> : <p style={muted}>There is too little open water here for a trading ship.</p>}
+      {short.length > 0 && <><p>Nobody here works as {short.map((k) => `a ${JOBS[k].name.toLowerCase()}`).join(' or ')} yet.{short.includes('sailor') && short.length === 1 ? ' The ship sails with a hired crew meanwhile.' : ''}</p>
+        <div className="flex flex-wrap gap-1.5">{short.map((k) => <button key={k} className={btn} style={line} onClick={() => { const p = t.change((l) => findHand(l, k, isMade)); if (!p) toast({ title: 'Nobody is free for that', description: 'Everybody has work of their own. Choose somebody under People and change their work.' }); }}>{JOBS[k].icon} Find somebody {HANDS[k]}</button>)}</div></>}
+    </div>
+  );
+}
+
 // How the town is getting on: its beds and coins, what it builds, and whom it trades with
 function Town({ t, life, town }) {
   const beds = bedsIn(town), works = life.works, open = works.filter((w) => w.done < 1), stand = works.filter((w) => w.done >= 1), T = life.trade || {}, others = town.partners?.() || [], growing = !life.grow?.off, list = (l) => l.map(([k, n]) => amount(k, n)).join(', ');
@@ -113,6 +134,7 @@ function Town({ t, life, town }) {
       </div>
       {open.map((w) => { const short = lacking(life, w); return <div key={w.id} className="space-y-1 rounded-lg border p-2" style={line}><div className="flex items-center justify-between gap-2"><b>🏗️ {BUILDS[w.k].name}</b>{!t.inside && <button onClick={() => t.goTo(w.id)} aria-label="Go to what is being built" title="Go to it" className="rounded p-1 hover:bg-[hsl(var(--muted))]"><LocateFixed className="h-3.5 w-3.5" /></button>}</div><Bar label="Built" value={w.done} />{short.length > 0 ? <p>Waiting for {short.join(' and ')}</p> : !life.people.some((p) => ['builder', 'none'].includes(p.job)) && <p>Nobody here is a builder. Give somebody that work.</p>}<button onClick={() => t.change((l) => tearDown(l, w.id))} className="underline-offset-2 hover:underline" style={{ color: 'hsl(var(--destructive))' }}>Don’t build it</button></div>; })}
       {stand.length > 0 && <details><summary className="cursor-pointer">Built by the town ({stand.length})</summary><ul className="mt-1 space-y-0.5">{stand.map((w) => <li key={w.id} className="flex items-center justify-between gap-2">{t.inside ? <span>{BUILDS[w.k].name}</span> : <button onClick={() => t.goTo(w.id)} className="underline-offset-2 hover:underline">{BUILDS[w.k].name}</button>}<button aria-label={`Take this ${BUILDS[w.k].name.toLowerCase()} down`} title="Take it down" onClick={() => t.change((l) => tearDown(l, w.id))} className="rounded p-1 hover:bg-[hsl(var(--muted))]"><Trash2 className="h-3.5 w-3.5" /></button></li>)}</ul></details>}
+      <Harbour t={t} life={life} town={town} />
       <div className="space-y-2 rounded-lg border p-2" style={line}>
         <label className="flex cursor-pointer items-start gap-2"><input type="checkbox" className="mt-0.5" checked={!T.off} onChange={(e) => t.change((l) => { (l.trade ||= {}).off = !e.target.checked; })} /><span>Trade with others<span className="block" style={muted}>A merchant takes what there is too much of to another town and brings back what is missing. Without a merchant, a pedlar comes by now and then.</span></span></label>
         {T.out && <p>🛒 {T.out.p ? t.nameOf(T.out.p) : 'A merchant'} is away in {T.out.w}{Object.keys(T.out.load).length ? ` with ${list(Object.entries(T.out.load))}` : ''}.</p>}
@@ -164,7 +186,7 @@ function Beasts({ t, life }) {
 export default function TownLifePanel({ t, name, clock, worldId }) {
   const [tab, setTab] = useState('people'), [all, setAll] = useState(false), [, tick] = useReducer((n) => n + 1, 0); useEffect(() => { const q = setInterval(tick, 500); return () => clearInterval(q); }, []);
   const { keeper } = t, life = keeper?.life || { people: [], fields: [], pens: [], beasts: [], store: {}, coin: 0, works: [], log: [], pace: 10 }, town = keeper?.town, p = t.chosen && life.people.find((q) => q.id === t.chosen), now = clock?.on ? clock.read() : null, stopped = !clock?.on || clock.state?.held, store = Object.entries(life.store).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]), log = life.log.filter((l) => all || isNews(l)).slice().reverse();
-  const dateOf = (at) => { const { year } = clock, r = readAt(year.epoch + (at / 24) * year.hours * 3600, clock.calendar, year); return `${r.when}, ${r.time}`; };
+  const dateOf = (at) => { const r = clock.readDay(at / 24); return `${r.when}, ${r.time}`; };
   return (
     <div role="dialog" aria-label={`Life in ${name}`} className="absolute inset-x-2 bottom-24 z-20 max-h-[46vh] space-y-3 overflow-y-auto rounded-xl p-3 text-xs md:inset-x-auto md:bottom-auto md:left-4 md:top-16 md:max-h-[calc(100%-11rem)] md:w-80" style={dockStyle}>
       <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h2 className="truncate text-sm font-bold">Life in {name}</h2><p style={muted}>{now ? `${now.time}, ${now.when}` : 'The planet’s clock is off'}</p></div><button onClick={t.close} aria-label="Close" className="rounded p-1 hover:bg-[hsl(var(--muted))]"><X className="h-4 w-4" /></button></div>

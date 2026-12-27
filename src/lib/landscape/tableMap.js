@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { groundColour, repaint, rockOf, soft } from './land';
 import { LIFT, warpUp } from './landHeight';
 import { lakeTone } from './lakes';
+import { ROAD_STYLES, roadLine } from '@/lib/roadPath';
 import { TREE, TREE_KM, closeUp } from './closeUp';
 import { parseLook } from './planBuilding';
 import { loadShapes } from './realShapes';
@@ -114,13 +115,14 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
     drape(pts, (t) => Math.max(0.028, (r.points[Math.round(t * last)]?.w ?? 0.5) * 0.075), '#4f86a3', layers.rivers);
   }
   for (const r of trades) { // a trade route glows beside the road it follows
-    const pts = readPoints(r.points).map(([x, y]) => onMap(x, y)); if (pts.length < 2) continue;
-    const wide = 0.05 * (r.width || 1) * (3.6 + r.nth * 2.4); keepLine(pts, 'trade', wide * 2, [r.color]); drape(pts, wide, r.color, layers.trade, { opacity: 0.95, order: Math.max(1, 8 - r.nth) });
+    const pts = roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight).map(([x, y]) => onMap(x, y)); if (pts.length < 2) continue;
+    const wide = 0.05 * (r.width || 1) * (3.6 + r.nth * 2.4); keepLine(pts, 'trade', wide * 2, [r.color], { smooth: false }); drape(pts, wide, r.color, layers.trade, { smooth: false, opacity: 0.95, order: Math.max(1, 8 - r.nth) });
   }
-  for (const r of roads) {
-    const pts = readPoints(r.points).map(([x, y]) => onMap(x, y)); if (pts.length < 2) continue;
-    const wide = 0.05 * (r.width || 1); keepLine(pts, 'roads', wide * 2, ['#6d5b40', '#d9c795']); drape(pts, wide * 1.6, '#6d5b40', layers.roads, { over: 0.045, order: 9 }); drape(pts, wide, '#e3d2a4', layers.roads, { over: 0.045, order: 10 });
-  }
+  const laid = (list) => list.map((r) => ({ style: r.style, width: r.width || 1, points: readPoints(r.points).map(([x, y]) => { const [gx, gy] = land.cell(x, y); return [(gx / (cols - 1) - 0.5) * W, (gy / (rows - 1) - 0.5) * D]; }) })); // (roads, on the table: see roads3d)
+  const meshUp = (x, z) => { // the ground of the whole map as it is drawn; where its two triangles differ, the higher
+    const u = Math.max(0, Math.min(SX - 1e-6, (x / W + 0.5) * SX)), v = Math.max(0, Math.min(SY - 1e-6, (z / D + 0.5) * SY)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * (SX + 1) + i, y00 = p.getY(q), y10 = p.getY(q + 1), y01 = p.getY(q + SX + 1), y11 = p.getY(q + SX + 2);
+    return Math.max(a + b < 1 ? y00 + (y10 - y00) * a + (y01 - y00) * b : y11 + (y01 - y11) * (1 - a) + (y10 - y11) * (1 - b), a > b ? y00 + (y10 - y00) * a + (y11 - y10) * b : y00 + (y01 - y00) * b + (y11 - y01) * a);
+  };
   for (const t of territories) { const pts = readPoints(t.points).map(([x, y]) => onMap(x, y)); const w = borders.lineWidth ?? 1, a = borders.lineOpacity ?? 0.85; if (pts.length > 2) keepLine([...pts, pts[0]], 'borders', 0.11 * w, [t.color || '#c9756a'], { smooth: false, alpha: Math.min(1, a) }); if (pts.length > 2) drape([...pts, pts[0]], 0.055 * w, t.color || '#c9756a', layers.borders, { over: 0.06, smooth: false, opacity: Math.min(1, a) }); }
 
   function* repaintBase(plain, r, live) { // the whole map's picture, redrawn between these table positions
@@ -142,7 +144,7 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
     return () => { for (const q of [p, nor, ...moved]) q.needsUpdate = true; };
   }
 
-  const near = closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend, sky, under, open, hue: own, round: floating && {
+  const near = closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend, sky, under, open, hue: own, roads: laid(roads), meshUp, round: floating && {
     // the outline may have changed: where the sky is now; what turned from lake to sky, or back, is drawn again too
     *sky(r) {
       const was = round.wide, next = yield* skySteps(land); let x0 = cols, x1 = -1, y0 = rows, y1 = -1;
@@ -169,6 +171,6 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
   };
 
   const fromTable = (x, z) => [(x / W + 0.5) * (land.map.width || 800), (z / D + 0.5) * (land.map.height || 600)];
-  return { group, layers, ground, touch, depth: D, heightAt, onMap, fromTable, near, counts: near.counts,
+  return { group, layers, ground, touch, setRoads: (list, trying) => near.setRoads(laid(list), trying), depth: D, heightAt, onMap, fromTable, near, counts: near.counts,
     dispose() { near.dispose(); group.traverse((o) => { o.geometry?.dispose(); o.dispose?.(); if (o.material) { o.material.map?.dispose(); o.material.alphaMap?.dispose(); o.material.dispose(); } }); } };
 }

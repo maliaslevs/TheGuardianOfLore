@@ -21,6 +21,7 @@ import { ARC, ARCHED_HOMES, doorHue, doorParts, openingShape, seesThrough } from
 import { fitStairs } from '@/lib/stairsFit';
 import { FENCE_CLEAR, fenceHue, fenceOf, isFence, outerOf, stoneHome } from '@/lib/fences';
 import { buildFence } from './fenceMesh';
+import { fenceEnds, gapsFrom } from '@/lib/fenceEnds';
 import { THICK, hangs, highOf, letsSky, metresOf, planDesign, shapeOf, stained } from './planLook';
 import { lookOver, roofOver } from './sharedRoof';
 import { planking } from './seaArt';
@@ -115,7 +116,14 @@ function floorOf(floor, type, M, at) {
   const roomOf = (f) => { const q = f?.roomId ? f : host.get(f); return (q?.roomId && byId.get(q.roomId)) || null; }, roofed = (r) => !!r && !r.open;
   const thick = THICK[type] || 0.35, glass = glassWalls(floor), half = (w, he) => { const d = w.style?.dash; if (d === 'none') return 0.004; if (d === 'fence') return fenceOf(w.style).thick / 2; if (glass.has(w.id)) return 0.06; const one = roofed(roomOf(he.face)), two = roofed(roomOf(he.twin?.face)); if (one !== two) return one ? 0.1 : Math.max(0.1, thick - 0.1); /* an outer wall: the drawn line is its inside face, so the room keeps the size it was drawn */ return (one ? Math.min(thick, 0.2) : 0.24) / 2; };
   const ends = {}; for (const w of floor.walls) for (const n of [w.a, w.b]) ends[n] = (ends[n] || 0) + 1; const busy = new Set(Object.keys(ends).filter((n) => ends[n] > 2)); // busy: where more than two walls meet
-  return { floor, roomOf, roofed, glass, ctx: { nodes, M, at, half, glass, busy } };
+  // how much of a fence is left out at its two ends, where it meets walls
+  let sides = null; const samples = (w) => wallSamples(w, nodes), way = (o, node) => { const s = samples(o); if (s.length < 2) return null; const [p, q] = o.a === node ? [s[0], s[1]] : [s[s.length - 1], s[s.length - 2]], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return l ? [(q[0] - p[0]) / l, (q[1] - p[1]) / l] : null; };
+  const endsOf = (w, at2, len) => {
+    if (!sides) { sides = new Map(); for (const f of floor._faces?.rooms || []) for (const he of [...f.hes, ...(f.holes || []).flatMap((h) => h.hes)]) for (const q of [he, he.twin]) if (q) sides.set(`${q.wall.id}|${q.from}`, q); }
+    const s = samples(w); if (s.length < 2) return [0, 0]; let node = w.a; // the room a side of a wall faces lies on the left of the way it runs
+    return fenceEnds(w, s, floor.walls, { at: at2, len, way: (o, n) => { node = n; return way(o, n); }, half: (o, left) => { const q = sides.get(`${o.id}|${node}`); const h = half(o, (left ? q : q?.twin) || { face: null, twin: q }); return type === 'cave' || o.style?.dash === 'rough' || o.style?.finish === 'rock' ? Math.max(0, h - 0.2) : h; } }); // (rock is hollowed out here and there)
+  };
+  return { floor, roomOf, roofed, glass, ctx: { nodes, M, at, half, glass, busy, endsOf } };
 }
 // How high a room is, and its doors and windows: see withRoof
 function highIn(floor, face, room, type, M) {
@@ -212,7 +220,8 @@ function buildFace(b, sh, S, { k, side, look, H, type, seeThrough = () => true, 
       const top = Math.max(H + 0.2, G.eave(S.room, H) + 0.06), foot = H - 0.16; for (const e of wall.segs) beamAt(b, `${k}|${arched ? 'stone' : 'trim'}`, [e.p[0], (top + foot) / 2, e.p[1]], [e.q[0], (top + foot) / 2, e.q[1]], flatN(e.n), top - foot, Math.max(0.36, h * 2 + 0.04), 0.012); } if (bare && (out || !gaps.length)) continue; // no wall, but a door can still stand there
     if (isFence(w.style)) { // whichever of the two sides comes first builds it, facing out from a yard
       if ((out && other) || G?.built.has(w)) continue; G?.built.add(w); /* (one that stands by itself belongs to no room) */ const away = !other || he.from === w.b, s = away ? -1 : 1, to = (u) => (away ? len - u : u), at = { home: S.type, up: S.floor.level > 0, inner: !!other?.open && !!S.roomOf(he.face)?.open, roofed: side === 'room' || S.roofed(other) };
-      buildFence(w.style, { at, len, gaps: gaps.map((g) => ({ u0: Math.min(to(g.u0), to(g.u1)), u1: Math.max(to(g.u0), to(g.u1)), open: g.kind === 'arch' })), curved: wall.segs.length > 1, P: (u, z) => wall.at(to(u), z * s), N: (u) => wall.normal(to(u)).map((v) => v * s), put: (m, g) => b.add(`${k}|fence~${m}~${fenceHue(w.style, m === 'sprig' ? 'leaf' : m, at)}${m === 'outside' && outerOf(w.style) ? `~${w.style.outer}` : ''}`, g, {}) });
+      const cut = S.ctx.endsOf(w, at, len), a0 = (away ? he.from === w.b : he.from === w.a) ? cut[0] : cut[1], L = len - cut[0] - cut[1]; // (its u may run the other way than the wall's own)
+      buildFence(w.style, { at, len: L, gaps: gapsFrom(gaps.map((g) => ({ u0: Math.min(to(g.u0), to(g.u1)), u1: Math.max(to(g.u0), to(g.u1)), open: g.kind === 'arch' })), a0, L), curved: wall.segs.length > 1, P: (u, z) => wall.at(to(u + a0), z * s), N: (u) => wall.normal(to(u + a0)).map((v) => v * s), put: (m, g) => b.add(`${k}|fence~${m}~${fenceHue(w.style, m === 'sprig' ? 'leaf' : m, at)}${m === 'outside' && outerOf(w.style) ? `~${w.style.outer}` : ''}`, g, {}) });
       continue;
     }
     const plain = side !== 'room', R = plain && !yard ? highIn(S.floor, S.floor._faces.rooms.find((f) => f.roomId === other.id), other, S.type, S.M) : null, high = yard ? 1.9 : R ? outerHigh(S, other, H, R) : H, tall = side === 'room' ? S.tall : R ? R.tall : Math.min(1.7, H / 2.8), base = out ? -skirt : 0;

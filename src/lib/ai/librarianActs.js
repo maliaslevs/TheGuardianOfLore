@@ -14,10 +14,11 @@ import { splitValues, joinValues } from '@/lib/loreFieldOptions';
 //   link_cards   card → to, by relation
 //   fill_detail  one detail (field) of a card becomes value
 //   add_text     value is added at the end of a card's text
+//   edit_document  words or cells of a document (card) change: edits [{ sheet, cell, was, value }], carried out by ai/docEdits.js
 
 const Lore = base44.entities.LoreEntry;
 const KINDS = ['character', 'location', 'faction', 'artifact', 'event', 'religion', 'deity', 'species', 'magic_system', 'recipe', 'spell'];
-const DOES = ['make_card', 'link_cards', 'fill_detail', 'add_text'];
+const DOES = ['make_card', 'link_cards', 'fill_detail', 'add_text', 'edit_document'];
 const text = (v) => String(v ?? '').trim();
 const same = (a, b) => text(a).toLowerCase() === text(b).toLowerCase();
 const parse = (s, or) => { try { return JSON.parse(s) ?? or; } catch { return or; } };
@@ -35,12 +36,20 @@ export const ACTS_SCHEMA = {
         properties: {
           do: { type: 'string', enum: DOES }, card: words, category: words, planet: words, to: words, relation: words, field: words, value: words,
           details: { type: 'array', items: { type: 'object', properties: { field: words, value: words } } },
+          edits: { type: 'array', items: { type: 'object', properties: { sheet: words, cell: words, was: words, value: words } } },
           from: { type: 'string', description: 'Where the writer said or wrote this' },
         },
       },
     },
+    open: { type: 'array', items: words, description: 'Titles from the index whose full text you need before you can answer' },
   },
-  required: ['answer', 'changes'],
+  required: ['answer', 'changes', 'open'],
+};
+// When it may not change anything: it can still ask to read more, and say that a change was asked for.
+export const READ_SCHEMA = {
+  type: 'object',
+  properties: { answer: ACTS_SCHEMA.properties.answer, open: ACTS_SCHEMA.properties.open, wants_change: { type: 'boolean', description: 'true when the writer asked you to change, fill in, update or make something' } },
+  required: ['answer', 'open', 'wants_change'],
 };
 
 const RELATIONS = Object.entries(RELATIONSHIP_TYPES).map(([k, l]) => `${k}: ${l.map((t) => t.type).join(', ')}`).join('\n');
@@ -48,13 +57,18 @@ const FIELDS = KINDS.map((k) => `${k}: ${Object.keys(CATEGORY_DEFAULTS[k] || {})
 
 export const actsPrompt = ({ hasPlanet }) => `
 CHANGES YOU MAY PROPOSE
-Only when the writer asks you to make, link, fill in or add something, you may propose changes to their lore cards. This is the one exception to declining to create: you are a scribe, writing down the writer's own facts. The app shows each change with a button, and nothing happens until the writer presses it. So never say a change is done; say that it is ready for them to approve.
+Only when the writer asks you to make, link, fill in or add something, you may propose changes to their lore cards and documents. This is the one exception to declining to create: you are a scribe, writing down the writer's own facts. The app shows each change with a button, and nothing happens until the writer presses it. So never say a change is done; say that it is ready for them to approve.
 - Every word of a change must come from what the writer says in this conversation or has already written in the library. Never invent or embellish. Leave out what you don't know: a card with only a name is fine.
 - If they ask you to make something up, propose nothing and ask them for the facts.
 - "make_card": card = its name, category = one of ${KINDS.join(', ')} (or the name of one of the writer's own categories), ${hasPlanet ? '' : 'planet = the planet it belongs to, '}details = short facts as field and value, value = anything longer, as plain text.
 - Give titles alone, without the kind or planet around them.
 - "link_cards": card and to = the exact titles of two cards (or cards you are proposing here), relation = how the first relates to the second.
 - "fill_detail": card = exact title, field, value. "add_text": card = exact title, value = plain text to add at the end.
+- "edit_document": changes words in a document or cells in a spreadsheet. card = the document's exact title, edits = every single change, one for each cell or sentence. Go through ALL the rows or sentences that need it, not just the first.
+  In a spreadsheet each line is a row: its number, then column=what the cell says. So in "4: A=Potions | C=Room 2", Room 2 is in cell C4. An edit is sheet = the sheet's name, cell = like C4, was = exactly what it says now (empty if the cell is empty), value = what it should say.
+  In a written document an edit is was = the exact words to replace (the whole sentence, so it is found only once), value = the new words; leave sheet and cell empty. To add a paragraph at the end, leave was empty.
+  Leave out what is already right, and what the library gives no answer for: name those in your answer instead. PDFs can't be changed: list what should be changed in your answer.
+- When asked to update one document from another, compare the two yourself, item by item. Both are in the library below; never ask the writer to provide them.
 - from = where the fact comes from: "you told me" or the title of the document or card.
 - Leave unused parts as empty strings, and changes as an empty list when nothing should change. Dates and pictures are set on the card itself; say so if asked.
 Usual fields (use another name when none of them fits, such as Ruler):
@@ -65,16 +79,18 @@ ${RELATIONS}
 
 // The AI's reply as { answer, acts }, with anything malformed left out.
 export function readReply(res) {
-  if (typeof res === 'string') return { answer: res, acts: [] };
+  if (typeof res === 'string') return { answer: res, acts: [], open: [], wantsChange: false };
   const r = res?.response && typeof res.response === 'object' ? res.response : res || {};
   const acts = (Array.isArray(r.changes) ? r.changes : []).filter((a) => a && DOES.includes(a.do) && text(a.card)
-    && (a.do !== 'link_cards' || text(a.to)) && (a.do !== 'fill_detail' || (text(a.field) && text(a.value))) && (a.do !== 'add_text' || text(a.value)))
+    && (a.do !== 'link_cards' || text(a.to)) && (a.do !== 'fill_detail' || (text(a.field) && text(a.value))) && (a.do !== 'add_text' || text(a.value)) && (a.do !== 'edit_document' || editsOf(a).length))
     .slice(0, 30).map((a) => ({
       do: a.do, card: text(a.card), category: text(a.category), planet: text(a.planet), to: text(a.to), relation: text(a.relation), field: text(a.field), value: text(a.value), from: text(a.from),
+      edits: a.do === 'edit_document' ? editsOf(a) : [],
       details: (Array.isArray(a.details) ? a.details : []).map((d) => ({ field: text(d?.field), value: text(d?.value) })).filter((d) => d.field && d.value),
     }));
-  return { answer: text(r.answer) || (acts.length ? 'Here is what I would write down. Nothing changes until you press the button.' : text(r.response) || 'I have nothing to say to that.'), acts };
+  return { answer: text(r.answer) || (acts.length ? 'Here is what I would write down. Nothing changes until you press the button.' : text(r.response) || 'I have nothing to say to that.'), acts, open: (Array.isArray(r.open) ? r.open : []).map(text).filter(Boolean).slice(0, 6), wantsChange: r.wants_change === true, blank: !text(r.answer) && !text(r.response) && !acts.length };
 }
+const editsOf = (a) => (Array.isArray(a.edits) ? a.edits : []).map((e) => ({ sheet: text(e?.sheet), cell: text(e?.cell), was: text(e?.was), value: text(e?.value) })).filter((e) => (e.cell || e.was || e.value) && e.was !== e.value).slice(0, 400);
 
 export function kindOf(category) {
   const c = text(category).toLowerCase().replace(/\s+/g, '_');
@@ -191,7 +207,7 @@ const PLAIN = new Set('that this with from have been were they their there which
 const wordsIn = (s) => text(s).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || [];
 export function notYours(act, known) {
   if (act.do === 'link_cards') return [];
-  const all = [...new Set([act.card, act.value, ...act.details.map((d) => d.value)].flatMap(wordsIn))].filter((w) => !PLAIN.has(w));
+  const all = [...new Set([...(act.do === 'edit_document' ? [] : [act.card]), act.value, ...act.details.map((d) => d.value), ...(act.edits || []).map((e) => e.value)].flatMap(wordsIn))].filter((w) => !PLAIN.has(w));
   const odd = all.filter((w) => !known.includes(w.length > 6 ? w.slice(0, -2) : w.length > 4 ? w.slice(0, -1) : w)); // (“ruled” for “ruler” is fine)
   return odd;
 }

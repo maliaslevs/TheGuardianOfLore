@@ -430,7 +430,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
           </div>
         )}
       </main>
-      <EditorLibrarian open={asking} onClose={() => setAsking(false)} doc={doc} world={world} worldId={worldId} live={() => ({ key: `document:${doc.id}`, title: doc.title, text: stripHtml(body) })} passage={passage} onPassageDone={() => setPassage('')} />
+      <EditorLibrarian open={asking} onClose={() => setAsking(false)} doc={doc} world={world} worldId={worldId} live={() => ({ key: `document:${doc.id}`, title: doc.title, text: stripHtml(body), html: body, change: changeText })} passage={passage} onPassageDone={() => setPassage('')} />
 
       <ExportBookDialog open={exporting} onClose={() => setExporting(false)} doc={{ ...doc, body, page_settings: JSON.stringify(ps) }} />
       <ImagePickerDialog open={pickingImage} onClose={() => setPickingImage(false)} onPick={insertImages}

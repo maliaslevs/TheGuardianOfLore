@@ -6,6 +6,7 @@ import { herdTasks } from './herd';
 import { tieOf } from './ties';
 import { craftFor } from './goods';
 import { buildTasks } from './grow';
+import { dockWork, fisherWork } from './harbour';
 
 // How somebody decides what to do next, all by themselves. Everything they could do is weighed: how much it helps
 // with what they lack, whether it is the time for it, their work, what they are like, the habits they were given,
@@ -38,6 +39,7 @@ export function workFor(p, life, town, env, rnd) {
   if (job.tasks === 'build') return build() || (craftFor('woodcutter', life) ? { at: wild(p, town, rnd), craft: 'woodcutter' } : null);
   if (job.tasks) return (job.tasks === 'farm' ? pick(farmTasks(life, e), 'farm') : pick(herdTasks(life), 'herd')) || (job.tasks === 'farm' ? pick(herdTasks(life), 'herd') : pick(farmTasks(life, e), 'farm'));
   if (p.job === 'none') return pick(farmTasks(life, e), 'farm') || pick(herdTasks(life), 'herd') || build(); if (!job.at) return null;
+  if (life.port && p.job === 'fisher') return fisherWork(p, life, e, rnd); if (life.port && p.job === 'docker') return dockWork(p, life);
   if (job.at[0] === 'wild') return { at: wild(p, town, rnd) };
   if (job.at[0] === 'round') { const s = town.sites[Math.floor(rnd() * town.sites.length)]; return s && { site: s.id, out: true, brief: true }; }
   for (const kind of job.at) { const s = kind === 'home' ? town.byId.get(p.home) : nearest(p, town.sites.filter((q) => q.kind === kind), rnd); if (s) return { site: s.id, out: !s.door }; } return null;

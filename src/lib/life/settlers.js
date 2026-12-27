@@ -3,7 +3,6 @@ import { parseAppearance } from '@/lib/character/catalog';
 import { guessJob } from './jobs';
 import { jobWanted, madeUp } from './grow';
 import { MOST_PEOPLE, newPerson, settleIn } from './life';
-import { readAt } from '@/lib/worldClock';
 
 // What the 3D map and the rooms both need to know about the people of a town: how they look, and how they come to live there.
 const json = (s) => { try { const v = JSON.parse(s || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
@@ -21,6 +20,6 @@ export function bringIn(l, town, ids, byId, cards) {
 // townspeople nobody has written about yet, to begin a town with
 export function beginWith(l, town, n) { for (let i = 0; i < n && l.people.length < MOST_PEOPLE; i++) { const p = madeUp(l, Math.random, { job: ['farmer', 'builder', 'woodcutter', 'miner'].find((j) => !l.people.some((q) => q.job === j)) || jobWanted(l, town) }); settleIn(l, town, newPerson(p.id, p)); } }
 // what it is like at an hour of the planet's clock (see life.js)
-export const envOf = (clock, at) => { const { year } = clock, r = readAt(year.epoch + (at / 24) * year.hours * 3600, clock.calendar, year), { look } = r; return { at, hour: ((at % 24) + 24) % 24, day: r.abs, season: r.season?.look && r.season.look !== 'none' ? r.season.look : null, rain: Math.max(look.wet || 0, (look.snow || 0) * 0.9, look.on ? (look.fresh || 0) * 0.55 : 0.4) * r.spell, year: year.days }; };
+export const envOf = (clock, at) => { const { year } = clock, r = clock.readDay(at / 24), { look } = r; return { at, hour: ((at % 24) + 24) % 24, day: r.abs, season: r.season?.look && r.season.look !== 'none' ? r.season.look : null, rain: Math.max(look.wet || 0, (look.snow || 0) * 0.9, look.on ? (look.fresh || 0) * 0.55 : 0.4) * r.spell, year: year.days }; };
 // lives a town on until now
 export const liveOn = (keeper, clock) => { if (!clock?.on) return; const r = clock.read(), day = clock.daySeconds; keeper.run((r.abs + r.share) * 24, (at) => envOf(clock, at), Number.isFinite(day) ? Math.max(120, (1.5 * day) / 24) : 120); };

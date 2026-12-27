@@ -152,9 +152,9 @@ export async function gatherKnowledge({ worldId, universeId, onProgress = () => 
   onProgress('Putting it together…');
   const items = [];
   const where = (wid) => (wid ? worldName[wid] || 'another planet' : 'whole universe');
-  const add = (kind, id, title, text, { world = '', wid = '', local = false, foreign = false, rank = 0 } = {}) => {
+  const add = (kind, id, title, text, { world = '', wid = '', local = false, foreign = false, rank = 0, doc = '' } = {}) => {
     const t = clean(text);
-    items.push({ key: `${kind}:${id}`, kind, id, title: clean(title) || 'Untitled', where: world, wid, local, foreign, rank, text: t });
+    items.push({ key: `${kind}:${id}`, kind, id, title: clean(title) || 'Untitled', where: world, wid, local, foreign, rank, text: t, ...(doc && { doc }) }); // doc: which kind of document
   };
   const loreById = Object.fromEntries(lore.map((e) => [e.id, e]));
   const eraName = Object.fromEntries(eras.map((e) => [e.id, e.name]));
@@ -195,11 +195,11 @@ export async function gatherKnowledge({ worldId, universeId, onProgress = () => 
     const body = d.kind === 'written' ? stripHtml(d.body) : clean(d.text_content);
     add('document', d.id, d.title, [
       d.folder_id && `Folder: ${folderPath(d.folder_id)}`,
-      `Type: ${d.kind === 'written' ? (d.file_name ? `imported from ${d.file_name}` : 'written in the app') : d.kind === 'sheet' ? 'spreadsheet (one line per row, cells split by |)' : 'PDF'}`,
+      `Type: ${d.kind === 'written' ? (d.file_name ? `imported from ${d.file_name}` : 'written in the app') : d.kind === 'sheet' ? 'spreadsheet (one line per row: its number, then each filled cell as column=what it says)' : 'PDF'}`,
       d.description && `About: ${d.description}`,
       notes.length && `Notes written on it:\n${notes.join('\n')}`,
       body ? `Text:\n${body}` : '(no readable text)',
-    ].filter(Boolean).join('\n'), { world: where(d.world_id), wid: d.world_id || '', local: d.world_id === worldId, rank: 2 });
+    ].filter(Boolean).join('\n'), { world: where(d.world_id), wid: d.world_id || '', local: d.world_id === worldId, rank: 2, doc: d.kind || 'pdf' });
   }
 
   // Boards: what's on them and how it's connected
@@ -381,6 +381,23 @@ function split(text, size) {
   return parts;
 }
 
+// A part of a spreadsheet says again which sheet it is from, and what its columns are.
+function splitSheet(text, size) {
+  let name = '', top = '';
+  return split(text, size).map((p) => {
+    const lead = name && !p.startsWith('[sheet:') ? `[sheet: ${name}, continued]\n${top}\n` : '', at = p.lastIndexOf('[sheet: ');
+    if (at >= 0) { const [a, b] = p.slice(at).split('\n'); name = a.replace(/^\[sheet: |\]$/g, ''); top = (b || '').slice(0, 400); }
+    return lead + p;
+  });
+}
+
+const stem = (w) => (w.length > 4 ? w.replace(/(?:sses|es|s)$/, (x) => (x === 'sses' ? 'ss' : '')) : w);
+/** How much of a title was said in a question, 0 to 1 (“the class schedule” for “Class Schedules, year 2”). */
+export function saidIn(title, question) {
+  const said = new Set((question.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).map(stem)), t = (title.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter((w) => !['the', 'a', 'an', 'of', 'and', 'for', 'in', 'to'].includes(w)).map(stem);
+  return t.length ? t.filter((w) => said.has(w)).length / t.length : 0;
+}
+
 // The library with one document as it stands in its editor just now, saved or not · live: { key, title, text }
 export function withLive(kb, live) {
   if (!live) return kb;
@@ -393,28 +410,40 @@ export function withLive(kb, live) {
 /**
  * Builds the library text for one question: an index of everything, then the
  * full text of the most relevant items (long documents in parts) up to `budget`
- * characters. `focusKeys` (e.g. ['document:abc']) are always included first.
+ * characters. `focusKeys` (e.g. ['document:abc']) are always included first, then documents named in the
+ * question; when those are long, up to `most` characters are given.
  */
-export function buildContext(kb, question, { budget = 300000, focusKeys = [] } = {}) {
+export function buildContext(kb, question, { budget = 300000, most = budget, focusKeys = [] } = {}) {
   const q = words(question);
   const qset = new Set(q);
   const qlow = String(question || '').toLowerCase();
   const PART = 6000;
 
   // index of everything (titles only), trimmed if huge
-  const KIND_ORDER = ['universe', 'planet', 'lore', 'document', 'event', 'era', 'board', 'map', 'continent', 'language', 'writing system', 'species group', 'resource', 'career', 'recipe', 'calendar', 'family tree', 'planet level'];
+  const KIND_ORDER = ['universe', 'planet', 'document', 'lore', 'event', 'era', 'board', 'map', 'continent', 'language', 'writing system', 'species group', 'resource', 'career', 'recipe', 'calendar', 'family tree', 'planet level'];
   const byKind = {};
   for (const it of kb.items) if (!it.foreign) (byKind[it.kind] ||= []).push(it);
-  let index = KIND_ORDER.filter((k) => byKind[k]).map((k) => `${k.toUpperCase()} (${byKind[k].length}): ${byKind[k].map((it) => it.title).join(' | ')}`).join('\n');
+  // (a long list of one kind leaves room for the others)
+  const cap = Math.round(budget * 0.2), fit = (list, room, head) => { let out = head, n = 0; for (const t of list) { if (out.length + t.length + 3 > room) break; out += `${n ? ' | ' : ''}${t}`; n += 1; } return n < list.length ? `${out} … and ${list.length - n} more` : out; };
+  let index = '';
+  for (const k of KIND_ORDER) {
+    const left = cap - index.length;
+    if (byKind[k] && left > 60) index += `${index ? '\n' : ''}${fit(byKind[k].map((it) => it.title), Math.max(left * 0.6, 60), `${k.toUpperCase()} (${byKind[k].length}): `)}`;
+  }
   const foreign = kb.items.filter((it) => it.foreign);
   if (foreign.length) index += `\nLORE IN OTHER UNIVERSES (${foreign.length}): ${foreign.map((it) => `${it.title} [ID:${it.id}]`).join(' | ')}`;
-  index = index.slice(0, Math.round(budget * 0.2));
+  index = index.slice(0, cap);
+
+  // documents asked about by name, or by most of it, come before anything that only shares some words
+  const named = new Map(kb.items.filter((it) => it.kind === 'document').map((it) => [it.key, saidIn(it.title, qlow)]).filter(([, n]) => n >= 0.6));
+  const wanted = kb.items.reduce((n, it) => n + (focusKeys.includes(it.key) || named.has(it.key) ? it.text.length + 200 : 0), 0);
+  budget = Math.max(budget, Math.min(most, wanted + Math.round(budget * 0.4)));
 
   // score every part of every item
   const pieces = [];
   for (const it of kb.items) {
     const head = `### ${it.kind.toUpperCase()}: ${it.title}${it.where ? ` (${it.where})` : ''}${it.foreign ? ` [ID:${it.id}] — from another universe, can be pulled` : ''}`;
-    const parts = split(it.text || '', PART);
+    const parts = (it.doc === 'sheet' ? splitSheet : split)(it.text || '', PART);
     const titleHit = it.title.length > 2 && qlow.includes(it.title.toLowerCase()) ? 40 : 0;
     const tw = words(it.title);
     const titleWords = tw.filter((w) => qset.has(w)).length * 8;
@@ -422,7 +451,7 @@ export function buildContext(kb, question, { budget = 300000, focusKeys = [] } =
       const low = p.toLowerCase();
       let hits = 0;
       for (const w of qset) { const n = low.split(w).length - 1; hits += Math.min(n, 6); }
-      const score = (focusKeys.includes(it.key) ? 1000 : 0) + titleHit + titleWords + hits * 1.5
+      const score = (focusKeys.includes(it.key) ? 1000 : 0) + (named.get(it.key) || 0) * 60 + titleHit + titleWords + hits * 1.5
         + (it.local ? 3 : 0) + it.rank + (it.foreign ? -4 : 0) + (i === 0 ? 1 : 0);
       pieces.push({ it, i, n: parts.length, text: p, head, score });
     });
@@ -442,7 +471,8 @@ export function buildContext(kb, question, { budget = 300000, focusKeys = [] } =
   const shownItems = new Set(chosen.map((c) => c.it.key)).size;
   return {
     text: `=== INDEX OF EVERYTHING IN THE LIBRARY (titles) ===\n${index}\n\n=== FULL TEXT OF THE MOST RELEVANT ITEMS ===\n${chosen.map((c) => c.block).join('\n\n')}`,
-    shownItems,
+    shownItems, shown: new Set(chosen.map((c) => c.it.key)),
+    partly: new Set(pieces.filter((p) => !chosen.some((c) => c.it.key === p.it.key && c.i === p.i)).map((p) => p.it.key)),
     totalItems: kb.items.length,
   };
 }

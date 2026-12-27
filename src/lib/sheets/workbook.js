@@ -73,7 +73,8 @@ export function parseWorkbook(json) {
 }
 
 // The words in it, sheet by sheet, for search and the Lore Librarian.
-export function workbookText(wb, max = 300000) {
+// named: each cell with its place, as “4: A=Potions | C=Dungeon”, so that the Librarian can say which one to change
+export function workbookText(wb, max = 300000, named = false) {
   const values = recalc(wb.sheets);
   let out = '';
   for (let si = 0; si < wb.sheets.length && out.length < max; si++) {
@@ -82,7 +83,7 @@ export function workbookText(wb, max = 300000) {
     for (let r = 0; r < s.rows.length && out.length < max; r++) {
       const row = (s.rows[r] || []).map((cell, c) => formatValue(valueAt(values, si, cell, r, c), cell?.s?.nf).replace(/\s+/g, ' '));
       while (row.length && !row[row.length - 1]) row.pop();
-      if (row.length) out += `\n${row.join(' | ')}`;
+      if (row.length) out += named ? `\n${r + 1}: ${row.map((t, c) => t && `${colName(c)}=${t}`).filter(Boolean).join(' | ')}` : `\n${row.join(' | ')}`;
     }
   }
   return out.slice(0, max) || ' ';

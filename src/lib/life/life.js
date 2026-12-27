@@ -9,6 +9,7 @@ import { trimLog } from './diary';
 import { TOPICS, talk } from './ties';
 import { FOODS, CRAFTS, craft, craftFor, handy, has, pay, put, spend, wearOut } from './goods';
 import { edgeOf, tradeOn } from './trade';
+import { carried, castOff, harbourOn, isAboard, seaOf } from './harbour';
 import { BUILDS, growOn, isMade, workBuild } from './grow';
 
 // The life of one town: who lives there, its fields, animals and stores, and what has happened lately.
@@ -16,11 +17,11 @@ import { BUILDS, growOn, isMade, workBuild } from './grow';
 //   env: { at (hours since the calendar began), hour (0–24), day, season (a look of seasons.js, or null), rain 0–1, year (days in it) }
 //   town: { sites, byId, streets, ways } (see sites.js and way.js)
 export const MOST_PEOPLE = 40, PACES = [[1, 'As slowly as in life'], [5, 'Five times faster'], [10, 'Ten times faster'], [30, 'Thirty times faster']], MOST_LOG = 60;
-export const emptyLife = () => ({ v: 1, t: 0, at: null, r: 1, pace: 10, people: [], fields: [], pens: [], beasts: [], store: {}, coin: 60, works: [], grow: {}, trade: null, log: [] });
+export const emptyLife = () => ({ v: 1, t: 0, at: null, r: 1, pace: 10, people: [], fields: [], pens: [], beasts: [], store: {}, coin: 60, works: [], grow: {}, trade: null, port: null, boat: null, log: [] });
 const num = (v, d = 0) => (Number.isFinite(v) ? v : d), share = (v, d = 0.5) => Math.max(0, Math.min(1, num(v, d))), list = (v) => (Array.isArray(v) ? v.filter((q) => q && typeof q === 'object') : []);
 export function parseLife(s) {
   let d = null; try { d = typeof s === 'string' ? JSON.parse(s || 'null') : s; } catch { d = null; } if (!d || typeof d !== 'object') return null; const e = emptyLife();
-  return { ...e, t: num(d.t), at: Number.isFinite(d.at) ? d.at : null, r: num(d.r, 1), pace: PACES.some(([p]) => p === d.pace) ? d.pace : 10, store: Object.fromEntries(Object.entries(d.store && typeof d.store === 'object' ? d.store : {}).filter(([, v]) => v > 0)), log: trimLog(list(d.log), MOST_LOG),
+  return { ...e, t: num(d.t), at: Number.isFinite(d.at) ? d.at : null, r: num(d.r, 1), pace: PACES.some(([p]) => p === d.pace) ? d.pace : 10, store: Object.fromEntries(Object.entries(d.store && typeof d.store === 'object' ? d.store : {}).filter(([, v]) => v > 0)), log: trimLog(list(d.log), MOST_LOG), port: d.port?.gate && d.port.by && Array.isArray(d.port.fish) ? d.port : null, boat: d.port?.gate && d.boat?.p && Number.isFinite(d.boat.s) ? { ...d.boat, n: num(d.boat.n), h: num(d.boat.h) } : null,
     people: list(d.people).filter((p) => p.id).slice(0, MOST_PEOPLE).map((p) => ({ ...newPerson(p.id), ...p, x: num(p.x), y: num(p.y), traits: Array.isArray(p.traits) ? p.traits : [], kin: Array.isArray(p.kin) ? p.kin : [], habits: list(p.habits), ties: p.ties && typeof p.ties === 'object' ? { ...p.ties } : {}, needs: Object.fromEntries(NEED_KEYS.map((k) => [k, share(p.needs?.[k], 0.7)])), act: p.act && ACTS[p.act.k] ? p.act : null })),
     coin: Math.max(0, num(d.coin, 60)), ...(Number.isFinite(d.day) ? { day: d.day } : {}), ...(d.begun ? { begun: true } : {}), works: list(d.works).filter((w) => w.id && BUILDS[w.k] && Number.isFinite(w.x) && Number.isFinite(w.y)).map((w) => ({ ...w, w: num(w.w, 11), d: num(w.d, 7), size: num(w.size, 11), turn: num(w.turn), done: share(w.done, 0), cost: w.cost && typeof w.cost === 'object' ? w.cost : { ...BUILDS[w.k].cost } })), grow: d.grow && typeof d.grow === 'object' ? { ...d.grow } : {}, trade: d.trade && typeof d.trade === 'object' ? { ...d.trade, out: d.trade.out?.load ? d.trade.out : null } : null,
     fields: list(d.fields).filter((f) => f.id && f.w > 0 && f.d > 0).map((f) => ({ ...f, soil: share(f.soil, 0.7), water: share(f.water), weeds: share(f.weeds, 0), grown: share(f.grown, 0), over: num(f.over), done: num(f.done) })), pens: list(d.pens).filter((p) => p.id && p.w > 0).map((p) => ({ ...p, feed: share(p.feed), clean: share(p.clean) })), beasts: list(d.beasts).filter((b) => KINDS[b.k]).map((b) => ({ ...b, age: num(b.age), well: share(b.well, 0.8), ready: share(b.ready, 0), due: Number.isFinite(b.due) ? b.due : null })) };
@@ -51,27 +52,30 @@ const begin = (p, life, town, env, rnd, quick) => {
   const act = decide(p, life, town, env, rnd), aim = spotOf(p, act, life, town) || [p.x, p.y], s = act.site && town.byId.get(act.site), to = act.task || s?.door || !town.ways ? aim : town.ways.stand(...aim); p.chat = null; p.busy = 0; p.act = { ...act, to, there: false, in: false }; delete p.act.want; delete p.act.brief;
   p.path = Math.hypot(to[0] - p.x, to[1] - p.y) < 0.4 ? [] : quick || !town.ways ? [to] : town.ways.find(p.x, p.y, ...to);
 };
-const arrive = (p, town) => { const { act } = p, s = act.site && town.byId.get(act.site); act.there = true; act.in = !!(s?.door && (ACTS[act.k].in || act.k === 'work') && !act.out && !act.rough); if (s) p.face = s.door && act.k !== 'sit' ? s.turn : act.k === 'sit' ? s.turn + Math.PI : Math.atan2(s.x - p.x, s.y - p.y); if (act.k === 'trek') act.in = true; act.left = act.long; };
+const arrive = (p, town) => { const { act } = p, s = act.site && town.byId.get(act.site); act.there = true; act.in = !!(s?.door && (ACTS[act.k].in || act.k === 'work') && !act.out && !act.rough); if (s) p.face = s.door && act.k !== 'sit' ? s.turn : act.k === 'sit' ? s.turn + Math.PI : Math.atan2(s.x - p.x, s.y - p.y); if (act.k === 'trek') act.in = true; if (act.face !== undefined) p.face = act.face; act.left = act.long; };
 
 const meal = (life, p) => { let best = null; for (const [k, v] of Object.entries(life.store)) if (FOODS[k] && v >= 1 && (!best || v * FOODS[k] > life.store[best] * FOODS[best])) best = k; if (!best) return 0.6; spend(life, p, 0.7); life.store[best] -= 1; if (life.store[best] <= 0) delete life.store[best]; return 1; }; // (without the town's own food they make do with what they have at home)
 
 // Some hours go by for one person. pace: metres walked in an hour of the clock
 function live(p, dt, life, town, env, rnd, pace, quick) {
   if (life.trade?.out?.p === p.id && p.act?.k !== 'trek') { p.act = { k: 'trek', long: 1, at: [p.x, p.y], to: [p.x, p.y], there: true, in: true }; p.path = null; }
-  if (p.act?.k === 'trek' && p.act.there) { if (life.trade?.out?.p === p.id) { for (const k of NEED_KEYS) p.needs[k] = Math.max(p.needs[k], 0.6); return; } p.act = null; p.path = null; } // (away until they come back: see trade.js)
+  const sea = isAboard(life, p.id); if (sea && !(p.act?.there && (sea === 'boat' ? p.act.sea : p.act.k === 'trek'))) { const at = [p.x, p.y]; p.act = sea === 'boat' ? { k: 'work', sea: true, long: 12, at, to: at, there: true, in: true } : { k: 'trek', long: 1, at, to: at, there: true, in: true }; p.path = null; } // (out on the water until their boat is home: see harbour.js)
+  if (sea === 'boat') { for (const k of NEED_KEYS) p.needs[k] = Math.max(p.needs[k] - fallOf(p, k) * dt * 0.6, 0.3); return; }
+  if (p.act?.k === 'trek' && p.act.there) { if (life.trade?.out?.p === p.id || seaOf(life)?.p === p.id) { for (const k of NEED_KEYS) p.needs[k] = Math.max(p.needs[k], 0.6); return; } p.act = null; p.path = null; } // (away until they come back: see trade.js)
   const asleep = p.act?.k === 'sleep' && p.act.there; for (const k of NEED_KEYS) if (!(asleep && k !== 'food')) p.needs[k] = Math.max(0, p.needs[k] - fallOf(p, k) * dt * (asleep ? 0.45 : 1));
   if (p.order && p.act && !p.act.asked) { begin(p, life, town, env, rnd, quick); p.act.asked = true; } if (!p.act) begin(p, life, town, env, rnd, quick);
   if (!p.act.there) {
     if (!p.path) p.path = quick || !town.ways ? [p.act.to] : town.ways.find(p.x, p.y, ...p.act.to); let far = pace * dt;
     while (far > 0 && p.path.length) { const [x, y] = p.path[0], dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy); if (d > 1e-6) p.face = Math.atan2(dx, dy); if (d <= far) { p.x = x; p.y = y; far -= d; p.path.shift(); } else { p.x += (dx / d) * far; p.y += (dy / d) * far; far = 0; } } if (p.path.length) return; arrive(p, town); dt *= 0.5;
   }
+  if (p.act.sea) { if (castOff(life, p)) p.act.in = true; else { p.act = null; p.path = null; } return; }
   const due = !p.held && p.act.k !== 'eat' && calls(p, env); if (due) { (p.kept ||= {})[p.habits.indexOf(due)] = env.day; p.act.left = 0; }
   const { act } = p, a = ACTS[act.k]; act.left -= dt; p.busy = 1; for (const [k, g] of Object.entries(a.gives)) { if (k === 'food' && act.k === 'eat') { if (act.fed === undefined) act.fed = meal(life, p); p.needs.food = Math.min(1, p.needs.food + g * act.fed * dt); } else p.needs[k] = Math.max(0, Math.min(1, p.needs[k] + g * dt)); }
   if (act.k === 'work' && !act.task) { const j = act.craft || p.job; craft(life, j === p.job ? p : Object.assign(Object.create(null), { job: j, get coin() { return p.coin; }, set coin(v) { p.coin = v; }, get made() { return p.made; }, set made(v) { p.made = v; } }), dt); }
   if ((act.k === 'tavern' || act.k === 'shop') && !act.paid) { act.paid = true; const what = act.k === 'tavern' ? 'ale' : 'bread'; if (has(life, what) >= 1 && spend(life, p, 0.8) > 0) { put(life, what, -1); p.needs.fun = Math.min(1, p.needs.fun + 0.08); } }
   if (act.task) { const done = act.task.of === 'build' ? workBuild(life, p, act.task.id, dt) : act.task.of === 'farm' ? workField(life, act.task.id, act.task.kind, dt * handy(life), env) : tendPen(life, act.task.id, act.task.kind, dt * handy(life)); if (act.task.of !== 'build') pay(life, p, dt * 0.5); if (done?.finished === 'build') { tell(life, 'built', { p: p.id, h: done.what }); act.left = 0; town.stale = true; } else if (done) { if (done.finished && (done.got || done.finished === 'sow')) tell(life, done.finished, { p: p.id, ...(done.crop ? { c: done.crop } : {}), ...(done.got ? { g: done.got } : {}) }); act.left = 0; } else if (act.left <= 0 && p.needs.food > 0.2 && p.needs.rest > 0.15 && !isNight(p, env.hour)) act.left = 0.25; }
   if (act.k === 'sleep') { const up = !isNight(p, env.hour); if (up && p.needs.rest > 0.55) act.left = 0; else if (!up && !due) act.left = Math.max(act.left, 0.1); } else if (act.k === 'eat' && p.needs.food > 0.97) act.left = 0;
-  else if (p.needs.food < 0.16 && act.k !== 'eat' && !p.held) act.left = 0; if (act.left <= 0) { p.act = null; p.path = null; p.chat = null; if (p.held && !p.order) begin(p, life, town, env, rnd, quick); }
+  else if (p.needs.food < 0.16 && act.k !== 'eat' && !p.held) act.left = 0; if (act.left <= 0) { if (act.haul && act.load) carried(life); p.act = null; p.path = null; p.chat = null; if (p.held && !p.order) begin(p, life, town, env, rnd, quick); }
 }
 // Those who are at the same place talk with one another.
 const SOCIAL = new Set(['chat', 'tavern', 'shop', 'visit', 'play', 'eat', 'pray']);
@@ -82,13 +86,14 @@ function meet(life, dt, rnd) {
 // The town lives until env.at. quick: nobody is watching, so in long steps. envAt(at): what it is like then
 // the planet's clock was set back: what was to happen some days from now still does, and not at a date far ahead
 function setBack(life, at) {
-  const by = at - life.at, move = (o, ...ks) => { if (o) for (const k of ks) if (Number.isFinite(o[k])) o[k] += by; }; move(life.trade, 'next'); move(life.trade?.out, 'back'); move(life.trade?.last, 'at'); move(life.grow, 'dug', 'full'); for (const p of life.people) move(p, 'born'); life.at = at;
+  const by = at - life.at, move = (o, ...ks) => { if (o) for (const k of ks) if (Number.isFinite(o[k])) o[k] += by; }; move(life.trade, 'next'); move(life.trade?.out, 'back'); move(life.trade?.last, 'at'); move(seaOf(life), 'next', 'back', 'since'); move(seaOf(life)?.last, 'at'); move(life.grow, 'dug', 'full'); for (const p of life.people) move(p, 'born'); life.at = at;
 }
 export function step(life, town, env, { pace = 110, quick = false } = {}) {
   if (life.at === null) { life.at = env.at; return; } if (env.at < life.at) { setBack(life, env.at); return; } const dt = env.at - life.at; if (dt <= 0) return; life.at = env.at; life.env = env; const rnd = rolls(life), days = dt / 24;
   for (const f of life.fields) { const ripe = f.grown >= 1; growField(f, days, env, life.pace); if (!ripe && f.grown >= 1) tell(life, 'ripe', { c: f.crop }); }
   keepHerd(life, days, env, life.pace, rnd, (k, facts) => tell(life, k, facts), () => `${Math.floor(rnd() * 2 ** 31).toString(36)}`);
   wearOut(life, days, env); const say = (k, facts) => tell(life, k, facts); tradeOn(life, town, env, rnd, say);
+  harbourOn(life, town, env, dt, { pace, rnd, tell: say });
   if (life.day !== env.day) { life.day = env.day; const plots = life.fields.length + life.works.length; growOn(life, town, env, rnd, { tell: say, add: (more, parents) => { if (life.people.length >= MOST_PEOPLE) return; const p = settleIn(life, town, newPerson(more.id, more), !!parents); if (parents) tell(life, 'child', { p: p.id, a: parents[0], b: parents[1] }); else { [p.x, p.y] = town.ways ? town.ways.stand(...edgeOf(town, rnd)) : edgeOf(town, rnd); p.order = 'read'; } } }); if (life.fields.length + life.works.length !== plots) town.stale = true; }
   for (const p of life.people) live(p, dt, life, town, env, rnd, pace, quick); meet(life, dt, rnd);
   if (town.stale) { town.stale = false; town.renew?.(); } // (there is a new house or field: see townsfolk.js)
@@ -110,8 +115,8 @@ export function moveOut(life, id) { life.people = life.people.filter((p) => p.id
 export function tidy(life, town) { for (const p of life.people) { if (p.home && !town.byId.has(p.home)) p.home = homeFor(p, life, town); const a = p.act; if (a && ((a.site && !town.byId.has(a.site)) || (a.task && !(a.task.of === 'build' ? life.works : a.task.of === 'farm' ? life.fields : life.pens).some((f) => f.id === a.task.id)) || (a.pen && !life.pens.some((f) => f.id === a.pen)))) { p.act = null; p.path = null; } } }
 const BUILD = { build: { name: 'Building', icon: '🏗️', pose: 'craft' } }, taskOf = (a) => a.task && (a.task.of === 'build' ? BUILD : a.task.of === 'farm' ? TASKS : CARE)[a.task.kind];
 export const doingOf = (p, life, town, nameOf = () => 'someone') => {
-  const a = p.act; if (!a) return 'Thinking about what to do'; if (a.k === 'trek') return a.there ? `Away trading${life.trade?.out?.w ? ` in ${life.trade.out.w}` : ''}` : 'Setting out to trade'; const t = taskOf(a) || (a.k === 'work' && CRAFTS[a.craft || p.job] && craftFor(a.craft || p.job, life)); if (!a.there) return `On the way: ${(t?.name || ACTS[a.k].name).toLowerCase()}`; if (p.chat && !a.task) return `Talking with ${nameOf(p.chat.id)} about ${p.chat.about}`; return t ? t.name : ACTS[a.k].name;
+  const a = p.act; if (!a) return 'Thinking about what to do'; if (a.k === 'trek' && seaOf(life)?.p === p.id) return `${!a.there || seaOf(life).q === 'board' ? 'Going aboard, bound for' : seaOf(life).q === 'home' ? 'Sailing home from' : 'Away with the ship, to'} ${seaOf(life).w}`; if (a.sea) return a.there ? 'Out in the fishing boat' : 'On the way to the fishing boat'; if (a.haul) return !life.port ? 'At work' : a.load ? 'Carrying cargo' : a.there ? 'Picking up a crate' : 'Going for the next crate'; if (a.k === 'trek') return a.there ? `Away trading${life.trade?.out?.w ? ` in ${life.trade.out.w}` : ''}` : 'Setting out to trade'; const t = taskOf(a) || (a.k === 'work' && CRAFTS[a.craft || p.job] && craftFor(a.craft || p.job, life)); if (!a.there) return `On the way: ${(t?.name || ACTS[a.k].name).toLowerCase()}`; if (p.chat && !a.task) return `Talking with ${nameOf(p.chat.id)} about ${p.chat.about}`; return t ? t.name : ACTS[a.k].name;
 };
 export const iconOf = (p) => { const a = p.act; if (!a) return '💭'; if (a.there && p.chat && !a.task) return '💬'; return taskOf(a)?.icon || (a.k === 'work' && JOBS[a.craft || p.job]?.icon) || ACTS[a.k].icon; };
-export const poseOfAct = (p) => { const a = p.act; if (!a?.there) return 'walk'; if (p.chat && !a.task) return 'talk'; return taskOf(a)?.pose || (a.k === 'work' && JOBS[a.craft || p.job]?.pose) || ACTS[a.k].pose; };
+export const poseOfAct = (p) => { const a = p.act; if (!a?.there) return a?.load ? 'carry' : 'walk'; if (p.chat && !a.task) return 'talk'; if (a.k === 'work' && a.quay === undefined && !a.haul && ['fisher', 'docker'].includes(p.job)) return 'stand'; return taskOf(a)?.pose || (a.k === 'work' && JOBS[a.craft || p.job]?.pose) || ACTS[a.k].pose; };
 export { riseOf, farmTasks, isMade };

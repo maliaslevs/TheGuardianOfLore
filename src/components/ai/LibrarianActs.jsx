@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Loader2, Link2, FilePlus2, PencilLine, Undo2, X } from 'lucide-react';
+import DocumentEdits from '@/components/ai/DocumentEdits';
 import { applyAct, findCard, kindOf, notYours, relationLabel, relationOf } from '@/lib/ai/librarianActs';
 
 const ICONS = { make_card: FilePlus2, link_cards: Link2, fill_detail: PencilLine, add_text: PencilLine };
@@ -8,7 +9,7 @@ const muted = { color: 'hsl(var(--muted-foreground))' };
 
 // The changes the Librarian proposes in one answer. Nothing is written until its button is pressed.
 // `kb`: the library · `said`: what the writer has said in this conversation · `made`: cards made in this conversation · onMade(card), onUndone(card id), onChanged()
-export default function LibrarianActs({ acts, kb, said = '', made, worldId, universeId, onMade, onUndone, onChanged }) {
+export default function LibrarianActs({ acts, kb, said = '', made, live, worldId, universeId, onMade, onUndone, onChanged }) {
   const [state, setState] = useState({}); // by position: { busy, done, skipped, error }
   const [planet, setPlanet] = useState({});
   const planets = kb?.items.filter((it) => it.kind === 'planet') || [];
@@ -55,6 +56,7 @@ export default function LibrarianActs({ acts, kb, said = '', made, worldId, univ
   return (
     <div className="mt-2 space-y-2">
       {acts.map((a, i) => {
+        if (a.do === 'edit_document') return <DocumentEdits key={i} act={a} kb={kb} known={known} live={live} worldId={worldId} onChanged={onChanged} />;
         const s = state[i] || {}, Icon = ICONS[a.do], stop = s.done ? '' : wants(a, i), kind = kindOf(a.category), odd = s.done ? [] : notYours(a, known), card = a.do === 'make_card' ? null : findCard(cards, a.card, worldId), to = a.do === 'link_cards' ? findCard(cards, a.to, worldId) : null;
         if (s.skipped) return <p key={i} className="text-xs italic" style={muted}>Skipped: {a.card}</p>;
         return (

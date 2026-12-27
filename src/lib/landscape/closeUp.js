@@ -6,8 +6,10 @@ import { PIT_PARS, createCaves, newPits, pitShade } from './caves';
 import { SKIN_NORMAL, SKIN_PARS, plantSkin, skinUniforms } from './groundFace';
 import { lakeTone } from './lakes';
 import { LIFT } from './landHeight';
+import { ROAD_STYLES, roadLine } from '@/lib/roadPath';
 import { fieldAt, shoreSteps } from '@/lib/beach';
 import { createBuildings } from './buildings';
+import { createRoads } from './roads3d';
 import { PLANTS, plantMaterial } from './plants';
 import { youngOf } from './crops';
 import { GROUND_PARS, createYear, landTakes, yearly } from './yearLook';
@@ -33,7 +35,7 @@ function speckle() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
 
-export function closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend = null, sky = null, under = null, round = null, open = null, hue = null }) { // bend: gives the whole map's own ground its new shape · open: on a planet, not a table · hue: the painted colour of the sea (see tableMap for both) · sky, under, round: round and beneath a floating island (see underside)
+export function closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend = null, sky = null, under = null, round = null, open = null, hue = null, roads: roadsAtFirst = [], meshUp = null }) { // roads: see setRoads · meshUp(x, z): how high the whole map’s own ground is drawn · bend: gives the whole map's own ground its new shape · open: on a planet, not a table · hue: the painted colour of the sea (see tableMap for both) · sky, under, round: round and beneath a floating island (see underside)
   const { cols } = land;
   const real = Math.min(1, TREE_KM / kmPerTable / TREE); // how small a tree is at its true size
   const closest = clamp(0.035 / kmPerTable, 0.0004, 1.6);
@@ -168,7 +170,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
   const ink = (x, cx, cz, SX, SZ, w, only, wets = false) => { // wets: rivers are kept in the picture’s alpha, as running water
     const k = w / SX; x.lineCap = x.lineJoin = 'round';
     for (const l of lines) {
-      if (!only && !shown[l.layer]) continue; if (only && (l.layer === 'borders' || l.layer === 'trade')) continue; const wide = l.wide * (l.layer === 'rivers' ? grow ** 0.8 : grow), pad = wide * 2 + SX * 0.02;
+      if (!only && (!shown[l.layer] || l.layer === 'roads')) continue; /* (roads are laid on the ground: see roads3d) */ if (only && (l.layer === 'borders' || l.layer === 'trade')) continue; const wide = l.wide * (l.layer === 'rivers' ? grow ** 0.8 : grow), pad = wide * 2 + SX * 0.02;
       const path = new Path2D(), below = l.layer === 'rivers' && !only && land.trees.lakes.length > 0; let any = false, on = false; const px = (q) => (q[0] - cx + SX / 2) * k, py = (q) => (q[1] - cz + SZ / 2) * k;
       for (let i = 1; i < l.pts.length; i++) { const a = l.pts[i - 1], b = l.pts[i]; if (Math.max(a[0], b[0]) < cx - SX / 2 - pad || Math.min(a[0], b[0]) > cx + SX / 2 + pad || Math.max(a[1], b[1]) < cz - SZ / 2 - pad || Math.min(a[1], b[1]) > cz + SZ / 2 + pad) { on = false; continue; } if (!on) path.moveTo(px(a), py(a)); on = any = true; if (wets && l.layer === 'rivers' && wide * k > 5) wind(path, a, b, wide, cx, cz, SX / 2 + pad, SZ / 2 + pad, px, py); path.lineTo(px(b), py(b)); }
       if (!any) continue;
@@ -216,7 +218,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
     geo.computeBoundingSphere(); l.rim = rim; l.drop = drop; l.canvas = document.createElement('canvas'); l.canvas.width = l.canvas.height = FINE; yield* picture(l, R); if (dead) { geo.dispose(); return; }
     l.tex = new THREE.CanvasTexture(l.canvas); l.tex.colorSpace = THREE.SRGBColorSpace; l.tex.anisotropy = 8;
     const mat = new THREE.MeshStandardMaterial({ map: l.tex, roughness: 1, side: THREE.DoubleSide, ...(floating ? { alphaTest: 0.5 } : { polygonOffset: true, polygonOffsetUnits: 4 * (deepest + 1 - n) }) }); l.seat = newSeat(); l.pits = newPits(); l.hole = holed(mat, true, false, l.seat, l.pits, S / FINE / waters.waveMetre.value, toneAt(cx, cz)); seatOf(cx, y0 * flat, cz, l.seat); l.mesh = new THREE.Mesh(geo, mat); l.mesh.position.set(cx, y0, cz); l.mesh.receiveShadow = l.mesh.castShadow = true;
-    redraw(l); drop1(levels[n]); levels[n] = l; group.add(l.mesh); fit(); settle(); if (caves.any) { openUp(l); caves.regrounded(); dug = true; } changed = true;
+    redraw(l); drop1(levels[n]); levels[n] = l; group.add(l.mesh); fit(); settle(); wayTurn++; if (caves.any) { openUp(l); caves.regrounded(); dug = true; } changed = true;
   }
   const drop1 = (l) => { if (!l) return; group.remove(l.mesh); l.mesh.geometry.dispose(); l.mesh.material.dispose(); l.tex.dispose(); l.pits.dispose(); l.shade?.dispose(); };
   // ── caves ── dug into the rock (see caves); `dug`: they have to be drawn again
@@ -268,6 +270,21 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
     };
   };
 
+  // ── roads ── strips on the ground as it is drawn, laid anew once the eye has moved far enough or the ground beneath them has changed
+  const drawnUp = (x, z) => {
+    const L = level(); for (let n = Math.min(L, levels.length - 1); n >= 1; n--) { const l = levels[n]; if (l && l.mesh.visible && Math.abs(x - l.cx) < l.S * 0.496 && Math.abs(z - l.cz) < l.S * 0.496) return heightHere(x, z); }
+    return Math.max(0, meshUp ? meshUp(x, z) : heightHere(x, z));
+  };
+  const ways = createRoads({ layer: layers.roads, drawn: drawnUp, waterAt: (x, z) => (floating ? (inLake(x, z) ? waterAt(x, z) : null) : waterAt(x, z)) }); let wayTurn = 1, wayDone = 0, wayFor = null;
+  const wayDue = () => ways.any && (wayTurn !== wayDone || Math.abs(Math.log(grow / wayFor.grow)) > 0.05 || Math.abs(Math.log(dist / wayFor.dist)) > 0.22 || Math.abs(Math.log(flat / wayFor.flat)) > 0.08 || wayFor.L !== level() || Math.hypot(spot.x - wayFor.spot.x, spot.z - wayFor.spot.z) > dist * 0.5);
+  function* layRoads() { const turn = wayTurn, now = { spot, dist, grow, flat, L: level() }; yield* ways.build(now); if (dead) return; wayFor = now; wayDone = turn; changed = true; }
+  // list: [{ points: [[x, z], …] on the table, style, width }] · trying: they are still being drawn or moved, so the trees stay where they are
+  const setRoads = (list, trying = false) => {
+    ways.set(list); wayTurn++; changed = true; const i = jobs.findIndex((j) => j.key === 'roads'); if (i >= 0) jobs.splice(i, 1); if (trying) return;
+    for (let k = lines.length - 1; k >= 0; k--) if (lines[k].layer === 'roads') lines.splice(k, 1);
+    for (const r of list) if (r.points.length > 1) lines.push({ layer: 'roads', wide: 0.1 * (r.width || 1), colours: [], pts: roadLine(r.points, ROAD_STYLES[r.style]?.straight) }); if (forest) { forest = { ...forest, whole: null }; }
+  };
+
   // ── when a brush changes the land ──
   const meets = (l, r) => r.x1 > l.cx - l.S / 2 && r.x0 < l.cx + l.S / 2 && r.z1 > l.cz - l.S / 2 && r.z0 < l.cz + l.S / 2;
   const join = (a, b) => (a ? { x0: Math.min(a.x0, b.x0), z0: Math.min(a.z0, b.z0), x1: Math.max(a.x1, b.x1), z1: Math.max(a.z1, b.z1) } : { ...b });
@@ -289,7 +306,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
     const seen = bend && (yield* bend(r)), L = level(), done = []; if (dead) return;
     for (const l of levels.filter((q) => q && q.n <= L && meets(q, r)).reverse()) { yield* reshape(l, r); if (dead) return; if (levels[l.n] === l) done.push(l); }
     seen?.(); for (const l of done) for (const k of ['position', 'normal', 'uv', 'rock']) l.mesh.geometry.attributes[k].needsUpdate = true;
-    if (caves.any) { caves.regrounded(); dug = true; } yield* plantAgain(r); if (dead) return; yield* buildings.settle(r); fit(); changed = true;
+    wayTurn++; if (caves.any) { caves.regrounded(); dug = true; } yield* plantAgain(r); if (dead) return; yield* buildings.settle(r); fit(); changed = true;
   }
   function* plantAgain(r) { // trees ride up and down with the ground
     if (!forest) return; const { cx, cz, set } = forest, y0 = set.position.y;
@@ -462,6 +479,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
     if (sown && forest && forest.whole !== null) { const r = sown; sown = null; return { key: 'sow', r, gen: sow(r) }; }
     const L = level(), snap = (v, S) => Math.round(v / (S / 24)) * (S / 24);
     for (let n = 1; n <= L; n++) { const S = W / RATIO ** n, l = levels[n]; if (!l || Math.max(Math.abs(l.cx - spot.x), Math.abs(l.cz - spot.z)) > S / 6) return { key: `quick${n}`, gen: make(n, snap(spot.x, S), snap(spot.z, S)) }; }
+    if (wayDue()) return { key: 'roads', gen: layRoads() };
     if (redig()) { dug = false; return { key: 'dig', gen: hollowOut(!lifted) }; }
     const whole = grow > 0.72, R = dist * 1.2, k = whole ? 0 : clamp(Math.floor(Math.log2((GAP * 85) / R)), 1, NEAREST); // tighter as the eye comes nearer, but never closer than real trees grow
     if (!lifted && forest) return null; // (woods can wait until the brush is lifted)
@@ -472,9 +490,9 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
     return null;
   };
   const work = (ms) => { const end = performance.now() + ms; for (;;) { if (!jobs.length) { const p = plan(); if (!p) return false; queue(p); } const j = jobs[0]; for (;;) { if (j.gen.next().done) { jobs.shift(); break; } if (performance.now() > end) return true; } if (performance.now() > end) return true; } };
-  const shift = () => { size.value = grow; squash.value = flat; lean.value = flat * exaggeration; lies.value = flat; for (const l of levels) if (l) seatOf(l.cx, l.y0 * flat, l.cz, l.seat); group.scale.y = flat; caves.place(); buildings.fit(grow, flat); for (const k of ['trade', 'roads', 'rivers', 'borders']) layers[k].visible = shown[k] !== false && grow >= 0.98; };
+  const shift = () => { size.value = grow; squash.value = flat; lean.value = flat * exaggeration; lies.value = flat; for (const l of levels) if (l) seatOf(l.cx, l.y0 * flat, l.cz, l.seat); group.scale.y = flat; caves.place(); buildings.fit(grow, flat); for (const k of ['trade', 'rivers', 'borders']) layers[k].visible = shown[k] !== false && grow >= 0.98; layers.roads.visible = shown.roads !== false; };
 
-  caves.read(land.trees.caves); dug = caves.any; shift(); work(open ? 6 : 4000); fit();
+  caves.read(land.trees.caves); dug = caves.any; setRoads(roadsAtFirst); shift(); work(open ? 6 : 4000); fit();
   // ── the season ── look: see createYear, or null for none · → whether anything looks different
   const takes = (x, z) => { const [gx, gy] = toCell(x, z), [green, cold] = landTakes(land.ground(gx, gy).id), warm = land.warmth?.(gx, gy) ?? 0.5; return [green, cold > 0.3 && cold < 0.95 ? clamp(cold + (0.5 - warm) * 0.4, 0.31, 1) : cold]; };
   const setYear = (look) => { const on = (look?.on || 0) > 0; if (on && !seasonal) { year.chart(takes, W, D); seasonal = true; if (forest) forest.whole = null; } const any = year.set(look); if (any) changed = true; return any; }; // (once shown, the branches stay)
@@ -486,7 +504,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
   };
   let still = 0, dressed = 0; // since when the eye has been at rest, and when a place was last drawn finer
   return {
-    treesNear, waters, pools,
+    treesNear, waters, pools, setRoads, bridge: (x, z) => ways.deck(x, z),
     // is there water to be seen moving around the spot being looked at?
     get wavy() { const l = levels[Math.min(level(), levels.length - 1)]; if (!l) return !!water; return l.runs || (wetness ? (l.wet ??= l.U.some((v) => v <= 0)) : true); },
     year, setYear, counts, wild, closest, metre: perMetre * real, real, from: FROM, setScenery(f) { scenery = f || (() => []); }, ghost: show1, heightHere, waterAt, inLake, heightBefore, hold, buildings, touch, caves, carve, clearAgain() { forest = forest && { ...forest, whole: null }; }, flatAt, get flat() { return flat; }, get grow() { return grow; }, get busy() { return jobs.length > 0; }, meshes: () => [...levels.filter((l) => l?.mesh.visible).map((l) => l.mesh).reverse(), ground],
@@ -498,6 +516,6 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
       const now = performance.now(); if (Math.abs(was - d) > d * 0.002 || Math.hypot(spot.x - from.x, spot.z - from.z) > d * 0.004) still = now; if (lifted && (now - still > 260 || now - dressed > 2500) && now - dressed > 60 && buildings.nearer(spot.x, spot.z, d)) { changed = true; dressed = performance.now(); }
       const more = work(mould || jobs[0]?.key === 'mould' ? 11 : 8), c = changed; changed = false; return more || c;
     },
-    dispose() { dead = true; jobs.length = 0; buildings.dispose(); levels.forEach(drop1); caves.dispose(); basePits.dispose(); baseShade?.dispose(); tile.dispose(); year.dispose(); ghost?.dispose(); wood.dispose(); leafy.dispose(); woodShade.dispose(); Object.values(shapes).forEach((g) => g.dispose()); },
+    dispose() { dead = true; jobs.length = 0; ways.dispose(); buildings.dispose(); levels.forEach(drop1); caves.dispose(); basePits.dispose(); baseShade?.dispose(); tile.dispose(); year.dispose(); ghost?.dispose(); wood.dispose(); leafy.dispose(); woodShade.dispose(); Object.values(shapes).forEach((g) => g.dispose()); },
   };
 }

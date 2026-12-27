@@ -3,6 +3,7 @@ import { base44 } from '@/api/base44Client';
 import { toast } from '@/components/ui/use-toast';
 import { fetchAll } from '@/lib/fetchAll';
 import { isSettlement } from '@/lib/landscape/places3d';
+import { dockOf } from '@/lib/landscape/harbourLife';
 import { createTownsfolk } from '@/lib/landscape/townsfolk';
 import { FIELD, newField } from '@/lib/life/farm';
 import { PEN, newPen } from '@/lib/life/herd';
@@ -34,7 +35,7 @@ export default function useTownLife({ core, ready, clock, world, labels, shown =
     const s = core.current; if (!ready || !s?.built) return undefined; const { near } = s.built, folk = createTownsfolk({ near, layer: s.built.layers.places, tags: labels.current, person }); let nextLook = 0, lastRun = 0;
     const take = (b) => { const k = b && lifeOf(b.map.id); if (k) { keepers.current.add(k); k.feed(b.map.life || '', (text) => base44.entities.WorldMap.update(b.map.id, { life: text })); } return k; };
     // the towns that one can trade with: every other one on this map, the nearer the sooner back
-    const others = (b) => { const m = near.metre, seen = new Set([b.map.id]); return [...near.buildings.all.values()].filter((q) => settled(q) && !seen.has(q.map.id) && seen.add(q.map.id)).map((q) => ({ q, km: Math.hypot(q.x - b.x, q.z - b.z) / m / 1000 })).sort((p, q) => p.km - q.km).slice(0, 6).map(({ q, km }) => ({ id: q.map.id, name: nameAt.current(q) || q.map.name, days: Math.round(Math.max(0.5, Math.min(4, km / 40)) * 10) / 10, get life() { return livesOn(q.map) ? take(q).life : null; }, change: (f) => take(q).change(f) })); };
+    const others = (b) => { const m = near.metre, seen = new Set([b.map.id]); return [...near.buildings.all.values()].filter((q) => settled(q) && !seen.has(q.map.id) && seen.add(q.map.id)).map((q) => ({ q, km: Math.hypot(q.x - b.x, q.z - b.z) / m / 1000 })).sort((p, q) => p.km - q.km).map(({ q, km }, i) => ({ q, km, port: i < 24 ? dockOf(near, q)?.sea || '' : '' })).filter(({ port }, i) => i < 6 || port).slice(0, 12).map(({ q, km, port }) => ({ port, sail: Math.round(Math.max(0.4, Math.min(3, km / 110)) * 10) / 10, id: q.map.id, name: nameAt.current(q) || q.map.name, days: Math.round(Math.max(0.5, Math.min(4, km / 40)) * 10) / 10, get life() { return livesOn(q.map) ? take(q).life : null; }, change: (f) => take(q).change(f) })); };
     const settled = (b) => !b.ghost && b.model.settlement && !b.sunk && isSettlement(b.map);
     const pickTown = () => {
       const all = near.buildings.all, mine = live.current.open && all.get(live.current.open.id); if (mine && settled(mine)) return mine; if (!live.current.shown) return null;

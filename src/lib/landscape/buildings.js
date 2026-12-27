@@ -32,7 +32,7 @@ function kingdomModel(castle, fine = false) {
 const withCastle = (look, kids) => (look.seat ? look.seat === 'castle' : !kids.length);
 const wrapped = new Map(); // …and with another shape outside
 // a ready-made house: only its outside (and what shows through glass walls), and its door stays shut
-const houses = new Map(), houseOf = (map) => { let m = houses.get(map.id); if (m && m.real !== shapesReady()) m = null; if (!m) { m = planBuilding(map.canvas_data, map.building_type); const only = (all) => { const { inside: _in, ...geo } = all; return all.clear || map.airy ? all : geo; }, { near } = m; m = { ...m, real: shapesReady(), geo: only(m.geo), near: near && (() => ({ geo: only(near().geo) })), storeys: [], walk: { ...m.walk, doors: [] } }; houses.set(map.id, m); for (const k of houses.keys()) if (k !== map.id && k.startsWith(`shell:${map.shell}:`)) houses.delete(k); } return m; };
+const houses = new Map(), houseOf = (map) => { let m = houses.get(map.id); if (m && m.real !== shapesReady()) m = null; if (!m) { m = planBuilding(map.canvas_data, map.building_type); const only = (all) => { const { inside: _in, ...geo } = all; return all.clear || map.airy ? all : geo; }, { near } = m; m = { ...m, real: shapesReady(), geo: only(m.geo), near: near && (() => { const q = near(); return { geo: only(q.geo), boats: q.boats }; }), storeys: [], walk: { ...m.walk, doors: [] } }; houses.set(map.id, m); for (const k of houses.keys()) if (k !== map.id && k.startsWith(`shell:${map.shell}:`)) houses.delete(k); } return m; };
 const modelOf = (map, look = {}, inside = { kids: [] }, wet = false) => { // wet: a town that lies under the sea
   const outer = placeKind(map) === 'floorplan' && look.outer !== null ? outerOn(look, map.canvas_data) : null; if (outer) { const rest = { ...look, outer: null }, base = modelOf(map, rest, inside), key = `${map.id}|${JSON.stringify(outer)}`, was = wrapped.get(key), fresh = rest.inner ? map.canvas_data : base; if (was?.of === fresh) return was.m; const m = outerModel(base, outer); wrapped.delete(key); wrapped.set(key, { of: fresh, m }); while (wrapped.size > 24) wrapped.delete(wrapped.keys().next().value); return m; }
   const kind = placeKind(map), town = isSettlement(map), spots = town ? inside.kids.map((k) => [k.x, k.y, k.r]) : null, castle = kind === 'kingdom' && withCastle(look, inside.kids);
@@ -137,13 +137,24 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
   const NEAR = 170, NEAR_TOWN = 260, MOST_NEAR = 1.4e6, lately = new Map(); // (metres of its own · triangles in all of them) lately: the last few made, in case one turns round
   const finely = (m) => { let q = lately.get(m); if (!q) { q = m.near(); if (facesOf(q.geo) === facesOf(m.geo)) { m.near = null; return null; } /* (nothing in it bends) */ } lately.delete(m); lately.set(m, q); while (lately.size > 6) lately.delete(lately.keys().next().value); return q; };
   const wear = (b, q) => {
-    b.worn = q ? q.geo : b.model.geo; b.ends = q?.storeys || null; b.finely = q ? facesOf(q.geo) : 0;
+    b.worn = q ? q.geo : b.model.geo; b.moored = q?.boats || null; b.ends = q?.storeys || null; b.finely = q ? facesOf(q.geo) : 0;
     for (const m of b.group.children) { const g = m.name && b.worn[m.name]; if (!g) continue; m.geometry.dispose(); m.geometry = shapeOf(g); if (g.attributes.yearly && !b.sunk) m.customDepthMaterial = year.solidShade; if (g.userData.own) Object.assign(m.userData, { own: g.userData.own, from: g.attributes.position.array }); }
-    if (b.model.settlement) settle(b); b.clad = !!q; paint(b); lift(b);
+    if (b.model.settlement) settle(b); b.clad = !!q; paint(b); lift(b); if (b.away) moor(b);
+  };
+  // boats of a dock that sail (see harbourLife.js): taken out of its shape, each a shape of its own with its bow along x and the water at 0
+  const moor = (b) => {
+    const list = b.moored || b.model.boats || []; b.boats = {}; b.boatsAt = (b.boatsAt || 0) + 1;
+    for (const m of b.group.children) {
+      const g = m.name && b.worn[m.name]; if (!g || !list.some((o) => o.to[m.name] > o.from[m.name])) continue; const src = g.attributes, all = src.position.array.slice();
+      for (const i of b.away) { const o = list[i], a = o?.from[m.name], z = o?.to[m.name]; if (!(z > a)) continue; const part = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) part.setAttribute(k, new THREE.BufferAttribute(src[k].array.slice(a * 3, z * 3), 3)); part.applyMatrix4(new THREE.Matrix4().makeRotationY(o.turn).multiply(new THREE.Matrix4().makeTranslation(-o.x, b.model.sink * -1, -o.z))); if (b.clad) part.setAttribute('made', madeAt(part, null, false)); (b.boats[i] ||= []).push({ part: m.name, geo: part }); all.fill(0, a * 3, z * 3); for (let q = a * 3 + 1; q < z * 3; q += 3) all[q] = -40; }
+      m.geometry.setAttribute('position', new THREE.BufferAttribute(all, 3)); m.geometry.boundingSphere = null;
+    }
   };
   const farOff = (b, x, z, d) => Math.hypot(Math.max(0, Math.hypot(b.x - x, b.z - z) - b.model.extent * 0.5 * b.s), d) / b.s / (b.model.settlement ? NEAR_TOWN : NEAR) / byDetail(1, 1, 1.8); // below 1: near
   const api = {
     all,
+    // which of a dock's boats are drawn by themselves, or null: all lie in it again
+    sails(id, away) { const b = all.get(id); if (!b || String(b.away || '') === String(away || '')) return; b.away = away?.length ? away : null; if (b.away) { moor(b); return; } b.boats = null; for (const m of b.group.children) { const g = m.name && b.worn[m.name]; if (g && !g.userData.own) m.geometry.setAttribute('position', g.attributes.position); } },
     // the eye is d from a spot: → whether anything is drawn another way now (at most one place is made finer at a time, as each takes a moment)
     nearer(x, z, d) {
       if (isPlain()) return false; let any = outside.ready(), sum = 0; const may = []; for (const b of all.values()) { if (b.ghost) continue; const far = farOff(b, x, z, d); if (b.clad && !b.finely && far > 1.35) clad(b, false); if (!b.model.near) { if (far < 1 && !b.clad) { clad(b); return true; } continue; } if (b.finely && far > 1.35) { wear(b, null); any = true; } else if (b.finely) sum += b.finely; else if (far < 1) may.push([far, b]); }

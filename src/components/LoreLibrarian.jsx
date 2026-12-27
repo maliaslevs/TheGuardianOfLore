@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { base44 } from '@/api/base44Client';
 import { BookHeadphones, Send, X, Loader2, Sparkles, Download, Check, RefreshCw } from 'lucide-react';
-import { invokeLLM, contextBudget } from '@/lib/llm';
-import { gatherKnowledge, buildContext, withLive } from '@/lib/loreKnowledge';
-import { useAIExtra } from '@/lib/aiSettings';
-import { ACTS_SCHEMA, actsPrompt, readReply } from '@/lib/ai/librarianActs';
+import { invokeLLM, aiRoom, roomierModels } from '@/lib/llm';
+import { gatherKnowledge, buildContext, withLive, named } from '@/lib/loreKnowledge';
+import { useAuth } from '@/lib/AuthContext';
+import { changeAISettings, useAIExtra } from '@/lib/aiSettings';
+import { ACTS_SCHEMA, READ_SCHEMA, actsPrompt, readReply } from '@/lib/ai/librarianActs';
 import LibrarianActs from '@/components/ai/LibrarianActs';
 
 const STALE_MS = 2 * 60 * 1000; // re-read the library if it's older than this when you ask
@@ -14,7 +15,7 @@ const STALE_MS = 2 * 60 * 1000; // re-read the library if it's older than this w
 // answers questions about it. `focusKeys` (e.g. ['document:<id>']) are always
 // read in full first: the thing you're looking at. With `shown` and `onClose` it has no
 // button of its own: something else opens it (the crystal ball or bell in a 3D room, or an editor's top bar).
-// docked: it stands beside the page instead of over it · live(): the document being written, as it is now (see withLive)
+// docked: it stands beside the page instead of over it · live(): the document being written, as it is now (see withLive), with { wb | html, change(next) } so that a change goes through its editor
 // passage: words picked out in it, to ask about · onPassageDone(): let go of them
 export default function LoreLibrarian({ worldId, universeId, worldName, entries, onEntryPulled, focusKeys = [], focusLabel = '', buttonLabel = 'Librarian', buttonClassName = '', shown, onClose, docked = false, live, passage = '', onPassageDone }) {
   const [own, setOwn] = useState(false), held = shown !== undefined, open = held ? shown : own, setOpen = (v) => (held ? !v && onClose?.() : setOwn(v));
@@ -28,6 +29,7 @@ export default function LoreLibrarian({ worldId, universeId, worldName, entries,
   const [pullingId, setPullingId] = useState(null);
   const scrollRef = useRef(null);
   const canAct = useAIExtra('librarian_acts'); // may propose changes, each approved by the writer
+  const { user } = useAuth(), [local, setLocal] = useState(false); // local: the AI runs on this computer, so an answer takes a while
   const [made, setMade] = useState([]);        // cards made from here
 
   useEffect(() => {
@@ -125,11 +127,11 @@ export default function LoreLibrarian({ worldId, universeId, worldName, entries,
           </div>
         );
       }
-      return <span key={i}>{part}</span>;
+      return <span key={i}>{part.split(/\*\*([^*\n]+)\*\*/).map((t, j) => (j % 2 ? <b key={j}>{t}</b> : t))}</span>;
     });
   };
 
-  const handleSend = async (overrideText) => {
+  const handleSend = async (overrideText, acting = canAct) => {
     const text = (overrideText ?? input).trim();
     if (!text || loading) return;
     const quote = passage.trim().slice(0, 6000), userMsg = { role: 'user', text, quote };
@@ -140,47 +142,62 @@ export default function LoreLibrarian({ worldId, universeId, worldName, entries,
     try {
       const knowledge = withLive(await loadKnowledge(), live?.());
       if (live) setKb(knowledge);
-      const budget = await contextBudget();
+      const room = await aiRoom();
+      setLocal(room.local);
+      if (room.small) { // it would only see scraps, and answer as if nothing was there
+        const others = await roomierModels();
+        setMessages((prev) => [...prev, { role: 'assistant', small: { others, ask: text }, text: `Your AI, “${room.small}”, is too small for this. It can only take in a few pages at once, so it would never see your documents or cards. ${others.length ? 'You already have a bigger one on this computer:' : 'Choose a bigger one in AI Settings (in the profile menu), such as gemma4. The Ollama guide there shows how to download it.'}` }]);
+        setLoading(false); return;
+      }
       // what to look up: this question, plus the last couple asked (for follow-ups)
       const recent = [...messages.filter((m) => m.role === 'user').slice(-2).map((m) => `${m.text}\n${m.quote || ''}`), text, quote].join('\n');
-      const ctx = buildContext(knowledge, recent, { budget, focusKeys });
       const history = [...messages, userMsg].slice(-12)
-        .map((m) => `${m.role === 'user' ? 'User' : 'Librarian'}: ${m.quote ? `[about this passage, picked out in ${focusLabel || 'the text'}: “${m.quote}”] ` : ''}${m.text}${m.acts?.length ? ` [You proposed: ${m.acts.map((a) => `${a.do} ${a.card}${a.to ? ` → ${a.to}` : ''}`).join('; ')}]` : ''}`).join('\n');
+        .map((m) => `${m.role === 'user' ? 'User' : 'Librarian'}: ${m.quote ? `[about this passage, picked out in ${focusLabel || 'the text'}: “${m.quote}”] ` : ''}${m.text}${m.acts?.length ? ` [You proposed: ${m.acts.map((a) => `${a.do} ${a.card}${a.to ? ` → ${a.to}` : ''}${a.edits?.length ? ` (${a.edits.length} edits)` : ''}`).join('; ')}]` : ''}`).join('\n');
 
-      const systemPrompt = `You are the Lore Librarian of The Guardian of Lore, a worldbuilding app: an oracle that knows only what the writer has written. You are helping a writer with their universe${(() => { const u = knowledge.items.find((it) => it.kind === 'universe'); return u ? ` "${u.title}"` : ''; })()}${worldName ? `, and they are working on the planet ${worldName}` : ', looking at the whole universe (every planet in it)'}. You have been given their library: an index of everything in it, and the full text of the items most relevant to this question. The library includes lore cards, documents the writer wrote or uploaded (letters, chapters, notes, PDFs), the timeline (eras and events), boards (notes, cards, columns and the arrows between them), maps (places, kingdoms, roads), languages and their words, species, resources and more.${focusLabel ? `\n\nThe writer is looking at: ${focusLabel}. Its full text is included first.` : ''}
+      const opened = [];
+      const promptWith = (ctx) => `You are the Lore Librarian of The Guardian of Lore, a worldbuilding app: an oracle that knows only what the writer has written. You are helping a writer with their universe${(() => { const u = knowledge.items.find((it) => it.kind === 'universe'); return u ? ` "${u.title}"` : ''; })()}${worldName ? `, and they are working on the planet ${worldName}` : ', looking at the whole universe (every planet in it)'}. You have been given their library: an index of everything in it, and the full text of the items most relevant to this question. The library includes lore cards, documents the writer wrote or uploaded (letters, chapters, notes, PDFs), the timeline (eras and events), boards (notes, cards, columns and the arrows between them), maps (places, kingdoms, roads), languages and their words, species, resources and more.${focusLabel ? `\n\nThe writer is looking at: ${focusLabel}. Its full text is included first.` : ''}
 
 How you answer (you are an oracle, not a co-writer):
 - Answer only from the library. Never invent names, events, places, dates, motives or any other lore, and never fill a gap with a guess, an idea or a "perhaps". If the writer asks you to create, write, brainstorm or suggest new lore, kindly decline: you only reveal and check what they have written.
 - Name where every fact comes from (e.g. "in the document Letter from the Storm Queen", "on the lore card Fornost", "on the board The Northern War"). Quote short passages when it helps.
 - Keep track of who, what, where and when across everything, and point out contradictions between items (say which items disagree and how).
 - When the library doesn't hold the answer, say so plainly ("Your lore doesn't say…"), then point out the hole: what the library does say around it, and the open questions the writer would need to answer to fill it. Ask those as questions; never answer them yourself.
-- If something is listed in the index but its text isn't included, say you can see it exists and suggest asking about it by name.
+- You have the library in front of you. Never ask the writer to provide, upload or paste a document or card that is in the index.
+- If you need something that is listed in the index but whose text isn't included below, put its exact title in "open" and it will be opened for you before you answer. Otherwise leave "open" empty.
 - When asked, look for holes and inconsistencies across the lore: missing dates, people or places mentioned but never described, events with no cause or outcome, timeline order problems, contradictions.
 ${worldId ? '- Only if the writer asks to bring in lore from their other universes: list matching entries from "LORE IN OTHER UNIVERSES" and put [PULL:entry-id] after each one; the app shows a Pull button for it. This copies their own existing lore; it is not new lore.' : '- If the writer asks to bring in lore from their other universes, list matching entries from "LORE IN OTHER UNIVERSES" and tell them to ask you again from a planet’s page, where you can copy cards onto that planet.'}
 
-${ctx.text}
-${canAct ? actsPrompt({ hasPlanet: !!worldId }) : ''}
+${opened.length ? `You asked to open: ${opened.map((it) => it.title).join('; ')}. The text is below. Answer now; leave "open" empty.\n\n` : ''}${ctx.text}
+${acting ? actsPrompt({ hasPlanet: !!worldId }) : ''}
 === CONVERSATION ===
 ${history}
-${canAct ? '\n(Any change you propose holds only facts from the conversation or the library, in plain words. Add nothing of your own.)\n' : ''}
+${canAct ? '\n(Any change you propose holds only facts from the conversation or the library, in plain words. Add nothing of your own. A change happens only if you put it in "changes", with every edit it needs.)\n' : '\n(You can only read, not change anything. If the writer asks for a change, don\'t say you will make it: say exactly what should be changed, going by the library, and set wants_change to true.)\n'}
 Librarian:`;
 
-      const ask = { prompt: systemPrompt, model: 'claude_sonnet_4_6' };
-      if (canAct) {
-        // a small model may not manage the form with changes in it: then its plain answer will do
-        const res = await invokeLLM({ ...ask, response_json_schema: ACTS_SCHEMA }).catch((err) => { if (!/valid data/i.test(err?.message || '')) throw err; return invokeLLM(ask); });
-        const { answer, acts } = readReply(res);
-        setMessages(prev => [...prev, { role: 'assistant', text: answer, acts }]);
-      } else {
-        const res = await invokeLLM(ask);
-        const responseText = typeof res === 'string' ? res : (res?.response || JSON.stringify(res));
-        setMessages(prev => [...prev, { role: 'assistant', text: responseText }]);
+      for (let turn = 0; ; turn++) {
+        const ctx = buildContext(knowledge, recent, { budget: room.chars, most: room.most, focusKeys: [...focusKeys, ...opened.map((it) => it.key)] });
+        const ask = { prompt: promptWith(ctx), model: 'claude_sonnet_4_6' };
+        // a small model may not manage the form: then its plain answer will do
+        const res = await invokeLLM({ ...ask, response_json_schema: acting ? ACTS_SCHEMA : READ_SCHEMA }).catch((err) => { if (!/valid data/i.test(err?.message || '')) throw err; return invokeLLM(ask); });
+        const { answer, acts, open: wanted, wantsChange, blank } = readReply(res);
+        // what it wants to read first, unless it has had all of that already (then it is only told so when it said nothing else)
+        const more = turn < 2 && !acts.length ? wanted.map((t) => named(knowledge.items.filter((it) => !it.foreign), t)[0]).filter((it, i, l) => it && l.indexOf(it) === i && !opened.includes(it) && (blank || !ctx.shown.has(it.key) || ctx.partly.has(it.key))) : [];
+        if (more.length) { opened.push(...more); setKbStatus(`Opening ${more.map((it) => it.title).join(', ')}…`); continue; }
+        setMessages(prev => [...prev, { role: 'assistant', text: answer, acts, offer: !acting && wantsChange ? text : '' }]);
+        break;
       }
     } catch (err) {
       console.error(err);
       setMessages(prev => [...prev, { role: 'assistant', text: `Sorry, I couldn't consult the library: ${err?.message || 'something went wrong'}. Please try again.` }]);
     }
+    setKbStatus('');
     setLoading(false);
+  };
+
+  // One press puts right what stood in the way, and the question is asked again.
+  const fixAndAsk = async (change, ask, acting) => {
+    try { await changeAISettings(user, change); } catch (err) { console.error(err); setMessages((prev) => [...prev, { role: 'assistant', text: 'Your AI settings could not be saved. Please try again.' }]); return; }
+    handleSend(ask, acting);
   };
 
   const handleKeyDown = (e) => {
@@ -236,7 +253,7 @@ Librarian:`;
                   I'm your Lore Librarian, an oracle of your own lore.
                 </p>
                 <p className="mt-1 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  I read your lore cards, documents, PDFs and spreadsheets, timeline, boards, maps, languages and more. Ask me anything about them: I'll answer from what you've written, point out contradictions, and show you the holes. {canAct ? 'I can also write down what you tell me: ask me to make a card, link two cards or fill in a detail, and I’ll show you each change to approve. I never make lore up.' : 'I never write new lore.'}
+                  I read your lore cards, documents, PDFs and spreadsheets, timeline, boards, maps, languages and more. Ask me anything about them: I'll answer from what you've written, point out contradictions, and show you the holes. {canAct ? 'I can also write down what you tell me: ask me to make a card, link two cards, fill in a detail, or update a document or spreadsheet from another, and I’ll show you each change to approve. I never make lore up.' : 'I never write new lore.'}
                 </p>
                 <div className="mt-4 w-full space-y-2">
                   {(passage ? [
@@ -278,7 +295,17 @@ Librarian:`;
                 >
                   {m.quote && <span className="mb-1 block border-l-2 border-current pl-2 text-xs italic opacity-80">{m.quote.length > 160 ? `${m.quote.slice(0, 160)}…` : m.quote}</span>}
                   {m.role === 'assistant' ? renderMessage(m.text) : m.text}
-                  {m.acts?.length > 0 && <LibrarianActs acts={m.acts} kb={kb} made={made} said={messages.slice(0, i).filter((x) => x.role === 'user').map((x) => x.text).join('\n')} worldId={worldId} universeId={universeId || kb?.universeId}
+                  {m.small?.others.slice(0, 4).map((model) => (
+                    <button key={model} disabled={loading} onClick={() => fixAndAsk((s) => ({ models: { ...s.models, ollama: model } }), m.small.ask)} className="mt-2 block w-full rounded-md px-3 py-1.5 text-left text-xs font-medium disabled:opacity-40" style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}>
+                      Use {model.replace(/:latest$/, '')} and ask again
+                    </button>
+                  ))}
+                  {m.offer && !canAct && (
+                    <button disabled={loading} onClick={() => fixAndAsk((s) => ({ extras: { ...s.extras, librarian_acts: true } }), m.offer, true)} title="Turns on “Librarian can make changes” in AI Settings" className="mt-2 block w-full rounded-md px-3 py-1.5 text-left text-xs font-medium disabled:opacity-40" style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}>
+                      Let the Librarian make changes, each one approved by you
+                    </button>
+                  )}
+                  {m.acts?.length > 0 && <LibrarianActs acts={m.acts} kb={kb} live={live} made={made} said={messages.slice(0, i).filter((x) => x.role === 'user').map((x) => x.text).join('\n')} worldId={worldId} universeId={universeId || kb?.universeId}
                     onMade={(c) => setMade((l) => [...l, c])} onUndone={(id) => { setMade((l) => l.filter((c) => c.id !== id)); setKb((k) => k && { ...k, items: k.items.filter((it) => it.id !== id) }); }}
                     onChanged={() => { setKb((k) => k && { ...k, loadedAt: 0 }); onEntryPulled?.(); }} />}
                 </div>
@@ -288,7 +315,7 @@ Librarian:`;
             {loading && (
               <div className="flex items-center gap-2 text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                {kbStatus || 'Reading the library…'}
+                {kbStatus || (local ? 'Reading and thinking. An AI on your own computer can take a minute or two…' : 'Reading the library…')}
               </div>
             )}
           </div>

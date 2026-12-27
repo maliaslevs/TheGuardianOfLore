@@ -134,6 +134,28 @@ export function findRoadPath(display, seaLevel, W, H, a, b, style = 'dirt') {
   return simplify(smooth, 1.2).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
 }
 
+// The line of a road: it goes exactly through every point it was drawn with, hardly strays from the straight way between
+// them, and only its corners are rounded. The flat map, the 3D map and the line shown while drawing all use this one.
+//   → { pts, tan }: the points (without doubles) and which way, and how strongly, the road runs through each
+export function roadBends(points, straight = false) {
+  const pts = (points || []).filter((p, i, l) => Number.isFinite(p?.[0]) && Number.isFinite(p?.[1]) && (!i || Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) > 1e-6)), n = pts.length; if (straight || n < 3) return { pts, tan: null };
+  const leg = pts.slice(1).map((p, i) => { const x = p[0] - pts[i][0], y = p[1] - pts[i][1], l = Math.hypot(x, y); return [x / l, y / l, l]; });
+  const tan = pts.map((_, i) => { if (!i || i === n - 1) return null; const a = leg[i - 1], b = leg[i], x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y); if (l < 1e-6) return [0, 0]; const k = (Math.min(a[2], b[2]) * 0.75 * (0.3 + 0.35 * l)) / l; return [x * k, y * k]; }); // (the sharper the turn, the tighter)
+  tan[0] = [0, 1].map((k) => (3 * (pts[1][k] - pts[0][k]) - tan[1][k]) / 2); tan[n - 1] = [0, 1].map((k) => (3 * (pts[n - 1][k] - pts[n - 2][k]) - tan[n - 2][k]) / 2);
+  return { pts, tan };
+}
+// a place on it: t from 0 to 1 between point i and the next
+export function onRoad({ pts, tan }, i, t) {
+  const a = pts[i], b = pts[i + 1]; if (!tan) return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; const t2 = t * t, t3 = t2 * t, h = [2 * t3 - 3 * t2 + 1, t3 - 2 * t2 + t, 3 * t2 - 2 * t3, t3 - t2];
+  return [0, 1].map((k) => h[0] * a[k] + h[1] * tan[i][k] + h[2] * b[k] + h[3] * tan[i + 1][k]);
+}
+// the same as many short pieces, and as the path of an <svg>
+export function roadLine(points, straight = false, each = 14) { const r = roadBends(points, straight), out = r.pts.slice(0, 1); for (let i = 0; i < r.pts.length - 1; i++) { if (r.tan) for (let k = 1; k < each; k++) out.push(onRoad(r, i, k / each)); out.push(r.pts[i + 1]); } return out; }
+export function roadD(points, straight = false) {
+  const { pts, tan } = roadBends(points, straight), f = (v) => Math.round(v * 100) / 100; if (pts.length < 2) return '';
+  return pts.slice(1).reduce((d, b, i) => { const a = pts[i]; return `${d}${tan ? `C${f(a[0] + tan[i][0] / 3)},${f(a[1] + tan[i][1] / 3)} ${f(b[0] - tan[i + 1][0] / 3)},${f(b[1] - tan[i + 1][1] / 3)} ` : 'L'}${f(b[0])},${f(b[1])}`; }, `M${f(pts[0][0])},${f(pts[0][1])}`);
+}
+
 export const ROAD_STYLES = {
   dirt: { label: 'Dirt track' },
   paved: { label: 'Paved road' },

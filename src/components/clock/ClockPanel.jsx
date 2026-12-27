@@ -34,7 +34,7 @@ export default function ClockPanel({ world, clock, calendar, reload, children })
         {dated && <YearRing year={year} now={now} onDay={moves ? (d) => clock.toYearDay(d) : null} />}
         <div className="min-w-0 flex-1">
           {!dated && <p className="text-2xl font-bold tabular-nums">{now.time}</p>}
-          <p className="text-sm font-semibold leading-snug">{now.when}</p>
+          <p className="text-sm font-semibold leading-snug [overflow-wrap:anywhere]">{now.when}</p>
           {now.season ? <><p className="mt-1.5 flex items-center gap-1.5 text-sm"><span className="h-3 w-3 shrink-0 rounded-full border" style={{ background: now.season.color, ...line }} />{now.season.name}</p><p className="mt-0.5" style={quiet}>{now.left === 1 ? 'Its last day' : `${now.left.toLocaleString('en-US')} days left`}{now.next?.season ? `, then ${now.next.season.name}` : ''}</p></> : dated && year.any && <p className="mt-1.5" style={quiet}>No season</p>}
           {dated && <p className="mt-1.5" style={quiet}>Light from {timeWords(now.sun.rise * year.hours)} to {timeWords(now.sun.set * year.hours)}</p>}
         </div>
@@ -47,7 +47,7 @@ export default function ClockPanel({ world, clock, calendar, reload, children })
       {dated && <div className="flex gap-1.5">
         <NumberBox aria-label="Day" min={1} max={month.days} value={now.date.day} disabled={!moves} onChange={(d) => clock.toDate(now.date.year, now.date.month, Math.round(d))} className="h-8 w-14 px-2 text-xs" />
         <select aria-label="Month" value={now.date.month} disabled={!moves} onChange={(e) => { const m = Number(e.target.value); clock.toDate(now.date.year, m, Math.min(now.date.day, year.months[m - 1].days)); }} className="h-8 min-w-0 flex-1 rounded-md border px-1.5" style={field}>{year.months.map((m, i) => <option key={i} value={i + 1}>{m.name}</option>)}</select>
-        <NumberBox aria-label="Year" value={now.date.year} disabled={!moves} onChange={(y) => clock.toDate(Math.round(y), now.date.month, now.date.day)} className="h-8 w-20 px-2 text-xs" />
+        <NumberBox aria-label="Year" value={now.date.year} disabled={!moves} onChange={(y) => clock.toDate(Math.round(y), now.date.month, now.date.day)} className={`h-8 px-2 text-xs ${Math.abs(now.date.year) > 99999 ? 'w-32' : 'w-20'}`} title={now.date.year.toLocaleString('en-US')} />
       </div>}
       {year.any && <div className="flex flex-wrap gap-1.5" role="group" aria-label="Go to a season">{year.runs.map((r) => r.season && <button type="button" key={r.start} disabled={!moves} onClick={() => clock.toRun(r)} title={LOOKS[r.season.look].name} aria-pressed={now.run === r} className="flex items-center gap-1.5 rounded-full border px-2 py-0.5 hover:bg-[hsl(var(--muted))] disabled:opacity-45" style={{ ...line, fontWeight: now.run === r ? 700 : 400 }}><span className="h-2.5 w-2.5 rounded-full" style={{ background: r.season.color }} />{r.season.name}</button>)}</div>}
       <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Go to a time of day">

@@ -1,24 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X, Undo2, Mountain } from 'lucide-react';
-import { roadLook, ROAD_STYLES } from '@/lib/roadPath';
+import { roadD, roadLook, ROAD_STYLES } from '@/lib/roadPath';
 import { parseList } from '@/hooks/useRoads';
 
 const pts = (r) => { try { const p = JSON.parse(r.points || '[]'); return Array.isArray(p) ? p : []; } catch { return []; } };
 const r1 = (n) => Math.round(n * 10) / 10;
-
-// Smooth path through the points (corners rounded with quadratic curves).
-export function roadD(p) {
-  if (p.length < 2) return '';
-  if (p.length === 2) return `M${p[0][0]},${p[0][1]}L${p[1][0]},${p[1][1]}`;
-  let d = `M${p[0][0]},${p[0][1]}`;
-  for (let i = 1; i < p.length - 1; i++) {
-    const mx = (p[i][0] + p[i + 1][0]) / 2, my = (p[i][1] + p[i + 1][1]) / 2;
-    d += `Q${p[i][0]},${p[i][1]} ${mx},${my}`;
-  }
-  const l = p[p.length - 1];
-  return `${d}L${l[0]},${l[1]}`;
-}
 
 /**
  * Roads and trade routes over the 2D map, inside the zoomed map container.
@@ -134,12 +121,12 @@ export default function RoadsOverlay({
         style={{ pointerEvents: 'none', zIndex: 11, overflow: 'visible' }}>
         {/* trade routes glow under their roads */}
         {roads.map((r) => (routeByRoad.get(r.id) || []).map((t, j) => (
-          <path key={`g${r.id}${t.id}`} d={roadD(roadPts(r))} fill="none" stroke={t.color || '#f59e0b'}
+          <path key={`g${r.id}${t.id}`} d={roadD(roadPts(r), ROAD_STYLES[r.style]?.straight)} fill="none" stroke={t.color || '#f59e0b'}
             strokeOpacity={0.45} strokeWidth={(7 + j * 4) * (r.width || 1) * k} strokeLinecap="round" strokeLinejoin="round" />
         )))}
         {/* picking: roads in the route being edited */}
         {picking && roads.map((r) => pickedIds.includes(r.id) && (
-          <path key={`p${r.id}`} d={roadD(roadPts(r))} fill="none" stroke={pickRoute?.color || '#f59e0b'}
+          <path key={`p${r.id}`} d={roadD(roadPts(r), ROAD_STYLES[r.style]?.straight)} fill="none" stroke={pickRoute?.color || '#f59e0b'}
             strokeOpacity={0.85} strokeWidth={9 * (r.width || 1) * k} strokeLinecap="round" strokeLinejoin="round" />
         ))}
         {roads.map((r) => {
@@ -148,7 +135,7 @@ export default function RoadsOverlay({
           const look = roadLook(r.style, themeId);
           const w = look.width * (r.width || 1) * k;
           // Canals are dug in straight reaches; roads curve through their points.
-          const d = ROAD_STYLES[r.style]?.straight ? `M${p.map((q) => q.join(',')).join('L')}` : roadD(p);
+          const d = roadD(p, ROAD_STYLES[r.style]?.straight);
           return (
             <g key={r.id}>
               {look.casing && <path d={d} fill="none" stroke={look.casing} strokeWidth={w + 2 * k} strokeLinecap="round" strokeLinejoin="round" />}
@@ -203,7 +190,7 @@ export default function RoadsOverlay({
         {/* the road being drawn */}
         {live && (
           <>
-            <path d={roadD(live)} fill="none" stroke="#fde047" strokeWidth={2.5 * k} strokeDasharray={`${6 * k} ${4 * k}`} strokeLinecap="round" />
+            <path d={roadD(live, ROAD_STYLES[drawStyle]?.straight)} fill="none" stroke="#fde047" strokeWidth={2.5 * k} strokeDasharray={`${6 * k} ${4 * k}`} strokeLinecap="round" />
             {draft.length > 0 && <circle cx={draft[0][0]} cy={draft[0][1]} r={4 / zoom} fill="#fde047" stroke="#111827" strokeWidth={1 / zoom} />}
           </>
         )}

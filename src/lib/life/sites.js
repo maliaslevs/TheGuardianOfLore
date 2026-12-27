@@ -6,7 +6,7 @@ const DRAWN = {
 };
 const KIND = Object.fromEntries(Object.entries(DRAWN).flatMap(([k, l]) => l.split(' ').map((id) => [id, k])));
 const WORDS = [['tavern', /inn\b|tavern|pub\b|alehouse|bar\b/i], ['temple', /temple|church|chapel|shrine|abbey|cathedral|mosque/i], ['castle', /castle|palace|keep\b|citadel/i], ['workshop', /smith|forge|mill\b|workshop|barn|stable/i], ['shop', /shop|store\b|bakery|apothecary|market/i]];
-const TITLE = { home: 'House', tavern: 'Tavern', market: 'Market stall', square: 'Square', temple: 'Temple', castle: 'Castle', workshop: 'Mill', shop: 'Shop' };
+const TITLE = { home: 'House', tavern: 'Tavern', market: 'Market stall', square: 'Square', temple: 'Temple', castle: 'Castle', workshop: 'Mill', shop: 'Shop', harbour: 'Harbour' };
 const NAMED = { longhouse: 'Longhouse', manor: 'Manor', tower: 'Tower', tent: 'Tent', well: 'Well', campfire: 'Campfire', windmill: 'Windmill' };
 // what is no obstacle, and what is only as thick as a trunk
 const FLAT = new Set(['flowers', 'field', 'bridge', 'fence', 'seagrass', 'bubblespring']), TRUNK = new Set(['tree', 'pine', 'bush', 'kelp', 'coralfan']);
@@ -16,7 +16,7 @@ const LONG = { house: [1, 0.62], longhouse: [1, 0.4] };
 
 // stamps: [{ x, y, r (metres), id, kind, rot }] of the town's drawing · houses: [{ id, name, type, x, y, w, d, turn (radians), doors: [[x, y, nx, ny]…] about its middle }] that stand there by themselves
 // → { sites, solid: [{ x, y, r } | { x, y, w, d, turn }], box: [x0, y0, x1, y1] }
-export function sitesOf({ stamps = [], houses = [], streets = [] }) {
+export function sitesOf({ stamps = [], houses = [], streets = [], port = null }) {
   const sites = [], solid = [], count = {}, box = [Infinity, Infinity, -Infinity, -Infinity], reach = (x, y, r) => { box[0] = Math.min(box[0], x - r); box[1] = Math.min(box[1], y - r); box[2] = Math.max(box[2], x + r); box[3] = Math.max(box[3], y + r); };
   const title = (kind, what) => { const t = NAMED[what] || TITLE[kind]; count[t] = (count[t] || 0) + 1; return ['Square', 'Castle', 'Well', 'Mill', 'Windmill'].includes(t) && count[t] === 1 ? t : `${t} ${count[t]}`; };
   for (const h of houses) {
@@ -30,6 +30,7 @@ export function sitesOf({ stamps = [], houses = [], streets = [] }) {
     sites.push({ id: `s${s.id}`, kind, name: title(kind, s.kind), x: s.x - n * f, y: s.y + c * f, r: door ? 1 : S * 0.42 + 0.9, door, turn: door ? Math.atan2(n, -c) : 0 });
   }
   streets.forEach((l) => l.p.forEach(([x, y]) => reach(x, y, 2))); if (!Number.isFinite(box[0])) { box[0] = box[1] = 0; box[2] = 60; box[3] = 45; }
+  if (port) sites.push({ id: 'port', kind: 'harbour', name: port.name || 'Harbour', x: port.stack[0], y: port.stack[1], r: 0.8, door: false, turn: 0 }); // (see quay.js)
   // everywhere has somewhere to meet: without a well or a fire, that is some open ground near the middle
   if (!sites.some((s) => s.kind === 'square')) { const mx = (box[0] + box[2]) / 2, my = (box[1] + box[3]) / 2, clear = (x, y) => Math.min(6, ...solid.map((q) => Math.hypot(q.x - x, q.y - y) - (q.r || Math.hypot(q.w, q.d) / 2))), tries = streets.flatMap((l) => l.p.flatMap(([x, y], i) => { const [u, v] = l.p[i + 1] || [x, y], n = Math.max(1, Math.min(40, Math.ceil(Math.hypot(u - x, v - y) / 4))); return Array.from({ length: n }, (_, k) => [x + ((u - x) * k) / n, y + ((v - y) * k) / n]); })); for (let i = 0; i < 90; i++) { const a = i * 2.4, r = Math.sqrt(i) * 3; tries.push([mx + Math.cos(a) * r, my + Math.sin(a) * r]); }
     const good = ([x, y], i) => clear(x, y) * 6 - Math.hypot(x - mx, y - my) + (i < tries.length - 90 ? 6 : 0), [x, y] = tries.map((q, i) => [q, good(q, i)]).reduce((a, b) => (b[1] > a[1] ? b : a))[0]; // (open ground, on a street if there is one, near the middle)

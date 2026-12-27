@@ -1,6 +1,6 @@
-- Documents have a chapters list: drag chapters into order with all their text, rename, copy, join or split them, group them into parts, and keep a status and private notes for each.
-- Every page of a book, and everything on it, can have its own colors: for the whole book, one chapter or a single page.
-- New book borders, including a vintage one and a thin line that stops at the pictures you place. Text goes around borders and pictures too.
-- More for your books: ornaments, title designs, decorated first letters, old papers, a page listing the chapters, and the Grimoire, Sea journal and Star atlas looks.
-- 3D figures on boards: put characters, uploaded models or anything from the 3D Models on a card, then turn and pose them.
-- Characters look better: softer and more varied faces, finer hair, more hairstyles, skin tones for every complexion, and a creator where you choose from pictures.
+- The Lore Librarian reads the documents you ask about, opens others it needs, and can change documents and spreadsheets: you approve each change, and can undo it. PDFs get a list of what to correct.
+- The Librarian warns you when an AI is too small for your question, and AI Settings has advice on which one to use.
+- Clocks run properly in years very far from zero.
+- Roads go exactly through the points you click, have clean edges in 3D, cross water on bridges, and can be reshaped point by point on the 3D map.
+- Working harbors: towns by the water have fishers, dockworkers and trading ships at their docks.
+- Railings, fences and low walls stop at the wall they meet, so their posts no longer show in the room behind it.
