@@ -86,7 +86,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     const dx = -Math.sin(me.yaw) * fwd + Math.cos(me.yaw) * side, dz = -Math.cos(me.yaw) * fwd - Math.sin(me.yaw) * side, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.1)), can = room.decor?.canStep;
     for (let i = 0; i < n; i++) { const was = { x: me.x, z: me.z }; let ok = false; for (const [a, b] of [[1, 1], [1, 0], [0, 1]]) { me.x = was.x + (dx * a) / n; me.z = was.z + (dz * b) / n; keep(); if (!can || can(was, me)) { ok = true; break; } } if (!ok) { Object.assign(me, was); return; } }
   };
-  let rise = 0; const floorAt = (x, z) => Math.min(room.decor?.ground?.(x, z) || 0, Math.max(0, topAt(x, z) - eyeAt(x, z) - 0.2)); // how high you stand: on a raised floor
+  let rise = 0; const floorAt = (x, z) => Math.min(room.decor?.ground?.(x, z) || ship.ground?.(x, z) || 0, Math.max(0, topAt(x, z) - eyeAt(x, z) - 0.2)); // how high you stand: on a raised floor, or on something that lifts you
   const go = (to, ms = 1100) => new Promise((done) => {
     setHover(null);
     if (trip) trip.done(false);
@@ -180,7 +180,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     ship.update(dt, still); room.decor?.update(dt, still); room.surfaces?.update(dt); room.folk?.update(dt, still); if (!still && space.update(dt, camera, (h * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360))) === true) sunny(room.daylight || 1);
     const sway = still || rays?.on ? 0 : Math.sin(now * 0.0006) * 0.006;
     const up = floorAt(me.x, me.z); rise = still || Math.abs(up - rise) < 0.002 ? up : rise + (up - rise) * (1 - Math.exp(-dt * 9)); camera.position.set(me.x, eyeAt(me.x, me.z) + rise + sway, me.z); camera.rotation.set(me.pitch, me.yaw, 0);
-    walker?.frame(dt, camera, { x: me.x, z: me.z, floor: rise, yaw: me.yaw, pitch: me.pitch, on: following && !seat && !tool && !room.using?.active(), still, clear: room.decor?.clearWay }) && ++steps % 2 && (renderer.shadowMap.needsUpdate = true);
+    walker?.frame(dt, camera, { x: me.x, z: me.z, floor: rise, yaw: me.yaw, pitch: me.pitch, on: following && !seat && !tool && !room.using?.active(), still, clear: room.decor?.clearWay || ship.clearWay }) && ++steps % 2 && (renderer.shadowMap.needsUpdate = true);
     if (seat) {
       seat.k = still ? seat.to : Math.max(0, Math.min(1, seat.k + (seat.to ? 1 : -1) * Math.min(250, raw) / 750));
       const v = seatView(seat.s), e = seat.k * seat.k * (3 - 2 * seat.k); camera.position.lerp(v.pos, e); camera.quaternion.slerp(v.turn, e);

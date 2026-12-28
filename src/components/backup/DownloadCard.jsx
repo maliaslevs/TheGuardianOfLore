@@ -9,7 +9,7 @@ import JobProgress from './JobProgress';
 import Problems from './Problems';
 
 // (not triggerDownload: a large file needs its address for longer than a second)
-const save = ({ blob, name }) => { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 600000); };
+export const save = ({ blob, name }) => { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 600000); };
 export const sizeOf = (b) => (b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} KB` : b < 1e9 ? `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB` : `${(b / 1e9).toFixed(1)} GB`);
 const MAIN = ['Universe', 'World', 'LoreEntry', 'WorldMap', 'TimelineEvent', 'Document', 'TradeGood', 'Language'];
 // "2 universes, 14 planets and other bodies, … and 310 other things"

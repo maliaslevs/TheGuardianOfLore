@@ -1,8 +1,8 @@
 import LoadingTale from '@/components/LoadingTale';
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
-import { Plus, Globe2, Sparkles, Settings as SettingsIcon, MoreVertical, Trash2, Layers, Copy, GitBranch, Archive } from 'lucide-react';
+import { Plus, Globe2, Sparkles, Settings as SettingsIcon, MoreVertical, Trash2, Layers, Copy, GitBranch, Archive, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,7 +25,8 @@ import { alertDialog, promptDialog } from '@/lib/dialogs';
 export default function Home() {
   const [universes, setUniverses] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showCreate, setShowCreate] = useState(false); // or 'ours': beginning from the real universe
+  const [params, setParams] = useSearchParams(); // ?new=1: begin with creating a universe (from the hall of the multiverse)
+  const [showCreate, setShowCreate] = useState(params.get('new') === '1'); // or 'ours': beginning from the real universe
   const [showWelcome, setShowWelcome] = useState(false);
   const starting = useStarterWords(); // Universe A being made, in words
   const { setThemeName } = useTheme();
@@ -33,6 +34,7 @@ export default function Home() {
 
   usePageLabel('The Guardian of Lore');
   useEffect(() => {
+    if (params.has('new')) setParams({}, { replace: true });
     loadUniverses();
     if (!inComputer) giveUniverseA().then(loadUniverses);
     if (!localStorage.getItem('cosmolore_welcome_seen')) {
@@ -141,7 +143,7 @@ export default function Home() {
             <Button variant="outline" onClick={() => setShowCreate('ours')} className="mt-3 gap-2">
               <Globe2 className="h-4 w-4" /> Start from our universe
             </Button>
-            <Link to="/backup" className="mt-3 text-sm underline opacity-70 hover:opacity-100" style={{ color: 'hsl(var(--foreground))' }}>or upload a backup</Link>
+            <Link to="/backup" className="mt-3 text-sm underline opacity-70 hover:opacity-100" style={{ color: 'hsl(var(--foreground))' }}>or upload a backup or a shared universe</Link>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -181,7 +183,7 @@ function StarterCard({ words }) {
 
 function UniverseCard({ universe, onDelete, onDuplicate }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [duplicating, setDuplicating] = useState(false);
+  const [duplicating, setDuplicating] = useState(false), navigate = useNavigate();
   const themeApi = useTheme();
   const look = universeLook(universe); // its theme's name and colors, its own ones too
 
@@ -215,6 +217,10 @@ function UniverseCard({ universe, onDelete, onDuplicate }) {
               <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onDuplicate(universe, () => setDuplicating(true)).finally(() => setDuplicating(false)); setMenuOpen(false); }}
                 className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-[hsl(var(--muted))]" style={{ color: 'hsl(var(--foreground))' }}>
                 <Copy className="h-3 w-3" /> Duplicate
+              </button>
+              <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigate(`/backup?share=${universe.id}`); }}
+                className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-[hsl(var(--muted))]" style={{ color: 'hsl(var(--foreground))' }}>
+                <Share2 className="h-3 w-3" /> Share
               </button>
               <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onDelete(universe); setMenuOpen(false); }}
                 className="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-500 hover:bg-[hsl(var(--muted))]">

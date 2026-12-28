@@ -8,6 +8,7 @@ const SAY = {
   read: (j) => `Reading your universes… ${j.found ? `${n(j.found)} things so far` : ''}`,
   open: () => 'Opening the backup…',
   files: (j) => (j.total ? `Copying pictures and files… ${n(j.done)} of ${n(j.total)}` : 'Copying pictures and files…'),
+  pick: () => 'Picking out this universe…',
   pack: () => 'Packing it all into one file…',
   check: (j) => (j.total ? `Checking pictures and files… ${n(j.done)} of ${n(j.total)}` : 'Checking pictures and files…'),
   write: (j) => `Adding… ${n(j.done)} of ${n(j.total)}`,

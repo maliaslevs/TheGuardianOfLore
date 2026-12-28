@@ -1,28 +1,60 @@
 import LoadingTale from '@/components/LoadingTale';
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
-import { Layers, Sparkles, GitBranch, Hourglass } from 'lucide-react';
+import { Layers, Sparkles, DoorOpen, GitBranch, Hourglass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/lib/ThemeContext';
 import MultiverseMap from '@/components/MultiverseMap';
 import BranchUniverseModal from '@/components/BranchUniverseModal';
 import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
+import { useDetail } from '@/lib/detailSetting';
+import { inComputer } from '@/lib/room/computer';
+import { isHalfMade } from '@/lib/starterUniverse';
+
+const MultiverseHall = lazy(() => import('@/components/multiverse/MultiverseHall'));
+const VIEW_KEY = 'gol-multiverse-view'; // 'hall' or 'classic': how it was looked at last, on this device
+const chosenView = () => { if (inComputer) return 'classic'; try { return localStorage.getItem(VIEW_KEY) || 'hall'; } catch { return 'hall'; } }; // (a room's own screen shows the map)
 
 export default function MultiverseTree() {
   usePageLabel('Multiverse');
   const [universes, setUniverses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [branchSource, setBranchSource] = useState(null);
+  const [view, setView] = useState(chosenView), [noGraphics, setNoGraphics] = useState(false), detail = useDetail();
   const { setThemeName, theme } = useTheme();
 
   useEffect(() => { setThemeName('cosmic'); load(); }, []);
 
   const load = async () => {
-    try { setUniverses(await base44.entities.Universe.list('-created_date')); } catch (e) { console.error(e); }
+    try { setUniverses((await base44.entities.Universe.list('-created_date')).filter((u) => !isHalfMade(u))); } catch (e) { console.error(e); }
     setLoading(false);
   };
+
+  const choose = (v) => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage unavailable */ } setView(v); };
+
+  const branching = branchSource && (
+    <BranchUniverseModal
+      sourceUniverse={branchSource}
+      universe={branchSource}
+      onClose={() => setBranchSource(null)}
+      onBranched={() => { setBranchSource(null); load(); }}
+    />
+  );
+
+  if (view === 'hall') {
+    const waiting = <div className="fixed inset-0 flex items-center justify-center bg-black text-white"><LoadingTale /></div>;
+    if (loading) return waiting;
+    // the hall is built for the universes there are, and as finely as this device draws: anew when either changes
+    const key = `${detail}|${universes.map((u) => [u.id, u.name, u.parent_universe_id, u.theme, u.accent_color, u.cover_image].join('~')).join('|')}`;
+    return (
+      <Suspense fallback={waiting}>
+        <MultiverseHall key={key} universes={universes} onBranch={setBranchSource} onClassic={() => choose('classic')} onNoGraphics={() => { setNoGraphics(true); setView('classic'); }} />
+        {branching}
+      </Suspense>
+    );
+  }
 
   const roots = universes.filter(u => !u.parent_universe_id || !universes.some(o => o.id === u.parent_universe_id));
   const branchCount = universes.length - roots.length;
@@ -50,6 +82,8 @@ export default function MultiverseTree() {
             <Link to="/multiverse/time" className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 hover:bg-[hsl(var(--muted))]" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}>
               <Hourglass className="h-3 w-3" style={{ color: 'hsl(var(--primary))' }} /> Time across worlds
             </Link>
+            {!inComputer && !noGraphics && <button type="button" onClick={() => choose('hall')} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 hover:bg-[hsl(var(--muted))]" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}><DoorOpen className="h-3 w-3" style={{ color: 'hsl(var(--primary))' }} /> Hall of doors, in 3D</button>}
+            {noGraphics && <span className="px-1 py-1" style={{ color: 'hsl(var(--muted-foreground))' }}>The 3D hall could not be drawn on this device, so here is the map.</span>}
           </div>
         </header>
 
@@ -74,14 +108,7 @@ export default function MultiverseTree() {
         )}
       </div>
 
-      {branchSource && (
-        <BranchUniverseModal
-          sourceUniverse={branchSource}
-          universe={branchSource}
-          onClose={() => setBranchSource(null)}
-          onBranched={() => { setBranchSource(null); load(); }}
-        />
-      )}
+      {branching}
     </div>
   );
 }

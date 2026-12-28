@@ -12,6 +12,7 @@ import { deleteUniverse } from '@/lib/deleteUniverse';
 import { saveMapSettings } from '@/hooks/useMapSettings';
 import { saveMapKeybinds } from '@/hooks/useMapKeybinds';
 import { filesIn, learnHosts, maskIds, opened, relinker, through } from './links';
+import { harmless } from './harmless';
 import { KIND, VERSION } from './download';
 import { LONG, TYPES, codeOf, count, nameOf, pool, readAccount, steady, universeFinder } from './records';
 
@@ -21,20 +22,20 @@ const isBig = (r) => LONG.some((f) => typeof r[f] === 'string' && r[f].length > 
 
 // ── opening the file ──
 export async function openBackup(file) {
-  const notOne = () => new Error('This isn’t a backup of The Guardian of Lore. Choose the file that “Download everything” gave you.');
+  const notOne = () => new Error('This isn’t a file from The Guardian of Lore. Choose a backup or a shared universe: its name ends in .lorebackup.');
   const zip = await openZip(file).catch((err) => { if (/damaged/.test(err.message) && !/backup/i.test(file.name || '')) throw notOne(); throw err; });
   const main = zip.names.filter((n) => /(^|\/)backup\.json$/.test(n) && !n.startsWith('__MACOSX')).sort((a, b) => a.length - b.length)[0]; if (!main) throw notOne();
   const root = main.slice(0, -'backup.json'.length); let info; try { info = JSON.parse(await zip.text(main)); } catch (err) { if (/damaged|too old/.test(err.message)) throw err; throw notOne(); }
   if (info?.kind !== KIND) throw notOne();
   if (info.version > VERSION) throw new Error('This backup was made by a newer version of the app. Reload the page and try again.');
-  const recs = Object.fromEntries(TYPES.map((t) => [t, []]));
+  const recs = Object.fromEntries(TYPES.map((t) => [t, []])), said = info.share && typeof info.share === 'object' ? info.share : null, words = (v, most) => (typeof v === 'string' ? v.trim().slice(0, most) : ''); let cleaned = 0;
   for (const type of TYPES) {
     const names = zip.names.filter((n) => n.startsWith(`${root}records/${type}-`) && /-\d+\.json$/.test(n)).sort((a, b) => +a.match(/(\d+)\.json$/)[1] - +b.match(/(\d+)\.json$/)[1]);
-    for (const n of names) recs[type].push(...JSON.parse(await zip.text(n)).filter((r) => r && typeof r === 'object' && typeof r.id === 'string'));
+    for (const n of names) recs[type].push(...JSON.parse(await zip.text(n)).filter((r) => r && typeof r === 'object' && typeof r.id === 'string').map((r) => { const [safe, hit] = harmless(r); if (hit) cleaned += 1; return safe; }));
     if (info.counts?.[type] && recs[type].length !== info.counts[type]) throw new Error('Part of this backup is missing. Use the file as it was downloaded.');
   }
   learnHosts(recs); const files = new Map((info.files || []).filter((f) => f?.url && zip.has(root + f.path)).map((f) => [f.url, f]));
-  return { info, recs, files, readFile: (f) => zip.blob(root + f.path, f.type) };
+  return { info, share: said && { by: words(said.by, 80), note: words(said.note, 2000) }, cleaned, recs, files, readFile: (f) => zip.blob(root + f.path, f.type) };
 }
 
 // ── matching ──
@@ -84,7 +85,8 @@ export async function lookAt(backup, onStep = () => {}) {
   // Has it changed? Compared as if everything still had the ids it has in the backup.
   const older = new Map(), trace = (old, id, deep = 0) => { for (const b of pairs.get(id) || []) if (deep < 9 && b !== old && !older.has(b)) { older.set(b, old); trace(old, b, deep + 1); } };
   for (const type of TYPES) for (const r of backup.recs[type]) trace(r.id, r.id); for (const [, r, h] of kept) if (r.id !== h.id) older.set(h.id, r.id);
-  const back = relinker(older), changed = new Set(); for (const [type, r, h, how] of kept) { const l = lineOf(type, r); l.total += 1; if (how !== 'twin' && ![r, h].some((x) => x.drawing_missing || x.text_missing) && difference(r, through(bare(h), back))) { l.changed += 1; changed.add(r); } }
+  // (A shared universe leaves some things out on purpose, so opened by the one who shared it, that isn't a change.)
+  const back = relinker(older), changed = new Set(); for (const [type, r, h, how] of kept) { const l = lineOf(type, r); l.total += 1; if (how !== 'twin' && !(backup.share && how === 'id') && ![r, h].some((x) => x.drawing_missing || x.text_missing) && difference(r, through(bare(h), back))) { l.changed += 1; changed.add(r); } }
   const names = new Set(here.Universe.map((u) => (u.name || '').trim().toLowerCase())); for (const l of lines.values()) { l.clash = names.has(l.name.trim().toLowerCase()); l.gone = make.Universe.some((u) => u.id === l.id); }
   return { here, older, kept, changed, make, universes: [...lines.values()], shared, scope: (type, r) => scope.get(`${type}:${r.id}`) || '' };
 }

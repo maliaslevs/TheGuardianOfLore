@@ -246,7 +246,7 @@ export default function Settings() {
           {universe && (
             <section id="files" className="mb-8 scroll-mt-6">
               <h2 className="mb-1 flex items-center gap-2 text-lg font-bold" style={{ color: 'hsl(var(--foreground))' }}><ArrowDownUp className="h-5 w-5" /> Downloads &amp; Uploads</h2>
-              <p className="mb-4 text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>Download or upload the universe&apos;s layout and each planet&apos;s maps. These save straight away; Save Changes isn&apos;t needed. For one file with everything in all your universes, use <Link to="/backup" className="underline">Multiverse Backup</Link>.</p>
+              <p className="mb-4 text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>Download or upload the universe&apos;s layout and each planet&apos;s maps. These save straight away; Save Changes isn&apos;t needed. To give this whole universe to someone else, <Link to={`/backup?share=${universe.id}`} className="underline">share it as a file</Link>. For one file with everything in all your universes, use <Link to="/backup" className="underline">Multiverse Backup</Link>.</p>
               <div className="rounded-xl border p-5" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--card))' }}>
                 <UniverseFilesModal inline universe={universe} worlds={worlds} onChanged={loadData} />
               </div>

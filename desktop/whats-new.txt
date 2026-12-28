@@ -1,2 +1,2 @@
-- Universe A: everyone now has the real universe to start from, with the Milky Way, the Solar System, and Earth with its known history. It appears by itself on the first screen. Work or play in it, or delete it, and it stays away.
-- Fashion studio (first version): design clothes that are cut, sewn and draped to fit any character. You find it in the Outfits tab of the character creator.
+- The Multiverse in 3D: a round hall with an open door for every universe and bookcases between them. Through each door you see its cover, or a landscape that suits its theme. Click a door to walk up to it, and again to step through, or walk about as one of your characters. The flat map is still there under Branch map.
+- Share one universe: save a single universe as a file to give to somebody else, with or without its documents and private plans. You find it under Share in a universe’s menu on the first screen.

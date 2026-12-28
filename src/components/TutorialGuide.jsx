@@ -71,6 +71,11 @@ const TUTORIAL_STEPS = [
     tip: 'Open the tutorial events, then add one of your own.',
   },
   {
+    id: 'multiverse', title: 'The hall of the multiverse', match: /^\/multiverse\/?$/,
+    description: 'All your universes as open doors in a round hall in 3D, with bookcases between them. Through each door you see a glimpse of that universe: its own cover picture if it has one, otherwise a landscape that suits its theme. Click a door to walk up to it, and again to step through; or walk there with W A S D and press E. A branch stands beside the universe it came from, joined to it by a golden thread, and Branch on a door’s card begins a new one. With many universes the hall has more floors: the arrows at the side take you up and down. “Find a universe” lists them all and brings you to the right door, a shut door creates a new one, and you can walk about as one of your characters. “Branch map” shows the flat map instead; the app remembers which you like.',
+    tip: 'Open Multiverse from the first screen, and click the door of your universe twice.',
+  },
+  {
     id: 'time', title: 'Time across worlds', match: /^\/multiverse\/time/,
     description: 'What day it is on every planet of every universe at the same moment, and how many years pass there while one passes here. “Tie two worlds” sets how fast time runs on a planet, or in a whole universe, compared with any other: for every year on Earth, a hundred years there. From then on its star date, its clock and the date of its new events keep to that by themselves. You can let two dates fall together, look at any date instead of today, and untie a world again. The Lore Librarian can do all of this too: ask it what year it is somewhere, or tell it how two worlds compare. You find this page under Multiverse, and beside the star date on a planet’s timeline. For a familiar place to start, everyone has Universe A on the first screen: the real universe, with the Milky Way, the Solar System, and Earth with its known history. Work or play in it, or delete it, and it stays away. To have it again, choose “Our universe” when you create a new one.',
     tip: 'Press Tie two worlds, and let ten years pass on Verdania for every year on another planet.',
@@ -182,12 +187,12 @@ const TUTORIAL_STEPS = [
   },
   {
     id: 'backup', title: 'Backup', match: /^\/backup/,
-    description: 'Multiverse Backup saves all your universes in one file on your own computer, pictures and maps included. Upload it later to bring back only what is missing, or to move your worlds to another copy of the app. Using the same file twice adds nothing twice. Backup is also in your account menu on the first screen.',
+    description: 'Multiverse Backup saves all your universes in one file on your own computer, pictures and maps included. Upload it later to bring back only what is missing, or to move your worlds to another copy of the app. Using the same file twice adds nothing twice. Share one universe makes a file of a single universe for someone else, with or without your documents and private plans: they upload it here and get a copy of their own. Share is also in the menu on each universe’s card. Backup is also in your account menu on the first screen.',
     tip: 'Press Download everything, and keep the file somewhere safe.',
   },
 ];
 // test specific pages before general ones
-const MATCH_ORDER = ['card', 'lore', 'import', 'settings', 'map3d', 'rooms', 'boards', 'documents', 'series', 'timeline', 'economy', 'taxonomy', 'registry', 'home', 'universe', 'world', 'library', 'multiversal', 'languages', 'time', 'backup'];
+const MATCH_ORDER = ['card', 'lore', 'import', 'settings', 'map3d', 'rooms', 'boards', 'documents', 'series', 'timeline', 'economy', 'taxonomy', 'registry', 'home', 'universe', 'world', 'library', 'multiversal', 'languages', 'time', 'multiverse', 'backup'];
 
 const STORAGE_KEY = 'cosmolore_tutorial_progress';
 const OPEN_KEY = 'cosmolore_tutorial_open';
