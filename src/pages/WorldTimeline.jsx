@@ -1,10 +1,10 @@
 import LoadingTale from '@/components/LoadingTale';
 import ToolMenu from '@/components/ui/tool-menu';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import SidebarRailToggle from '@/components/SidebarRailToggle';
-import { Globe2, Plus, Clock, Route, AlertTriangle, ArrowUpRight, Calendar, Star, Check, ChevronsUp, ChevronDown, ChevronRight, LayoutTemplate, Sparkles, Link2 } from 'lucide-react';
+import { Globe2, Plus, Clock, Route, AlertTriangle, ArrowUpRight, Calendar, Star, Check, ChevronsUp, ChevronDown, ChevronRight, LayoutTemplate, Sparkles, Link2, Hourglass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/use-toast';
 import { pullTimelineLore } from '@/lib/timelineLorePull';
@@ -17,6 +17,7 @@ import { applyWorldTheme } from '@/lib/applyWorldTheme';
 import PlanetaryCalendarEditor from '@/components/PlanetaryCalendarEditor';
 import { formatStarDate, formatPlanetaryDate, computeSnapshotFromEvent, stardateToDate } from '@/lib/planetaryCalendar';
 import { getCurrentStardate, formatUniversalStardate, ensureStardateAnchor } from '@/lib/universalStardate';
+import { createTimes, moveStardate, timeOf } from '@/lib/worldTime';
 import { computeCelestialState } from '@/lib/celestialSimulation';
 import CosmicDateExplorer from '@/components/CosmicDateExplorer';
 import EraManager from '@/components/EraManager';
@@ -100,10 +101,14 @@ export default function WorldTimeline() {
 
   useEffect(() => { loadData(); }, [id]);
 
+  // A planet tied to another world has a star date of its own. (A pocket universe goes by the planet it follows.)
+  const clockWorld = world && timelineWorldId(world) !== id ? allWorlds.find((w) => w.id === timelineWorldId(world)) || world : world;
+  const ownTime = useMemo(() => timeOf(clockWorld, universe), [clockWorld, universe]);
   useEffect(() => {
-    const interval = setInterval(() => setLiveStardate(getCurrentStardate(universe)), 500);
+    setLiveStardate(getCurrentStardate(ownTime));
+    const interval = setInterval(() => setLiveStardate(getCurrentStardate(ownTime)), 500);
     return () => clearInterval(interval);
-  }, [universe]);
+  }, [ownTime]);
 
   const loadData = async () => {
     try {
@@ -111,7 +116,6 @@ export default function WorldTimeline() {
       setWorld(w);
       const u = await ensureStardateAnchor(await base44.entities.Universe.get(w.universe_id), base44);
       setUniverse(u);
-      setLiveStardate(getCurrentStardate(u));
       applyWorldTheme(themeApi, w, u);
       const [allW, systems, glx] = await Promise.all([
         base44.entities.World.filter({ universe_id: w.universe_id }),
@@ -145,13 +149,20 @@ export default function WorldTimeline() {
     return idx >= 0 ? idx : 999;
   };
 
+  // On a planet tied to another world, events of the whole universe are told in the planet's own time, and its own events in the universe's where the sky is meant
+  const toUniverse = (at) => moveStardate(at, universe, clockWorld, null);
   const getEventStardate = (ev) => {
-    if (ev.universal_stardate != null) return ev.universal_stardate;
-    if (starCalendar && ev.year != null) return computeSnapshotFromEvent(ev.year, ev.month, ev.day, starCalendar).timestamp;
-    return 0;
+    const at = ev.universal_stardate != null ? ev.universal_stardate : starCalendar && ev.year != null ? computeSnapshotFromEvent(ev.year, ev.month, ev.day, starCalendar).timestamp : 0;
+    return ev.world_id ? at : moveStardate(at, universe, null, clockWorld);
   };
+  const editEvent = (ev) => setEditingEvent(ev.world_id || !ownTime?.tied ? ev : { ...ev, universal_stardate: getEventStardate(ev) });
 
   // A pocket universe following a planet's timeline shows that planet's events too.
+  // the day it is there now, in its own calendar and eras
+  const today = (() => {
+    const calendar = planetaryCalendar || starCalendar; if (!universe || !world || !calendar) return '';
+    const t = createTimes({ universes: [ownTime], worlds: [{ id, name: world.name, universe_id: universe.id }], calendars: [{ ...calendar, world_id: id }], eras: eras.map((e) => ({ ...e, universe_id: universe.id })) }); return t.say(id, t.now(id));
+  })();
   const followId = world && timelineWorldId(world) !== id ? timelineWorldId(world) : null;
   const displayEvents = events.filter(e => e.world_id === id || (followId && e.world_id === followId) || (showUniversalEvents && !e.world_id));
   // Only this planet's events decide its level (stardate filled in for older events)
@@ -199,6 +210,8 @@ export default function WorldTimeline() {
           <div className="rounded-lg border p-2 text-xs" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--muted))' }}>
             <span style={{ color: 'hsl(var(--muted-foreground))' }}>Stardate:</span>
             <span className="font-medium tabular-nums" style={{ color: 'hsl(var(--primary))' }}> {formatUniversalStardate(liveStardate, universe)}</span>
+            {today && <p data-today className="mt-1" style={{ color: 'hsl(var(--foreground))' }}>Today: {today}</p>}
+            <Link to={`/multiverse/time?place=${clockWorld?.id || id}`} className="mt-1 flex items-center gap-1 underline" style={{ color: 'hsl(var(--muted-foreground))' }}><Hourglass className="h-3 w-3" /> {ownTime?.tied ? 'Tied to another world' : 'Time across worlds'}</Link>
           </div>
           <HoverTip side="right" label="Show or hide universe-wide events on this planet's timeline">
           <button onClick={toggleUniversalEvents} className="flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-xs hover:bg-[hsl(var(--muted))]" style={{ borderColor: 'hsl(var(--border))', color: showUniversalEvents ? 'hsl(var(--primary))' : 'hsl(var(--muted-foreground))' }}>
@@ -334,7 +347,7 @@ export default function WorldTimeline() {
                                   if (action === 'pdf') setAttachingTo(ev);
                                   if (action === 'cosmic') setCosmicDateEvent(ev);
                                   if (action === 'startFrom') setStartFromEvent({ era_id: ev.era_id, year: ev.year, month: ev.month, day: ev.day, universal_stardate: getEventStardate(ev) });
-                                  if (action === 'edit') setEditingEvent(ev);
+                                  if (action === 'edit') editEvent(ev);
                                   if (action === 'duplicate') { const { id: _o, created_date: _cd, updated_date: _ud, created_by_id: _cbi, ...rest } = ev; await base44.entities.TimelineEvent.create({ ...rest, source_lore_entry_id: '', title: `${ev.title} (Copy)` }); loadData(); }
                                   if (action === 'delete' && await askDeleteEvent(ev)) loadData();
                                 }} />
@@ -373,25 +386,25 @@ export default function WorldTimeline() {
         </div>
       </main>
 
-      {showCreate && <EventFormModal universeId={world?.universe_id} universe={universe} worldId={id} world={world} evolutionLevels={evolutionLevels} eras={eras} events={events} starCalendar={starCalendar} planetaryCalendar={planetaryCalendar} allWorlds={allWorlds} solarSystems={solarSystems} galaxies={galaxies} currentStardate={liveStardate} onClose={() => setShowCreate(false)} onSave={loadData} />}
-      {startFromEvent && <EventFormModal universeId={world?.universe_id} universe={universe} worldId={id} world={world} evolutionLevels={evolutionLevels} eras={eras} events={events} starCalendar={starCalendar} planetaryCalendar={planetaryCalendar} allWorlds={allWorlds} solarSystems={solarSystems} galaxies={galaxies} currentStardate={liveStardate} event={startFromEvent} onClose={() => setStartFromEvent(null)} onSave={loadData} />}
-      {editingEvent && <EventFormModal universeId={world?.universe_id} universe={universe} worldId={id} world={world} evolutionLevels={evolutionLevels} eras={eras} events={events} starCalendar={starCalendar} planetaryCalendar={planetaryCalendar} allWorlds={allWorlds} solarSystems={solarSystems} galaxies={galaxies} currentStardate={liveStardate} event={editingEvent} onClose={() => setEditingEvent(null)} onSave={loadData} />}
+      {showCreate && <EventFormModal universeId={world?.universe_id} universe={ownTime} toUniverse={toUniverse} worldId={id} world={world} evolutionLevels={evolutionLevels} eras={eras} events={events} starCalendar={starCalendar} planetaryCalendar={planetaryCalendar} allWorlds={allWorlds} solarSystems={solarSystems} galaxies={galaxies} currentStardate={liveStardate} onClose={() => setShowCreate(false)} onSave={loadData} />}
+      {startFromEvent && <EventFormModal universeId={world?.universe_id} universe={ownTime} toUniverse={toUniverse} worldId={id} world={world} evolutionLevels={evolutionLevels} eras={eras} events={events} starCalendar={starCalendar} planetaryCalendar={planetaryCalendar} allWorlds={allWorlds} solarSystems={solarSystems} galaxies={galaxies} currentStardate={liveStardate} event={startFromEvent} onClose={() => setStartFromEvent(null)} onSave={loadData} />}
+      {editingEvent && <EventFormModal universeId={world?.universe_id} universe={ownTime} toUniverse={toUniverse} worldId={id} world={world} evolutionLevels={evolutionLevels} eras={eras} events={events} starCalendar={starCalendar} planetaryCalendar={planetaryCalendar} allWorlds={allWorlds} solarSystems={solarSystems} galaxies={galaxies} currentStardate={liveStardate} event={editingEvent} onClose={() => setEditingEvent(null)} onSave={loadData} />}
       {attachingTo && (
         <AttachDocumentDialog targetType="event" targetId={attachingTo.id} worldId={id} universeId={world?.universe_id}
           onDone={eventDocs.reload} onClose={() => setAttachingTo(null)} />
       )}
       {showEraManager && <EraManager universeId={world?.universe_id} worldId={id} eras={eras} onClose={() => setShowEraManager(false)} onUpdate={loadData} />}
       {showQuestionnaire && world && (
-        <EventQuestionnaire world={world} calendar={planetaryCalendar} eras={eras} events={displayEvents} aiEnabled={aiEnabled} initial={questionnaireInitial}
+        <EventQuestionnaire world={world} calendar={planetaryCalendar} eras={eras} events={ownTime?.tied ? displayEvents.filter((e) => e.world_id) : displayEvents} aiEnabled={aiEnabled} initial={questionnaireInitial}
           onClose={() => { setShowQuestionnaire(false); setQuestionnaireInitial(null); }} onCreated={loadData} />
       )}
       {oracleTab && world && (
-        <StorylinesPanel world={world} calendar={planetaryCalendar} eras={eras} events={displayEvents} aiEnabled={aiEnabled}
+        <StorylinesPanel world={world} calendar={planetaryCalendar} eras={eras} events={ownTime?.tied ? displayEvents.filter((e) => e.world_id) : displayEvents} aiEnabled={aiEnabled}
           tab={oracleTab} focusHole={focusHole}
           onClose={() => { setOracleTab(null); setHighlight(null); }}
           onChanged={loadData} onHighlight={setHighlight} onHoles={setHoles}
           onNewEvent={(init) => { setQuestionnaireInitial(init); setShowQuestionnaire(true); }}
-          onEditEvent={(ev) => setEditingEvent(ev)} />
+          onEditEvent={editEvent} />
       )}
       {showCrossLinks && (
         <CrossPlanetLinkDialog world={world} universe={universe} events={planetEvents} allWorlds={allWorlds}
@@ -407,13 +420,13 @@ export default function WorldTimeline() {
         />
       )}
       {cosmicDateEvent && (
-        <CosmicDateExplorer event={cosmicDateEvent} stardate={getEventStardate(cosmicDateEvent)} universe={universe} universeId={world?.universe_id} onClose={() => setCosmicDateEvent(null)} />
+        <CosmicDateExplorer event={cosmicDateEvent} stardate={toUniverse(getEventStardate(cosmicDateEvent))} universe={universe} universeId={world?.universe_id} onClose={() => setCosmicDateEvent(null)} />
       )}
     </div>
   );
 }
 
-function EventFormModal({ universeId, universe, worldId, world, evolutionLevels, eras, events, starCalendar, planetaryCalendar, allWorlds, solarSystems, galaxies, currentStardate, event, onClose, onSave }) {
+function EventFormModal({ universeId, universe, toUniverse, worldId, world, evolutionLevels, eras, events, starCalendar, planetaryCalendar, allWorlds, solarSystems, galaxies, currentStardate, event, onClose, onSave }) {
   const [title, setTitle] = useState(event?.title || '');
   const [description, setDescription] = useState(event?.description || '');
   const [saving, setSaving] = useState(false);
@@ -473,16 +486,16 @@ function EventFormModal({ universeId, universe, worldId, world, evolutionLevels,
     setSaving(true);
     let savedOk = false;
     try {
-      const stardate = Number(universalStardate);
+      const stardate = Number(universalStardate), sky = Number(Number(toUniverse(stardate)).toFixed(2)); // sky: the same moment in the universe's time
       const payload = {
         // Editing a universal event here must not turn it into a planet event
         universe_id: universeId, world_id: event?.id ? (event.world_id || null) : worldId,
         title, description, era_id: eraId,
         year, month, day,
-        universal_stardate: stardate,
+        universal_stardate: event?.id && !event.world_id && universe?.tied ? sky : stardate,
         level_id: advanceLevel ? levelId : '',
       };
-      const celestialState = JSON.stringify(computeCelestialState(stardate, allWorlds, solarSystems, galaxies));
+      const celestialState = JSON.stringify(computeCelestialState(sky, allWorlds, solarSystems, galaxies));
       const starDateLabel = formatUniversalStardate(stardate, universe);
       let savedEventId = event?.id;
       if (event?.id) {
@@ -491,15 +504,15 @@ function EventFormModal({ universeId, universe, worldId, world, evolutionLevels,
         savedOk = true;
         const existing = await base44.entities.CelestialSnapshot.filter({ event_id: event.id });
         if (existing.length > 0) {
-          await base44.entities.CelestialSnapshot.update(existing[0].id, { timestamp: stardate, star_date: starDateLabel, universal_stardate: stardate, celestial_state: celestialState });
+          await base44.entities.CelestialSnapshot.update(existing[0].id, { timestamp: sky, star_date: starDateLabel, universal_stardate: sky, celestial_state: celestialState });
         } else {
-          await base44.entities.CelestialSnapshot.create({ universe_id: universeId, name: `${title} — Cosmic Snapshot`, description: `Auto-saved celestial alignment for event "${title}".`, timestamp: stardate, star_date: starDateLabel, universal_stardate: stardate, celestial_state: celestialState, is_permanent: true, event_id: event.id });
+          await base44.entities.CelestialSnapshot.create({ universe_id: universeId, name: `${title} — Cosmic Snapshot`, description: `Auto-saved celestial alignment for event "${title}".`, timestamp: sky, star_date: starDateLabel, universal_stardate: sky, celestial_state: celestialState, is_permanent: true, event_id: event.id });
         }
       } else {
         const created = await base44.entities.TimelineEvent.create(payload);
         savedEventId = created.id;
         savedOk = true;
-        await base44.entities.CelestialSnapshot.create({ universe_id: universeId, name: `${title} — Cosmic Snapshot`, description: `Auto-saved celestial alignment for event "${title}".`, timestamp: stardate, star_date: starDateLabel, universal_stardate: stardate, celestial_state: celestialState, is_permanent: true, event_id: created.id });
+        await base44.entities.CelestialSnapshot.create({ universe_id: universeId, name: `${title} — Cosmic Snapshot`, description: `Auto-saved celestial alignment for event "${title}".`, timestamp: sky, star_date: starDateLabel, universal_stardate: sky, celestial_state: celestialState, is_permanent: true, event_id: created.id });
       }
       await stretchErasForEvent({ universeId, eraId, stardate });
       try {

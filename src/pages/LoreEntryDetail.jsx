@@ -21,6 +21,7 @@ import useUniverseLanguages from '@/hooks/useUniverseLanguages';
 import useUniverseTradeGoods from '@/hooks/useUniverseTradeGoods';
 import { IngredientList, parseIngredients } from '@/components/lore/RecipeIngredients';
 import SpeciesProducts from '@/components/lore/SpeciesProducts';
+import SpeciesBody from '@/components/species/SpeciesBody';
 import { findIncomingLinks } from '@/lib/incomingLoreLinks';
 import CharacterAppearanceSection from '@/components/character/CharacterAppearanceSection';
 import ImmediateFamilyTree from '@/components/character/ImmediateFamilyTree';
@@ -82,7 +83,7 @@ export default function LoreEntryDetail() {
       setUniverse(u);
       if (w) applyWorldTheme(themeApi, w, u); else applyUniverseTheme(themeApi, u);
 
-      const all = await base44.entities.LoreEntry.filter({ universe_id: e.universe_id }, 'title', 2000);
+      const all = await base44.entities.LoreEntry.filter({ universe_id: e.universe_id }, 'title', 5000);
       setAllEntries(all);
       setWorlds(await base44.entities.World.filter({ universe_id: e.universe_id }));
       base44.entities.TimelineEvent.filter({ universe_id: e.universe_id }).then(setUniverseEvents).catch(() => setUniverseEvents([]));
@@ -186,7 +187,7 @@ export default function LoreEntryDetail() {
             <div className="mb-6">
               <GalleryView pictures={gallery(entry)} cover={entry.cover_image} title={entry.title} />
             </div>
-          ) : cardPicture(entry) && (
+          ) : entry?.category !== 'species' && cardPicture(entry) && (
             // a character without a picture: the default figure for their pronouns
             <div className="mb-6 overflow-hidden rounded-xl" style={{ background: 'hsl(var(--muted))' }} title="A stand-in picture: add your own when editing the card">
               <img src={cardPicture(entry)} alt="" className="mx-auto h-64 object-contain" />
@@ -221,7 +222,8 @@ export default function LoreEntryDetail() {
             </div>
           </div>
 
-          {entry?.category === 'character' && <CharacterAppearanceSection entry={entry} onSaved={setEntry} />}
+          {entry?.category === 'character' && <CharacterAppearanceSection key={`look:${entry.id}`} entry={entry} onSaved={setEntry} />}
+          {entry?.category === 'species' && <SpeciesBody key={`body:${entry.id}`} entry={entry} planet={world?.name} onSaved={setEntry} />}
           {entry?.category === 'character' && <ImmediateFamilyTree entry={entry} allEntries={allEntries} />}
 
           {isLocation && <LocationMaps entry={entry} allEntries={allEntries} geoState={locationGeo} />}

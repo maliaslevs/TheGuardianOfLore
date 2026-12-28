@@ -55,12 +55,12 @@ export default function LoreCard({ entry, onClick, onDuplicate, selected, onSele
   const color = CATEGORY_COLORS[entry.category] || '#6b7280';
   const [duplicating, setDuplicating] = useState(false);
   const fields = (() => { try { return entry.structured_fields ? JSON.parse(entry.structured_fields) : {}; } catch { return {}; } })();
-  // Characters lead with their vital details; other categories show their first few fields.
+  // Characters lead with their vital details; other categories show the first few fields that are filled in.
   const rows = entry.category === 'character'
     ? [['Species', 'Species'], ['Race', 'Race'], ['Sex', 'Sex'], ['Birth Date', 'DOB'], ['Death Date', 'DOD']]
       .filter(([key]) => fields[key])
       .map(([key, label]) => ({ key, label, val: fields[key] }))
-    : Object.entries(withoutTaxonomy(entry.category, fields)).filter(([, v]) => !parseSections(v)).slice(0, 3).map(([key, val]) => ({ key, label: key, val }));
+    : Object.entries(withoutTaxonomy(entry.category, fields)).filter(([, v]) => v && !parseSections(v)).slice(0, 3).map(([key, val]) => ({ key, label: key, val }));
 
   const handleDuplicate = async (e) => {
     e.stopPropagation();

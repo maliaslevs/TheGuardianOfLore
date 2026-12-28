@@ -2,6 +2,7 @@ import { isHousePin } from '@/lib/housePins';
 import { vehicleOf } from '@/lib/vehicles';
 import { fetchAll, careerPlainText } from '@/lib/careers';
 import { base44 } from '@/api/base44Client';
+import { quietLast, untouched } from '@/lib/sea/cards';
 import { isStored, readLong, saveDoc } from '@/lib/longText';
 import { fetchBytes, openPdf, pdfText, parseAnnotations } from '@/lib/pdfDocs';
 import { parseLoreDate } from '@/lib/loreDates';
@@ -12,6 +13,9 @@ import { parsePlan, buildingType, material, openingKind, floorLabel } from '@/li
 import { itemDef, itemName } from '@/lib/floorplanItems';
 import { mapKind } from '@/lib/mapKinds';
 import { FLOAT_LEVELS, footprintOn } from '@/lib/floatingIslands';
+import { booksOf, loadShelf, single } from '@/lib/series/shelf';
+import { misleadText, seriesText } from '@/lib/series/text';
+import { loadTimes } from '@/lib/worldTimeStore';
 
 // Everything the Lore Librarian can read about a universe, as plain-text
 // "items" (one per lore card, document, event, board, map, language…), and a
@@ -149,6 +153,9 @@ export async function gatherKnowledge({ worldId, universeId, onProgress = () => 
     for (let i = 0; i < sheets.length; i += 6) await Promise.all(sheets.slice(i, i + 6).map(async (d) => { d.text_content = await sheetText(d); }));
   }
 
+  // how time on each planet and universe compares, in every universe
+  const time = await loadTimes(universes.length < 500 && worlds.length < 1000 ? { universes, worlds } : {}).catch((err) => { console.error('Time across worlds', err); return null; });
+
   onProgress('Putting it together…');
   const items = [];
   const where = (wid) => (wid ? worldName[wid] || 'another planet' : 'whole universe');
@@ -167,8 +174,8 @@ export async function gatherKnowledge({ worldId, universeId, onProgress = () => 
   }
 
   // Lore cards: every universe (others only briefly, for pulling into this one)
-  for (const e of lore) {
-    const mine = e.universe_id === uid;
+  for (const e of quietLast(lore)) { // (the sea creatures every planet came with are named last, and those of other universes not at all)
+    const mine = e.universe_id === uid; if (!mine && untouched(e)) continue;
     const text = loreText(e, loreById);
     add('lore', e.id, e.title, mine ? text : text.slice(0, 800), {
       world: mine ? where(e.world_id) : `${uniName[e.universe_id] || 'another universe'} / ${worldName[e.world_id] || 'unknown planet'}`,
@@ -196,10 +203,19 @@ export async function gatherKnowledge({ worldId, universeId, onProgress = () => 
     add('document', d.id, d.title, [
       d.folder_id && `Folder: ${folderPath(d.folder_id)}`,
       `Type: ${d.kind === 'written' ? (d.file_name ? `imported from ${d.file_name}` : 'written in the app') : d.kind === 'sheet' ? 'spreadsheet (one line per row: its number, then each filled cell as column=what it says)' : 'PDF'}`,
+      clean(d.series) && `Series: ${clean(d.series)}${typeof d.series_number === 'number' ? `, book ${d.series_number}` : ''}`,
       d.description && `About: ${d.description}`,
       notes.length && `Notes written on it:\n${notes.join('\n')}`,
       body ? `Text:\n${body}` : '(no readable text)',
     ].filter(Boolean).join('\n'), { world: where(d.world_id), wid: d.world_id || '', local: d.world_id === worldId, rank: 2, doc: d.kind || 'pdf' });
+  }
+
+  // Series of books, and the misleads planned for them
+  const shelf = await loadShelf(uid, docs).catch((err) => { console.warn('Series', err); return { series: [], misleads: [] }; });
+  for (const s of shelf.series) add('series', s.id || s.name, s.name, seriesText(s, booksOf(s, docs)), { local: docs.some((d) => d.world_id === worldId && clean(d.series) === clean(s.name)), rank: 2 });
+  for (const m of shelf.misleads) {
+    const own = docs.find((d) => d.id === m.document_id), series = shelf.series.find((s) => s.id && s.id === m.series_id) || (own && clean(own.series) && shelf.series.find((s) => clean(s.name) === clean(own.series))) || null;
+    add('mislead', m.id, m.title, misleadText(m, { series, books: series ? booksOf(series, docs) : own ? single(own) : [], titles: Object.fromEntries(m.about.map((x) => [x, loreById[x]?.title])) }), { rank: 2 });
   }
 
   // Boards: what's on them and how it's connected
@@ -359,7 +375,7 @@ export async function gatherKnowledge({ worldId, universeId, onProgress = () => 
 
   const counts = items.reduce((m, it) => ({ ...m, [it.kind]: (m[it.kind] || 0) + (it.foreign ? 0 : 1) }), {});
   counts.otherUniverseLore = items.filter((it) => it.foreign).length;
-  return { items, counts, loadedAt: Date.now(), universeId: uid };
+  return { items, counts, time, loadedAt: Date.now(), universeId: uid };
 }
 
 // ── choosing what to send ──
@@ -398,6 +414,14 @@ export function saidIn(title, question) {
   return t.length ? t.filter((w) => said.has(w)).length / t.length : 0;
 }
 
+// The misleads the writer is planning, for a prompt ('' when there are none).
+export function secretsText(kb, room = 6000) {
+  const list = kb.items.filter((it) => it.kind === 'mislead'); if (!list.length) return '';
+  const each = Math.max(260, Math.floor(room / list.length)); let out = '=== PLANNED MISLEADS (the writer is leading readers to believe these on purpose) ===', n = 0;
+  for (const it of list) { const t = `\n- ${it.title}\n${it.text.slice(0, each).replace(/^/gm, '  ')}`; if (n && out.length + t.length > room + 100) break; out += t; n += 1; }
+  return n < list.length ? `${out}\n(and ${list.length - n} more: ${list.slice(n).map((it) => it.title).join('; ').slice(0, 300)})` : out;
+}
+
 // The library with one document as it stands in its editor just now, saved or not · live: { key, title, text }
 export function withLive(kb, live) {
   if (!live) return kb;
@@ -420,7 +444,7 @@ export function buildContext(kb, question, { budget = 300000, most = budget, foc
   const PART = 6000;
 
   // index of everything (titles only), trimmed if huge
-  const KIND_ORDER = ['universe', 'planet', 'document', 'lore', 'event', 'era', 'board', 'map', 'continent', 'language', 'writing system', 'species group', 'resource', 'career', 'recipe', 'calendar', 'family tree', 'planet level'];
+  const KIND_ORDER = ['universe', 'planet', 'document', 'series', 'mislead', 'lore', 'event', 'era', 'board', 'map', 'continent', 'language', 'writing system', 'species group', 'resource', 'career', 'recipe', 'calendar', 'family tree', 'planet level'];
   const byKind = {};
   for (const it of kb.items) if (!it.foreign) (byKind[it.kind] ||= []).push(it);
   // (a long list of one kind leaves room for the others)
@@ -483,7 +507,7 @@ export function buildContext(kb, question, { budget = 300000, most = budget, foc
  */
 export function named(list, name) {
   const low = (v) => clean(v).toLowerCase().replace(/[’‘]/g, "'").replace(/^["“#\s]+|["”\s]+$/g, '');
-  const said = low(name), short = said.replace(/^(lore|document|event|board|map|universe|planet|era|language|lore card|card)\s*:\s*/, '');
+  const said = low(name), short = said.replace(/^(lore|document|series|mislead|event|board|map|universe|planet|era|language|lore card|card)\s*:\s*/, '');
   const exact = list.filter((it) => low(it.title) === said || low(it.title) === short);
   if (exact.length) return exact;
   const m = short.match(/^(.+?)\s*\(([^()]*)\)$/);

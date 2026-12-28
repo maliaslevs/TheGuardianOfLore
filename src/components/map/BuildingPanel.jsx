@@ -130,7 +130,7 @@ export function BuildingPanel({ pin, map, kind = 'floorplan', kmPerUnit = 1, siz
           <option value="">No, it looks as drawn</option>{SHELLS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
         </select>
         {look.inner && <span className="mt-1 block" style={muted}>Only this stands outside. Walk in by its door to reach the whole floorplan; leave by the floorplan’s front door to come back out of it.</span>}</label>}
-      {kind === 'floorplan' && <OuterShape value={outside} big={false} map={() => map} mapKey={`${map.id}|${map.updated_date}|${(map.canvas_data || '').length}`} onChange={(outer) => onLook({ outer: outer || (outerIn(map.canvas_data) ? PLAIN : undefined) })} />}
+      {kind === 'floorplan' && <OuterShape value={outside} big={false} metric={units === 'km'} map={() => map} mapKey={`${map.id}|${map.updated_date}|${(map.canvas_data || '').length}`} onChange={(outer) => onLook({ outer: outer || (outerIn(map.canvas_data) ? PLAIN : undefined) })} />}
       {kind === 'floorplan' && look.outer && outerIn(map.canvas_data) && JSON.stringify(look.outer) !== JSON.stringify(outerIn(map.canvas_data)) && <p className="rounded-lg border p-2" style={{ borderColor: 'hsl(var(--border))' }}>This one has an outside of its own, different from its floorplan’s. <button type="button" onClick={() => onLook({ outer: undefined })} className="underline">Use the floorplan’s</button></p>}
       <label className="block"><span className="flex justify-between">Turn <span style={muted}>{Math.round(look.turn)}°</span></span>
         <input type="range" min="0" max="359" step="1" value={look.turn} onChange={(e) => onLook({ turn: Number(e.target.value) })} className="mt-1 w-full" /></label>

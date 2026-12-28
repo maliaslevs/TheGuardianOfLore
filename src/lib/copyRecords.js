@@ -30,7 +30,8 @@ const PARTS = [
 const ORDER = [...new Set([...UNIVERSE_PARTS.map(([t]) => t), 'MapTemplate'])];
 
 // → { recs: { LoreEntry: […], WorldMap: […], … }, problems: [text…] }. Large maps and long documents come whole.
-export async function gatherWorld(world) {
+//   all: also the plans of series that none of its books are in (any more)
+export async function gatherWorld(world, { all = false } = {}) {
   const recs = {}, seen = new Set(), problems = [];
   const add = (type, rows) => { const list = (recs[type] ||= []); for (const r of rows) if (!seen.has(`${type}:${r.id}`)) { seen.add(`${type}:${r.id}`); list.push(r); } };
   const get = async (type, query) => add(type, await everything(type, query));
@@ -42,6 +43,13 @@ export async function gatherWorld(world) {
   if (recs.TimelineEvent.length && world.universe_id) {
     const events = new Set(recs.TimelineEvent.map((e) => e.id));
     add('CelestialSnapshot', (await everything('CelestialSnapshot', { universe_id: world.universe_id })).filter((s) => events.has(s.event_id)));
+  }
+  // Series belong to the universe: a planet takes along the plans and misleads of the books that are on it
+  if (world.universe_id && (all || recs.Document.length)) {
+    const [series, misleads] = await Promise.all(['BookSeries', 'Mislead'].map((t) => everything(t, { universe_id: world.universe_id })));
+    const names = new Set(recs.Document.map((d) => String(d.series || '').trim()).filter(Boolean)), docs = new Set(recs.Document.map((d) => d.id));
+    const mine = series.filter((s) => all || names.has(String(s.name || '').trim())), has = new Set(mine.map((s) => s.id));
+    add('BookSeries', mine); add('Mislead', misleads.filter((m) => all || has.has(m.series_id) || docs.has(m.document_id)));
   }
   for (const m of recs.WorldMap) if (m.drawing_missing) problems.push(`Part of the map “${m.name || 'Untitled'}” could not be read.`);
   await pool(recs.Document.filter((d) => LONG.some((f) => isStored(d[f]))), 4, async (d) => {

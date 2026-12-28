@@ -14,7 +14,7 @@ export default function OptionChips({ label, options: every, value, onChange, pa
       {label && <FieldLabel>{label}</FieldLabel>}
       <div className="flex flex-wrap gap-1.5">
         {options.map((o) => (
-          <button key={o.id} type="button" onClick={() => onChange(o.id)}
+          <button key={o.id} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)}
             className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${value === o.id ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:bg-muted'}`}>
             {o.label}
           </button>

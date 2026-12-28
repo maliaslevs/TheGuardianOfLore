@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Archive, ArchiveRestore, ArrowLeftRight, Download, Loader2, PersonStanding, Sparkles, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeftRight, Castle, Download, Loader2, PawPrint, PersonStanding, Sparkles, Sword, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import CharacterViewport from '@/components/character/CharacterViewport';
 import { parseAppearance } from '@/lib/character/catalog';
+import GearFinder from '@/components/character/GearFinder';
 import CategorySelect from './CategorySelect';
+import CreatureFitter from './CreatureFitter';
 import JointFitter from './JointFitter';
 import ModelViewer from './ModelViewer';
 
@@ -15,14 +17,14 @@ const metres = (v) => `${v < 10 ? v.toFixed(2) : v.toFixed(1)} m`;
 // One 3D model of the library, large, with all that can be done with it.
 //   where: the category it is in as it came · usedBy: the characters that wear it · act: { rename, place, addCategory, archive, remove, move, download, customize }
 export default function ModelDetails({ item, assets, archived, category, where, groups, usedBy, busy, act, onClose }) {
-  const [about, setAbout] = useState(null), [fitting, setFitting] = useState(false), upload = item.kind === 'model', person = item.kind === 'person', ownHouse = item.kind === 'house' && item.mine;
-  useEffect(() => { setAbout(null); }, [item.id]);
+  const [about, setAbout] = useState(null), [fitting, setFitting] = useState(false), [gear, setGear] = useState(false), [creature, setCreature] = useState(false), upload = item.kind === 'model', person = item.kind === 'person', ownHouse = item.kind === 'house' && item.mine;
+  useEffect(() => { setAbout(null); setGear(false); }, [item.id]);
   useEffect(() => { const key = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"], [role="alertdialog"]')?.contains(e.target)) onClose(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [onClose]);
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
       <section aria-label={item.label} className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl md:flex-row" style={{ background: 'hsl(var(--card))', color: 'hsl(var(--card-foreground))' }} onClick={(e) => e.stopPropagation()}>
         <div className="relative h-[42vh] shrink-0 md:h-[78vh] md:flex-1" style={{ background: 'radial-gradient(circle at 50% 40%, hsl(var(--muted)), hsl(var(--background)))' }}>
-          {person ? <CharacterViewport appearance={parseAppearance(item.appearance)} assets={assets} className="absolute inset-0" /> : <ModelViewer key={item.id} item={item} assets={assets} onAbout={setAbout} className="h-full w-full" />}
+          {person ? <CharacterViewport appearance={parseAppearance(item.appearance)} assets={assets} className="absolute inset-0" /> : <ModelViewer key={`${item.id}|${item.asset?.pieces || ''}`} item={item} assets={assets} onAbout={setAbout} className="h-full w-full" />}
           {!person && <p className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-xs" style={muted}>Drag to turn it, scroll to come closer</p>}
         </div>
         <div className="w-full space-y-4 overflow-y-auto p-4 md:w-80">
@@ -34,10 +36,11 @@ export default function ModelDetails({ item, assets, archived, category, where, 
           {archived && <p className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm" style={{ background: 'hsl(var(--muted))' }}><Archive className="h-4 w-4 shrink-0" /> Archived: it is no longer offered when you add things. Where it is already in use, it stays.</p>}
           <div><p className={`mb-1 ${head}`} style={muted}>Category</p><CategorySelect value={category} groups={groups} usual={where ? `Usual: ${where}` : 'No category'} onChange={act.place} onNew={act.addCategory} className="w-full" /></div>
           <div className="space-y-0.5 text-sm" style={muted}>
-            <p>{upload ? `Your upload (.${item.asset.format})` : person ? 'A character you made' : ownHouse ? 'A building you saved from a floorplan' : 'Comes with the app'}</p>
+            <p>{upload ? `Your upload (.${item.asset.format})` : person ? 'A character you made' : ownHouse ? 'A building of yours' : 'Comes with the app'}</p>
             {item.about && <p>{item.about}</p>}
             {about && !upload && !['look', 'race'].includes(item.kind) && <p>{metres(about.size[0])} wide, {metres(about.size[2])} deep, {metres(about.size[1])} tall</p>}
             {about && <p>{about.faces.toLocaleString()} triangles</p>}
+            {upload && item.asset.credit && <p className="[overflow-wrap:anywhere]">Made by someone else: {item.asset.credit}</p>}
           </div>
           {upload && usedBy.length > 0 && <div><p className={`mb-1 ${head}`} style={muted}>Used by</p><ul className="space-y-1">{usedBy.map((e) => <li key={e.id}><Link to={`/world/${e.world_id}/lore/${e.id}`} className="text-sm hover:underline" style={{ color: 'hsl(var(--primary))' }}>{e.title}</Link></li>)}</ul></div>}
           <div className="space-y-2">
@@ -45,6 +48,9 @@ export default function ModelDetails({ item, assets, archived, category, where, 
             {upload && <>
               <Button size="sm" variant="outline" className="w-full gap-1.5" disabled={!!busy} onClick={act.download}>{busy === 'download' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Download</Button>
               {item.area === 'characters' && about && !about.bones && <Button size="sm" variant="outline" className="w-full gap-1.5" onClick={() => setFitting(true)}><PersonStanding className="h-3.5 w-3.5" /> How it moves…</Button>}
+              <Button size="sm" variant="outline" className="w-full gap-1.5" title="For animals and creatures: it gets joints, and walks, runs or flies" onClick={() => setCreature(true)}><PawPrint className="h-3.5 w-3.5" /> Bring it to life as a creature…</Button>
+              {item.area === 'characters' && item.asset.category !== 'Gear' && (gear ? <GearFinder asked asset={item.asset} onChanged={act.reload} /> : <Button size="sm" variant="outline" className="w-full gap-1.5" onClick={() => setGear(true)}><Sword className="h-3.5 w-3.5" /> Find gear on it…</Button>)}
+              {item.area !== 'characters' && <Button size="sm" variant="outline" className="w-full gap-1.5" onClick={act.building}><Castle className="h-3.5 w-3.5" /> Use as a building…</Button>}
               <Button size="sm" variant="outline" className="w-full gap-1.5" onClick={act.move}><ArrowLeftRight className="h-3.5 w-3.5" /> Move to {item.area === 'characters' ? 'Decor' : 'Characters'}</Button>
             </>}
             <Button size="sm" variant="outline" className="w-full gap-1.5" onClick={() => act.archive(!archived)}>{archived ? <><ArchiveRestore className="h-3.5 w-3.5" /> Bring back</> : <><Archive className="h-3.5 w-3.5" /> Archive</>}</Button>
@@ -53,6 +59,7 @@ export default function ModelDetails({ item, assets, archived, category, where, 
           {!upload && !person && <p className="text-xs" style={muted}>{ownHouse ? 'A saved building can’t be deleted, as houses on your maps may still be of it. Archive it to take it off your lists.' : 'What comes with the app can’t be deleted. Archive it to take it off your lists.'}</p>}
           {person && <p className="text-xs" style={muted}>Archiving only tidies this library. The character’s card stays as it is.</p>}
         </div>
+        {creature && <CreatureFitter asset={item.asset} onSave={act.joints} onClose={() => setCreature(false)} />}
         {fitting && <JointFitter asset={item.asset} onSave={act.joints} onClose={() => setFitting(false)} />}
       </section>
     </div>

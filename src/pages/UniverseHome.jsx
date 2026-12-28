@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Globe2, BookOpen, Clock, Network, Coins, LayoutDashboard, FileText, Languages, Images, Orbit, Settings as SettingsIcon,
-  Layers, ClipboardList, ChevronDown, ChevronRight, Maximize2, History, Wrench, Sparkles,
+  Layers, ClipboardList, ChevronDown, ChevronRight, Library, Maximize2, History, Wrench, Sparkles,
 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import SidebarRailToggle from '@/components/SidebarRailToggle';
@@ -149,6 +149,7 @@ export default function UniverseHome() {
     { icon: Languages, title: 'Languages', desc: plural(counts.languages, 'language'), to: lib('languages') },
     { icon: LayoutDashboard, title: 'Boards', desc: `${plural(counts.boards, 'board')} across every planet`, to: lib('boards') },
     { icon: FileText, title: 'Documents', desc: `${plural(counts.docs, 'document')} across every planet`, to: lib('documents') },
+    { icon: Library, title: 'Series & Misleads', desc: 'The plot across your books, and what readers should wrongly believe', to: `/universe/${id}/series` },
     { icon: ClipboardList, title: 'Planetary Registry', desc: `${plural(counts.bodies, 'body', 'bodies')} with their registry names`, to: `/universe/${id}/registry` },
     { icon: Images, title: 'Images', desc: 'Your picture library, shared by all universes', to: lib('images') },
   ];

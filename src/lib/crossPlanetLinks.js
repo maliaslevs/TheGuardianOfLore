@@ -1,6 +1,7 @@
 import { base44 } from '@/api/base44Client';
 import { invokeLLM } from '@/lib/llm';
 import { eraStardateToDate } from '@/lib/eraStardate';
+import { moveStardate } from '@/lib/worldTime';
 const clip = (s, n = 300) => (s || '').slice(0, n);
 
 // The era a stardate falls in, for a planet whose eras may start at any point
@@ -63,22 +64,24 @@ Return the entry title exactly as written, the planet name exactly as listed, an
 
 // Copy the event onto the target planet's timeline at the same stardate,
 // translated into that planet's own era and calendar
-export async function createCrossLink({ sourceWorld, sourceEvent, targetWorld, calendars }) {
+export async function createCrossLink({ sourceWorld, sourceEvent, targetWorld, calendars, universe }) {
+  // (planets tied to other worlds each count star dates at their own pace)
+  const at = moveStardate(sourceEvent.universal_stardate, universe, sourceWorld, targetWorld);
   const existing = await base44.entities.TimelineEvent.filter({
     world_id: targetWorld.id,
     title: sourceEvent.title,
   });
-  const already = existing.some((e) => Number(e.universal_stardate) === Number(sourceEvent.universal_stardate));
+  const already = existing.some((e) => Number(e.universal_stardate) === Number(at));
   if (already) return null;
 
   const allEras = await base44.entities.Era.filter({ universe_id: sourceWorld.universe_id });
   const eras = allEras
     .filter((e) => !e.world_id || e.world_id === targetWorld.id)
     .sort((a, b) => (a.order_index || 0) - (b.order_index || 0));
-  const era = eraForStardate(eras, sourceEvent.universal_stardate);
+  const era = eraForStardate(eras, at);
   const calendar = calendars[targetWorld.id] || null;
   const date = calendar
-    ? eraStardateToDate(sourceEvent.universal_stardate, era, calendar)
+    ? eraStardateToDate(at, era, calendar)
     : { year: sourceEvent.year ?? 0, month: sourceEvent.month ?? 1, day: sourceEvent.day ?? 1 };
 
   return base44.entities.TimelineEvent.create({
@@ -90,7 +93,7 @@ export async function createCrossLink({ sourceWorld, sourceEvent, targetWorld, c
     year: date.year,
     month: date.month,
     day: date.day,
-    universal_stardate: sourceEvent.universal_stardate,
+    universal_stardate: at,
     level_id: '',
     cross_link_id: sourceEvent.id,
   });

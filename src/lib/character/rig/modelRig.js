@@ -3,6 +3,8 @@ import { THUMB } from '@/lib/room/use/hands';
 import { BONES } from './skeleton';
 import { posable } from './posable';
 import { TURN } from './hand';
+import { foldHand, measureHand } from './mitt';
+import { fingersOf } from './pose';
 
 // An uploaded model with bones of its own (Mixamo, Unreal, Blender, VRM, 3ds Max,
 // Daz…), made to take the same poses as the built-in figure. Its bones are found by
@@ -60,11 +62,16 @@ export function readBones(object, given = {}) {
   }
   const missing = NEEDED.filter((id) => !out[id]), chain = [['upperArm', 'lowerArm'], ['lowerArm', 'hand'], ['upperLeg', 'lowerLeg'], ['lowerLeg', 'foot']];
   if (!missing.length) for (const s of ['R', 'L']) for (const [a, b] of chain) if (!under(out[`${b}_${s}`], out[`${a}_${s}`])) missing.push(`${b}_${s}`);
-  return { bones: out, fingers, missing, names: list.map(nameOf), any: list.length > 0 };
+  const eyes = list.filter((b) => { const { core } = info.get(b); return /eye(ball)?$/.test(core) && (!out.head || under(b, out.head)); });
+  return { bones: out, eyes, fingers, missing, names: list.map(nameOf), any: list.length > 0 };
 }
 
 // ---- the rig -------------------------------------------------------------------
 
+// how far the folds of a hand without fingers bend: as it was made while it is at rest, and once it closes, by what its own curl is short of
+const AT_REST = [0, 1].map((j) => fingersOf('rest').slice(0, 4).reduce((sum, f) => sum + f[j] / 4, 0)), foldsOf = (h, curl) => { const v = [0, 1].map((j) => (h[0][j] + h[1][j] + h[2][j] + h[3][j]) / 4), k = min(1, max(0, (v[1] - AT_REST[1]) / 0.3)); return [k * max(0, v[0] - AT_REST[0] * curl), k * max(0, v[1] - AT_REST[1] * curl), 0, 0]; };
+
+// item.hands: false, its hands stay as they are
 // holder: the model, sized and turned to face forward, standing on y = 0. null when its bones are not known.
 export function modelRig(holder, item = {}) {
   const found = readBones(holder, item.bones); if (found.missing.length) return null;
@@ -85,18 +92,27 @@ export function modelRig(holder, item = {}) {
     fix[`upperArm_${s}`] = lineUp(ua, la, Q()); fix[`lowerArm_${s}`] = lineUp(la, ha, fix[`upperArm_${s}`]); fix[`hand_${s}`] = lineUp(ha, mid, fix[`lowerArm_${s}`]);
     if (thumb) { const t = at(thumb).sub(at(ha)).applyQuaternion(fix[`hand_${s}`]), a = atan2(t.x, t.z); if (hypot(t.x, t.z) > 0.004 * k && abs(a) > 0.6) { const by = (w) => Q().setFromAxisAngle(V(0, 1, 0), -a * w); fix[`hand_${s}`].premultiply(by(1)); fix[`lowerArm_${s}`].premultiply(by(0.6)); } } // (made with the palms to the front)
   }
+  // its hands: how large they are, where their palms are, and folds where there are no bones for the fingers
+  const palms = {}, folded = {}; if (item.hands !== false) for (const s of ['R', 'L']) {
+    const bone = b[`hand_${s}`], bare = fingers[s].every((f) => !f.length), way = { toRoot: inv, joint: at(bone), fix: fix[`hand_${s}`], k, fingers: !bare }; palms[s] = measureHand(holder, bone, s, way);
+    if (bare && palms[s]?.clear) { fingers[s][1] = foldHand(holder, bone, s, { ...way, long: palms[s].long }); folded[s] = true; }
+  }
   // every bone from the hips down, parents first: what it goes with, and how it was made
   const goal = new Map(), set = (o, id, f) => goal.set(o, { made: (fix[id] || Q()).clone().multiply(turnOf(o)), f });
   spine.forEach((o, i) => set(o, 'chest', (W) => (spine.length > 1 ? W.stomach.clone().slerp(W.chest, i / (spine.length - 1)) : W.chest))); nape.forEach((o, i) => set(o, 'neck', (W) => W.neck.clone().slerp(W.head, nape.length > 1 ? (i / nape.length) * 0.6 : 0)));
   for (const { id } of BONES) if (!['stomach', 'chest', 'neck'].includes(id)) set(b[id], id, (W) => W[id]);
   // arms that are one piece with the clothes beside them (item.arms: 'close') stay about as they were made, and only swing a little
   if (item.arms === 'close') for (const s of ['R', 'L']) { const swing = (pose, id, most) => max(-most, min(most, (pose.joints[id]?.[0] || 0) * 0.4)), by = (a) => Q().setFromAxisAngle(V(1, 0, 0), a); for (const id of ['upperArm', 'lowerArm', 'hand']) goal.set(b[`${id}_${s}`], { made: turnOf(b[`${id}_${s}`]), f: (W, pose) => W.chest.clone().multiply(by(swing(pose, `upperArm_${s}`, 0.2) + (id === 'upperArm' ? 0 : swing(pose, `lowerArm_${s}`, 0.12)))) }); }
+  // which way a hand is really turned, seen as a hand of ours: arms that stay as they were made have hands that do too
+  const handAt = Object.fromEntries(['R', 'L'].map((s) => { const id = `hand_${s}`, stays = item.arms === 'close' && goal.get(b[id]).f, back = fix[id].clone().invert(); return [s, stays ? (W, pose) => stays(W, pose).clone().multiply(back) : (W) => W[id]]; }));
   const X = V(1, 0, 0), Z = V(0, 0, 1), bendsTo = THUMB.bends.clone().applyQuaternion(TURN), held = [];
   for (const s of ['R', 'L']) fingers[s].forEach((f, i) => {
     if (!f.length) return; const id = `hand_${s}`, k1 = s === 'L' ? -1 : 1; let axis = Z.clone().multiplyScalar(k1);
     if (i === 4 && f[1]) { const d = line(f[0], f[1], fix[id]), to = bendsTo.clone(); to.x *= -k1; axis = d.cross(to); if (axis.lengthSq() < 1e-4) axis = Z.clone().multiplyScalar(k1); axis.normalize(); }
-    f.forEach((o, j) => set(o, id, (W, pose) => { const v = pose.hands[s][i], q = W[id].clone(); if (!j && i < 4) q.multiply(Q().setFromAxisAngle(X, -v[3])); let sum = 0; for (let n = 0; n <= j; n++) sum += v[n]; return q.multiply(Q().setFromAxisAngle(axis, sum)); })); held.push(...f);
+    f.forEach((o, j) => set(o, id, (W, pose) => { const v = folded[s] ? foldsOf(pose.hands[s], palms[s].curl) : pose.hands[s][i], q = handAt[s](W, pose).clone(); if (!j && i < 4) q.multiply(Q().setFromAxisAngle(X, -v[3])); let sum = 0; for (let n = 0; n <= j; n++) sum += v[n]; return q.multiply(Q().setFromAxisAngle(axis, sum)); })); held.push(...f);
   });
+  // eyes of its own turn in the head, wherever that looks
+  const gazing = Q(), EYES = new THREE.Euler(), eyes = found.eyes.filter((o) => under(o, b.head)); for (const o of eyes) set(o, 'head', (W) => W.head.clone().multiply(gazing));
   const order = []; (function walk(o, up) { const me = { o, up, own: o.quaternion.clone(), want: goal.get(o), now: Q() }; order.push(me); o.children.forEach((c) => { if (!c.isMesh) walk(c, me); }); })(b.pelvis, null);
   const above = turnOf(b.pelvis.parent), into = b.pelvis.parent.matrixWorld.clone().invert().multiply(root.matrixWorld);
 
@@ -104,7 +120,7 @@ export function modelRig(holder, item = {}) {
   const points = [], pt = (id, p, r = 0) => points.push({ o: joints[id], p: p.clone().applyMatrix4(root.matrixWorld).applyMatrix4(joints[id].matrixWorld.clone().invert()), r }), A = (id, x = 0, y = 0, z = 0) => V(...rest[id]).add(V(x, y, z)), bars = [], bar = (id, to, r0, r1) => bars.push({ id, a: V(), b: V(...rest[to]).sub(V(...rest[id])), r0: r0 * k, r1: r1 * k });
   const handLong = {};
   for (const s of ['R', 'L']) {
-    const ft = `foot_${s}`, toe = b[`toe_${s}`] ? at(b[`toe_${s}`]) : A(ft, 0, 0, 0.14 * k), sole = min(0.02 * k, max(0, box.min.y)), tips = fingers[s][1]; handLong[s] = tips.length > 1 ? at(b[`hand_${s}`]).distanceTo(at(tips.at(-1))) * 1.22 : 0.18 * k;
+    const ft = `foot_${s}`, toe = b[`toe_${s}`] ? at(b[`toe_${s}`]) : A(ft, 0, 0, 0.14 * k), sole = min(0.02 * k, max(0, box.min.y)), tips = fingers[s][1]; handLong[s] = palms[s]?.long || (tips.length > 1 ? at(b[`hand_${s}`]).distanceTo(at(tips.at(-1))) * 1.22 : 0.18 * k);
     const side = Q().copy(fix[ft]).invert(); for (const p of [V(rest[ft][0], sole, rest[ft][2] - 0.03 * k), V(toe.x, sole, toe.z), V(toe.x, sole, toe.z).add(V(0, 0, 0.06 * k).applyQuaternion(side))]) pt(ft, p);
     pt(`lowerLeg_${s}`, A(`lowerLeg_${s}`), 0.05 * k); pt(`upperLeg_${s}`, A(`upperLeg_${s}`), 0.075 * k); pt(`upperArm_${s}`, A(`upperArm_${s}`), 0.05 * k); pt(`lowerArm_${s}`, A(`lowerArm_${s}`), 0.04 * k); pt(`hand_${s}`, A(`hand_${s}`), 0.025 * k); if (tips.length) pt(`hand_${s}`, at(tips[0]), 0.018 * k);
     bar(`upperLeg_${s}`, `lowerLeg_${s}`, 0.08, 0.055); bar(`lowerLeg_${s}`, `foot_${s}`, 0.055, 0.04);
@@ -114,13 +130,14 @@ export function modelRig(holder, item = {}) {
   // the legs and the trunk as our own rest pose has them, for what is measured on a body at rest
   const down = (id, up, len) => { const p = rest[up]; return [p[0], p[1] - len, p[2]]; }, stands = { ...rest }; for (const s of ['R', 'L']) { const u = `upperLeg_${s}`, l = `lowerLeg_${s}`, d = (p, q) => V(...rest[p]).distanceTo(V(...rest[q])); stands[l] = down(l, u, d(u, l)); stands[`foot_${s}`] = [stands[l][0], stands[l][1] - d(l, `foot_${s}`), stands[l][2]]; }
 
-  let rig = null; const sockets = { root }, sock = (name, id, p, turned = 0) => { const g = new THREE.Group(), o = p; sockets[name] = g; root.add(g); return () => { g.position.copy(o).applyQuaternion(rig.frame(id)).add(rig.at(id)); g.quaternion.copy(rig.frame(id)); if (turned) g.rotateX(turned); }; };
-  const carry = [sock('rightHand', 'hand_R', V(0, -handLong.R * 0.41, 0), PI / 2), sock('leftHand', 'hand_L', V(0, -handLong.L * 0.41, 0), PI / 2), sock('head', 'head', V(0, 0.12 * k, 0)), sock('back', 'chest', V(0, chestLen - 0.14 * k, -0.11 * k)), sock('chest', 'chest', V(0, chestLen - 0.18 * k, 0.11 * k)), sock('waist', 'pelvis', V()), sock('tail', 'pelvis', V(0, -0.02 * k, -0.1 * k))];
+  let rig = null; const sockets = { root }, sock = (name, id, p, turned = 0, way = null) => { const g = new THREE.Group(), o = p; sockets[name] = g; root.add(g); return () => { const q = way ? way(rig.frames, rig.pose) : rig.frame(id); g.position.copy(o).applyQuaternion(q).add(rig.at(id)); g.quaternion.copy(q); if (turned) g.rotateX(turned); }; };
+  const carry = [sock('rightHand', 'hand_R', V(0, -handLong.R * 0.41, 0), PI / 2, handAt.R), sock('leftHand', 'hand_L', V(0, -handLong.L * 0.41, 0), PI / 2, handAt.L), sock('head', 'head', V(0, 0.12 * k, 0)), sock('back', 'chest', V(0, chestLen - 0.14 * k, -0.11 * k)), sock('chest', 'chest', V(0, chestLen - 0.18 * k, 0.11 * k)), sock('waist', 'pelvis', V()), sock('shoulderL', 'upperArm_L', V()), sock('shoulderR', 'upperArm_R', V()), sock('tail', 'pelvis', V(0, -0.02 * k, -0.1 * k))];
   const inverseOf = Q(); rig = posable({
-    kind: 'model', group: root, joints, parts: {}, sockets, rest: stands, points, bars, fingers: () => carry.forEach((f) => f()), fromFile: {}, found,
+    kind: 'model', group: root, joints, parts: {}, sockets, rest: stands, points, bars, fingers: () => carry.forEach((f) => f()), fromFile: {}, found, handLen: handLong, palms,
     partDims: { head: { len: 0.24 * k, width: 0.2 * k, depth: 0.22 * k }, chest: { len: chestLen, width: wide, depth: 0.21 * k }, pelvis: { len: 0.16 * k, width: 0.32 * k, depth: 0.21 * k } },
     dims: { H: k, W: 1, rt: 0.162 * k, headR: 0.12 * k, hipY: rest.pelvis[1], shoulderY: rest.upperArm_L[1], topY: rest.neck[1] },
     hips(x, y, z) { b.pelvis.position.set(rest.pelvis[0] + x, y, rest.pelvis[2] + z).applyMatrix4(into); },
+    eyes, gaze(aside, up) { gazing.setFromEuler(EYES.set(-up, aside, 0)); if (rig.pose) for (const n of order) if (eyes.includes(n.o)) { n.now.copy(n.want.f(rig.frames)).multiply(n.want.made); n.o.quaternion.copy(inverseOf.copy(n.up.now).invert()).multiply(n.now); n.o.updateMatrixWorld(true); } },
     turn(pose, W) { for (const n of order) { const up = n.up ? n.up.now : above; if (n.want) { n.now.copy(n.want.f(W, pose)).multiply(n.want.made); n.o.quaternion.copy(inverseOf.copy(up).invert()).multiply(n.now); } else { n.o.quaternion.copy(n.own); n.now.copy(up).multiply(n.own); } } },
   });
   return rig;

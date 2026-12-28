@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Builder } from '@/lib/room/builder';
 import { ANIMAL_PIECES, chick, hen } from '@/lib/room/decor/animalPieces';
 import { FARM_HUES } from '@/lib/farmItems';
+import { HEAD_SHADER, gazeOf, heedOf, nearestTo, partOf, withHead } from './beasts';
 import { MAT_HUES } from './farmHues';
 import { CROPS, youngOf } from './crops';
 import { PLANTS, plantMaterial } from './plants';
@@ -13,7 +14,9 @@ import { atNewDetail, byDetail, isPlain } from '@/lib/detailSetting';
 
 // The fields, paddocks and animals of a town, as they are now. Everything is in metres about the town's middle:
 // at(x, y): from a spot on the town's own map to [x, z] there · high(x, z): how high the ground is
-const tone = (g, c) => { const q = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(q.attributes)) if (!['position', 'normal'].includes(k)) q.deleteAttribute(k); const n = q.attributes.position.count, a = new Float32Array(n * 3), v = new THREE.Color(c); for (let i = 0; i < n; i++) v.toArray(a, i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); return q; };
+const tone = (g, c) => { const { part } = g.userData; const q = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(q.attributes)) if (!['position', 'normal'].includes(k)) q.deleteAttribute(k); const n = q.attributes.position.count, a = new Float32Array(n * 3), v = new THREE.Color(c); for (let i = 0; i < n; i++) v.toArray(a, i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); q.userData = part ? { part } : {}; return q; };
+// a piece of an animal, which knows whether it is an eye or an ear
+const flesh = (g, c) => { const q = tone(g, c); q.setAttribute('spot', partOf(q, q.attributes.position.count)); return q; };
 const hash = (a, b = 0) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); }, num = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 99991; return h; };
 
 // ── animals ── each kind as one shape with its colours in it, its middle over 0 and looking towards +x
@@ -22,20 +25,21 @@ const PIECE = { cow: ['cow', 2.3], sheep: ['sheep', 1.25], goat: ['goat', 1.24],
 export function animalShape(k, look = '') {
   const key = `${k}${look}`; if (shapes.has(key)) return shapes.get(key); const b = new Builder(null), m = new THREE.Matrix4(); let main = 'henplume';
   if (k === 'hen') { if (look === 'young') chick(b, m); else if (look === 'm') { ANIMAL_PIECES.cockerel.make(b, 0.6, 0.4); main = 'cockplume'; } else hen(b, m, 1); } else { const [piece, w] = PIECE[k]; ({ main } = ANIMAL_PIECES[piece]); ANIMAL_PIECES[piece].make(b, w, 1); }
-  const list = Object.entries(b.parts).flatMap(([mat, geos]) => geos.map((g) => tone(g, FARM_HUES[mat === 'main' ? main : mat] || MAT_HUES[mat] || '#8a7a66'))), geo = mergeGeometries(list); list.forEach((g) => g.dispose()); geo.computeBoundingSphere(); shapes.set(key, geo); return geo;
+  const list = Object.entries(b.parts).flatMap(([mat, geos]) => geos.map((g) => flesh(g, FARM_HUES[mat === 'main' ? main : mat] || MAT_HUES[mat] || '#8a7a66'))), geo = withHead(mergeGeometries(list), k === 'hen' && look === 'young' ? 'chick' : k); list.forEach((g) => g.dispose()); geo.computeBoundingSphere(); shapes.set(key, geo); return geo;
 }
 // the same from further off, out of a few round shapes
 export function plainAnimal(k) {
   const key = `~${k}`; if (shapes.has(key)) return shapes.get(key); const [body, head, leg] = { cow: ['#f1ece2', '#2c2725', '#e8e2d6'], sheep: ['#efe8d8', '#3a322d', '#3a322d'], goat: ['#c3a684', '#c3a684', '#a98c6b'], pig: ['#e8aa9d', '#e8aa9d', '#d69a8d'], horse: ['#7d4a2a', '#6d3f23', '#3a2a20'], hen: ['#a8562c', '#c9302a', '#e0a52e'] }[k], L = KINDS[k].long, H = { cow: 1.35, sheep: 0.82, goat: 0.8, pig: 0.68, horse: 1.5, hen: 0.36 }[k], thin = k === 'hen' ? 0.3 : 0.2;
-  const ball = (c, x, y, sx, sy, sz) => { const g = new THREE.SphereGeometry(0.5, 9, 7); g.scale(sx, sy, sz); g.translate(x, y, 0); return tone(g, c); }, list = [ball(body, -L * 0.06, H * 0.68, L * 0.72, H * 0.52, L * 0.3), ball(body, L * 0.27, H * 0.88, L * 0.22, H * 0.42, L * 0.15), ball(head, L * 0.4, H * 1.02, L * 0.24, H * 0.24, L * 0.13)];
-  if (k === 'cow') list.push(ball('#2c2725', -L * 0.12, H * 0.74, L * 0.34, H * 0.44, L * 0.305)); for (const [x, z] of k === 'hen' ? [[0, 1], [0, -1]] : [[0.24, 1], [0.24, -1], [-0.32, 1], [-0.32, -1]]) { const g = new THREE.CylinderGeometry(L * thin * 0.12, L * thin * 0.09, H * 0.5, 5); g.translate(x * L, H * 0.25, z * L * 0.09); list.push(tone(g, leg)); }
-  const geo = mergeGeometries(list); shapes.set(key, geo); return geo;
+  const ball = (c, x, y, sx, sy, sz) => { const g = new THREE.SphereGeometry(0.5, 9, 7); g.scale(sx, sy, sz); g.translate(x, y, 0); return flesh(g, c); }, list = [ball(body, -L * 0.06, H * 0.68, L * 0.72, H * 0.52, L * 0.3), ball(body, L * 0.27, H * 0.88, L * 0.22, H * 0.42, L * 0.15), ball(head, L * 0.4, H * 1.02, L * 0.24, H * 0.24, L * 0.13)];
+  if (k === 'cow') list.push(ball('#2c2725', -L * 0.12, H * 0.74, L * 0.34, H * 0.44, L * 0.305)); for (const [x, z] of k === 'hen' ? [[0, 1], [0, -1]] : [[0.24, 1], [0.24, -1], [-0.32, 1], [-0.32, -1]]) { const g = new THREE.CylinderGeometry(L * thin * 0.12, L * thin * 0.09, H * 0.5, 5); g.translate(x * L, H * 0.25, z * L * 0.09); list.push(flesh(g, leg)); }
+  const geo = withHead(mergeGeometries(list), k, { eye: [L * 0.43, H * 1.04] }); shapes.set(key, geo); return geo;
 }
 // Their legs step: what is low on the body goes forward and back about the hip, the legs across from one another together.
 //   gait of each: how far through a pair of steps (radians), how much they step (0–1), how high their hips are, how long they are (below 0: on two legs)
-const stepping = () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); m.onBeforeCompile = (sh) => { sh.vertexShader = `attribute vec4 gait;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+const stepping = () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); m.onBeforeCompile = (sh) => { sh.vertexShader = `attribute vec4 gait;\n${HEAD_SHADER.pars}${sh.vertexShader}`.replace('#include <beginnormal_vertex>', HEAD_SHADER.normal).replace('#include <begin_vertex>', `#include <begin_vertex>
   { float two = step(gait.w, 0.0), len = abs(gait.w), low = clamp((gait.z - position.y) / gait.z, 0.0, 1.0), leg = low * low * (3.0 - 2.0 * low) * mix(1.0 - smoothstep(0.38, 0.46, abs(position.x) / len), 1.0, two);
-    float across = mix(position.x > -0.04 * len ? 1.0 : -1.0, 1.0, two) * (position.z > 0.0 ? 1.0 : -1.0), p = gait.x + (across > 0.0 ? 0.0 : 3.14159265); transformed.x += sin(p) * gait.y * leg * gait.z * 0.42; transformed.y += max(0.0, cos(p)) * gait.y * leg * gait.z * 0.2; }`); }; return m; };
+    float across = mix(position.x > -0.04 * len ? 1.0 : -1.0, 1.0, two) * (position.z > 0.0 ? 1.0 : -1.0), p = gait.x + (across > 0.0 ? 0.0 : 3.14159265); transformed.x += sin(p) * gait.y * leg * gait.z * 0.42; transformed.y += max(0.0, cos(p)) * gait.y * leg * gait.z * 0.2; }
+  ${HEAD_SHADER.place}`); }; return m; };
 const HIP = { cow: 0.62, sheep: 0.36, goat: 0.38, pig: 0.28, horse: 0.78, hen: 0.15 };
 const drawnHigh = (crop) => CROPS[crop]?.high || 4.2 * (CROPS[crop]?.tall || 0.8);
 
@@ -73,14 +77,14 @@ export function createFarmstead({ at, high, turn }) {
     },
     // t: seconds · eye: { x, y, z } in metres · shadow(x, y, z, r, long, turn)
     herd(life, t, eye, shadow, seen) {
-      for (const h of herd.values()) h.count = 0; const lim = byDetail(0, 22, 45); let close = 0;
+      for (const h of herd.values()) h.count = 0; const about = life.people ? life.people.filter((o) => !o.act?.in).map((o) => { const [x, z] = at(o.x, o.y); return [x, high(x, z) + 1.5, z]; }) : [], hour = life.env?.hour; about.push([eye.x, eye.y, eye.z]); const lim = byDetail(0, 22, 45); let close = 0;
       for (const b of life.beasts) {
         const p = life.pens.find((f) => f.id === b.pen); if (!p) continue; const s = spot(b, p, t), [x, z] = at(p.x + s.u, p.y + s.v), y = high(x, z) + 0.06, far = Math.hypot(x - eye.x, y - eye.y, z - eye.z), grown = isGrown(b), little = b.k === 'hen' && !grown, fine = close < 14 && far < lim; if (fine) close++; const key = !fine ? `~${b.k}` : b.k === 'hen' ? (little ? 'hen:young' : b.s === 'm' ? 'hen:m' : 'hen:') : `${b.k}:`; if (far > 700 || (b.k === 'hen' && far > 220)) continue;
-        let m = herd.get(key); if (!m) { m = new THREE.InstancedMesh((key[0] === '~' ? plainAnimal(b.k) : animalShape(...key.split(':'))).clone(), beast, 64); m.geometry.setAttribute('gait', new THREE.InstancedBufferAttribute(new Float32Array(256), 4)); m.frustumCulled = false; m.count = 0; herd.set(key, m); group.add(m); }
+        let m = herd.get(key); if (!m) { m = new THREE.InstancedMesh((key[0] === '~' ? plainAnimal(b.k) : animalShape(...key.split(':'))).clone(), beast, 64); m.geometry.setAttribute('gait', new THREE.InstancedBufferAttribute(new Float32Array(256), 4)); m.geometry.setAttribute('gaze', new THREE.InstancedBufferAttribute(new Float32Array(256), 4)); m.frustumCulled = false; m.count = 0; herd.set(key, m); group.add(m); }
         const k = little && fine ? 1 : grown ? 1 : 0.42 + 0.5 * Math.min(1, b.age / KINDS[b.k].grown), a = -(s.a + turn()), bob = s.going ? Math.sin(t * 7 + b.num) * 0.012 * KINDS[b.k].long : 0; M.compose(pos.set(x, y + Math.abs(bob), z), q.setFromEuler(e.set(0, a, s.going ? bob : 0)), one.setScalar(k * (0.94 + hash(b.num, 3) * 0.12))); const long = KINDS[b.k].long; let w = went.get(b.id); if (!w) went.set(b.id, w = { x, z, p: b.num, on: 0 }); const gone = Math.hypot(x - w.x, z - w.z); w.x = x; w.z = z; w.p = (w.p + (Math.min(gone, long * 0.3) / (long * k * (b.k === 'hen' ? 0.7 : 0.62))) * Math.PI * 2) % (Math.PI * 200); w.on += ((gone > 1e-4 ? 1 : 0) - w.on) * 0.18;
-        if (m.count < 64) { m.geometry.attributes.gait.setXYZW(m.count, w.p, w.on, HIP[b.k], b.k === 'hen' ? -long : long); m.setMatrixAt(m.count++, M); } shadow(x, y, z, KINDS[b.k].long * 0.26 * k, 1.9, a); seen?.(b, x, y + KINDS[b.k].long * 0.6, z, far);
+        if (m.count < 64) { m.geometry.attributes.gait.setXYZW(m.count, w.p, w.on, HIP[b.k], b.k === 'hen' ? -long : long); const size = KINDS[b.k].long * k, peck = b.k === 'hen', to = far < 90 ? nearestTo(x + Math.cos(a) * size * 0.4, y + size * 0.6, z - Math.sin(a) * size * 0.4, a, about) : null, g = gazeOf(w, heedOf(b, { t, going: s.going, to, hour, feed: p.feed > 0.05, grown }), t, peck); m.geometry.attributes.gaze.setXYZW(m.count, ...g); m.setMatrixAt(m.count++, M); } shadow(x, y, z, KINDS[b.k].long * 0.26 * k, 1.9, a); seen?.(b, x, y + KINDS[b.k].long * 0.6, z, far);
       }
-      for (const m of herd.values()) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.gait.needsUpdate = true; } if (went.size > 200) went.clear();
+      for (const m of herd.values()) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.gait.needsUpdate = m.geometry.attributes.gaze.needsUpdate = true; } if (went.size > 200) went.clear();
     },
     dispose() { for (const k of [...plots.keys()]) drop(plots, k); for (const k of [...yards.keys()]) drop(yards, k); herd.forEach((m) => { m.geometry.dispose(); m.dispose(); }); herd.clear(); solid.dispose(); beast.dispose(); green.dispose(); },
   };

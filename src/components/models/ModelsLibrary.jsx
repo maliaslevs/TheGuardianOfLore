@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Box, Layers, Loader2, PencilLine, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Box, Castle, Layers, Loader2, PencilLine, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import CharacterCreator from '@/components/character/CharacterCreator';
 import LoadingTale from '@/components/LoadingTale';
@@ -16,17 +16,21 @@ import useModelShelf from '@/hooks/useModelShelf';
 import useMultiSelect, { isSelectClick } from '@/hooks/useMultiSelect';
 import { useOwnVersion } from '@/hooks/useOwnHouses';
 import { findIn } from '@/lib/catalogue';
-import { MODEL_ACCEPT, downloadCharacterModel, uploadCharacterModel } from '@/lib/character/characterModelFiles';
+import { WEAR_KINDS, kindOf, pieceNamed } from '@/lib/character/wearKinds';
+import { MODEL_ACCEPT, MODEL_MOST as BIGGEST, downloadCharacterModel, uploadCharacterModel } from '@/lib/character/characterModelFiles';
+import { fresh, gearFrom } from '@/lib/character/gear';
+import { hasLook, personTitle } from '@/lib/character/species';
 import { confirmDialog, promptDialog } from '@/lib/dialogs';
 import { ownHouses, retiredHouses } from '@/lib/landscape/ownHouses';
 import { APP_SECTIONS, CHARACTER_SECTIONS } from '@/lib/models/list';
 import { houseId, modelId, personId, shelve } from '@/lib/models/shelf';
 import { readOwnHouses, renameHouse, retireHouse } from '@/lib/savedHouses';
+import FacadeDialog from '@/components/map/FacadeDialog';
+import { saveOwnBuilding } from '@/lib/saveHouseDialog';
 import CategorySelect from './CategorySelect';
 import ModelDetails from './ModelDetails';
 
 const muted = { color: 'hsl(var(--muted-foreground))' }, line = { borderColor: 'hsl(var(--border))' };
-const BIGGEST = 30; // MB
 const ROOM = 18000; // letters: how big a small picture may be on its record
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const oops = (title, err) => { console.error(err); toast({ title, description: 'Please check your connection and try again.', variant: 'destructive' }); };
@@ -38,13 +42,13 @@ const areaOf = (a, entries) => (a.area ? (a.area === 'character' ? 'characters' 
 //   area: 'characters' | 'decor' · entries: all lore cards · onEntry(card): one was changed
 export default function ModelsLibrary({ area, entries, onEntry }) {
   const [assets, reload, ready, setAssets] = useCharacterAssets(), keeper = useModelShelf(), { shelf } = keeper, houses = useOwnVersion();
-  const [at, setAt] = useState(''), [search, setSearch] = useState(''), [openId, setOpenId] = useState(null), [creating, setCreating] = useState(null), [busy, setBusy] = useState(''), [uploading, setUploading] = useState('');
+  const [at, setAt] = useState(''), [search, setSearch] = useState(''), [openId, setOpenId] = useState(null), [creating, setCreating] = useState(null), [facing, setFacing] = useState(null), [busy, setBusy] = useState(''), [uploading, setUploading] = useState('');
   const sel = useMultiSelect(), file = useRef(null), characters = area === 'characters';
   useEffect(() => { if (!characters) readOwnHouses(); }, [characters]);
 
   // what there is
   const mine = useMemo(() => assets.filter((a) => areaOf(a, entries) === area).map((a) => ({ id: modelId(a.id), label: a.name || 'Model', words: `your model upload ${a.format} ${a.category || ''}`, kind: 'model', asset: a, area, picture: a.picture || '', away: !!a.archived })), [assets, entries, area]);
-  const people = useMemo(() => (characters ? entries.filter((e) => e.appearance && !e.source_record_id && !e.is_multiversal_copy).map((e) => ({ id: personId(e.id), label: e.title || 'Character', words: 'your character person', kind: 'person', appearance: e.appearance, world: e.world_id, entry: e })) : []), [entries, characters]);
+  const people = useMemo(() => (characters ? entries.filter((e) => hasLook(e) && !e.source_record_id && !e.is_multiversal_copy).map((e) => ({ id: personId(e.id), label: personTitle(e), words: e.category === 'species' ? 'your species typical person' : 'your character person', kind: 'person', appearance: e.appearance, world: e.world_id, entry: e })) : []), [entries, characters]);
   const built = useMemo(() => { const one = (h) => ({ id: houseId(h.key), label: h.label, words: 'your building house', kind: 'house', house: h.key, version: h.map.id, mine: true, away: h.retired }); return characters ? [] : [...ownHouses(), ...retiredHouses()].map(one); }, [characters, houses]); // eslint-disable-line react-hooks/exhaustive-deps
   const app = characters ? CHARACTER_SECTIONS : APP_SECTIONS;
   const usual = useMemo(() => new Map(app.flatMap((s) => s.parts.flatMap(([, l]) => l.map((x) => [x.id, s.group || s.label]))).reverse()), [app]); // (the first section it is in)
@@ -91,7 +95,7 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
   const wearers = (list) => entries.filter((e) => !e.source_record_id && list.some((x) => uses(e, x.asset.id)));
   const remove = async (list) => {
     const on = wearers(list), n = list.length, who = on.slice(0, 5).map((e) => `“${e.title}”`).join(', ');
-    const message = `${on.length ? `${who}${on.length > 5 ? ` and ${on.length - 5} more` : ''} ${on.length === 1 ? 'wears' : 'wear'} ${n === 1 ? 'it' : 'some of them'} and will lose ${n === 1 ? 'it' : 'them'}. ` : ''}Rooms where you placed ${n === 1 ? 'it keep it' : 'them keep them'}. 3D scenes on boards keep their picture, but ${n === 1 ? 'it' : 'they'} can’t be posed there any more. This cannot be undone; archiving only takes ${n === 1 ? 'it' : 'them'} off your lists.`;
+    const message = `${on.length ? `${who}${on.length > 5 ? ` and ${on.length - 5} more` : ''} ${on.length === 1 ? 'wears' : 'wear'} ${n === 1 ? 'it' : 'some of them'} and will lose ${n === 1 ? 'it' : 'them'}. ` : ''}Rooms where you placed ${n === 1 ? 'it keep it' : 'them keep them'}, and so do buildings made of ${n === 1 ? 'it' : 'them'}. 3D scenes on boards keep their picture, but ${n === 1 ? 'it' : 'they'} can’t be posed there any more. This cannot be undone; archiving only takes ${n === 1 ? 'it' : 'them'} off your lists.`;
     if (!(await confirmDialog({ title: n === 1 ? `Delete “${list[0].label}”?` : `Delete ${n} models?`, message, confirmLabel: 'Delete', danger: true }))) return false;
     const gone = new Set();
     try { for (const x of list) { await base44.entities.CharacterAsset.delete(x.asset.id); gone.add(x.asset.id); } } catch (err) { oops(n === 1 ? 'It was not deleted' : 'Not all of them were deleted', err); }
@@ -99,13 +103,14 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
   };
   const upload = async (e) => {
     const files = [...(e.target.files || [])]; e.target.value = ''; if (!files.length) return;
-    const category = here && !['mine', 'people', 'built'].includes(here.key) ? here.label : '', bad = []; let n = 0;
+    const category = here && !['mine', 'people', 'built'].includes(here.key) ? here.label : '', bad = [], gear = [], sorted = new Set(); let n = 0;
     for (const [i, f] of files.entries()) {
       setUploading(files.length > 1 ? `Uploading ${i + 1} of ${files.length}…` : 'Uploading…');
       if (f.size > BIGGEST * 1048576) { bad.push(`${f.name} is ${Math.round(f.size / 1048576)} MB; models can be up to ${BIGGEST} MB.`); continue; }
-      try { const a = await uploadCharacterModel(f, characters ? 'character' : 'decor', category); setAssets((l) => [a, ...l]); n++; } catch (err) { console.error(err); bad.push(err?.message?.startsWith('Use a') ? `${f.name}: ${err.message}` : `${f.name} could not be uploaded.`); }
+      try { const worn = characters && !category ? WEAR_KINDS[pieceNamed(f.name)]?.category || '' : '', a = await uploadCharacterModel(f, characters ? 'character' : 'decor', category || worn); if (worn) sorted.add(worn); setAssets((l) => [a, ...l]); n++;
+        if (characters && a.category !== 'Gear' && !kindOf(a)) { fresh.add(a.id); try { const got = await gearFrom(a); if (got.gear.length) { gear.push(...got.gear); setAssets((l) => [...got.gear, ...l.map((x) => (x.id === a.id ? got.asset : x))]); } } catch (err) { console.warn('Its gear could not be saved', err); } fresh.delete(a.id); } } catch (err) { console.error(err); bad.push(err?.plain || err?.message?.startsWith('Use a') ? `${f.name}: ${err.message}` : `${f.name} could not be uploaded.`); }
     }
-    setUploading(''); if (n) { setSearch(''); if (!category) setAt('mine'); toast({ title: `${many(n, 'model')} added`, description: category ? `Under “${category}”.` : undefined }); } if (bad.length) toast({ title: n ? 'Some were left out' : 'Nothing was added', description: bad.slice(0, 4).join(' '), variant: 'destructive' });
+    setUploading(''); if (n) { setSearch(''); if (!category) setAt('mine'); toast({ title: `${many(n, 'model')} added`, description: [category && `Under “${category}”.`, sorted.size && `Sorted by name under ${[...sorted].map((s) => `“${s}”`).join(', ')}.`, gear.length && `Saved as gear, from pieces beside the body: ${gear.map((g) => `“${g.name}”`).join(', ')}.`].filter(Boolean).join(' ') || undefined }); } if (bad.length) toast({ title: n ? 'Some were left out' : 'Nothing was added', description: bad.slice(0, 4).join(' '), variant: 'destructive' });
   };
   // your own categories
   const ask = async (title, defaultValue = '') => String(await promptDialog({ title, defaultValue, placeholder: 'e.g. Throne room, Elven guard', confirmLabel: defaultValue ? 'Rename' : 'Create' }) || '').trim().slice(0, 40);
@@ -119,7 +124,8 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
   const act = open && {
     rename: (name) => change(null, () => (open.mine ? renameHouse(open.house, name) : put(open.asset.id, { name })), 'The name was not saved'), place: (c) => place([open], c), addCategory: (n) => keeper.addCategory(area, n), archive: (on) => archive([open], on),
     remove: async () => { if (await remove([open])) setOpenId(null); }, move: async () => { setOpenId(null); await move([open]); }, customize: () => { setOpenId(null); setCreating(open.entry); },
-    joints: (joints) => put(open.asset.id, { joints }),
+    building: () => { setFacing({ asset: open.asset }); setOpenId(null); },
+    reload, joints: (joints) => put(open.asset.id, { joints }),
     download: async () => { setBusy('download'); try { await downloadCharacterModel(open.asset); } catch (err) { oops('It could not be downloaded', err); } setBusy(''); },
   };
 
@@ -137,13 +143,14 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
       </button>
     </div>); };
   const parts = []; for (const { x, head } of long.shown) { if (!parts.length || parts[parts.length - 1][0] !== head) parts.push([head, []]); parts[parts.length - 1][1].push(x); }
-  const nothing = looked ? `Nothing like “${looked}”. Try another word.` : away ? 'Nothing is archived. What you archive is kept here, and can be brought back.' : here?.own ? 'Nothing in this category yet. Open a model, or select several, and choose it as their category.' : here?.key === 'mine' ? `No uploads yet. Add your own models with “Upload models”. A single .glb file works best.` : here?.key === 'people' ? 'No characters in 3D yet. Open a character’s lore card and choose “Create appearance”.' : here?.key === 'built' ? 'No buildings of your own yet. Open a floorplan and choose “Save as ready-made”.' : 'Everything here is archived or has another category.';
+  const nothing = looked ? `Nothing like “${looked}”. Try another word.` : away ? 'Nothing is archived. What you archive is kept here, and can be brought back.' : here?.own ? 'Nothing in this category yet. Open a model, or select several, and choose it as their category.' : here?.key === 'mine' ? `No uploads yet. Add your own models with “Upload models”. A single .glb file works best.` : here?.key === 'people' ? 'No characters in 3D yet. Open a character’s lore card and choose “Create appearance”.' : here?.key === 'built' ? 'No buildings of your own yet. Upload one with “A building of your own”, or open a floorplan and choose “Save as ready-made”.' : 'Everything here is archived or has another category.';
 
   if (!ready) return <div className="flex justify-center py-24"><LoadingTale /></div>;
   return (
     <div>
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 opacity-40" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={away ? 'Search what is archived…' : characters ? 'Search characters, clothes and gear…' : 'Search furniture, plants, buildings and doors…'} aria-label="Search 3D models" className="pl-9 pr-9" />{search && <button type="button" onClick={() => setSearch('')} aria-label="Clear the search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 opacity-60 hover:opacity-100"><X className="h-4 w-4" /></button>}</div>
+        {!characters && here?.key === 'built' && <Button variant="outline" onClick={() => setFacing({})} className="gap-2"><Castle className="h-4 w-4" /> A building of your own</Button>}
         <Button onClick={() => file.current?.click()} disabled={!!uploading} className="gap-2" title=".glb, .gltf, .vrm, .obj, .fbx or .stl files">{uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {uploading || 'Upload models'}</Button>
         <input ref={file} type="file" accept={MODEL_ACCEPT} multiple className="hidden" aria-label="Upload 3D models" onChange={upload} />
       </div>
@@ -170,6 +177,7 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
         </div>
       </div>
       {open && <ModelDetails item={open} assets={assets} archived={isAway(open)} category={catOf(open)} where={usual.get(open.id) || ''} groups={groups} usedBy={open.kind === 'model' ? wearers([open]) : []} busy={busy} act={act} onClose={() => setOpenId(null)} />}
+      {facing && <FacadeDialog asset={facing.asset} onCancel={() => setFacing(null)} onDone={async (v) => { await saveOwnBuilding(v); setFacing(null); setSearch(''); setAt('built'); }} />}
       {creating && <CharacterCreator entry={creating} onClose={() => { setCreating(null); reload().catch(() => {}); }} onSaved={onEntry} />}
     </div>
   );

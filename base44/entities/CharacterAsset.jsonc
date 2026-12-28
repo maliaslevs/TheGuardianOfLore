@@ -46,10 +46,25 @@
       "title": "Small Picture",
       "description": "A small picture of it, as a data address."
     },
+    "credit": {
+      "type": "string",
+      "title": "Credit",
+      "description": "Who made it and on what terms, where its file says so."
+    },
     "joints": {
       "type": "string",
       "title": "Joints",
       "description": "For a body without bones of its own: where its joints are, as set by hand (JSON)."
+    },
+    "pieces": {
+      "type": "string",
+      "title": "Pieces",
+      "description": "What was taken off it and saved as gear of its own (JSON). The file itself stays whole."
+    },
+    "hold": {
+      "type": "string",
+      "title": "How it is held",
+      "description": "For gear that goes in a hand: how it lies in it and how the fingers go round it, for everybody who holds it (JSON)."
     }
   },
   "required": [

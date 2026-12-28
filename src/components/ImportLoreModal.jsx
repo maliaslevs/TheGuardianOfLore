@@ -1,6 +1,7 @@
 import LoadingTale from '@/components/LoadingTale';
 import React, { useState, useEffect, useMemo } from 'react';
 import { base44 } from '@/api/base44Client';
+import { untouched } from '@/lib/sea/cards';
 import { fetchAll } from '@/lib/fetchAll';
 import { X, Search, Sparkles, Download, Check, Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -41,7 +42,7 @@ export default function ImportLoreModal({ currentWorldId, currentUniverseId, onC
       const hereRoots = new Set(here.map(e => e.source_record_id).filter(Boolean));
       const seen = new Set();
       const roots = [...allEntries].reverse().filter(e => {
-        if (!e.world_id || e.world_id === currentWorldId || e.source_record_id || e.is_multiversal_copy) return false;
+        if (!e.world_id || e.world_id === currentWorldId || e.source_record_id || e.is_multiversal_copy || untouched(e)) return false; // (every planet has its own sea creatures)
         const k = keyOf(e);
         if (seen.has(k)) return false;
         seen.add(k);

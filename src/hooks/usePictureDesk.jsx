@@ -3,8 +3,8 @@ import useModelPictures from './useModelPictures';
 
 // One place that draws the small pictures of everything on a page that asks for them, so that only one drawing board is open.
 const Desk = createContext(null), NONE = [];
-export function PictureDesk({ children }) {
-  const [asked, setAsked] = useState({}), shown = useMemo(() => Object.values(asked).flat(), [asked]), more = useMemo(() => ({ assets: NONE }), []), picture = useModelPictures(shown, more);
+export function PictureDesk({ children, assets = NONE }) {
+  const [asked, setAsked] = useState({}), shown = useMemo(() => Object.values(asked).flat(), [asked]), more = useMemo(() => ({ assets }), [assets]), picture = useModelPictures(shown, more);
   const ask = useCallback((who, items) => setAsked((o) => { const { [who]: _, ...rest } = o; return items ? { ...o, [who]: items } : rest; }), []);
   return <Desk.Provider value={{ ask, picture }}>{children}</Desk.Provider>;
 }

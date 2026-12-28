@@ -1,5 +1,6 @@
 import { base44 } from '@/api/base44Client';
 import { getWorldCalendar } from '@/lib/calendars';
+import { refreshPaces } from '@/lib/worldTimeStore';
 import {
   calculateSolarDay,
   calculateDaysPerYear,
@@ -42,7 +43,7 @@ export async function syncPlanetaryCalendarFromWorld(worldId) {
 
   const totalDays = months.reduce((s, m) => s + m.days, 0);
 
-  return base44.entities.Calendar.update(cal.id, {
+  const saved = await base44.entities.Calendar.update(cal.id, {
     sidereal_day_hours: siderealDay,
     orbital_period_days: orbitalPeriod,
     axial_tilt_degrees: world.axial_tilt_degrees || 0,
@@ -52,4 +53,6 @@ export async function syncPlanetaryCalendarFromWorld(worldId) {
     days_per_year: totalDays,
     months: JSON.stringify(months),
   });
+  await refreshPaces();
+  return saved;
 }

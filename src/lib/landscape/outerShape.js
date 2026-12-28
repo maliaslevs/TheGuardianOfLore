@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isFacade, parseFacade } from './facade';
 import { TAU, add, cageFrom, clamp, cross, dot, ease, facing, far2, fitCage, len, lerp, meets, middle, mix, readCage, sub, unit } from './outerCage';
 
 // The outside of a building, given a shape of its own: a skin of pods, facets or
@@ -35,7 +36,7 @@ const hex = (c) => /^#[0-9a-f]{6}$/i.test(c || '');
 // what is kept → what is kept, checked (undefined: as drawn)
 export const PLAIN = { k: 'plain' }; // as drawn, even where its floorplan has a shape outside
 export function parseOuter(v) {
-  if (v?.k === 'plain') return PLAIN;
+  if (v?.k === 'plain') return PLAIN; if (isFacade(v)) return parseFacade(v); // (a model of the person's own: see facade.js)
   const o = v && typeof v === 'object' ? outerOfKey(v.k) : null; if (!o) return undefined; const out = { k: o.key };
   for (const [k, , lo, hi] of OUTER_SLIDERS) { const n = Number(v[k]); if (v[k] !== undefined && Number.isFinite(n) && n !== (k === 'z' ? 1 : o.d[k])) out[k] = Math.max(lo, Math.min(hi, n)); }
   if (hex(v.f) && v.f !== o.d.f) out.f = v.f; if (OUTER_MADE.some(([p]) => p === v.p) && v.p !== o.d.p) out.p = v.p; if (Number.isFinite(Number(v.s)) && Number(v.s)) out.s = Number(v.s) | 0; if (v.q && readCage(v.q)) out.q = v.q;

@@ -23,7 +23,7 @@ export const personName = (it) => cardOf(it)?.title || it.n || modelOf(it)?.name
 const known = (who) => {
   if (!looks.has(who)) {
     const it = { who }, card = cardOf(it), model = modelOf(it), a = card?.appearance ? parseAppearance(card.appearance) : model ? bodyOnly(model.id, model.bones ? { bones: model.bones } : {}) : null;
-    looks.set(who, a ? { a, look: `${looksOf(a)} ${partsNeeded(a).map((id) => ((x) => (x ? `${x.file_uri}${x.joints || ''}` : '-'))(cast.assets.find((x) => x.id === id))).join()}` } : { a: null, look: 'none', lost: !cast.ready ? '' : who?.startsWith('m:') ? 'This 3D model has been deleted.' : card ? 'This character has no 3D appearance any more. Make one on their lore card.' : 'This character’s lore card no longer exists.' });
+    looks.set(who, a ? { a, look: `${looksOf(a)} ${partsNeeded(a).map((id) => ((x) => (x ? `${x.file_uri}${x.joints || ''}${x.hold || ''}` : '-'))(cast.assets.find((x) => x.id === id))).join()}` } : { a: null, look: 'none', lost: !cast.ready ? '' : who?.startsWith('m:') ? 'This 3D model has been deleted.' : card ? 'This character has no 3D appearance any more. Make one on their lore card.' : 'This character’s lore card no longer exists.' });
   } return looks.get(who);
 };
 export const personLook = (it) => `person ${it.who} ${cast.ready ? known(it.who).look : 'waiting'}`;

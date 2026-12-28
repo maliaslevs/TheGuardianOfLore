@@ -100,7 +100,7 @@ function Fitter({ asset, onSave, onClose }) {
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="outline" size="sm" disabled={!found || off} className="mr-auto gap-1.5" title="If the front picture shows its side or its back" onClick={() => setKnown((k) => { const { at: _was, ...rest } = k; return { ...rest, turn: (found.turn + 1) % 4 }; })}><RotateCw className="h-3.5 w-3.5" /> It looks another way</Button>
-        <Button variant="outline" size="sm" disabled={!Object.keys(known).length} onClick={() => setKnown({})}>Guess again</Button>
+        <Button variant="outline" size="sm" disabled={!Object.keys(known).length} onClick={() => setKnown((k) => (k.creature ? { creature: k.creature } : {}))}>Guess again</Button>
         <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
         <Button size="sm" disabled={busy || found === undefined} onClick={save}>{busy && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />} Save</Button>
       </div>

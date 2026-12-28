@@ -424,7 +424,8 @@ export default function WorldDocuments() {
             {seriesGroups.map(([name, list]) => (
               <section key={name} className="mb-6">
                 <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold" style={fg}><Library className="h-4 w-4" style={muted} /> {name}
-                  <span className="text-xs font-normal" style={muted}>{list.length} book{list.length === 1 ? '' : 's'}</span></h2>
+                  <span className="text-xs font-normal" style={muted}>{list.length} book{list.length === 1 ? '' : 's'}</span>
+                  {world?.universe_id && <Link to={`/universe/${world.universe_id}/series?name=${encodeURIComponent(name)}`} className="text-xs font-normal underline" style={muted}>Plot & misleads</Link>}</h2>
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">{list.map(docTile)}</div>
               </section>
             ))}

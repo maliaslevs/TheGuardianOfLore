@@ -17,14 +17,16 @@ const lit = { transparent: false, depthWrite: false, blending: THREE.CustomBlend
 // ripples of sunlight, as they fall through waves
 const RIPPLES = `float ripples(vec2 p, float t) { vec2 i = p; float c = 1.; for (int n = 0; n < 4; n++) { float q = t * (1. - 3.5 / float(n + 1)); i = p + vec2(cos(q - i.x) + sin(q + i.y), sin(q - i.y) + cos(q + i.x)); c += 1. / length(vec2(p.x / (sin(i.x + q) / .005), p.y / (cos(i.y + q) / .005))); } c = 1.17 - pow(c / 4., 1.4); return pow(abs(c), 8.); }`;
 
-export function createSea({ layer, sea = 0, heightHere, hue = null, pools = null, waters = null }) { // hue(x, z): the colour of the sea of the map there
-  const afar = { value: new THREE.Color(DEEP_BLUE) }, time = { value: 0 }, under = { value: 0 }, all = new Map(), group = new THREE.Group(); let flat = 1, calm = false; group.name = 'sea'; layer.add(group);
+// What everything under water is made of, for the hollows of the towns and for the bed of the open sea alike (see seaFloor.js)
+//   afar: what it fades to · time: seconds · under: 1 once somebody is below the surface
+export function seaStuff() {
+  const afar = { value: new THREE.Color(DEEP_BLUE) }, time = { value: 0 }, under = { value: 0 };
 
   // everything down there: blue with depth, ripples of light on what faces up. base: how far a piece's own zero lies above the sea, in its metres
   const soak = (mat, base = { value: 0 }, glow = 0, off = { value: new THREE.Vector2() }) => { // glow: it gives light of its own
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { seaTime: time, seaUnder: under, seaBase: base, seaGlow: { value: glow }, seaOff: off });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSea; varying float vUp;').replace('#include <project_vertex>', '#include <project_vertex>\nvSea = transformed; vUp = normalize(mat3(modelMatrix) * objectNormal).y;');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSea; varying float vUp;').replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_INSTANCING\nvSea = (instanceMatrix * vec4(transformed, 1.)).xyz; vUp = normalize(mat3(modelMatrix) * (mat3(instanceMatrix) * objectNormal)).y;\n#else\nvSea = transformed; vUp = normalize(mat3(modelMatrix) * objectNormal).y;\n#endif');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSea; varying float vUp; uniform vec2 seaOff; uniform float seaTime, seaUnder, seaBase, seaGlow;\n${RIPPLES}`)
         .replace('#include <opaque_fragment>', `float seaDeep = max(0., -(vSea.y + seaBase)), seaLight = ripples(mod(vSea.xz * .34 + seaOff + vec2(seaTime * .06, 0.), 6.28318) - 250., seaTime * .55 + 23.) * smoothstep(-.1, .7, vUp * (gl_FrontFacing ? 1. : -1.));
 outgoingLight = outgoingLight * vec3(1., 1.13, 1.12) + diffuseColor.rgb * seaLight * vec3(.62, .82, .72) * exp(-seaDeep * .012) * (1. + seaUnder * .5);
@@ -34,6 +36,28 @@ outgoingLight = mix(outgoingLight, vec3(.01, .17, .26), (1. - exp(-seaDeep * .00
     };
     mat.customProgramCacheKey = () => 'soaked'; mat.userData.seaBase = base; mat.needsUpdate = true; return mat;
   };
+
+  const grained = (mat) => { const was = mat.onBeforeCompile; mat.onBeforeCompile = (s, r) => { was.call(mat, s, r); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', // the marks of the water in the sand, grains and bits of shell
+    `{ vec2 p = vSea.xz; float near = 1. - smoothstep(12., 60., length(vViewPosition) / max(1e-9, length(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0])) * seaScale)); if (near > 0.) { float w = sin(p.x * .7 + sin(p.y * .33) * 1.9 + sin(p.y * 1.7 + p.x * .4) * .5) , row = sin(p.y * 5.2 + w * 1.6 + sin(p.x * 1.9) * .7); vec2 c = floor(p * 26.); float h = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453), g = fract(sin(dot(floor(p * 7.), vec2(39.34, 11.13))) * 24634.63); vec2 f = fract(p * 7.) - .5; float bit = step(.965, g) * smoothstep(.2, .1, length(f * vec2(1., 1.5))); diffuseColor.rgb *= 1. + near * (row * .055 + (h - .5) * .07); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .86, .8), bit * near * .8); } }\n#include <roughnessmap_fragment>`).replace('uniform float seaTime,', 'uniform float seaScale, seaTime,'); s.uniforms.seaScale = mat.userData.scale; }; return mat; };
+  // the surface as it looks from below: light through a round window above you, dark mirror beyond it
+  const roofMat = (halves = true) => new THREE.ShaderMaterial({ // (halves: where two hollows meet, each shows its own)
+    side: THREE.DoubleSide, uniforms: { seaTime: time, afar, eye: { value: new THREE.Vector3() } },
+    vertexShader: `${halves ? 'attribute float mine; ' : ''}varying float vMine; varying vec3 vSea; void main() { vMine = ${halves ? 'mine' : '-1.'}; vSea = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `varying float vMine; varying vec3 vSea; uniform float seaTime; uniform vec3 eye, afar;\n${RIPPLES}\nvoid main() { if (vMine > .03) discard; vec3 way = vSea - eye; float up = normalize(way).y, far = length(way); vec2 p = vSea.xz; float w = ripples(mod(p * .2 + seaTime * .05, 6.28318) - 250., seaTime * .6 + 23.), wide = ripples(mod(p * .07, 6.28318) - 250., seaTime * .35 + 3.); up += (w - .3) * .05;
+float open = smoothstep(.56, .8, up); vec3 c = mix(vec3(.03, .23, .32), vec3(.42, .82, .86), open) + (w * .55 + wide * .3) * mix(vec3(.1, .3, .32), vec3(.5, .6, .55), open); c = mix(afar, c, 1. - smoothstep(3., 150., far)); c = mix(afar, c, exp(-far * .008) * smoothstep(0., .16, abs(normalize(way).y))); gl_FragColor = vec4(c, 1.);\n#include <colorspace_fragment>\n}`,
+  });
+  // bubbles that rise, specks that drift
+  const drops = (list, size, kind) => {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap((p) => p.slice(0, 3)), 3)); g.setAttribute('way', new THREE.Float32BufferAttribute(list.flatMap((p) => p.slice(3, 6)), 3));
+    const m = new THREE.Points(g, new THREE.ShaderMaterial({ ...lit, uniforms: { seaTime: time, size: { value: size }, tall: { value: 1 } }, // way: how fast, when it began, how high it goes
+      vertexShader: `attribute vec3 way; uniform float seaTime, size, tall; varying float vOn; void main() { float t = fract(seaTime * way.x + way.y); vec3 p = position; ${kind === 'bubble' ? 'p.y += t * way.z; p.x += sin(t * 19. + way.y * 40.) * .22; p.z += cos(t * 15. + way.y * 60.) * .22; vOn = smoothstep(0., .04, t) * smoothstep(1., .94, t);' : 'float a = t * 6.28318; p += vec3(sin(a), sin(a * 2. + way.y * 9.) * .35, cos(a)) * way.z; vOn = .5 + .5 * sin(a * 3. + way.y * 50.);'} vec4 v = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; float far = length(v.xyz) / length(modelMatrix[0].xyz); gl_PointSize = clamp(size * ${kind === 'bubble' ? '(.6 + way.y)' : '1.'} * tall / far, 1., 40.); vOn *= smoothstep(120., 20., far); }`,
+      fragmentShader: kind === 'bubble' ? 'varying float vOn; void main() { vec2 q = gl_PointCoord * 2. - 1.; float r = length(q); if (r > 1.) discard; float ring = smoothstep(.6, .95, r) * .5 + smoothstep(.35, 0., length(q - vec2(-.35, -.35))) * .9 + .06; gl_FragColor = vec4(vec3(.75, .95, 1.), ring * vOn); }' : 'varying float vOn; void main() { float r = length(gl_PointCoord * 2. - 1.); gl_FragColor = vec4(vec3(.7, .95, .9), smoothstep(1., 0., r) * .3 * vOn); }' })); m.frustumCulled = false; m.renderOrder = ORDER.clear; return m;
+  };
+  return { afar, time, under, soak, grained, roofMat, drops };
+}
+
+export function createSea({ layer, sea = 0, heightHere, hue = null, pools = null, waters = null, stuff = seaStuff() }) { // hue(x, z): the colour of the sea of the map there
+  const { afar, time, under, soak, grained, roofMat, drops } = stuff, all = new Map(), group = new THREE.Group(); let flat = 1, calm = false, deep1 = null, version = 0; group.name = 'sea'; layer.add(group);
 
   // ── how deep it is ──
   const rimAt = (q, a) => { const f = ((((a / TAU) % 1) + 1) % 1) * SPOKES, i = Math.floor(f) % SPOKES, k = f - Math.floor(f); return q.rim[i] + (q.rim[(i + 1) % SPOKES] - q.rim[i]) * k; };
@@ -51,8 +75,6 @@ outgoingLight = mix(outgoingLight, vec3(.01, .17, .26), (1. - exp(-seaDeep * .00
   };
   const cut = (mat, soaked = false) => { const was = mat.onBeforeCompile; mat.onBeforeCompile = (s, r) => { was?.call(mat, s, r); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float mine; varying float vMine;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMine = mine;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMine;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vMine > .03) discard;'); }; mat.customProgramCacheKey = () => `cut${soaked ? 's' : ''}${mat.type}`; return mat; }; // where two hollows meet, each shows its own half
   const even = Array.from({ length: RINGS + 1 }, (_, i) => (i / RINGS) ** 0.85), sand = [new THREE.Color('#d9cda0'), new THREE.Color('#a9a982'), new THREE.Color('#5d7f7c'), new THREE.Color('#2d5f6d')];
-  const grained = (mat) => { const was = mat.onBeforeCompile; mat.onBeforeCompile = (s, r) => { was.call(mat, s, r); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', // the marks of the water in the sand, grains and bits of shell
-    `{ vec2 p = vSea.xz; float near = 1. - smoothstep(12., 60., length(vViewPosition) / max(1e-9, length(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0])) * seaScale)); if (near > 0.) { float w = sin(p.x * .7 + sin(p.y * .33) * 1.9 + sin(p.y * 1.7 + p.x * .4) * .5) , row = sin(p.y * 5.2 + w * 1.6 + sin(p.x * 1.9) * .7); vec2 c = floor(p * 26.); float h = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453), g = fract(sin(dot(floor(p * 7.), vec2(39.34, 11.13))) * 24634.63); vec2 f = fract(p * 7.) - .5; float bit = step(.965, g) * smoothstep(.2, .1, length(f * vec2(1., 1.5))); diffuseColor.rgb *= 1. + near * (row * .055 + (h - .5) * .07); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .86, .8), bit * near * .8); } }\n#include <roughnessmap_fragment>`).replace('uniform float seaTime,', 'uniform float seaScale, seaTime,'); s.uniforms.seaScale = mat.userData.scale; }; return mat; };
   const bedMat = (off) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }); m.userData.scale = { value: 1 }; return cut(grained(soak(m, undefined, 0, off)), true); };
   const hide = cut(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -60 }));
   const topMat = (q) => { const { off } = q;
@@ -71,31 +93,6 @@ ${waters ? `#if NUM_DIR_LIGHTS > 0\nvec3 bare = outgoingLight; outgoingLight = w
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= vec3(.2, .34, .5);');
     }; m.customProgramCacheKey = () => 'seatop'; return m;
   };
-  // the surface as it looks from below: light through a round window above you, dark mirror beyond it
-  const roofMat = () => new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, uniforms: { seaTime: time, afar, eye: { value: new THREE.Vector3() } },
-    vertexShader: 'attribute float mine; varying float vMine; varying vec3 vSea; void main() { vMine = mine; vSea = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying float vMine; varying vec3 vSea; uniform float seaTime; uniform vec3 eye, afar;\n${RIPPLES}\nvoid main() { if (vMine > .03) discard; vec3 way = vSea - eye; float up = normalize(way).y, far = length(way); vec2 p = vSea.xz; float w = ripples(mod(p * .2 + seaTime * .05, 6.28318) - 250., seaTime * .6 + 23.), wide = ripples(mod(p * .07, 6.28318) - 250., seaTime * .35 + 3.); up += (w - .3) * .05;
-float open = smoothstep(.56, .8, up); vec3 c = mix(vec3(.03, .23, .32), vec3(.42, .82, .86), open) + (w * .55 + wide * .3) * mix(vec3(.1, .3, .32), vec3(.5, .6, .55), open); c = mix(afar, c, 1. - smoothstep(3., 150., far)); c = mix(afar, c, exp(-far * .008)); gl_FragColor = vec4(c, 1.);\n#include <colorspace_fragment>\n}`,
-  });
-
-  // bubbles that rise, specks that drift
-  const drops = (list, size, kind) => {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap((p) => p.slice(0, 3)), 3)); g.setAttribute('way', new THREE.Float32BufferAttribute(list.flatMap((p) => p.slice(3, 6)), 3));
-    const m = new THREE.Points(g, new THREE.ShaderMaterial({ ...lit, uniforms: { seaTime: time, size: { value: size }, tall: { value: 1 } }, // way: how fast, when it began, how high it goes
-      vertexShader: `attribute vec3 way; uniform float seaTime, size, tall; varying float vOn; void main() { float t = fract(seaTime * way.x + way.y); vec3 p = position; ${kind === 'bubble' ? 'p.y += t * way.z; p.x += sin(t * 19. + way.y * 40.) * .22; p.z += cos(t * 15. + way.y * 60.) * .22; vOn = smoothstep(0., .04, t) * smoothstep(1., .94, t);' : 'float a = t * 6.28318; p += vec3(sin(a), sin(a * 2. + way.y * 9.) * .35, cos(a)) * way.z; vOn = .5 + .5 * sin(a * 3. + way.y * 50.);'} vec4 v = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; float far = length(v.xyz) / length(modelMatrix[0].xyz); gl_PointSize = clamp(size * ${kind === 'bubble' ? '(.6 + way.y)' : '1.'} * tall / far, 1., 40.); vOn *= smoothstep(120., 20., far); }`,
-      fragmentShader: kind === 'bubble' ? 'varying float vOn; void main() { vec2 q = gl_PointCoord * 2. - 1.; float r = length(q); if (r > 1.) discard; float ring = smoothstep(.6, .95, r) * .5 + smoothstep(.35, 0., length(q - vec2(-.35, -.35))) * .9 + .06; gl_FragColor = vec4(vec3(.75, .95, 1.), ring * vOn); }' : 'varying float vOn; void main() { float r = length(gl_PointCoord * 2. - 1.); gl_FragColor = vec4(vec3(.7, .95, .9), smoothstep(1., 0., r) * .3 * vOn); }' })); m.frustumCulled = false; m.renderOrder = ORDER.clear; return m;
-  };
-  // small fish, swimming round in schools
-  const fishy = (q, r) => {
-    const body = [], tri = (a, b, c) => body.push(...a, ...b, ...c), nose = [0.5, 0, 0], tail = [-0.32, 0, 0], top = [0.06, 0.2, 0], low = [0.06, -0.18, 0]; for (const s of [-1, 1]) { const side = [0.08, 0, s * 0.09]; tri(nose, top, side); tri(nose, side, low); tri(tail, side, top); tri(tail, low, side); } tri([-0.28, 0, 0], [-0.55, 0.19, 0], [-0.46, 0, 0]); tri([-0.28, 0, 0], [-0.46, 0, 0], [-0.55, -0.19, 0]);
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(body, 3)); g.computeVertexNormals(); const path = [], look = [], hues = ['#f2a23c', '#58c7d8', '#e8637a', '#f4e27a', '#b7d3e6', '#8f7be0'].map((c) => new THREE.Color(c)); let n = 0;
-    for (let k = 0; k < clamp(Math.round(q.wide / 14), 3, 9); k++) { const R = q.wide * (0.12 + r() * 0.75), y = -q.depth * (0.25 + r() * 0.55), v = (0.5 + r()) * (r() < 0.5 ? -1 : 1), a = r() * TAU, hue = hues[Math.floor(r() * hues.length)], much = 7 + Math.floor(r() * 12), size = 0.35 + r() * 0.75; for (let i = 0; i < much; i++) { path.push(R + (r() - 0.5) * 5, y + (r() - 0.5) * 3, v / R, a + (r() - 0.5) * (7 / R)); look.push(hue.r, hue.g, hue.b, size * (0.7 + r() * 0.5)); n++; } }
-    g.setAttribute('path', new THREE.InstancedBufferAttribute(new Float32Array(path), 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(look), 4)); g.instanceCount = n;
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { seaTime: time, seaUnder: under, afar }, vertexShader: `attribute vec4 path, look; uniform float seaTime; varying vec3 vHue; varying float vFar, vDeep; void main() { float a = path.w + seaTime * path.z * 1.6, s = sign(path.z), wag = sin(seaTime * 9. + path.w * 40.) * .22 * (.3 - position.x); vec3 p = position * look.w; p.z += wag * look.w; float r = path.x + sin(a * 3. + path.y) * 1.6; vec2 way = vec2(-sin(a), cos(a)) * s, out1 = vec2(cos(a), sin(a)); vec3 at = vec3(out1.x * r, path.y + sin(seaTime * .7 + path.w * 9.) * .5, out1.y * r) + vec3(way.x, 0., way.y) * p.x + vec3(0., p.y, 0.) + vec3(out1.x, 0., out1.y) * p.z; vHue = look.rgb * (.55 + .45 * smoothstep(-.15, .2, position.y)); vec4 v = modelViewMatrix * vec4(at, 1.); vFar = length(v.xyz) / length(modelMatrix[0].xyz); vDeep = -at.y; gl_Position = projectionMatrix * v; }`,
-      fragmentShader: 'varying vec3 vHue; varying float vFar, vDeep; uniform float seaUnder; uniform vec3 afar; void main() { vec3 c = mix(vec3(.012, .15, .24), vHue * vec3(.7, .95, 1.), exp(-vDeep * .013)); c = mix(afar, c, mix(1., 1. - smoothstep(3., 150., vFar), seaUnder)); gl_FragColor = vec4(c, 1.);\n#include <colorspace_fragment>\n}' })); m.frustumCulled = false; m.renderOrder = ORDER.solid; return m;
-  };
-
   // ── laying it out ──
   const rim = (q) => { // it ends before the land does
     const wide = q.flatR / FLAT, r = new Float32Array(SPOKES); for (let i = 0; i < SPOKES; i++) { const a = (i / SPOKES) * TAU, c = Math.cos(a) * q.s, n = Math.sin(a) * q.s; let far = wide; for (let k = 1; k <= 30; k++) { const d = (wide * 1.06 * k) / 30; if (heightHere(q.x + c * d, q.z + n * d) > sea + 0.000002) { far = Math.min(wide, (wide * 1.06 * (k - 1)) / 30 - 4); break; } } r[i] = Math.max(q.flatR * 0.12, far); }
@@ -115,23 +112,23 @@ float open = smoothstep(.56, .8, up); vec3 c = mix(vec3(.03, .23, .32), vec3(.42
     size(q);
   };
   const size = (q) => { q.bed.material.userData.scale.value = q.s; q.unit.value = q.s; for (const m of q.parts) m.scale.set(q.s, q.s / flat, q.s); };
-  const show = () => { for (const q of all.values()) { const down = under.value > 0.5; q.hide.visible = q.top.visible = !down; q.roof.visible = down; } };
+  const show = () => { for (const q of all.values()) { const down = under.value > 0.5; q.hide.visible = q.top.visible = !down; q.roof.visible = down && !deep1; q.bed.visible = !(down && deep1); } }; // (deep1: the bed of the whole sea shows instead, once one is down there: see seaFloor.js)
   const make = (q) => {
     const r = seeded(q.seed); q.wide = q.flatR; const over = [0, 0.2, 0.4, 0.55, 0.7, 0.8, 0.88, 0.94, 0.98, 1, 1.02, 1.05];
     q.bed = new THREE.Mesh(sheet(even, { mine: 1, color: 3 }), bedMat(q.off)); q.hide = new THREE.Mesh(sheet([0, 0.35, 0.7, 0.9, 1], { mine: 1 }), hide); q.top = new THREE.Mesh(sheet(over, { mine: 1, far: 1, color: 3 }), topMat(q)); q.roof = new THREE.Mesh(sheet([0, 0.35, 0.7, 0.9, 1], { mine: 1 }), roofMat());
     q.bed.renderOrder = ORDER.bed; q.hide.renderOrder = ORDER.sheet; q.top.renderOrder = 1; q.roof.renderOrder = ORDER.bed; q.bed.userData.building = q.hide.userData.building = q.id;
     const vents = [...(q.vents || [])]; for (let i = 0; i < 4; i++) { const a = r() * TAU, d = q.flatR * (0.3 + r() * 0.75); vents.push([Math.cos(a) * d, Math.sin(a) * d, 0.5]); }
     const rise = vents.flatMap(([x, z, k = 1]) => Array.from({ length: Math.round(26 * k) }, () => [x + (r() - 0.5) * 0.9, -q.depth + 0.3, z + (r() - 0.5) * 0.9, (1.6 + r() * 1.2) / q.depth, r(), q.depth - 0.6])), specks = Array.from({ length: clamp(Math.round(q.flatR * 2.2), 120, 420) }, () => { const a = r() * TAU, d = Math.sqrt(r()) * q.flatR; return [Math.cos(a) * d, -1 - r() * (q.depth - 2), Math.sin(a) * d, 0.02 + r() * 0.03, r(), 1 + r() * 3]; });
-    q.rise = drops(rise, 0.16, 'bubble'); q.specks = drops(specks, 0.07, 'speck'); q.fish = fishy(q, r); q.parts = [q.bed, q.hide, q.top, q.roof, q.rise, q.specks, q.fish]; group.add(...q.parts);
+    q.rise = drops(rise, 0.16, 'bubble'); q.specks = drops(specks, 0.07, 'speck'); q.parts = [q.bed, q.hide, q.top, q.roof, q.rise, q.specks]; group.add(...q.parts);
   };
   const drop = (q) => { q.parts?.forEach((m) => { group.remove(m); m.geometry.dispose(); if (m.material !== hide) m.material.dispose(); }); q.parts = null; };
   const touching = (q) => (q.reach ? [...all.values()].filter((o) => o !== q && o.reach && Math.hypot(o.x - q.x, o.z - q.z) < o.reach * o.s + q.reach * q.s).map((o) => o.id) : []);
   // every hollow that runs into it, near or far; the first of them by name is where their dunes are counted from
   const joined = (q) => { const met = new Set([q.id]); for (const id of met) for (const o of touching(all.get(id) || q)) met.add(o); return [...met].sort(); };
-  const again = (ids) => { const some = ids.map((id) => all.get(id)).filter(Boolean); for (const q of some) q.lead = all.get(joined(q)[0]) || q; for (const q of some) lay(q); show(); };
+  const again = (ids) => { version++;  const some = ids.map((id) => all.get(id)).filter(Boolean); for (const q of some) q.lead = all.get(joined(q)[0]) || q; for (const q of some) lay(q); show(); };
 
   return {
-    all, bed, soak, under, time, group, beds: () => [...all.values()].map((q) => q.bed),
+    all, bed, soak, under, time, group, stuff, within, FLAT, get version() { return version; }, wide(on) { deep1 = on; show(); }, beds: () => [...all.values()].map((q) => q.bed),
     // → which other hollows it runs into
     // a hollow about (x, z), flatR metres across to where its sides begin, `depth` metres deep; vents: where bubbles rise, [[x, z, how many]…]
     set(id, { x, z, s, flatR, depth, vents = null, pads = [] }, fresh = false) {

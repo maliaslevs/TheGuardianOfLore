@@ -9,15 +9,22 @@ import { iconOf, poseOfAct } from '@/lib/life/life';
 import { createCrowd, lookFor } from './folkBody';
 import { onward } from '@/lib/character/rig/gait';
 import { between, folkPose } from './folkPoses';
+import { createTurn, followWith, heeded, turned } from '@/lib/expression/attention';
+import { aimAt, createMind, mouthAt } from '@/lib/expression/mind';
+import { feelOf } from '@/lib/expression/feelings';
+import { allFaces } from '@/lib/character/face/alive';
 import { createFarmstead } from './farmstead';
 import { createTownworks } from './townworks';
 import { createHarbourLife, measure } from './harbourLife';
 import { isAboard, setPort } from '@/lib/life/harbour';
+import { setShore } from '@/lib/life/seafood';
 import { TOWN_M } from './settlement';
 import { houseIn, shapeOf } from './townShape';
 
 // The people, fields and animals of one town at a time, on the 3D map: draws what lib/life says is so.
 const SIGHT = 520, TRUE = 13, DEG = Math.PI / 180, SEA = 0.0003;
+// what leaves their heads free to look about, and how close others have to be to be looked at
+const FREE = new Set(['stand', 'talk', 'sit', 'walk', 'carry', 'hold', 'look', 'idle']), SEEN = 5, YOU = 'you';
 const turnBy = (from, to, k) => from + (((((to - from + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI) * k;
 
 // near: the map seen close up (see closeUp) · layer: where to draw · tags: the element that names are written in
@@ -29,7 +36,7 @@ export function createTownsfolk({ near, layer, tags, person }) {
   const at = (x, y) => { const X = (x - b.model.middle[0] * TOWN_M) * k, Z = (y - b.model.middle[1] * TOWN_M) * k; return [X * c - Z * n, X * n + Z * c]; };
   const back = (X, Z) => [(X * c + Z * n) / k + b.model.middle[0] * TOWN_M, (-X * n + Z * c) / k + b.model.middle[1] * TOWN_M];
   const raw = (x, z) => near.heightHere(b.x + x * m, b.z + z * m), high = (x, z) => ((raw(x, z) - h0) * near.flat) / m;
-  const wet = (x, y) => raw(...at(x, y)) <= SEA;
+  const lakeAt = (x, y) => { const [X, Z] = at(x, y); return !!near.inLake(b.x + X * m, b.z + Z * m); }, wet = (x, y) => raw(...at(x, y)) <= SEA || lakeAt(x, y);
   const farm = createFarmstead({ at, high, turn: () => a }); group.add(farm.group);
   const works = createTownworks({ at, high, turn: () => a, scale: () => k }); group.add(works.group); // what the town builds by itself
   const harbour = createHarbourLife({ near, at, turn: () => a, scale: () => k }); group.add(harbour.group); let quay = null;
@@ -40,7 +47,8 @@ export function createTownsfolk({ near, layer, tags, person }) {
   const survey = () => {
     const [cx, cy] = b.model.middle.map((q) => q * TOWN_M); b.built = (keeper.life?.works || []).filter((w) => w.done >= 1).flatMap((w) => { const r = Math.min(w.w, w.d) / 2, far = Math.max(w.w, w.d) / 2 - r, a2 = w.turn + (w.d > w.w ? Math.PI / 2 : 0), n = Math.ceil(far / (r * 0.8)); return Array.from({ length: 2 * n + 1 }, (_, i) => { const q = n ? ((i - n) / n) * far : 0; return [w.x - cx + Math.cos(a2) * q, w.y - cy + Math.sin(a2) * q, r / 0.85, 4]; }); }); // (one can't walk through them: see streetWalk.js)
     quay = measure(near, b, back); harbour.show(quay); harbour.lay(h0); const moved = keeper.life && setPort(keeper.life, quay?.port || null); const used = quay && !quay.port.cut ? quay : { port: null };
-    keeper.settle({ cutOff: !!quay?.port.cut, ...shapeOf(b.model, b.kids.filter((q) => !q.ghost && q !== used.dock).map((q) => houseIn(q.kid, q.look, q.model)), keeper.life, wet, used), place: (w, d) => api.room(w, d), renew: () => { if (b) { shaped = shapeSig(); survey(); } } });
+    keeper.settle({ cutOff: !!quay?.port.cut, ...shapeOf(b.model, b.kids.filter((q) => !q.ghost && q !== used.dock).map((q) => houseIn(q.kid, q.look, q.model)), keeper.life, wet, used, lakeAt), place: (w, d) => api.room(w, d), renew: () => { if (b) { shaped = shapeSig(); survey(); } } });
+    if (keeper.life) setShore(keeper.life, keeper.town.shore);
     if (moved) { const { ways } = keeper.town, sea = quay?.wet || wet; for (const p of keeper.life.people) if (!isAboard(keeper.life, p.id) && !ways.on?.(p.x, p.y) && sea(p.x, p.y)) { [p.x, p.y] = ways.stand(p.x, p.y); p.act = null; p.path = null; } } // nobody is left standing in the water where the old quay was
   };
   const lookOf = (id) => { const p = person(id), old = looks.get(id); if (old?.sig === p.sig) return old; const made = { sig: p.sig, name: p.name, L: lookFor(p.look, p.small), a: p.look, small: p.small, seed: [...id].reduce((q, ch) => (q * 31 + ch.charCodeAt(0)) % 997, 7) / 997 }; looks.set(id, made); return made; };
@@ -65,13 +73,18 @@ export function createTownsfolk({ near, layer, tags, person }) {
         const sails = isAboard(life, p.id), deck = sails && harbour.aboard(sails); if (p.id === me || (sails ? !deck : p.act?.in && p.act.there)) { seen.delete(p.id); continue; } const L = lookOf(p.id), [x, z] = deck ? [deck.x, deck.z] : at(p.x, p.y), far = Math.hypot(x - eye.x, z - eye.z); if (far > SIGHT) continue; let q = seen.get(p.id); const yaw = deck ? deck.face : p.face - a; if (!q) seen.set(p.id, q = { x, z, face: yaw, u: L.seed, pace: 0, way: '', since: 0, from: null, last: null });
         const gone = Math.hypot(x - q.x, z - q.z), v2 = dt > 0 ? gone / dt : 0; q.x = x; q.z = z; q.pace += (Math.min(7, v2) - q.pace) * Math.min(1, dt * 6); if (gone) q.u = onward(q.u, Math.min(gone, 0.35), Math.max(0.5, q.pace), L.L.leg); q.face = turnBy(q.face, yaw, Math.min(1, dt * 7)); const boards = deck ? null : harbour.deck(p.x, p.y), y = deck ? deck.y : boards !== null ? boards : harbour.port && quay.wet(p.x, p.y) ? harbour.floor : high(x, z) + 0.09; q.y = deck || q.y === undefined ? y : q.y + (y - q.y) * Math.min(1, dt * 9); people.push({ p, L, q, far, y: q.y, deck });
       }
-      people.sort((u, w) => u.far - w.far); let fine = byDetail(0, 2, 4), worn = 0; next = (next + 1) % Math.max(1, dressed); moves = false; // (skirts and robes of those close by fall anew one after the other)
+      people.sort((u, w) => u.far - w.far); const heads = new Map(people.filter((o) => o.far < 45).map((o) => [o.p.id, [o.q.x, o.y + o.L.L.tall * 0.92, o.q.z]])); { const g = high(eye.x, eye.z); if (eye.y - g < 3.2) heads.set(YOU, [eye.x, eye.y, eye.z]); } let fine = byDetail(0, 2, 4), worn = 0; next = (next + 1) % Math.max(1, dressed); moves = false; // (skirts and robes of those close by fall anew one after the other)
       for (const { p, L, q, far, y, deck } of people) {
         const act = deck ? (life.boat?.p === p.id && life.boat.q === 'fish' ? 'fish' : 'stand') : poseOfAct(p), way = act === 'walk' && q.pace < 0.12 ? 'stand' : act === 'carry' && q.pace < 0.12 ? 'hold' : act; if (way === 'walk' || way === 'carry') moves = true; if (way !== q.way) { q.from = q.way ? q.last : null; q.way = way; q.since = 0; } q.since += dt; const pose = between(q.from, folkPose(way, calm ? 0 : t, L.seed, q.u, Math.max(0.5, q.pace), L.L.leg), Math.min(1, q.since / 0.35)); q.last = pose; let f = figures.get(p.id);
+        // whom they look at, and what shows on their faces
+        let body = pose, face = null; const saw = far < 45 && L.L.tall ? heads.get(p.id) : null; if (saw) {
+          const free = FREE.has(way) && !pose.spin, aim = (id) => { const o = heads.get(id); return o && id !== p.id ? aimAt(o[0] - saw[0], o[1] - saw[1], o[2] - saw[2], q.face) : null; }, near = []; if (free && !calm) for (const [id, o] of heads) { const d = Math.hypot(o[0] - saw[0], o[2] - saw[2]); if (id !== p.id && d < SEEN && aim(id)) near.push([d, id]); }
+          const who = free && !calm ? heeded(t, L.seed, act === 'talk' ? p.chat?.id : null, near.sort((u, w) => u[0] - w[0]).map((o) => o[1])) : null, to = who ? aim(who) : null, turn = followWith(q.turn ||= createTurn(), to, dt, calm); body = turned(pose, turn);
+          q.gaze = to ? heads.get(who) : null; q.feel = feelOf(p); q.mouth = act === 'talk' && !calm ? mouthAt(t, L.seed, Math.sin(t * 0.7 + L.seed * 40)) : 0; if (far < 26) face = (q.mind ||= createMind(L.seed * 97)).step(t, { feel: q.feel, mouth: q.mouth, aim: to && [to[0] - turn[0], to[1] - turn[1]], still: calm }); }
         const close = fine > 0 && !L.small && far < TRUE + (f ? 4 : 0); if (close) fine--; if (f && f.sig !== L.sig) { shut(p.id); f = null; }
-        if (close && !f && now - quietAt > 600 && now - builtAt > 900) { try { const fig = buildFigure(L.a); fig.group.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } }); figures.set(p.id, f = { fig, sig: L.sig, hands: { R: handFor({}, 'R'), L: handFor({}, 'L') }, grips: { R: handFor({ hands: { R: 'hold' } }, 'R'), L: handFor({ hands: { L: 'hold' } }, 'L') } }); group.add(fig.group); } catch (err) { console.error('This character could not be drawn', err); figures.set(p.id, f = { fig: null, sig: L.sig }); } builtAt = performance.now(); if (figures.size > 6) shut([...figures.keys()].find((id) => id !== p.id && !people.some((o) => o.p.id === id && o.far < TRUE)) || p.id); f = figures.get(p.id); } // (while the eye rests: making one takes a moment)
-        let top = y + L.L.tall; if (f?.fig) { f.fig.group.visible = close; if (close) { const { tool: _t, lift = 0, spin = 0, seat: _s, side = 0, ...joints } = pose, falls = f.fig.follow.length > 0 && worn++ === next; f.fig.set({ joints, hands: pose.tool === 'hoe' ? f.grips : f.hands, aim: { R: 0, L: 0 }, stand: { ...STAND, x: side } }, { quick: !falls }); f.fig.group.position.set(q.x, y + lift, q.z); f.fig.group.rotation.y = q.face + spin; if (pose.tool) { f.fig.group.updateWorldMatrix(true, true); crowd.tool(pose.tool, group.worldToLocal(f.fig.sockets.rightHand.getWorldPosition(v)), q.face, 1, group.worldToLocal(f.fig.sockets.leftHand.getWorldPosition(held))); } if (pose.seat) crowd.stool(q.x, y, q.z, f.fig.joints.pelvis.position.y - 0.1); } }
-        if (!close || !f?.fig) top = crowd.draw(L.L, pose, q.x, y, q.z, q.face); if (!deck) crowd.shadow(q.x, y, q.z, 0.36 * L.L.scale, 1, 0); spots.push({ p, id: p.id, x: q.x, y, z: q.z, top, far, name: L.name, icon: iconOf(p) });
+        if (close && !f && now - quietAt > 600 && now - builtAt > 900) { try { const fig = buildFigure(L.a); fig.group.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = false; } }); figures.set(p.id, f = { fig, sig: L.sig, faces: allFaces(fig.group), hands: { R: handFor({}, 'R'), L: handFor({}, 'L') }, grips: { R: handFor({ hands: { R: 'hold' } }, 'R'), L: handFor({ hands: { L: 'hold' } }, 'L') } }); group.add(fig.group); } catch (err) { console.error('This character could not be drawn', err); figures.set(p.id, f = { fig: null, sig: L.sig }); } builtAt = performance.now(); if (figures.size > 6) shut([...figures.keys()].find((id) => id !== p.id && !people.some((o) => o.p.id === id && o.far < TRUE)) || p.id); f = figures.get(p.id); } // (while the eye rests: making one takes a moment)
+        let top = y + L.L.tall; if (f?.fig) { f.fig.group.visible = close; if (close) { const { tool: _t, lift = 0, spin = 0, seat: _s, side = 0, ...joints } = body, falls = f.fig.follow.length > 0 && worn++ === next; f.fig.set({ joints, hands: pose.tool === 'hoe' ? f.grips : f.hands, aim: { R: 0, L: 0 }, stand: { ...STAND, x: side } }, { quick: !falls }); f.fig.group.position.set(q.x, y + lift, q.z); for (const o of f.faces) { const m2 = o.userData.mind; m2.feel = q.feel || m2.feel; m2.mouth = q.mouth || 0; m2.notice = false; m2.look = q.gaze ? group.localToWorld((q.see ||= new THREE.Vector3()).set(...q.gaze)) : null; } f.fig.group.rotation.y = q.face + spin; if (pose.tool) { f.fig.group.updateWorldMatrix(true, true); crowd.tool(pose.tool, group.worldToLocal(f.fig.sockets.rightHand.getWorldPosition(v)), q.face, 1, group.worldToLocal(f.fig.sockets.leftHand.getWorldPosition(held))); } if (pose.seat) crowd.stool(q.x, y, q.z, f.fig.joints.pelvis.position.y - 0.1); } }
+        if (!close || !f?.fig) top = crowd.draw(L.L, body, q.x, y, q.z, q.face, face); if (!deck) crowd.shadow(q.x, y, q.z, 0.36 * L.L.scale, 1, 0); spots.push({ p, id: p.id, x: q.x, y, z: q.z, top, far, name: L.name, icon: iconOf(p) });
       }
       if (off < 2600 && harbour.draw(life, calm ? 0 : t, dt)) moves = true; dressed = worn; const off2 = people.find((o) => o.p.act?.k === 'trek' && !o.p.act.there && life.trade?.out?.p === o.p.id); works.cart(off2 ? { x: off2.q.x, z: off2.q.z, face: off2.q.face } : null);
       for (const [id, f] of figures) if (f.fig && !people.some((o) => o.p.id === id)) f.fig.group.visible = false;

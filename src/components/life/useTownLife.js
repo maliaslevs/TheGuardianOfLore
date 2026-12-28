@@ -8,8 +8,10 @@ import { createTownsfolk } from '@/lib/landscape/townsfolk';
 import { FIELD, newField } from '@/lib/life/farm';
 import { PEN, newPen } from '@/lib/life/herd';
 import { lifeOf, livesOn } from '@/lib/life/keep';
-import { MOST_PEOPLE, freshId, moveOut } from '@/lib/life/life';
+import { MOST_PEOPLE, freshId, moveOut, tell } from '@/lib/life/life';
 import { beginWith, bringIn, liveOn, seenAs } from '@/lib/life/settlers';
+import { giveFish } from '@/lib/life/seafood';
+import { landings } from '@/lib/sea/fishing';
 import { useSaver } from '@/lib/saveHub';
 import useKept from '@/hooks/useKept';
 
@@ -32,7 +34,7 @@ export default function useTownLife({ core, ready, clock, world, labels, shown =
     const e = who.current.get(id), p = lifeOf(live.current.awake?.map.id || live.current.open?.map.id).life?.people.find((q) => q.id === id); return seenAs(id, e, p);
   }, []);
   useEffect(() => {
-    const s = core.current; if (!ready || !s?.built) return undefined; const { near } = s.built, folk = createTownsfolk({ near, layer: s.built.layers.places, tags: labels.current, person }); let nextLook = 0, lastRun = 0;
+    const s = core.current; if (!ready || !s?.built) return undefined; const { near } = s.built, folk = createTownsfolk({ near, layer: s.built.layers.places, tags: labels.current, person }); let nextLook = 0, lastRun = 0, waters = null, catches = null;
     const take = (b) => { const k = b && lifeOf(b.map.id); if (k) { keepers.current.add(k); k.feed(b.map.life || '', (text) => base44.entities.WorldMap.update(b.map.id, { life: text })); } return k; };
     // the towns that one can trade with: every other one on this map, the nearer the sooner back
     const others = (b) => { const m = near.metre, seen = new Set([b.map.id]); return [...near.buildings.all.values()].filter((q) => settled(q) && !seen.has(q.map.id) && seen.add(q.map.id)).map((q) => ({ q, km: Math.hypot(q.x - b.x, q.z - b.z) / m / 1000 })).sort((p, q) => p.km - q.km).map(({ q, km }, i) => ({ q, km, port: i < 24 ? dockOf(near, q)?.sea || '' : '' })).filter(({ port }, i) => i < 6 || port).slice(0, 12).map(({ q, km, port }) => ({ port, sail: Math.round(Math.max(0.4, Math.min(3, km / 110)) * 10) / 10, id: q.map.id, name: nameAt.current(q) || q.map.name, days: Math.round(Math.max(0.5, Math.min(4, km / 40)) * 10) / 10, get life() { return livesOn(q.map) ? take(q).life : null; }, change: (f) => take(q).change(f) })); };
@@ -44,7 +46,7 @@ export default function useTownLife({ core, ready, clock, world, labels, shown =
     // every so often: is another town nearer? Then: a moment of its life, and a picture of it → whether the map needs drawing
     s.folk = {
       frame(now) {
-        const { clock: q } = live.current; if (now > nextLook) { nextLook = now + 600; const b = pickTown(), k = take(b); if (b !== folk.town) { lifeOf(folk.town?.map.id || '-').leave(); k?.trades(() => others(b)); folk.show(b, k); setAwake(b ? { id: b.id, map: b.map } : null); s.scenery?.(); } }
+        const { clock: q } = live.current; if (now > nextLook) { nextLook = now + 600; if (s.waters !== waters) { waters = s.waters; catches = waters && landings(waters[1], waters[0]); lifeOf(folk.town?.map.id || '-').waters(catches); } const b = pickTown(), k = take(b); if (b !== folk.town) { lifeOf(folk.town?.map.id || '-').leave(); k?.trades(() => others(b)); k?.waters(catches); folk.show(b, k); setAwake(b ? { id: b.id, map: b.map } : null); s.scenery?.(); } }
         if (!folk.town) return false; const calm = s.still(); if (now - lastRun < (calm && !folk.walking ? 900 : s.walk ? 0 : 28)) return false; lastRun = now; const k = lifeOf(folk.town.map.id);
         liveOn(k, q);
         const el = s.renderer.domElement, got = folk.draw(now, s.camera, [el.clientWidth, el.clientHeight], { chosen: live.current.chosen, calm, me: s.walk?.walker ? live.current.me : '' }); if (got.laid) { s.renderer.shadowMap.needsUpdate = true; s.scenery?.(); } return got.near || got.laid;
@@ -75,6 +77,10 @@ export default function useTownLife({ core, ready, clock, world, labels, shown =
     },
     // townspeople nobody has written about yet, to begin a town with
     begin(n = 4) { if (keeper?.town) change((l) => beginWith(l, keeper.town, n)); },
+    // you bring the town that is near some fish of yours → its name, or '' when none is near · you eat: so does the one you walk as, if they live here
+    give(name, n = 1) { const b = folkNow()?.town, k = b && lifeOf(b.map.id); if (!k?.life?.people.length) return ''; k.change((l) => { giveFish(l, name, n); tell(l, 'gift', { ...(l.people.some((p) => p.id === me) ? { p: me } : {}), of: [[name, n]] }); }); return nameAt.current(b) || b.map.name; },
+    fed(much = 0.5) { const b = folkNow()?.town, k = b && lifeOf(b.map.id), p = me && k?.life?.people.find((q) => q.id === me); if (p) k.change(() => { p.needs.food = Math.min(1, p.needs.food + much); }); },
+    get giveTo() { const b = awake; return b && lifeOf(b.map.id).life?.people.length ? nameAt.current(b) || b.map.name : ''; },
     leaveTown(id) { change((l) => moveOut(l, id)); setChosen(null); },
     addField: () => added((l, [x, y]) => l.fields.push(newField(freshId(), x, y)), FIELD.w, FIELD.d), addPen: () => added((l, [x, y]) => l.pens.push(newPen(freshId(), x, y)), PEN.w, PEN.d),
     // to look at somebody, a field or a paddock

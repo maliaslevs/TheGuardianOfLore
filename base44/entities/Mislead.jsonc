@@ -1,0 +1,82 @@
+{
+  "name": "Mislead",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe"
+    },
+    "series_id": {
+      "type": "string",
+      "title": "Series it runs through (empty = a single book)"
+    },
+    "document_id": {
+      "type": "string",
+      "title": "The single book it belongs to, when it is not in a series"
+    },
+    "title": {
+      "type": "string",
+      "title": "Short name"
+    },
+    "assume": {
+      "type": "string",
+      "title": "What readers should believe"
+    },
+    "truth": {
+      "type": "string",
+      "title": "The truth"
+    },
+    "about": {
+      "type": "string",
+      "title": "Lore cards it concerns (JSON array of LoreEntry ids)"
+    },
+    "plan": {
+      "type": "string",
+      "title": "How the writer means to do it (private notes)"
+    },
+    "strength": {
+      "type": "string",
+      "title": "How noticeable it should be: subtle, even or strong"
+    },
+    "plant_book": {
+      "type": "string",
+      "title": "Book it starts in (key of a book in the series, or a Document id)"
+    },
+    "plant_chapter": {
+      "type": "string",
+      "title": "Chapter it starts in (its title)"
+    },
+    "reveal_book": {
+      "type": "string",
+      "title": "Book the truth comes out in"
+    },
+    "reveal_chapter": {
+      "type": "string",
+      "title": "Chapter the truth comes out in (its title)"
+    },
+    "check": {
+      "type": "string",
+      "title": "What the Librarian found, by book (JSON; packed when long)"
+    },
+    "order": {
+      "type": "number",
+      "default": 0,
+      "title": "Order"
+    }
+  },
+  "required": [
+    "universe_id"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

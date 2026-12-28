@@ -28,11 +28,11 @@ const shapes = () => {
     chest: up([[0.0001, -0.1], [0.4, -0.05], [0.46, 0.3], [0.5, 0.62], [0.47, 0.82], [0.36, 0.95], [0.18, 1.03], [0.0001, 1.05]]),
     neck: up([[0.0001, -0.25], [0.6, -0.2], [0.5, 0.1], [0.46, 0.9], [0.4, 1.25], [0.0001, 1.3]]),
     head: (() => { const g = new THREE.SphereGeometry(0.5, h, Math.round(h * 0.8)), p = g.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const low = Math.max(0, -y * 2); x *= 1 - low * low * 0.32; z = z * (1 - low * low * 0.16) + low * 0.035; if (y > 0) y *= 0.98; p.setXYZ(i, x * 0.94, y + 0.5, z * 0.96); } const ears = [-1, 1].map((s) => ball(0.075, s * 0.465, 0.47, -0.02, [0.45, 1.05, 0.75], 8)); g.computeVertexNormals(); return mergeGeometries([clean(g), clean(ball(0.062, 0, 0.43, 0.475, [0.85, 0.95, 1], 8)), ...ears.map(clean)]); })(),
-    white: mergeGeometries([-1, 1].map((s) => clean(ball(0.105, s * 0.172, 0.53, 0.352, [1, 1.12, 0.62], byDetail(8, 10, 14))))),
-    iris: mergeGeometries([-1, 1].map((s) => clean(ball(0.055, s * 0.166, 0.53, 0.405, [1, 1.08, 0.35], 8)))),
-    pupil: mergeGeometries([-1, 1].map((s) => clean(ball(0.03, s * 0.165, 0.53, 0.42, [1, 1.08, 0.3], 7)))),
+    white: eyesOn(0.088, 0.448, [1, 1.16, 0.4], byDetail(8, 10, 14)),
+    iris: eyesOn(0.052, 0.476, [1, 1.12, 0.3], 10),
+    pupil: eyesOn(0.028, 0.489, [1, 1.12, 0.25], 8),
     mouth: (() => { const g = new THREE.TorusGeometry(0.105, 0.012, 5, 10, Math.PI * 0.7); g.rotateZ(Math.PI * 1.15); g.scale(1, 0.55, 1); g.translate(0, 0.292, 0.44); return clean(g); })(),
-    brow: mergeGeometries([-1, 1].map((s) => { const g = new THREE.CapsuleGeometry(0.02, 0.12, 3, 6); g.rotateZ(Math.PI / 2 - s * 0.14); g.rotateY(s * 0.32); g.translate(s * 0.18, 0.685, 0.437); return clean(g); })),
+    brow: browsAt(0.14), cross: browsAt(-0.38), sorry: browsAt(0.42),
     short: cap(0.36, 0.1, h), long: mergeGeometries([cap(0.36, 0.12, h), clean(ball(0.46, 0, 0.2, -0.2, [1.02, 1.15, 0.62], h))]),
     tied: mergeGeometries([cap(0.34, 0.08, h), clean(ball(0.17, 0, 0.72, -0.56, [1, 1, 1], 10))]), tail: mergeGeometries([cap(0.34, 0.08, h), clean(ball(0.13, 0, 0.62, -0.56, [1, 1, 1], 10)), clean(ball(0.13, 0, 0.32, -0.62, [0.85, 2.3, 0.85], 10))]),
     crest: clean(ball(0.12, 0, 0.92, -0.05, [0.5, 1.5, 3.6], 12)), beard: mergeGeometries([clean(ball(0.27, 0, 0.17, 0.26, [1.05, 0.82, 0.72], 12))]),
@@ -49,6 +49,10 @@ const shapes = () => {
     made.crate = mergeGeometries(list.map(([[w, h, d, x, y, z], tone]) => { const g = clean(new THREE.BoxGeometry(w, h, d).translate(x, y, z)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(tone), 3)); return g; })); }
   for (const k of ['limb', 'calf', 'hand', 'pelvis', 'stomach', 'chest', 'neck', 'skirt']) made[k] = clean(made[k]); made.foot = clean(made.foot); return made;
 };
+// both brows, leaning by `a`: up by the nose, or down (cross)
+const browsAt = (a) => mergeGeometries([-1, 1].map((s) => { const g = new THREE.CapsuleGeometry(0.02, 0.12, 3, 6); g.rotateZ(Math.PI / 2 - s * a); g.rotateY(s * 0.32); g.translate(s * 0.18, 0.685, 0.437); return clean(g); }));
+// both eyes, lying on the curve of the face, `far` from the middle of the head
+const eyesOn = (r, far, size, n) => mergeGeometries([-1, 1].map((s) => { const g = ball(r, 0, 0, 0, size, n); g.translate(0, 0, far); g.rotateY(s * 0.375); g.translate(0, 0.53, 0); return clean(g); }));
 // hair as a cap over the skull, open at the face
 function cap(front, thick, n) { const g = new THREE.SphereGeometry(0.5, n, n), p = g.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const face = Math.max(0, z * 2), low = Math.max(-0.2, Math.min(y, 0.5)), keep = y > front * face * 1.05 - 0.3 * (1 - face), k = keep ? 1 + thick * (1 + 0.35 * Math.sin(x * 23 + z * 17) * 0.3) : 0.86; if (!keep) y = Math.max(y, low); p.setXYZ(i, x * k * 0.95, y * k + 0.5, z * k * 0.97); } g.computeVertexNormals(); return clean(g); }
 
@@ -67,7 +71,7 @@ export function lookFor(a, small = false) {
 // most: how many people there can be at once
 export function createCrowd(most) {
   const group = new THREE.Group(), S = shapes(), skin = new THREE.MeshStandardMaterial({ roughness: 0.78 }), wet = new THREE.MeshStandardMaterial({ roughness: 0.25 }), sets = {}, make = (key, geo, n, mat = skin) => { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); m.frustumCulled = false; m.count = 0; sets[key] = m; group.add(m); return m; };
-  for (const [key, each] of [['limb', 6], ['calf', 2], ['hand', 2], ['foot', 2], ['pelvis', 1], ['stomach', 1], ['chest', 1], ['neck', 1], ['head', 1], ['mouth', 1], ['brow', 1], ['short', 1], ['long', 1], ['tied', 1], ['tail', 1], ['crest', 1], ['beard', 1], ['skirt', 1], ['stool', 1], ['hoe', 1], ['pail', 1], ['rod', 1], ['line', 1], ['crate', 1]]) make(key, S[key], most * each); for (const key of ['white', 'iris', 'pupil']) make(key, S[key], most, wet); const tinted = skin.clone(); tinted.vertexColors = true; sets.crate.material = tinted;
+  for (const [key, each] of [['limb', 6], ['calf', 2], ['hand', 2], ['foot', 2], ['pelvis', 1], ['stomach', 1], ['chest', 1], ['neck', 1], ['head', 1], ['mouth', 1], ['brow', 1], ['cross', 1], ['sorry', 1], ['short', 1], ['long', 1], ['tied', 1], ['tail', 1], ['crest', 1], ['beard', 1], ['skirt', 1], ['stool', 1], ['hoe', 1], ['pail', 1], ['rod', 1], ['line', 1], ['crate', 1]]) make(key, S[key], most * each); for (const key of ['white', 'iris', 'pupil']) make(key, S[key], most, wet); const tinted = skin.clone(); tinted.vertexColors = true; sets.crate.material = tinted;
   // a skirt goes with the legs beneath it: how far the left and the right one are forward or back at its hem and half way down, as shares of its width
   const hem = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), cloth = skin.clone(); S.skirt.setAttribute('legs', hem); cloth.side = THREE.DoubleSide; sets.skirt.material = cloth;
   cloth.onBeforeCompile = (sh) => { sh.vertexShader = `attribute vec4 legs;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -79,6 +83,7 @@ export function createCrowd(most) {
   const dark = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(0.5, 'rgba(0,0,0,.28)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(), flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shade = new THREE.InstancedMesh(flat, new THREE.MeshBasicMaterial({ map: dark, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), most + 80); shade.frustumCulled = false; shade.renderOrder = 2; shade.count = 0; group.add(shade);
   const Q = {}, P = {}, T = {}; for (const b of BONES) { Q[b.id] = new THREE.Quaternion(); P[b.id] = new THREE.Vector3(); T[b.id] = new THREE.Quaternion(); }
   const foot = new THREE.Vector3(), back = new THREE.Quaternion(), knee = new THREE.Vector3();
+  const ROUND = new THREE.Quaternion(0, 0, 1, 0); // half a turn: the corners of the mouth down
   const root = new THREE.Quaternion(), YY = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3(), one = new THREE.Vector3(), rest = (L) => (L.offs ||= Object.fromEntries(BONES.map((b) => [b.id, new THREE.Vector3(...(b.parent ? jointOffset(b, L.dims[b.parent], L.dims[b.id]) : [0, 0, 0]))])));
   const put = (key, colour, p, q, sx, sy, sz) => { const m = sets[key]; if (m.count >= m.instanceMatrix.count) return; M.compose(p, q, one.set(sx, sy, sz)).toArray(m.instanceMatrix.array, m.count * 16); colour.toArray(m.instanceColor.array, m.count * 3); m.count++; };
   // what is in somebody's right hand, which is at `p` · other: where the left hand is, for what is held with both
@@ -91,7 +96,8 @@ export function createCrowd(most) {
     group, tool, stool, begin() { for (const m of Object.values(sets)) m.count = 0; shade.count = 0; },
     shadow(x, y, z, r, long = 1, turn = 0) { if (shade.count >= shade.instanceMatrix.count) return; M.compose(v.set(x, y + 0.03, z), root.setFromAxisAngle(YY, turn), one.set(r * 2 * long, 1, r * 2)).toArray(shade.instanceMatrix.array, shade.count * 16); shade.count++; },
     // one person: L from lookFor, standing at x, y, z and facing `turn`, posed (see folkPoses.js)
-    draw(L, pose, x, y, z, turn) {
+    //   face: what theirs does just now (see lib/expression/mind.js), when they are near enough for it to be seen
+    draw(L, pose, x, y, z, turn, face = null) {
       const { dims, colours, scale: k } = L, off = rest(L); root.setFromAxisAngle(YY, turn + (pose.spin || 0)); let low = Infinity;
       for (const b of BONES) { const id = b.id; quatOf(id, pose[id], T[id]); if (b.parent) { P[id].copy(off[id]).multiplyScalar(k).applyQuaternion(Q[b.parent]).add(P[b.parent]); Q[id].copy(Q[b.parent]).multiply(T[id]); } else { P[id].set(0, 0, 0); Q[id].copy(root).multiply(T[id]); } if (id.startsWith('foot')) { const d = dims[id]; for (const q of [-0.13, 0.62, 0.8]) low = Math.min(low, P[id].y + foot.set(0, d.depth * (q > 0.7 ? -0.62 : -0.96), d.len * q).multiplyScalar(k).applyQuaternion(Q[id]).y); } else if (id.startsWith('lowerLeg')) low = Math.min(low, P[id].y - dims[id].width * 0.42 * k); }
       const rise = y - low + (pose.lift || 0) * k, aside = (pose.side || 0); foot.set(aside, 0, 0).applyQuaternion(root); x += foot.x; z += foot.z;
@@ -99,7 +105,11 @@ export function createCrowd(most) {
         const id = b.id, d = dims[id], kind = baseOf(id); P[id].x += x; P[id].y += rise; P[id].z += z; const up = kind === 'head' ? L.headUp : 1;
         if (kind === 'foot') put('foot', colours[id], P[id], Q[id], d.width * k, d.depth * k, d.len * k); else put(SHAPE[kind], colours[id], P[id], Q[id], d.width * up * k, d.len * up * k, d.depth * up * k);
       }
-      const h = dims.head, sx = h.width * L.headUp * k, sy = h.len * L.headUp * k, sz = h.depth * L.headUp * k, on = (key, c) => put(key, c, P.head, Q.head, sx, sy, sz); on('white', FIX.white); on('iris', L.eyes); on('pupil', FIX.pupil); on('mouth', FIX.mouth); on('brow', L.hairColour); if (L.hair) on(L.hair, L.hairColour); if (L.beard) on('beard', L.hairColour);
+      const h = dims.head, sx = h.width * L.headUp * k, sy = h.len * L.headUp * k, sz = h.depth * L.headUp * k, on = (key, c) => put(key, c, P.head, Q.head, sx, sy, sz); // (moved a little on the head: beside, up, and how high it is drawn about its own middle)
+      const off2 = (key, c, dx, dy, tall = 1, mid = 0) => { v.set(dx * sx, (dy + mid * (1 - tall)) * sy, 0).applyQuaternion(Q.head).add(P.head); put(key, c, v, Q.head, sx, sy * tall, sz); };
+      if (!face) { on('white', FIX.white); on('iris', L.eyes); on('pupil', FIX.pupil); on('mouth', FIX.mouth); on('brow', L.hairColour); }
+      else { const [a, u] = face.look, open = Math.max(0.08, 1 - Math.max(face.shut, -face.lid)); if (face.shut < 0.6) { off2('white', FIX.white, 0, 0, open, 0.53); off2('iris', L.eyes, a * 0.09, u * 0.08, open, 0.53); off2('pupil', FIX.pupil, a * 0.1, u * 0.09, open, 0.53); } const bend = face.smile + 0.35, tall = Math.max(0.15, Math.min(2.2, Math.abs(bend) * 1.6 + 0.4 + face.open * 2.4)); if (bend > -0.12 || face.open > 0.1) off2('mouth', FIX.mouth, 0, 0, tall, 0.262); else { v.set(0, 0.262 * (1 + tall) * sy, 0).applyQuaternion(Q.head).add(P.head); put('mouth', FIX.mouth, v, back.copy(Q.head).multiply(ROUND), sx, sy * tall, sz); } off2(face.inner < -0.45 ? 'cross' : face.inner > 0.45 ? 'sorry' : 'brow', L.hairColour, 0, face.lift * 0.045 + Math.min(0, face.inner) * 0.03); }
+      if (L.hair) on(L.hair, L.hairColour); if (L.beard) on('beard', L.hairColour);
       if (L.skirt) { const leg = (dims.upperLeg_L.len + dims.lowerLeg_L.len) * L.skirt * k, wide = dims.pelvis.width * k; w.set(0, dims.pelvis.len * 0.7 * k - leg, 0).applyQuaternion(Q.pelvis).add(P.pelvis); const deep = wide * 1.02, n = sets.skirt.count; back.copy(Q.pelvis).invert();
         if (n < most) for (const [i, s] of [[0, 'L'], [2, 'R']]) { const up = dims[`upperLeg_${s}`].len * k, hang = leg - dims.pelvis.len * 0.7 * k, to = (a, h) => { a.sub(P.pelvis).applyQuaternion(back); return (a.z / Math.max(0.05, -a.y)) * h; }, a = to(knee.copy(P[`lowerLeg_${s}`]), Math.min(up, hang)), ft = foot.copy(P[`foot_${s}`]).sub(P.pelvis).applyQuaternion(back).z, b = hang <= up ? a : a + (ft - a) * Math.min(1, (hang - up) / (dims[`lowerLeg_${s}`].len * k)); hem.array[n * 4 + i] = Math.max(-1.6, Math.min(1.6, a / deep)); hem.array[n * 4 + i + 1] = Math.max(-1.6, Math.min(1.6, b / deep)); }
         put('skirt', L.skirtColour, w, Q.pelvis, wide * 1.12, leg, deep); }

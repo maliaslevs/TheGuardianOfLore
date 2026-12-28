@@ -22,6 +22,7 @@ import { TOWER_DESIGN } from '@/lib/room/design';
 import { createDonors } from '@/lib/room/donors';
 import { createSwitches } from '@/lib/room/lampSwitch';
 import { openingShapes } from '@/lib/room/openingTool';
+import { showOne } from '@/lib/sea/showOne';
 
 // Makes any 3D model there is by itself, to look at: see lib/models/list.js for the app's, 'person' for a character
 // on a lore card and 'model' for an upload. One at a time: free what it made before asking for the next.
@@ -60,8 +61,9 @@ export function createBench() {
       const e = await donors.get(x.from), t = e && donors.twin(e, x.q); if (!t) throw new Error(`${x.from} ${x.q} could not be made`); t.lights.forEach((l) => { l.visible = false; }); return { object: t.group, focus: t.box.clone(), from: VIEWS[x.put] || VIEWS.stand, free: t.free };
     },
     tree: (x) => { leaves ||= plantMaterial(true); const T = TREES[x.tree], g = PLANTS[plantName([x.tree, T.bark, T.leaf])](true), m = new THREE.Mesh(g, leaves), box = g.boundingBox || (g.computeBoundingBox(), g.boundingBox); m.scale.setScalar(metresOf(x.tree) / (box.max.y || 1)); m.castShadow = true; return { object: m, from: VIEWS.stand, free: () => g.dispose() }; },
+    sea: async (x) => { const s = await showOne({ look: x.sea }); return { object: s.object, focus: s.focus, from: s.from, free: s.free, tick: s.tick }; },
     house: async (x) => {
-      const map = shellMap(x.house), layer = new THREE.Group(); if (!map) throw new Error('No such building'); await readyFor([map]); const all = createBuildings({ layer, metre: 1, heightHere: () => 0 }), b = all.add('it', map, 0, 0, {}); all.mark([]);
+      const map = shellMap(x.house), layer = new THREE.Group(); if (!map) throw new Error('No such building'); await readyFor([map]); const all = createBuildings({ layer, metre: 1, heightHere: () => 0 }), b = all.add('it', map, 0, 0, {}); all.mark([]); if (b.model.outer?.own) all.nearer(0, 0, 1);
       const { width: w, depth: d, height: h } = b.model; return { object: layer, focus: new THREE.Box3(V(-w / 2, 0, -d / 2), V(w / 2, h, d / 2)), from: VIEWS.house, free: () => all.dispose() };
     },
     open: (x) => {
@@ -69,12 +71,12 @@ export function createBench() {
       const o = { kind: x.open }, [lo, hi] = openingHeights(o, 1), object = openingShapes(o, { wide: openingKind(x.open).width, lo, hi }).build(doors); return { object, from: VIEWS.front, free: () => object.traverse((m) => m.geometry?.dispose()) };
     },
     look: async (x) => { const { fig, free } = await figure(parseAppearance(JSON.stringify({ ...DEFAULT_APPEARANCE, ...x.look })));
-      if (x.near === 'hand' && fig.held.R) { const o = fig.held.R.clone(); o.position.set(0, 0, 0); o.quaternion.identity(); return { object: o, from: VIEWS.figure, free }; } // (a thing to hold, by itself)
+      if (x.near === 'hand' && fig.held.R) { const o = fig.things.R.I.clone(); o.position.set(0, 0, 0); o.quaternion.identity(); return { object: o, from: VIEWS.figure, free }; } // (a thing to hold, by itself)
       return { object: fig.group, focus: near(fig, x), from: BACKWARDS.has(x.id.split(':')[1]) ? VIEWS.behind : x.near === 'head' ? VIEWS.face : VIEWS.figure, free }; },
     race: (x) => MAKE.look(x),
     // a choice in the character creator, quickly made: a coarse figure that holds still (a nose is seen from so near that its face is a fine one)
-    tile: async (x) => {
-      const { fig, free } = await figure({ ...parseAppearance(JSON.stringify(x.look)), quick: x.near === 'nose' ? 'fine' : true }, [], true); if (x.near === 'hand' && fig.held.R) { const o = fig.held.R.clone(); o.position.set(0, 0, 0); o.quaternion.identity(); return { object: o, from: VIEWS.figure, free }; }
+    tile: async (x, { assets = [] } = {}) => {
+      const { fig, free } = await figure({ ...parseAppearance(JSON.stringify(x.look)), quick: x.near === 'nose' ? 'fine' : true }, assets, true); if (x.near === 'hand' && fig.held.R) { const o = fig.things.R.I.clone(); o.position.set(0, 0, 0); o.quaternion.identity(); return { object: o, from: VIEWS.figure, free }; }
       return { object: fig.group, focus: near(fig, x), from: x.behind ? VIEWS.behind : x.near === 'nose' ? VIEWS.nose : x.near === 'hair' || x.near === 'crown' ? VIEWS.face : NEAR[x.near] ? VIEWS.front3 : VIEWS.figure, free };
     },
     person: async (x, { assets }) => { const { fig, free } = await figure(parseAppearance(x.appearance), assets); return { object: fig.group, from: VIEWS.figure, free }; },

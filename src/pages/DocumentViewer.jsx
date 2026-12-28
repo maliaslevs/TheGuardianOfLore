@@ -23,6 +23,7 @@ import { useAIExtra } from '@/lib/aiSettings';
 import SaveButton from '@/components/SaveButton';
 import EditorLibrarian, { LibrarianButton, useEditorLibrarian } from '@/components/ai/EditorLibrarian';
 import ContinuityChecker from '@/components/ai/ContinuityChecker';
+import MisleadsPanel from '@/components/series/MisleadsPanel';
 import { confirmDialog } from '@/lib/dialogs';
 import {
   Doc, fetchBytes, openPdf, parseAnnotations, saveVersion, rotatePage, deletePage, movePage, insertPdf,
@@ -298,6 +299,7 @@ export default function DocumentViewer() {
               </div>
 
               {canCheck && <ContinuityChecker docId={doc.id} title={doc.title} worldId={id} universeId={world?.universe_id} buttonClassName="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))] border-[hsl(var(--sidebar-border))] text-[hsl(var(--sidebar-foreground))]" />}
+              {world?.universe_id && <MisleadsPanel doc={doc} universeId={world.universe_id} buttonClassName="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))] border-[hsl(var(--sidebar-border))] text-[hsl(var(--sidebar-foreground))]" />}
               <DocumentFolderField doc={doc} worldId={id} onMoved={(v) => setDoc((d) => ({ ...d, folder_id: v }))} />
               <Connections doc={doc} worldId={id} universeId={world?.universe_id} />
 

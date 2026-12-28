@@ -17,7 +17,9 @@ import { ThemeProvider } from '@/lib/ThemeContext';
 import Home from './pages/Home';
 import MultiversalLibrary from './pages/MultiversalLibrary';
 import UniverseLibrary from './pages/UniverseLibrary';
+import SeriesPage from './pages/SeriesPage';
 import MultiverseTree from './pages/MultiverseTree';
+import TimeAcross from './pages/TimeAcross';
 import BackupPage from './pages/BackupPage';
 import UniverseView from './pages/UniverseView';
 import WorldHub from './pages/WorldHub';
@@ -72,11 +74,13 @@ const AuthenticatedApp = () => {
       <Route path="/" element={<Home />} />
       <Route path="/multiversal" element={<MultiversalLibrary />} />
       <Route path="/multiverse" element={<MultiverseTree />} />
+      <Route path="/multiverse/time" element={<TimeAcross />} />
       <Route path="/backup" element={<BackupPage />} />
       <Route path="/about" element={<AboutPage />} />
       <Route path="/universe/:id" element={<UniverseView />} />
       <Route path="/universe/:id/home" element={<UniverseHome />} />
       <Route path="/universe/:id/library" element={<UniverseLibrary />} />
+      <Route path="/universe/:id/series" element={<SeriesPage />} />
       <Route path="/universe/:id/timeline" element={<TimelinePage />} />
       <Route path="/universe/:id/settings" element={<Settings />} />
       <Route path="/universe/:id/registry" element={<PlanetaryRegistry />} />

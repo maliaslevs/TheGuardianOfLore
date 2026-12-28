@@ -6,22 +6,28 @@ import { modelRig, readBones } from './rig/modelRig';
 import { autoBones } from './rig/autoBones';
 import { holdThings } from './buildFigure';
 import { buildBack } from './buildBack';
+import { WEAR_KINDS } from './wearKinds';
+import { wear } from './wear';
+import { ownFace } from './face/modelFace';
+import { SIDE_OF, putOwn, regrip } from './heldThings';
+import { poseOf } from './rig/pose';
 
 // Default size (in figure units) a model is scaled to for each attachment slot.
-const SLOT_SIZE = { body: 1.8, head: 0.4, rightHand: 0.7, leftHand: 0.7, back: 0.8, chest: 0.4, waist: 0.5 };
+const SLOT_SIZE = { body: 1.8, head: 0.4, back: 0.8, chest: 0.4, waist: 0.5, shoulders: 0.3, wings: 1.3, tail: 0.9 };
 const rad = THREE.MathUtils.degToRad;
 
 export async function attachCustom(item, asset) {
-  const { object, maxDim } = await loadCharacterMesh(asset);
+  const { object, maxDim } = await loadCharacterMesh(asset); if (WEAR_KINDS[item.slot]) return { garment: object, rig: null }; // (fitted once it is known on whom)
   const o = clone(object);
   o.traverse((m) => {
     if (!m.isMesh) return;
     m.castShadow = true;
     if (item.color) m.material = new THREE.MeshStandardMaterial({ color: item.color, roughness: 0.6 });
   });
-  steady(o); const holder = new THREE.Group();
+  steady(o); if (SIDE_OF[item.slot]) return { held: o, maxDim, source: object, rig: null }; // (how it is held is known once there is a hand)
+  const holder = new THREE.Group();
   holder.add(o);
-  holder.rotation.set(rad(item.rotX || 0), rad(item.rotY || 0), 0);
+  holder.rotation.set(rad(item.rotX || 0), rad(item.rotY || 0), rad(item.rotZ || 0));
   holder.scale.setScalar(((SLOT_SIZE[item.slot] || 0.5) * (item.scale || 1)) / maxDim);
   if (item.slot === 'body') {
     holder.updateMatrixWorld(true);
@@ -34,9 +40,14 @@ export async function attachCustom(item, asset) {
     if (rig) { if (given) rig.given = given.joints; rig.group.position.y = item.offsetY || 0; return { object: rig.group, rig, found: { ...rig.found, given: !!given } }; }
     holder.position.y += item.offsetY || 0; const found = readBones(holder, item.bones); return { object: holder, rig: null, found: { ...found, given: !found.any } };
   }
-  holder.position.y += item.offsetY || 0;
+  // wings and a tail begin at the body: their front edge is on it, and a single wing its inner edge too
+  if (item.slot === 'wings' || item.slot === 'tail') { holder.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(holder); holder.position.z = -box.max.z; if (item.pair) holder.position.x = 0.03 - box.min.x; }
+  holder.position.x += item.offsetX || 0; holder.position.y += item.offsetY || 0; holder.position.z += item.offsetZ || 0;
   return { object: holder, rig: null };
 }
+
+// the same on the other side
+const otherSide = (object) => { const g = new THREE.Group(); g.scale.x = -1; g.add(steady(clone(object))); return g; };
 
 // Puts a character's own models on its figure, the body first. When the body is a
 // model with bones, that is what is posed and what holds things from then on.
@@ -47,8 +58,15 @@ export async function wearCustoms(fig, a, assets, alive = () => true) {
   const load = async (item) => { const asset = assets.find((x) => x.id === item.asset_id); if (!asset) return null; try { return { item, asset, ...(await attachCustom(item, asset)) }; } catch (e) { console.warn('Could not load model', asset.name, e); failed.push(asset.name); return null; } };
   const all = (await Promise.all(a.customs.map(load))).filter(Boolean); if (!alive()) return { rig, failed, stiff, found: null };
   const body = all.find((x) => x.item.slot === 'body' && x.rig) || all.find((x) => x.item.slot === 'body');
-  if (body?.rig) { rig = body.rig; rig.asset = body.asset; holdThings(rig, a, rig.dims); if (a.back !== 'none') buildBack(rig, a, rig.dims); } else if (body) stiff = body.asset;
+  if (body?.rig) { rig = body.rig; rig.asset = body.asset; ownFace(rig, [...`${body.asset?.id}`].reduce((q, c) => (q * 31 + c.charCodeAt(0)) % 997, 7) / 97); holdThings(rig, a, rig.dims); if (a.back !== 'none') buildBack(rig, a, rig.dims); } else if (body) stiff = body.asset;
   if (a.customs.some((x) => x.slot === 'body')) fig.group.traverse((o) => { if (o.userData.proc || o.userData.bodyPart) o.visible = false; });
-  for (const x of all) (x.item.slot === 'body' ? fig.sockets.root : rig.sockets[x.item.slot] || rig.sockets.root).add(x.object);
+  for (const x of all) if (x.garment) try { wear(rig, a, x.garment, x.item, x.asset); } catch (e) { console.warn('Could not be worn', x.asset.name, e); failed.push(x.asset.name); }
+  for (const x of all) if (x.object) {
+    const { slot, pair } = x.item, S = rig.sockets; if (slot === 'body') { fig.sockets.root.add(x.object); continue; }
+    if (slot === 'shoulders') { S.shoulderR.add(otherSide(x.object)); S.shoulderL.add(x.object); continue; }
+    const at = (slot === 'wings' ? S.back : S[slot]) || S.root; if (pair) at.add(otherSide(x.object)); at.add(x.object);
+  }
+  let holds = false; for (const x of all) if (x.held) { const s = SIDE_OF[x.item.slot]; holds = true; putOwn(rig, x.held, x.maxDim, x.item, x.asset, s, x.source); if (x.item.pair) putOwn(rig, steady(clone(x.held)), x.maxDim, x.item, x.asset, s === 'R' ? 'L' : 'R', x.source); }
+  if (holds) { regrip(rig, a); if (rig === fig && rig.pose) rig.set(poseOf(a)); }
   return { rig, failed, stiff, found: body?.found ? { ...body.found, item: body.item.id } : null };
 }

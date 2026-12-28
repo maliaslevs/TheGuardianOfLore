@@ -2,7 +2,7 @@ import LoadingTale from '@/components/LoadingTale';
 import { fetchAll } from '@/lib/fetchAll';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Files, FileText, FileSpreadsheet, PenLine, Search, Folder as FolderIcon, Plus, Pencil, Trash2, Check, X, Upload, Loader2 } from 'lucide-react';
+import { Files, FileText, Library, FileSpreadsheet, PenLine, Search, Folder as FolderIcon, Plus, Pencil, Trash2, Check, X, Upload, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import PlanetSelect, { universeOfWorld } from '@/components/multiversal/PlanetSelect';
 import { confirmDialog } from '@/lib/dialogs';
@@ -211,6 +211,7 @@ export default function DocumentsLibraryView({ universes, worlds, universeId = '
         </>}
         tools={<>
           {aiEnabled && <LoreLibrarian universeId={universeId} worldName="" buttonLabel="Ask the Librarian" />}
+          <Button asChild variant="outline"><Link to={`/universe/${universeId}/series`} className="gap-2"><Library className="h-4 w-4" /> Series & misleads</Link></Button>
           <FrameSearch value={q} onChange={setQ} placeholder="Search all documents…" />
           <Button className="gap-2" onClick={() => { if (lib.planet && lib.planet !== 'none') setNewWorld(lib.planet); setAdding(true); }}><Plus className="h-4 w-4" /> New Document</Button>
         </>}>

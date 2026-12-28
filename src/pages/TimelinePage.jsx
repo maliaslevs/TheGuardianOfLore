@@ -21,6 +21,7 @@ import { getStarCalendar, getWorldCalendarMap } from '@/lib/calendars';
 import UniversalStardateSetup from '@/components/UniversalStardateSetup';
 import { formatPlanetaryDate, computeSnapshotFromEvent } from '@/lib/planetaryCalendar';
 import { getCurrentStardate, formatUniversalStardate, ensureStardateAnchor } from '@/lib/universalStardate';
+import { moveStardate } from '@/lib/worldTime';
 import { computeCelestialState } from '@/lib/celestialSimulation';
 import CosmicDateExplorer from '@/components/CosmicDateExplorer';
 import EraManager from '@/components/EraManager';
@@ -129,6 +130,9 @@ export default function TimelinePage() {
     return 0;
   };
 
+  // A planet tied to another world counts star dates at its own pace: here they are told in the universe's
+  const inUniverse = (ev) => (ev.world_id ? moveStardate(getEventStardate(ev), universe, allWorlds.find((w) => w.id === ev.world_id), null) : getEventStardate(ev));
+
   const validWorldIds = new Set(worlds.map(w => w.id));
   const togglePlanetVisible = (worldId) => {
     setVisibleWorldIds(prev => ({ ...prev, [worldId]: !prev[worldId] }));
@@ -142,7 +146,7 @@ export default function TimelinePage() {
     return visibleWorldIds[e.world_id];
   });
 
-  const sorted = [...filtered].sort((a, b) => getEventStardate(a) - getEventStardate(b));
+  const sorted = [...filtered].sort((a, b) => inUniverse(a) - inUniverse(b));
 
   const grouped = {};
   sorted.forEach(e => {
@@ -292,7 +296,7 @@ export default function TimelinePage() {
             </div>
           ) : viewMode === 'linear' ? (
             <div className="flex min-h-0 flex-1 flex-col rounded-2xl border p-4" style={{ background: 'hsl(var(--card))', borderColor: 'hsl(var(--border))' }}>
-              <LinearTimelineScale events={sorted} eras={eras} worlds={worlds} starCalendar={starCalendar} worldCalendars={worldCalendars} onEventClick={(ev) => setEditingEvent(ev)} />
+              <LinearTimelineScale events={sorted} stardateOf={inUniverse} eras={eras} worlds={worlds} starCalendar={starCalendar} worldCalendars={worldCalendars} onEventClick={(ev) => setEditingEvent(ev)} />
             </div>
           ) : (
             <TimelineStream
@@ -300,7 +304,7 @@ export default function TimelinePage() {
                 const era = eras.find((e) => e.id === ev.era_id), at = getEventStardate(ev), calendar = ev.world_id && worldCalendars[ev.world_id], day = calendar && eraStardateToDate(at, era, calendar);
                 return {
                   event: ev, color: era?.color || 'hsl(var(--primary))', place: ev.world_id ? getWorldName(ev.world_id) : 'Whole universe', to: worlds.some((w) => w.id === ev.world_id) ? `/world/${ev.world_id}/timeline` : null,
-                  date: formatUniversalStardate(at, universe), localDate: day && formatPlanetaryDate(day.year, day.month, day.day, calendar, allWorlds.find((w) => w.id === ev.world_id)?.name),
+                  date: formatUniversalStardate(inUniverse(ev), universe), localDate: day && formatPlanetaryDate(day.year, day.month, day.day, calendar, allWorlds.find((w) => w.id === ev.world_id)?.name),
                 };
               })}
               onEdit={setEditingEvent} onCosmic={setCosmicDateEvent} onDelete={(ev) => askDeleteEvent(ev).then((gone) => gone && loadData())}
@@ -337,7 +341,7 @@ export default function TimelinePage() {
           events={events}
           starCalendar={starCalendar}
           currentStardate={liveStardate}
-          event={editingEvent}
+          event={editingEvent.world_id && editingEvent.universal_stardate != null ? { ...editingEvent, universal_stardate: inUniverse(editingEvent) } : editingEvent}
           onClose={() => setEditingEvent(null)}
           onSave={loadData}
         />
@@ -346,7 +350,7 @@ export default function TimelinePage() {
       {showStarDateSetup && <StarDateSetupModal universeId={id} existingCalendar={starCalendar} onClose={() => setShowStarDateSetup(false)} onCreated={() => loadData()} />}
       {showStardateConfig && <UniversalStardateSetup universe={universe} onClose={() => setShowStardateConfig(false)} onSaved={() => loadData()} />}
       {cosmicDateEvent && (
-        <CosmicDateExplorer event={cosmicDateEvent} stardate={getEventStardate(cosmicDateEvent)} universe={universe} universeId={id} onClose={() => setCosmicDateEvent(null)} />
+        <CosmicDateExplorer event={cosmicDateEvent} stardate={inUniverse(cosmicDateEvent)} universe={universe} universeId={id} onClose={() => setCosmicDateEvent(null)} />
       )}
     </div>
   );
@@ -393,7 +397,8 @@ function EventFormModal({ universeId, universe, worlds, allWorlds, solarSystems,
         universe_id: universeId, title, description,
         world_id: planetId, era_id: eraId,
         year, month, day,
-        universal_stardate: stardate,
+        // (this form is in the universe's time; a planet tied to another world keeps its own)
+        universal_stardate: planetId ? Number(Number(moveStardate(stardate, universe, null, allWorlds.find((w) => w.id === planetId))).toFixed(2)) : stardate,
       };
 
       // Compute the complete celestial state at this Stardate

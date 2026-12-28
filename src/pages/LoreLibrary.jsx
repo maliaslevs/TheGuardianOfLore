@@ -1,6 +1,6 @@
 import LoadingTale from '@/components/LoadingTale';
 import ToolMenu from '@/components/ui/tool-menu';
-import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
@@ -9,7 +9,7 @@ import AppRail, { RailHeading } from '@/components/AppRail';
 import LoreCard from '@/components/LoreCard';
 import LoreEntryEditor from '@/components/LoreEntryEditor';
 import SpeciesTreeView from '@/components/SpeciesTreeView';
-import { BookOpen, Plus, Search, LayoutGrid, List, Network, GitBranch, Layers, Share2, Users, CheckSquare, LayoutDashboard, FileInput, ChevronDown } from 'lucide-react';
+import { BookOpen, Plus, Search, LayoutGrid, List, Network, GitBranch, Layers, Share2, Users, CheckSquare, LayoutDashboard, FileInput, ChevronDown, Fish } from 'lucide-react';
 import FamilyBoard from '@/components/family/FamilyBoard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,6 +34,10 @@ import LoreRow from '@/components/lore/LoreRow';
 import useMultiSelect, { isSelectClick } from '@/hooks/useMultiSelect';
 import BulkMigrateModal from '@/components/BulkMigrateModal';
 import { spreadReligions } from '@/lib/universeReligions';
+import SeaLifeDialog from '@/components/species/SeaLifeDialog';
+import { quietLast } from '@/lib/sea/cards';
+import { seedSeaCards, wantsSeaCards } from '@/lib/sea/ours';
+import { readMapSettings } from '@/hooks/useMapSettings';
 
 export default function LoreLibrary() {
   const aiEnabled = useAIEnabled();
@@ -55,6 +59,7 @@ export default function LoreLibrary() {
   const loreCats = useLoreCategories(entries);
   const viewMode = params.get('view') || 'grid';
   const setViewMode = (v) => setParam('view', v, 'grid');
+  const [seaOpen, setSeaOpen] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showBookImport, setShowBookImport] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
@@ -82,7 +87,12 @@ export default function LoreLibrary() {
       await syncTimelineToLore(w);
       // Religions are universe-wide: bring in any made on other planets.
       await spreadReligions(w.universe_id).catch((err) => console.error(err));
-      const e = await base44.entities.LoreEntry.filter({ world_id: id }, '-created_date');
+      let e = await base44.entities.LoreEntry.filter({ world_id: id }, '-created_date');
+      // the first time, the planet gets a species card for every sea creature that lives in the app
+      if (wantsSeaCards(w) && !w.is_pocket_universe && (w.planet_type || 'habitable_planet') === 'habitable_planet') {
+        const added = await seedSeaCards(w, e, { metric: (await readMapSettings()).units === 'km' }).catch((err) => { console.error('The sea creatures could not be added', err); return 0; });
+        if (added) e = await base44.entities.LoreEntry.filter({ world_id: id }, '-created_date');
+      }
       setEntries(e);
     } catch (err) {
       console.error(err);
@@ -109,7 +119,8 @@ export default function LoreLibrary() {
     : activeCategory.startsWith('custom:') ? { category: 'custom', custom_category: activeCategory.slice(7) }
     : { category: activeCategory };
 
-  const filtered = entries.filter(e => {
+  const ordered = useMemo(() => quietLast(entries), [entries]); // (the creatures the planet came with, after everything of one's own)
+  const filtered = ordered.filter(e => {
     const matchCat = matchesCategory(e, activeCategory);
     const matchSearch = !search || e.title.toLowerCase().includes(search.toLowerCase());
     return matchCat && matchSearch;
@@ -235,6 +246,7 @@ export default function LoreLibrary() {
                 aiEnabled && { label: 'From a book', hint: 'Find the characters, places and more in a manuscript', icon: BookOpen, run: () => setShowBookImport(true) },
                 { label: 'From your other worlds', hint: 'Browse the Multiversal library', icon: Layers, run: () => setShowImport(true) },
               ]} />
+              {activeCategory === 'species' && world && <Button variant="outline" onClick={() => setSeaOpen(true)} className="gap-2" title="Which creatures live in this planet’s waters"><Fish className="h-4 w-4" /> Sea life</Button>}
               <Button variant="outline" onClick={() => navigate(`/world/${id}/taxonomy`)} className="gap-2">
                 <Network className="h-4 w-4" /> Taxonomy
               </Button>
@@ -318,6 +330,7 @@ export default function LoreLibrary() {
         </div>
       </main>
 
+      {seaOpen && <SeaLifeDialog world={world} onClose={() => setSeaOpen(false)} onCards={reloadEntries} />}
       {migrating && (
         <BulkMigrateModal
           entries={entries.filter((e) => selectedIds.has(e.id))}

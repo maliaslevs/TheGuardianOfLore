@@ -1,18 +1,43 @@
+import * as THREE from 'three';
 import { still } from '@/lib/motion';
+import { aimAt, createMind, dice } from '@/lib/expression/mind';
+import { CALM } from '@/lib/expression/feelings';
 
-// A face that is alive: it blinks, its eyes wander a little, and now and then it brightens. It is worked out as the face
-// is drawn, so it needs nothing from whoever shows the figure. Where less movement is asked for, it keeps still.
-const { sin, max, min, floor } = Math, dice = (n) => { const v = sin(n * 127.1) * 43758.5453; return v - floor(v); }, ease = (t) => t * t * (3 - 2 * t);
-export function faceAt(time, seed) {
-  // a blink every few seconds, sometimes two
-  const n = floor(time / 3.7), at = n * 3.7 + 0.4 + dice(n + seed) * 2.4, b = (t) => (t < 0 || t > 0.24 ? 0 : t < 0.09 ? ease(t / 0.09) : 1 - ease((t - 0.09) / 0.15)), shut = max(b(time - at), dice(n * 3 + seed) > 0.8 ? b(time - at - 0.32) : 0);
-  // the eyes go from one place to another at once, and stay there a while
-  const k = floor(time / 1.9), go = min(1, ((time / 1.9) % 1) * 1.9 / 0.09), look = (q, s) => (dice(q * 1.7 + seed * 3 + s) - 0.5) * (dice(q + seed + 9) > 0.45 ? 1 : 0.15), aside = look(k - 1, 0) + (look(k, 0) - look(k - 1, 0)) * ease(go), up = look(k - 1, 5) + (look(k, 5) - look(k - 1, 5)) * ease(go);
-  return { shut, bright: 0.5 + 0.5 * sin(time * 0.43 + seed) * sin(time * 0.29 + seed * 2), look: [aside * 0.26, up * 0.13] };
+// A face that is alive: it blinks, its eyes wander, now and then it brightens, and it notices whoever looks at it from
+// close by. It is worked out as the face is drawn, so it needs nothing from whoever shows the figure. Those who know
+// more about somebody say so in face.userData.mind, at any time:
+//   { feel: the five movements of a feeling (see expression/feelings.js), mouth: 0–1 while they talk, look: a THREE.Vector3 in the world, or null, notice: false when they are not to look at the camera }
+// face.userData.asleep keeps the eyes shut, face.userData.express({ shut, bright, look, feel }) is for pictures.
+const { sin, max, min, floor, abs } = Math, clamp = (v, a, b) => max(a, min(b, v)), inv = new THREE.Matrix4(), at = new THREE.Vector3(), CLOSE = 4.2;
+export const allFaces = (group) => { const out = []; group.traverse((o) => { if (o.userData.express) out.push(o); }); return out; };
+
+// mesh: what is drawn and so keeps the time · space(): where the head is in the world, if not where the mesh is · eye: where the eyes are in that · fixed: they look aside in their usual expression · set(state): shows it on the face
+export function enliven(mesh, { eye, space = () => mesh.matrixWorld, fixed = false, seed, set }) {
+  const mind = createMind(seed), said = mesh.userData.mind = { feel: CALM, mouth: 0, look: null, notice: true }; let was = 0, asked = 0, quiet = still(), rested = false;
+  const show = (o) => set({ ...o, smile: o.smile + (o.bright || 0) * 0.22, lift: o.lift + (o.bright || 0) * 0.22 });
+  const calm = (o = {}) => show({ ...CALM, ...(o.feel || {}), shut: 0, look: [0, 0], ...o }); calm();
+  const place = (p) => { at.copy(p).applyMatrix4(inv); return aimAt(at.x - eye[0], at.y - eye[1], at.z - eye[2], 0, 1.3); };
+  mesh.onBeforeRender = (_r, _s, camera) => {
+    const now = performance.now() / 1000; if (now - was < 0.004) return; was = now; if (now - asked > 1) { asked = now; quiet = still(); }
+    const asleep = !!mesh.userData.asleep, held = asleep || quiet, sig = held && `${asleep}|${said.feel.smile}|${said.feel.inner}|${said.feel.lift}|${said.feel.open}|${said.feel.lid}`; if (held && rested === sig) return; rested = sig;
+    let aim = null; if (!held) {
+      if (said.look || (said.notice && !fixed && camera?.isPerspectiveCamera)) inv.copy(space()).invert();
+      if (said.look) aim = place(said.look); else if (said.notice && !fixed && camera?.isPerspectiveCamera && dice(floor(now / 2.9 + seed) + seed * 3) > 0.5) { const a = place(at.setFromMatrixPosition(camera.matrixWorld)), far = at.length(); if (far < CLOSE && far > 0.2 && a && abs(a[0]) < 0.75) aim = a; }
+    }
+    const o = mind.step(now + seed * 7, { ...said, aim, asleep, still: quiet }), glad = said.feel.smile < -0.1 || held ? 0 : 0.5 + 0.5 * sin(now * 0.43 + seed) * sin(now * 0.29 + seed * 2); show({ ...o, bright: glad * (1 - o.shut) });
+  };
+  mesh.userData.express = calm; return mesh;
 }
-export function alive(face, movers, balls, mood, seed) {
-  const set = (o, f) => movers.forEach((m) => { if (!m.morphTargetInfluences) m.updateMorphTargets(); if (m.morphTargetInfluences) { m.morphTargetInfluences[0] = o.shut * f; m.morphTargetInfluences[1] = o.bright * (1 - o.shut); } }), turn = (l) => balls.forEach((b) => { b.rotation.set(-(mood.look[1] * 0.24 + l[1]), mood.look[0] * 0.34 + l[0], 0); b.children.forEach((c) => { c.visible = true; }); });
-  const calm = { shut: 0, bright: 0, look: [0, 0] }; set(calm, 1); turn(calm.look); let was = 0, quiet = still(), asked = 0, slept = false;
-  face.onBeforeRender = () => { const now = performance.now() / 1000; if (now === was) return; was = now; const sleeps = !!face.userData.asleep; if (sleeps || slept) { if (sleeps !== slept) { slept = sleeps; set(sleeps ? { shut: 1, bright: 0 } : calm, 1); turn(calm.look); } if (sleeps) return; } if (now - asked > 1) { asked = now; const q = still(); if (q && !quiet) { set(calm, 1); turn(calm.look); } quiet = q; } if (quiet) return; const o = faceAt(now + seed * 7, seed); set(o, 1); turn(o.look); };
-  face.userData.express = (o) => { set(o, 1); turn(o.look || calm.look); }; // (for pictures; face.userData.asleep keeps the eyes shut)
+
+// How far each movement goes in the shapes the face can take (see `goals`), over how the face usually is: M (see moodOf)
+const HALF = 0.36, STEP = { smile: 0.7, inner: 0.7, lift: 0.7, open: 0.45 };
+export const goals = (M, axes) => axes.map((k) => (k === 'shut' ? { ...M, shut: 1 } : k === 'half' ? { ...M, shut: HALF } : { ...M, [k]: M[k] + STEP[k] }));
+// (half: lids on their way down, as a lid halfway between open and shut would let the eye through)
+const weights = (M, o, c = clamp(o.shut + (1 - o.shut) * -o.lid, -0.14, 1)) => ({
+  half: c < HALF ? c / HALF : (1 - c) / (1 - HALF), shut: c < HALF ? 0 : (c - HALF) / (1 - HALF), smile: (clamp(M.smile + o.smile, -0.75, 1.1) - M.smile) / STEP.smile, inner: (clamp(M.inner + o.inner, -1, 1) - M.inner) / STEP.inner, lift: (clamp(M.lift + o.lift, -0.3, 1) - M.lift) / STEP.lift, open: (clamp(M.open + o.open, 0, 0.9) - M.open) / STEP.open,
+});
+// movers: [[mesh, its movements in order], …]
+export function alive(face, movers, balls, M, seed, eye) {
+  const turn = (l) => balls.forEach((b) => { b.rotation.set(-(M.look[1] * 0.24 + l[1]), M.look[0] * 0.34 + l[0], 0); });
+  enliven(face, { eye, fixed: abs(M.look[0]) + abs(M.look[1]) > 0.1, seed, set(o) { const w = weights(M, o); for (const [m, axes] of movers) { if (!m.morphTargetInfluences) m.updateMorphTargets(); if (m.morphTargetInfluences) axes.forEach((k, i) => { m.morphTargetInfluences[i] = w[k]; }); } turn(o.look); } });
 }

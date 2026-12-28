@@ -9,6 +9,7 @@ import { LIFT } from './landHeight';
 import { ROAD_STYLES, roadLine } from '@/lib/roadPath';
 import { fieldAt, shoreSteps } from '@/lib/beach';
 import { createBuildings } from './buildings';
+import { createSeaFloor } from './seaFloor';
 import { createRoads } from './roads3d';
 import { PLANTS, plantMaterial } from './plants';
 import { youngOf } from './crops';
@@ -59,6 +60,14 @@ export function closeUp({ land, W, D, group, layers, ground, water, floating, li
   const inLake = (x, z) => { const l = lakeAt(x, z); return !!l && bedOf(x, z, level() + 1) < lakeY(l) ? l : null; };
   // the surface of the water there, before the hills are flattened: 0 for the sea; null on dry land
   const waterAt = (x, z) => { const l = inLake(x, z); return l ? lakeY(l) : heightHere(x, z) <= 0.0002 ? 0 : null; };
+  // How deep the water is there, for whoever goes down into it: { deep: metres, top: its surface, before the hills are flattened, fresh: a lake }, or null on dry land.
+  // The sea of the map is only so-and-so far from the shore, so its bed is made here: a beach that goes on under water, then a shelf, then the deep.
+  const M1 = perMetre * real, shelf = (d) => (d < 40 ? d * (0.05 + d * 0.0009) : 3.44 + 26 * (1 - Math.exp(-(d - 40) / 210)) + Math.min(170, Math.max(0, d - 260) ** 0.72 * 0.16)), upAt = (x, z, n) => { const [gx, gy] = toCell(x, z); return fineUp(gx, gy, n); };
+  const waterIn = (x, z, ashore = false) => { // ashore: on land too, where `deep` is how far above the water it is, below 0
+    if (Math.abs(x) > W / 2 || Math.abs(z) > D / 2) return null; const n = level() + 1, l = lakeAt(x, z); if (l) { const deep = ((lakeY(l) - bedOf(x, z, n)) * flat) / M1; if (deep > 0 || ashore) return { deep: deep < 18 ? deep : 18 + (deep - 18) * 0.25, top: lakeY(l), fresh: true }; }
+    if (floating) return null; const up = upAt(x, z, n); if (up > 0 && !ashore) return null; const e = 14 * M1, gx = (upAt(x + e, z, n) - upAt(x - e, z, n)) / 28, gz = (upAt(x, z + e, n) - upAt(x, z - e, n)) / 28; // (how far the shore is, from how fast the land falls away)
+    const far = Math.min(60000, -up / Math.max(1e-12, Math.hypot(gx, gz))); return { deep: far > 0 ? shelf(far) : Math.max(-3, far * 0.06), top: 0, fresh: false };
+  };
   const padHeight = (q, near) => {
     const had = (q.ys ||= [])[near]; if (had !== undefined) return had; let sum = 0, n = 0;
     for (let i = 0; i < 9; i++) { const a = (i * Math.PI) / 4, r = i < 8 ? q.r : 0, y = wildHeight(q.x + Math.cos(a) * r, q.z + Math.sin(a) * r, near); if (y > 0) { sum += y; n++; } }
@@ -322,7 +331,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
     if (live && L) return; yield* repaintBase(basePlain, r, live); if (dead) return; if (!live && seasonal) year.chart(takes, W, D, r);
     const x = baseMap.image.getContext('2d'); if (floating) x.clearRect(0, 0, baseMap.image.width, baseMap.image.height); x.drawImage(basePlain, 0, 0); if (lines.length && grow < 0.98) ink(x, 0, 0, W, D, baseMap.image.width); baseMap.needsUpdate = true; changed = true;
   }
-  const touch = (r, { shape, live, trees }) => {
+  const touch = (r, { shape, live, trees }) => { if (shape) seaFloor.clear();
     if (trees) { // (the ground itself stays as it is, but for ploughed fields)
       if (live) { sown = join(sown, r); return; } sown = null; for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].key === 'trees') jobs.splice(i, 1); if (forest) forest.whole = null; if (!land.trees.groves.some((g) => Number.isFinite(g?.rows))) return;
     }
@@ -341,8 +350,9 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
   const fit = () => {
     const L = level(), use = levels.map((l, n) => !!l && n <= L); let next = null;
     for (let n = levels.length - 1; n >= 0; n--) { const l = levels[n]; if (!l) continue; l.mesh.visible = use[n] && Math.abs(spot.x - l.cx) < l.S * 0.5 && Math.abs(spot.z - l.cz) < l.S * 0.5; if (!l.mesh.visible) continue; cut(l.hole.value, l.cx, l.cz, l.S, l.S, next); l.mesh.castShadow = n >= L - 1 && dist > 0.5; next = l; }
-    cut(baseHole.value, 0, 0, W, D, next); if (seaHole) seaHole.value.copy(baseHole.value); ground.castShadow = !floating && !next;
+    cut(baseHole.value, 0, 0, W, D, next); if (seaHole) seaHole.value.copy(baseHole.value); ground.castShadow = !floating && !next; for (const m of [...levels.map((l) => l?.mesh), ground, water, under]) if (m) m.layers.set(sunk ? 30 : 0); // (from below the surface nothing of the land is seen but the bed of the sea)
   };
+  let sunk = false; const sink = (on) => { if (on !== sunk) { sunk = on; fit(); } };
   const cut = (h, cx, cz, w, d, q) => { if (!q) { h.set(2, 2, 2, 2); return; } const s = q.S * 0.496; h.set((q.cx - s - cx) / w + 0.5, 0.5 - (q.cz + s - cz) / d, (q.cx + s - cx) / w + 0.5, 0.5 - (q.cz - s - cz) / d); };
 
   // ── things that shrink as the eye comes nearer (once the season has given them their shape) ──
@@ -503,11 +513,12 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
     return out;
   };
   let still = 0, dressed = 0; // since when the eye has been at rest, and when a place was last drawn finer
+  const seaFloor = createSeaFloor({ layer: layers.places, near: { metre: M1, get flat() { return flat; }, waterIn, get depth() { return level(); } }, basins: buildings.sea, buildings: () => buildings.all.values(), salt: land.map.id, onChange: () => { changed = true; } });
   return {
-    treesNear, waters, pools, setRoads, bridge: (x, z) => ways.deck(x, z),
+    treesNear, waters, land, seaFloor, get depth() { return level(); }, pools, setRoads, bridge: (x, z) => ways.deck(x, z),
     // is there water to be seen moving around the spot being looked at?
     get wavy() { const l = levels[Math.min(level(), levels.length - 1)]; if (!l) return !!water; return l.runs || (wetness ? (l.wet ??= l.U.some((v) => v <= 0)) : true); },
-    year, setYear, counts, wild, closest, metre: perMetre * real, real, from: FROM, setScenery(f) { scenery = f || (() => []); }, ghost: show1, heightHere, waterAt, inLake, heightBefore, hold, buildings, touch, caves, carve, clearAgain() { forest = forest && { ...forest, whole: null }; }, flatAt, get flat() { return flat; }, get grow() { return grow; }, get busy() { return jobs.length > 0; }, meshes: () => [...levels.filter((l) => l?.mesh.visible).map((l) => l.mesh).reverse(), ground],
+    year, setYear, counts, wild, closest, metre: perMetre * real, real, from: FROM, setScenery(f) { scenery = f || (() => []); }, ghost: show1, heightHere, waterAt, inLake, waterIn, sink, heightBefore, hold, buildings, touch, caves, carve, clearAgain() { forest = forest && { ...forest, whole: null }; }, flatAt, get flat() { return flat; }, get grow() { return grow; }, get busy() { return jobs.length > 0; }, meshes: () => [...levels.filter((l) => l?.mesh.visible).map((l) => l.mesh).reverse(), ground],
     show(s) { shown = { ...shown, ...s }; layers.trees.visible = s.trees !== false; layers.places.visible = s.places !== false; if (JSON.stringify(shown) !== inkedAs) redrawAll(); shift(); },
     // the eye has moved; true while there is something new to draw
     look(x, z, d) {
@@ -516,6 +527,6 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
       const now = performance.now(); if (Math.abs(was - d) > d * 0.002 || Math.hypot(spot.x - from.x, spot.z - from.z) > d * 0.004) still = now; if (lifted && (now - still > 260 || now - dressed > 2500) && now - dressed > 60 && buildings.nearer(spot.x, spot.z, d)) { changed = true; dressed = performance.now(); }
       const more = work(mould || jobs[0]?.key === 'mould' ? 11 : 8), c = changed; changed = false; return more || c;
     },
-    dispose() { dead = true; jobs.length = 0; ways.dispose(); buildings.dispose(); levels.forEach(drop1); caves.dispose(); basePits.dispose(); baseShade?.dispose(); tile.dispose(); year.dispose(); ghost?.dispose(); wood.dispose(); leafy.dispose(); woodShade.dispose(); Object.values(shapes).forEach((g) => g.dispose()); },
+    dispose() { dead = true; jobs.length = 0; seaFloor.dispose(); ways.dispose(); buildings.dispose(); levels.forEach(drop1); caves.dispose(); basePits.dispose(); baseShade?.dispose(); tile.dispose(); year.dispose(); ghost?.dispose(); wood.dispose(); leafy.dispose(); woodShade.dispose(); Object.values(shapes).forEach((g) => g.dispose()); },
   };
 }

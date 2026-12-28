@@ -10,7 +10,7 @@
 const D = Math.PI / 180, r3 = (x = 0, y = 0, z = 0) => [x * D, y * D, z * D];
 const arm = (s, [sw = 0, out = 0, tw = 0, el = 0, palm = 0, wr = 0, ti = 0]) => { const k = s === 'L' ? 1 : -1; return { [`upperArm_${s}`]: r3(-sw, k * tw, k * out), [`lowerArm_${s}`]: r3(-el, k * palm, 0), [`hand_${s}`]: r3(ti, 0, -k * wr) }; };
 const leg = (s, [sw = 0, out = 0, tu = 0, kn = 0, toe = 0, ft = 0]) => { const k = s === 'L' ? 1 : -1; return { [`upperLeg_${s}`]: r3(-sw, k * tu, k * out), [`lowerLeg_${s}`]: r3(kn), [`foot_${s}`]: r3(toe, k * ft, 0) }; };
-const make = (o) => {
+export const make = (o) => {
   const j = {}; if (o.hips) j.pelvis = r3(...o.hips); for (const [k, id] of [['waist', 'stomach'], ['chest', 'chest'], ['neck', 'neck'], ['head', 'head']]) if (o[k]) j[id] = r3(...o[k]);
   Object.assign(j, arm('R', o.R || o.arms || []), arm('L', o.L || o.arms || []), leg('R', o.rr || o.legs || []), leg('L', o.ll || o.legs || []));
   for (const [id, r] of Object.entries(j)) if (!r.some(Boolean)) delete j[id];

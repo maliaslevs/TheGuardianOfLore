@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { base44 } from '@/api/base44Client';
+import { quietLast } from '@/lib/sea/cards';
 import { ROOM_NOUN } from '@/lib/room/design';
 import { byShelf } from '@/lib/room/shelf';
 
@@ -34,7 +35,7 @@ export function universeSections({ universe, worlds, counts: c, ship, aiEnabled 
   const { id } = universe, lib = (view) => `/universe/${id}/library${view ? `?view=${view}` : ''}`, many = (k, one, more) => (c ? `${plural(c[k].length, one, more)}${c[k].length >= 5000 ? ' or more' : ''}` : 'Reading the library…');
   return [
     { key: 'registry', title: 'Planetary Registry', name: universe.name, to: `/universe/${id}/registry`, stat: plural(worlds.length, 'body', 'bodies'), lines: titles(worlds, 'name') },
-    { key: 'lore', title: 'Lore Library', to: lib(''), stat: many('lore', 'lore card'), lines: c ? titles(c.lore) : [] },
+    { key: 'lore', title: 'Lore Library', to: lib(''), stat: many('lore', 'lore card'), lines: c ? titles(quietLast(c.lore)) : [] },
     { key: 'timeline', title: 'Timeline', to: `/universe/${id}/timeline`, stat: many('events', 'event'), lines: c ? titles(c.events) : [] },
     { key: 'documents', title: 'Documents', to: lib('documents'), stat: many('docs', 'document'), lines: c ? titles(c.docs) : [], docs: [...(c?.docs || [])].sort(byShelf), docUrl: (doc) => { const d = c?.docs.find((x) => x.id === doc); return d?.world_id ? `/world/${d.world_id}/documents/${doc}` : null; } },
     { key: 'boards', title: 'Boards', to: lib('boards'), stat: many('boards', 'board'), lines: c ? titles(c.boards) : [] },

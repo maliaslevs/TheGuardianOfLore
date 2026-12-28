@@ -87,6 +87,10 @@
       "type": "string",
       "title": "Branch Note (what changed in this timeline branch)"
     },
+    "time_flow": {
+      "type": "string",
+      "title": "How fast time passes here compared with another planet or universe (JSON: to, years here per years there, the two dates that fall together, and the pace that follows)"
+    },
     "taxa_seeded": {
       "type": "boolean",
       "default": false,

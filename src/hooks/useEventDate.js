@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react';
 import { dateToEraStardate, eraStardateToDate, eraAt, eraSpan } from '@/lib/eraStardate';
 
+// The beginning of the day a star date is in: a new event is dated today, also in the evening.
+const dayOf = (at, calendar) => { if (!calendar) return at; const L = (Number(calendar.solar_day_hours) || 24) * 3600, from = Number(calendar.epoch_stardate) || 0; return Number((from + Math.floor((Number(at) - from) / L + 1e-6) * L).toFixed(2)); };
+
 // The date of an event being written: its era, its date in that era and its
 // universal stardate, kept in step with each other.
 //
@@ -15,7 +18,7 @@ export default function useEventDate({ event, eras, calendar, now, worldId = nul
     const written = eras.find((e) => e.id === event?.era_id) || null;
     // An event saved without a stardate keeps its date instead of jumping to "now"
     const stardate = event?.universal_stardate ?? (saved && calendar
-      ? dateToEraStardate(event.year ?? 0, event.month ?? 1, event.day ?? 1, written, calendar) : now ?? 0);
+      ? dateToEraStardate(event.year ?? 0, event.month ?? 1, event.day ?? 1, written, calendar) : dayOf(now ?? 0, calendar));
     // a new event starts in the era its date falls in; a saved one with no era keeps none
     const era = written || (saved ? null : eraAt(eras, stardate, calendar, worldId));
     const date = saved || !calendar ? { year: event?.year ?? 0, month: event?.month ?? 1, day: event?.day ?? 1 } : eraStardateToDate(stardate, era, calendar);

@@ -22,7 +22,7 @@ export function clothesFor(a, S) {
 
   // ── the body's own ── shorts, and a band round the chest, under anything else
   if (a.legs === 'none' || a.legs === 'skirt') add({ key: 'shorts', paint: [col('secondary')], look: cloth, at: (x, y, z) => { const c = min(Y.waist - 0.045 - y, (0.5 - info.legAt) * 0.4), h = band(c, 0.012); say(0, 0.012 - c); return [legs(), 0.0055 + h * 0.002, c]; } });
-  if (a.torso === 'none' && curve > 0.4) add({ key: 'band', paint: [col('primary')], look: cloth, at: (x, y) => { const c = 0.082 - abs(y - Y.ribs - 0.118), h = band(c, 0.01); say(0, 0.01 - c); return [arms(), 0.006 + h * 0.002, info.arm < info.trunk + 0.004 ? min(c, (0.1 - info.armAt) * 0.3) : c]; } });
+  if (a.torso === 'none' && curve > 0.4 && !a.sewn) add({ key: 'band', paint: [col('primary')], look: cloth, at: (x, y) => { const c = 0.082 - abs(y - Y.ribs - 0.118), h = band(c, 0.01); say(0, 0.01 - c); return [arms(), 0.006 + h * 0.002, info.arm < info.trunk + 0.004 ? min(c, (0.1 - info.armAt) * 0.3) : c]; } });
 
   // ── legs ──
   if (a.legs === 'pants' || a.legs === 'armored') {

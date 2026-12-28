@@ -8,7 +8,9 @@ import { POSE } from './poseLibrary';
 // second, so a walk can be made of poses too:
 //   joints  { boneId: [x, y, z] } angles in radians (see skeleton.js); what is not there is 0
 //   hands   { R, L } five fingers of [first joint, second, third, spread], the thumb last
+//   set     { R, L } whether that hand was shaped by hand: else what it holds shapes it (see heldThings.js)
 //   aim     { R, L } how far what is held is tilted in the hand, away from the arm, in radians
+//   clear   { R, L } the same for something long, where the pose would have it go through the body
 //   stand   { ground, lift, x, z } whether the lowest part of the body rests on the ground,
 //           how far above it the body is, and where the hips are, in metres
 //
@@ -79,25 +81,31 @@ const MORE = {
   thumb: [...FIST.slice(0, 4), [-0.5, -0.1, -0.15, 0]], horns: [STRAIGHT, FIST[1], FIST[2], STRAIGHT, [0.7, 0.75, 0.6, 0]],
   claw: [[-0.1, 1, 0.75, 0.1], [-0.1, 1, 0.75, 0.02], [-0.1, 1, 0.75, -0.06], [-0.1, 1, 0.75, -0.16], [-0.1, 0.5, 0.6, 0]], hold: grip(0.02),
 };
-const fingers = (v) => { const f = Array.isArray(v) ? v : MORE[v] || SHAPES[v]; return f ? [0, 1, 2, 3, 4].map((i) => [0, 1, 2, 3].map((j) => +f[i]?.[j] || 0)) : null; };
+export const fingersOf = (v) => { const f = Array.isArray(v) ? v : MORE[v] || SHAPES[v]; return f ? [0, 1, 2, 3, 4].map((i) => [0, 1, 2, 3].map((j) => +f[i]?.[j] || 0)) : null; };
 // how a hand is held: as it was set, or else as the pose has it, unless there is something in it
 export function handFor(a, side) {
   const own = a.hands?.[side], held = side === 'R' ? a.rightHand : a.leftHand, ready = POSE[a.pose]?.hands?.[side];
-  if (own && own !== 'auto') { const f = fingers(own); if (f) return f; }
-  if (held === 'tome') return fingers('cup'); if (held === 'orb') return fingers(grip(0.09));
-  return fingers(GRIP[held] ? grip(GRIP[held]) : ready || 'rest');
+  if (own && own !== 'auto') { const f = fingersOf(own); if (f) return f; }
+  if (held === 'tome') return fingersOf('cup'); if (held === 'orb') return fingersOf(grip(0.09));
+  return fingersOf(GRIP[held] ? grip(GRIP[held]) : ready || 'rest');
 }
 
 // ---- a character's pose -----------------------------------------------------
 
-const TALL = ['staff', 'spear', 'torch'];
+const TALL = ['staff', 'spear', 'torch'], tall = (a, s) => TALL.includes(s === 'R' ? a.rightHand : a.leftHand) || !!a.customs?.some((c) => c.slot === (s === 'R' ? 'rightHand' : 'leftHand') && (c.tall ?? c.offsetY > 0) && (c.scale || 1) * 0.7 > 1);
+// how far something long is tilted in the hand so that it stays clear of the body, in the poses where it would not
+const CLEAR = { sit: [70, 70], throne: [75, 75], crosslegged: [60, 60], legsup: [70, 70], lounge: [70, 70], knees: [60, 60], kneel: [60, 60], wave: [80, 0], salute: [80, 0], thinking: [85, 0], victory: [70, 0] };
+// one who sits holds a staff beside them, upright
+const SEATED = ['sit', 'throne'];
 export function poseOf(a) {
   const ready = POSE[a.pose] || POSE.idle, joints = { ...ready.joints };
   // a staff is held upright: an arm that would only hang down is bent
-  if (['stand', 'sign'].includes(ready.group) || ready.id === 'walk') for (const [s, held] of [['R', a.rightHand], ['L', a.leftHand]]) if (TALL.includes(held) && [`upperArm_${s}`, `lowerArm_${s}`].every((id) => (joints[id] || ZERO).every((v) => Math.abs(v) < 0.62))) { const k = s === 'L' ? 1 : -1; joints[`upperArm_${s}`] = [0.1, 0, k * 0.2]; joints[`lowerArm_${s}`] = [-1.5, 0, 0]; joints[`hand_${s}`] = [-0.16, 0, 0]; }
+  if (['stand', 'sign'].includes(ready.group) || ready.id === 'walk') for (const s of ['R', 'L']) if (tall(a, s) && [`upperArm_${s}`, `lowerArm_${s}`].every((id) => (joints[id] || ZERO).every((v) => Math.abs(v) < 0.62))) { const k = s === 'L' ? 1 : -1; joints[`upperArm_${s}`] = [0.1, 0, k * 0.2]; joints[`lowerArm_${s}`] = [-1.5, 0, 0]; joints[`hand_${s}`] = [-0.16, 0, 0]; }
+  if (SEATED.includes(ready.id)) for (const s of ['R', 'L']) if (tall(a, s)) { const k = s === 'L' ? 1 : -1; joints[`upperArm_${s}`] = [-0.75, 0, k * 0.4]; joints[`lowerArm_${s}`] = [-1.15, 0, 0]; joints[`hand_${s}`] = [0.33, 0, 0]; }
+  const clear = (s, i) => (a.aim?.[s] === undefined && !(SEATED.includes(ready.id) && tall(a, s)) ? ((CLEAR[ready.id]?.[i] || 0) * PI) / 180 : 0);
   for (const [id, r] of Object.entries(a.joints || {})) if (BONE[id] && Array.isArray(r)) joints[id] = r.map((v) => +v || 0);
   if (!a.free) for (const id of Object.keys(joints)) joints[id] = clampToLimits(id, joints[id]);
-  return { joints, hands: { R: handFor(a, 'R'), L: handFor(a, 'L') }, aim: { ...ready.aim, ...(a.aim || {}) }, stand: { ...STAND, ...ready.stand, ...(a.stand || {}) } };
+  return { joints, hands: { R: handFor(a, 'R'), L: handFor(a, 'L') }, set: { R: !!a.hands?.R && a.hands.R !== 'auto', L: !!a.hands?.L && a.hands.L !== 'auto' }, aim: { ...ready.aim, ...(a.aim || {}) }, clear: { R: clear('R', 0), L: clear('L', 1) }, stand: { ...STAND, ...ready.stand, ...(a.stand || {}) } };
 }
 // the part of an appearance that is its pose, and the rest of it
 // (own: which of the person's own poses it came from)
@@ -117,7 +125,7 @@ export function changesOf(a, pose) {
 // The other way round, as in a mirror.
 export const flip = ([x, y, z]) => [x, y && -y, z && -z];
 export function mirrorPose(pose) {
-  return { ...pose, joints: Object.fromEntries(Object.entries(pose.joints).map(([id, r]) => [mirrorId(id), flip(r)])), hands: { R: pose.hands.L, L: pose.hands.R }, aim: { R: pose.aim.L, L: pose.aim.R }, stand: { ...pose.stand, x: pose.stand.x && -pose.stand.x } };
+  return { ...pose, joints: Object.fromEntries(Object.entries(pose.joints).map(([id, r]) => [mirrorId(id), flip(r)])), hands: { R: pose.hands.L, L: pose.hands.R }, set: { R: pose.set?.L, L: pose.set?.R }, aim: { R: pose.aim.L, L: pose.aim.R }, clear: { R: pose.clear?.L || 0, L: pose.clear?.R || 0 }, stand: { ...pose.stand, x: pose.stand.x && -pose.stand.x } };
 }
 // One side's arm and leg copied to the other.
 export function copyPoseSide(pose, from) {
@@ -131,6 +139,6 @@ export function blendPoses(from, to, t) {
   if (t <= 0) return from; if (t >= 1) return to; const joints = {};
   for (const id of new Set([...Object.keys(from.joints), ...Object.keys(to.joints)])) { const r = to.joints[id] || ZERO; joints[id] = anglesOf(id, quatOf(id, from.joints[id], A).slerp(quatOf(id, r, B), t), r, true); }
   const hand = (s) => from.hands[s].map((f, i) => f.map((v, j) => mix(v, to.hands[s][i][j], t))), stand = { ...to.stand }; for (const k of ['lift', 'x', 'z']) stand[k] = mix(from.stand[k], to.stand[k], t);
-  return { joints, hands: { R: hand('R'), L: hand('L') }, aim: { R: mix(from.aim.R, to.aim.R, t), L: mix(from.aim.L, to.aim.L, t) }, stand };
+  return { joints, hands: { R: hand('R'), L: hand('L') }, set: to.set, aim: { R: mix(from.aim.R, to.aim.R, t), L: mix(from.aim.L, to.aim.L, t) }, clear: { R: mix(from.clear?.R || 0, to.clear?.R || 0, t), L: mix(from.clear?.L || 0, to.clear?.L || 0, t) }, stand };
 }
 export { baseOf };

@@ -33,7 +33,7 @@ export default function CrossPlanetLinkDialog({ world, universe, events, allWorl
       const calendars = await getWorldCalendarMap(world.universe_id);
       let count = 0;
       for (const m of chosen) {
-        const made = await createCrossLink({ sourceWorld: world, sourceEvent: m.event, targetWorld: m.planet, calendars });
+        const made = await createCrossLink({ sourceWorld: world, sourceEvent: m.event, targetWorld: m.planet, calendars, universe });
         if (made) count += 1;
       }
       setCreated(count);

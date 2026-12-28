@@ -4,6 +4,7 @@
 // broader one). The default is only shown, never saved onto the card.
 import characterHe from '@/assets/defaults/character-he.jpg';
 import characterShe from '@/assets/defaults/character-she.jpg';
+import { speciesPicture } from '@/lib/sea/cards';
 
 function pronounsOf(entry) {
   let fields = entry?.structured_fields;
@@ -21,7 +22,8 @@ export function defaultCharacterPicture(entry) {
   return characterHe;
 }
 
-export const cardPicture = (entry) => entry?.cover_image || defaultCharacterPicture(entry);
+// A species without a picture shows how it looks in 3D, if it was given a look.
+export const cardPicture = (entry) => entry?.cover_image || defaultCharacterPicture(entry) || (entry?.category === 'species' ? speciesPicture(entry) : '');
 // The default figures are tall: show them from the head down when cropped.
 export const isDefaultPicture = (entry) => !entry?.cover_image && !!defaultCharacterPicture(entry);
 
@@ -42,5 +44,6 @@ export const cropStyle = (crop) => (crop ? {
 // The style for a card's preview picture (inside an overflow-hidden frame).
 export function pictureStyle(entry) {
   if (isDefaultPicture(entry)) return { objectPosition: 'center top' };
+  if (!entry?.cover_image && entry?.category === 'species') return { objectFit: 'contain' };
   return cropStyle(parseCrop(entry?.cover_crop, entry?.cover_image));
 }

@@ -4,6 +4,7 @@ import { Navigate, useNavigate, useParams, useSearchParams, Link } from 'react-r
 import { homePath, universeOf } from '@/lib/room/officeRef';
 import { parseRef, roomPath } from '@/lib/room/officeRef';
 import { base44 } from '@/api/base44Client';
+import { untouched } from '@/lib/sea/cards';
 import { newestDesign } from '@/hooks/useRoomDesign';
 import SidebarRailToggle from '@/components/SidebarRailToggle';
 import { Globe2, BookOpen, Clock, Map as MapIcon, Network, Settings as SettingsIcon, Coins, Lock, LayoutDashboard, FileText, Briefcase, MonitorCog } from 'lucide-react';
@@ -60,9 +61,8 @@ export default function WorldHub() {
       setWorlds(universeWorlds);
       setRegistryName(buildRegistryNames(universeWorlds)[w.id] || '');
       applyWorldTheme(themeApi, w, u);
-      const lore = await base44.entities.LoreEntry.filter({ world_id: id }, '-created_date', 5);
-      setRecentEntries(lore);
-      const allLore = await base44.entities.LoreEntry.filter({ world_id: id });
+      const allLore = await base44.entities.LoreEntry.filter({ world_id: id }, '-created_date');
+      setRecentEntries(allLore.filter((e) => !untouched(e)).slice(0, 5)); // (not the sea creatures every planet is given)
       setLoreCount(allLore.length);
       const m = await base44.entities.WorldMap.filter({ world_id: id });
       setMaps(m);

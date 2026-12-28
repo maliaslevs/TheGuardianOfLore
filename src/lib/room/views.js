@@ -4,6 +4,7 @@ import { createClouds, createDeep, createRolling } from './scenery';
 import { createSpace } from './space';
 import { createWeather } from './weather';
 import { mixList, phaseOf } from '@/lib/sky';
+import { followWaters } from '@/lib/sea/ours';
 
 // What a room's windows look onto: the land, or space with its planets.
 const SUN = { day: [-0.72, 0.42, -0.12], dawn: [0.75, 0.22, -0.5], sunset: [-0.85, 0.12, -0.45], night: [-0.32, 0.24, -0.92] }; // at night the planet is a crescent
@@ -36,6 +37,6 @@ function createSpaceView({ lit, indoors = 1, reach = 9 }) {
 // reach: how far the sun's shadows go, metres · round: windows on every side · clear: how far the building itself goes
 // bare: the room is out in the open itself · out: 'land' | 'sea' | 'space', or one that needs no map: 'deep' (the bottom of the sea) | 'clouds' | 'rolling' (country going by) · kind: which room · the rest as for createOutside
 export function createView({ out, kind, world, moons, indoors, reach = kind === 'ship' ? 13 : 9, round = false, clear = reach, bare = false }) {
-  const made = { deep: createDeep, clouds: createClouds, rolling: createRolling }[out]; if (made) return made({ indoors, reach, clear });
+  const made = { deep: createDeep, clouds: createClouds, rolling: createRolling }[out]; if (made) { const v = made({ indoors, reach, clear }); if (v.live) { const off = followWaters(world?.id, v.live), end = v.dispose; v.dispose = () => { off(); end.call(v); }; } return v; } // (the sea shows what lives in the planet's own)
   return out === 'space' ? createSpaceView({ lit: kind !== 'ship', indoors, reach }) : createOutside({ world, moons, indoors, reach, round, clear, bare, afloat: out === 'sea', wake: kind === 'sea' });
 }

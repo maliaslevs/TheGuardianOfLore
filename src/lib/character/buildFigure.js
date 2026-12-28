@@ -1,6 +1,6 @@
 import { buildHeadDetails } from './buildHead';
 import { buildOutfit, buildHeadgear } from './buildOutfit';
-import { buildHeld } from './buildHeld';
+import { putOurs, regrip } from './heldThings';
 import { buildBack, buildTail } from './buildBack';
 import { buildRig } from './rig/buildRig';
 import { baseOf } from './rig/skeleton';
@@ -34,7 +34,7 @@ function outfitColors(a) {
 
 // What they hold, in the hands of any body that can take a pose.
 export function holdThings(rig, a, d) {
-  for (const [s, sock, id] of [['R', 'rightHand', a.rightHand], ['L', 'leftHand', a.leftHand]]) { const g = buildHeld(rig.sockets[sock], id, a, d, s); if (g) { rig.held[s] = g; g.traverse((o) => { if (o.userData.hang) rig.hang.push(o); }); } }
+  for (const [s, id] of [['R', a.rightHand], ['L', a.leftHand]]) putOurs(rig, id, a, d, s); regrip(rig, a);
 }
 
 // Heads are a little larger than life, as in animated films

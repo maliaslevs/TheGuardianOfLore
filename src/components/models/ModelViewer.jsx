@@ -16,7 +16,7 @@ export default function ModelViewer({ item, assets, onAbout, className = '' }) {
     const scene = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment(), env = pm.fromScene(room, 0.04).texture, camera = new THREE.PerspectiveCamera(30, 1, 0.01, 100), bench = createBench(); pm.dispose(); room.dispose?.(); lightFor(scene, env);
     const controls = new OrbitControls(camera, renderer.domElement); Object.assign(controls, { enableDamping: true, autoRotate: !still(), autoRotateSpeed: 1.6 }); controls.addEventListener('start', () => { controls.autoRotate = false; });
     const size = () => { const w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight); renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }, watch = new ResizeObserver(size); watch.observe(el); size();
-    const loop = () => { controls.update(); renderer.render(scene, camera); raf = requestAnimationFrame(loop); };
+    let was = 0; const loop = (now = 0) => { if (made.tick && !still()) made.tick(Math.min(0.1, (now - was) / 1000 || 0)); was = now; controls.update(); renderer.render(scene, camera); raf = requestAnimationFrame(loop); };
     const end = () => { made?.free(); bench.dispose(); env.dispose(); renderer.dispose(); renderer.forceContextLoss(); };
     let making = true;
     bench.make(item, { assets }).then((m) => {

@@ -11,6 +11,7 @@ import { hexToHsl } from '@/lib/ThemeContext';
 import { ensureFont } from '@/lib/fonts';
 import { cardLook } from '@/lib/boardThemes';
 import { CATEGORY_COLORS } from '@/components/LoreCard';
+import { hasLook } from '@/lib/character/species';
 
 const WIDTHS = { note: 320, heading: 220, lore: 260, event: 260, image: 280, link: 280, map: 320, pdf: 220, column: 340, figure: 300 };
 const RESIZABLE = new Set(['note', 'image', 'link', 'map', 'pdf', 'column', 'figure']);
@@ -153,7 +154,7 @@ export default function BoardCard({
             <button onClick={() => figures.toImages(card)} disabled={figures.busy.includes(card.id)} title="Save a picture of it to your Images" className={ROUND}>{figures.busy.includes(card.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}</button>
           </>
         )}
-        {card.kind === 'lore' && lore?.appearance && onFigure && <button onClick={() => onFigure(card, lore)} title={`Put ${lore.title} on the board in 3D, to pose`} className={ROUND}><PersonStanding className="h-3.5 w-3.5" /></button>}
+        {card.kind === 'lore' && hasLook(lore) && onFigure && <button onClick={() => onFigure(card, lore)} title={`Put ${lore.title} on the board in 3D, to pose`} className={ROUND}><PersonStanding className="h-3.5 w-3.5" /></button>}
         {EDITABLE.has(card.kind) && (
           <button onClick={() => setEditTick((t) => t + 1)} title="Edit text (or double-click it)"
             className="flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow hover:text-foreground"><Pencil className="h-3.5 w-3.5" /></button>

@@ -2,10 +2,11 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { base44 } from '@/api/base44Client';
 import { BookHeadphones, Send, X, Loader2, Sparkles, Download, Check, RefreshCw } from 'lucide-react';
 import { invokeLLM, aiRoom, roomierModels } from '@/lib/llm';
-import { gatherKnowledge, buildContext, withLive, named } from '@/lib/loreKnowledge';
+import { gatherKnowledge, buildContext, secretsText, withLive, named } from '@/lib/loreKnowledge';
 import { useAuth } from '@/lib/AuthContext';
 import { changeAISettings, useAIExtra } from '@/lib/aiSettings';
 import { ACTS_SCHEMA, READ_SCHEMA, actsPrompt, readReply } from '@/lib/ai/librarianActs';
+import { asSaid, reckon, timeText } from '@/lib/ai/librarianTime';
 import LibrarianActs from '@/components/ai/LibrarianActs';
 
 const STALE_MS = 2 * 60 * 1000; // re-read the library if it's older than this when you ask
@@ -154,8 +155,8 @@ export default function LoreLibrarian({ worldId, universeId, worldName, entries,
       const history = [...messages, userMsg].slice(-12)
         .map((m) => `${m.role === 'user' ? 'User' : 'Librarian'}: ${m.quote ? `[about this passage, picked out in ${focusLabel || 'the text'}: “${m.quote}”] ` : ''}${m.text}${m.acts?.length ? ` [You proposed: ${m.acts.map((a) => `${a.do} ${a.card}${a.to ? ` → ${a.to}` : ''}${a.edits?.length ? ` (${a.edits.length} edits)` : ''}`).join('; ')}]` : ''}`).join('\n');
 
-      const opened = [];
-      const promptWith = (ctx) => `You are the Lore Librarian of The Guardian of Lore, a worldbuilding app: an oracle that knows only what the writer has written. You are helping a writer with their universe${(() => { const u = knowledge.items.find((it) => it.kind === 'universe'); return u ? ` "${u.title}"` : ''; })()}${worldName ? `, and they are working on the planet ${worldName}` : ', looking at the whole universe (every planet in it)'}. You have been given their library: an index of everything in it, and the full text of the items most relevant to this question. The library includes lore cards, documents the writer wrote or uploaded (letters, chapters, notes, PDFs), the timeline (eras and events), boards (notes, cards, columns and the arrows between them), maps (places, kingdoms, roads), languages and their words, species, resources and more.${focusLabel ? `\n\nThe writer is looking at: ${focusLabel}. Its full text is included first.` : ''}
+      const opened = [], sums = [], uni = universeId || knowledge.universeId, time = timeText(knowledge.time, { question: recent, universeId: uni, worldId, most: Math.min(6000, Math.round(room.chars * 0.12)) }), secrets = secretsText(knowledge, Math.round(room.chars * 0.12));
+      const promptWith = (ctx) => `You are the Lore Librarian of The Guardian of Lore, a worldbuilding app: an oracle that knows only what the writer has written. You are helping a writer with their universe${(() => { const u = knowledge.items.find((it) => it.kind === 'universe'); return u ? ` "${u.title}"` : ''; })()}${worldName ? `, and they are working on the planet ${worldName}` : ', looking at the whole universe (every planet in it)'}. You have been given their library: an index of everything in it, and the full text of the items most relevant to this question. The library includes lore cards, documents the writer wrote or uploaded (letters, chapters, notes, PDFs), the timeline (eras and events), boards (notes, cards, columns and the arrows between them), maps (places, kingdoms, roads), languages and their words, species, resources and more. You also know how time on every planet and universe compares with every other, whichever universe they are in.${focusLabel ? `\n\nThe writer is looking at: ${focusLabel}. Its full text is included first.` : ''}
 
 How you answer (you are an oracle, not a co-writer):
 - Answer only from the library. Never invent names, events, places, dates, motives or any other lore, and never fill a gap with a guess, an idea or a "perhaps". If the writer asks you to create, write, brainstorm or suggest new lore, kindly decline: you only reveal and check what they have written.
@@ -164,26 +165,27 @@ How you answer (you are an oracle, not a co-writer):
 - When the library doesn't hold the answer, say so plainly ("Your lore doesn't say…"), then point out the hole: what the library does say around it, and the open questions the writer would need to answer to fill it. Ask those as questions; never answer them yourself.
 - You have the library in front of you. Never ask the writer to provide, upload or paste a document or card that is in the index.
 - If you need something that is listed in the index but whose text isn't included below, put its exact title in "open" and it will be opened for you before you answer. Otherwise leave "open" empty.
-- When asked, look for holes and inconsistencies across the lore: missing dates, people or places mentioned but never described, events with no cause or outcome, timeline order problems, contradictions.
+${secrets ? `- The writer is planning misleads (listed below): things readers should wrongly believe until the truth comes out. Never take the false belief for lore, and don't call a passage that supports one a contradiction. When asked about one, be a careful editor: say which passages lead readers there, which push too hard, which give the truth away too soon, which could not be so if the truth is true, and where a book goes silent about it, quoting each. You may say where in what is already written a hint could be lighter, stronger, earlier or later. Never write the hint or any new lore yourself, and never put the truth of a mislead into a document.\n` : ''}- When asked, look for holes and inconsistencies across the lore: missing dates, people or places mentioned but never described, events with no cause or outcome, timeline order problems, contradictions.
 ${worldId ? '- Only if the writer asks to bring in lore from their other universes: list matching entries from "LORE IN OTHER UNIVERSES" and put [PULL:entry-id] after each one; the app shows a Pull button for it. This copies their own existing lore; it is not new lore.' : '- If the writer asks to bring in lore from their other universes, list matching entries from "LORE IN OTHER UNIVERSES" and tell them to ask you again from a planet’s page, where you can copy cards onto that planet.'}
 
 ${opened.length ? `You asked to open: ${opened.map((it) => it.title).join('; ')}. The text is below. Answer now; leave "open" empty.\n\n` : ''}${ctx.text}
-${acting ? actsPrompt({ hasPlanet: !!worldId }) : ''}
+${secrets ? `\n${secrets}\n` : ''}${time ? `\n${time}\n` : ''}${sums.length ? `\nWORKED OUT BY THE APP, as you asked (use these figures as they are):\n${sums.map((l) => `- ${l}`).join('\n')}\nAnswer now; leave "reckon" empty.\n` : ''}${acting ? actsPrompt({ hasPlanet: !!worldId }) : ''}
 === CONVERSATION ===
 ${history}
 ${canAct ? '\n(Any change you propose holds only facts from the conversation or the library, in plain words. Add nothing of your own. A change happens only if you put it in "changes", with every edit it needs.)\n' : '\n(You can only read, not change anything. If the writer asks for a change, don\'t say you will make it: say exactly what should be changed, going by the library, and set wants_change to true.)\n'}
 Librarian:`;
 
       for (let turn = 0; ; turn++) {
-        const ctx = buildContext(knowledge, recent, { budget: room.chars, most: room.most, focusKeys: [...focusKeys, ...opened.map((it) => it.key)] });
+        const ctx = buildContext(knowledge, recent, { budget: room.chars - secrets.length - time.length, most: room.most - secrets.length - time.length, focusKeys: [...focusKeys, ...opened.map((it) => it.key)] });
         const ask = { prompt: promptWith(ctx), model: 'claude_sonnet_4_6' };
         // a small model may not manage the form: then its plain answer will do
         const res = await invokeLLM({ ...ask, response_json_schema: acting ? ACTS_SCHEMA : READ_SCHEMA }).catch((err) => { if (!/valid data/i.test(err?.message || '')) throw err; return invokeLLM(ask); });
-        const { answer, acts, open: wanted, wantsChange, blank } = readReply(res);
+        const { answer, acts: proposed, open: wanted, reckon: asked, wantsChange, blank } = readReply(res), acts = proposed.map((a) => asSaid(a, [...messages, userMsg].filter((m) => m.role === 'user').map((m) => m.text).join('\n')));
         // what it wants to read first, unless it has had all of that already (then it is only told so when it said nothing else)
+        if (turn < 2 && !acts.length && asked.length && !sums.length && knowledge.time) { sums.push(...reckon(knowledge.time, asked, uni)); setKbStatus('Working out the dates…'); continue; }
         const more = turn < 2 && !acts.length ? wanted.map((t) => named(knowledge.items.filter((it) => !it.foreign), t)[0]).filter((it, i, l) => it && l.indexOf(it) === i && !opened.includes(it) && (blank || !ctx.shown.has(it.key) || ctx.partly.has(it.key))) : [];
         if (more.length) { opened.push(...more); setKbStatus(`Opening ${more.map((it) => it.title).join(', ')}…`); continue; }
-        setMessages(prev => [...prev, { role: 'assistant', text: answer, acts, offer: !acting && wantsChange ? text : '' }]);
+        setMessages(prev => [...prev, { role: 'assistant', text: answer, acts, sums, offer: !acting && wantsChange ? text : '' }]);
         break;
       }
     } catch (err) {
@@ -253,7 +255,7 @@ Librarian:`;
                   I'm your Lore Librarian, an oracle of your own lore.
                 </p>
                 <p className="mt-1 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  I read your lore cards, documents, PDFs and spreadsheets, timeline, boards, maps, languages and more. Ask me anything about them: I'll answer from what you've written, point out contradictions, and show you the holes. {canAct ? 'I can also write down what you tell me: ask me to make a card, link two cards, fill in a detail, or update a document or spreadsheet from another, and I’ll show you each change to approve. I never make lore up.' : 'I never write new lore.'}
+                  I read your lore cards, documents, PDFs and spreadsheets, timeline, boards, maps, languages and more. Ask me anything about them: I'll answer from what you've written, point out contradictions, and show you the holes. {canAct ? 'I can also write down what you tell me: ask me to make a card, link two cards, fill in a detail, tie the time of one world to another’s, or update a document or spreadsheet from another, and I’ll show you each change to approve. I never make lore up.' : 'I never write new lore.'}
                 </p>
                 <div className="mt-4 w-full space-y-2">
                   {(passage ? [
@@ -264,7 +266,10 @@ Librarian:`;
                     `Summarise ${focusLabel}`,
                     `Does ${focusLabel} contradict anything else in my lore?`,
                     `What does ${focusLabel} leave unexplained?`,
+                    ...(kb?.counts.mislead ? [focusKeys[0]?.startsWith('series:') ? 'How are its misleads holding up from book to book?' : `Does ${focusLabel} carry my misleads fairly, without being heavy-handed?`] : []),
                   ] : [
+                    ...(kb?.counts.mislead ? ['How are my misleads holding up across my books?'] : []),
+                    ...(kb?.time?.places.some((p) => p.tie) ? ['What day is it now on each of my tied worlds?'] : []),
                     'What happened in the timeline, in order?',
                     'Do any of my documents contradict my lore cards?',
                     'Where are the holes in my lore?',
@@ -295,6 +300,7 @@ Librarian:`;
                 >
                   {m.quote && <span className="mb-1 block border-l-2 border-current pl-2 text-xs italic opacity-80">{m.quote.length > 160 ? `${m.quote.slice(0, 160)}…` : m.quote}</span>}
                   {m.role === 'assistant' ? renderMessage(m.text) : m.text}
+                  {m.sums?.length > 0 && <div data-sums className="mt-2 space-y-1 rounded-lg border px-3 py-2 text-xs" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--muted))', color: 'hsl(var(--foreground))' }}><p style={{ color: 'hsl(var(--muted-foreground))' }}>Worked out by the app</p>{m.sums.map((l) => <p key={l}>{l}</p>)}</div>}
                   {m.small?.others.slice(0, 4).map((model) => (
                     <button key={model} disabled={loading} onClick={() => fixAndAsk((s) => ({ models: { ...s.models, ollama: model } }), m.small.ask)} className="mt-2 block w-full rounded-md px-3 py-1.5 text-left text-xs font-medium disabled:opacity-40" style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}>
                       Use {model.replace(/:latest$/, '')} and ask again

@@ -29,7 +29,7 @@ for (const l of Object.values(CRAFTS)) for (const c of l) c.uses = Object.entrie
 const enough = (life, c) => { for (const u of c.uses) if (!((life.store[u[0]] || 0) >= u[1])) return false; return true; };
 // what they would best make now, or null: there is enough of it, or nothing to make it of
 export function craftFor(job, life) {
-  let best = null, least = Infinity; for (const c of CRAFTS[job] || []) { const [k] = c.gives, full = has(life, k) / Math.max(1, wantOf(life, k)); if (full < (c.top || 2) && full < least && !(c.port && !life.port) && enough(life, c)) { best = c; least = full; } } return best;
+  let best = null, least = Infinity; for (const c of CRAFTS[job] || []) { const [k] = c.gives, full = has(life, k) / Math.max(1, wantOf(life, k)); if (full < (c.top || 2) && full < least && !(c.port && !life.port && !life.shore) && enough(life, c)) { best = c; least = full; } } return best;
 }
 // ── coins ── the town's chest pays for work and is paid for food, drink and what is sold elsewhere; it never owes anybody
 export const pay = (life, p, n) => { const v = Math.min(n, life.coin); if (v <= 0) return; life.coin -= v; p.coin = (p.coin || 0) + v; };

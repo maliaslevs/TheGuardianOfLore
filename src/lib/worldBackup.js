@@ -1,6 +1,7 @@
 // Full planet backup: every record that belongs to a planet as one JSON file,
 // and putting such a file back into a planet.
 import { base44 } from '@/api/base44Client';
+import { isBuiltIn } from '@/lib/sea/cards';
 import { triggerDownload, safeName } from '@/lib/worldExport';
 import { continentToMap } from '@/lib/mapFiles';
 import { clean, copyRecords, everything, gatherWorld, relink, relinkExisting } from '@/lib/copyRecords';
@@ -38,7 +39,7 @@ export async function readWorldBackup(file) {
 const count = (recs) => Object.values(recs).reduce((n, l) => n + l.length, 0);
 // What the restore question needs to know.
 export async function lookBeforeRestore(world, data) {
-  const { recs: here } = await gatherWorld(world);
+  const { recs: here } = await gatherWorld(world, { all: true });
   const ids = new Set(Object.values(here).flat().map((r) => r.id));
   return {
     here, total: count(data.records),
@@ -49,7 +50,7 @@ export async function lookBeforeRestore(world, data) {
 
 const key = (s) => String(s || '').trim().toLowerCase();
 // A planet has one of each of these: one already here is used instead of a second.
-const NAMED = ['Era', 'CareerGroup'];
+const NAMED = ['Era', 'CareerGroup', 'BookSeries'];
 // Built-in lists are the same on every planet: an entry nobody changed isn't added twice.
 const LISTS = ['TradeGood', 'Recipe', 'Taxon', 'Career'];
 const LOOSE = ['world_id', 'universe_id', 'group_id', 'sort_order', 'order'];
@@ -117,6 +118,7 @@ export async function restoreWorldBackup(world, data, { here, missing = true, se
   }
   if (recs.TradeGood?.length) patch.goods_seeded = true; // the built-in ones aren't added on top
   if (recs.Career?.length) patch.careers_seeded = true;
+  if (recs.LoreEntry?.some(isBuiltIn)) patch.sea_seeded = true;
   const changed = Object.keys(patch).length ? await base44.entities.World.update(world.id, patch) : null;
   return { added, kept, world: changed };
 }

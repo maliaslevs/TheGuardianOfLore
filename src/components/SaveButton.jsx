@@ -18,7 +18,7 @@ export function saveEverything() {
 const OWN = /^save( changes| entry| level| glyph| calendar| configuration| appearance)?$/i;
 const ownButton = () => [...document.querySelectorAll('button')].filter((b) => !b.disabled && !b.hasAttribute('data-save-all') && OWN.test(b.textContent.trim()) && b.getClientRects().length && (!hasButton() || b.closest('[role="dialog"], .fixed.inset-0'))).pop();
 const saveHere = async () => { const own = ownButton(); if (own) { own.click(); await new Promise((r) => setTimeout(r, 60)); } return { ...await saveEverything(), own: !!own }; };
-const NAMES = { MapPin: 'a pin or building', WorldMap: 'a map', Territory: 'a border', MapLabel: 'a map label', World: 'the planet’s settings', Universe: 'the universe’s settings', LoreEntry: 'a lore card', TimelineEvent: 'a timeline event', Document: 'a document', TimelineBoardCard: 'a board card', TimelineBoardLink: 'a board arrow' };
+const NAMES = { MapPin: 'a pin or building', WorldMap: 'a map', Territory: 'a border', MapLabel: 'a map label', World: 'the planet’s settings', Universe: 'the universe’s settings', LoreEntry: 'a lore card', TimelineEvent: 'a timeline event', Document: 'a document', BookSeries: 'a series plan', Mislead: 'a mislead', TimelineBoardCard: 'a board card', TimelineBoardLink: 'a board arrow' };
 const nameOf = (n) => NAMES[n] || `“${n.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()}”`;
 
 function useSaveState() {

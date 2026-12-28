@@ -24,9 +24,9 @@ export function telling(entities) {
 
 // What each page is made of. (none: it has nothing to show anew, or does so itself)
 const LORE = ['LoreEntry'], DOCS = ['Document', 'DocumentFolder'], BOARDS = ['Board'], BOARD = ['Board', 'TimelineBoardCard', 'TimelineBoardLink'], TIMES = ['TimelineEvent', 'Era', 'TimelineStoryline'];
-const PAGES = { lore: LORE, documents: DOCS, boards: BOARDS, timeline: TIMES, taxonomy: ['Taxon'], economy: ['TradeGood', 'Career', 'CareerGroup'], registry: ['World', 'SolarSystem', 'Galaxy'], library: [...LORE, ...DOCS, ...BOARDS, 'Language', 'TradeGood'], home: ['World', ...LORE] };
+const PAGES = { lore: LORE, documents: DOCS, boards: BOARDS, timeline: TIMES, taxonomy: ['Taxon'], economy: ['TradeGood', 'Career', 'CareerGroup'], series: ['BookSeries', 'Mislead', 'Document'], registry: ['World', 'SolarSystem', 'Galaxy'], library: [...LORE, ...DOCS, ...BOARDS, 'Language', 'TradeGood'], home: ['World', ...LORE] };
 const ONE = { lore: ['LoreEntry', 'card'], documents: ['Document', 'document'], boards: ['Board', 'board'], resource: ['TradeGood', 'resource'] };
-const QUIET = new Set(['clock', 'room_design', 'office_room', 'careers_seeded', 'evolution_level_id', 'view_x', 'view_y', 'view_zoom', 'sort_order', 'order']); // (kept as one goes along)
+const QUIET = new Set(['clock', 'room_design', 'office_room', 'careers_seeded', 'sea_seeded', 'sea_life', 'evolution_level_id', 'view_x', 'view_y', 'view_zoom', 'sort_order', 'order']); // (kept as one goes along)
 
 // Does this news change what is on the page at `path`? → what to call it ('card', 'page'…), or null
 export function changes(path, news) {

@@ -80,7 +80,7 @@ export function moved(F, M, p, side) {
 function spread(n, end, dense) { const M = 1200, sum = [0]; for (let i = 0; i < M; i++) sum.push(sum[i] + dense(((i + 0.5) / M) * end)); const out = []; let j = 0; for (let i = 0; i <= n; i++) { const want = (sum[M] * i) / n; while (j < M - 1 && sum[j + 1] < want) j++; out.push(((j + (want - sum[j]) / (sum[j + 1] - sum[j])) / M) * end); } return out; }
 
 const made = new Map(); const forget = (h) => h.geos.forEach((g) => g.dispose()); atNewDetail(() => { made.forEach(forget); made.clear(); });
-// → { F, geo(M), at(turn, tilt): [x, y, z] on the skin, over, facing, key }
+// → { F, geo(M, goals), at(turn, tilt): [x, y, z] on the skin, over, facing, key }
 export function headShape(F) {
   const key = JSON.stringify(F); if (made.has(key)) { const h = made.get(key); made.delete(key); made.set(key, h); return h; }
   const away = fieldOf(F), A = F.quick ? 84 : byDetail(72, 132, 176), B = F.quick ? 136 : byDetail(118, 214, 290), E = eyeAt(F), my = mouthY(F), mh = mouthHalf(F), half = halfEye(F), S0 = F.S;
@@ -94,9 +94,19 @@ export function headShape(F) {
   }
   for (let i = 0; i < W; i++) { const k = (i + 1) % W, n = (B - 1) * W; idx.push(n, i, k, n + 1, (B - 2) * W + k, (B - 2) * W + i); for (let j = 0; j < B - 2; j++) { const a = j * W + i, b = j * W + k; idx.push(a, a + W, b, b, a + W, b + W); } }
   // the skin in one mood, and what each place is like: how red · how it shines · lips · how thin it is (light comes through)
-  const skin = (M) => {
-    const pos = [], zone = [], tint = [];
+  //   like: another mood worked out before; places that are the same in both are taken from it
+  const skin = (M, like = null) => {
+    const pos = [], zone = [], tint = [], raw = [], ins = [], K = like && Object.keys(M).filter((k) => JSON.stringify(M[k]) !== JSON.stringify(like.M[k])), only = (...ks) => !!K && K.every((k) => ks.includes(k)), moves = only('smile', 'inner', 'lift'), blinks = only('shut'), opens = only('open');
+    const finish = (p, m, x, inside) => { p = moved(F, M, p, m);
+      if (inside > 0) { // the mouth is open: its skin goes in, behind the teeth
+        const down = M.open * sqrt(max(0, 1 - (x / (mh * 0.97)) ** 2)); p[1] -= inside * down * (0.0052 + 0.002 * M.round); p[2] -= inside * 0.021 * clamp(down * 4); } pos.push(p[0] * m, p[1], p[2]); };
+    const same = (n) => { // whether this place could be taken over
+      const k = n * 4, x = like.raw[k], y = like.raw[k + 1], z = like.raw[k + 2], m = like.raw[k + 3]; let as = z < 0.012; if (!as && blinks) as = abs(x - E[0]) > 0.036 || abs(y - E[1]) > 0.032; else if (!as && opens) as = y > my + 0.06;
+      if (as) pos.push(like.pos[n * 3], like.pos[n * 3 + 1], like.pos[n * 3 + 2]); else if (moves) finish([x, y, z], m, like.ins[n * 2 + 1], like.ins[n * 2]); else return false;
+      if (!moves) tint.push(like.tint[n * 3], like.tint[n * 3 + 1], like.tint[n * 3 + 2]); return true;
+    };
     const add = (i, j) => {
+      if (K && same(pos.length / 3)) return;
       const m = i <= A ? 1 : -1, q = i <= A ? i : W - i, a = turns[q], b = tilts[j]; let r = R[j * (A + 1) + q], p = [sin(b) * sin(a) * r, FROM[1] + cos(b) * r, FROM[2] + sin(b) * cos(a) * r], open = 0, red = 0, shine = 0, lip = 0, dark = 0, thin = 0, shadow = 0, lid = 0, inside = 0; const place = () => { p = [sin(b) * sin(a) * r, FROM[1] + cos(b) * r, FROM[2] + sin(b) * cos(a) * r]; };
       const [x, y, z] = p; if (z > 0.03) {
         const ex = x - E[0], ey = y - E[1]; if (abs(ex) < 0.034 && abs(ey) < 0.03) {
@@ -111,22 +121,20 @@ export function headShape(F) {
         const cheek = bump(hypot((x - 0.0475) / 1.25, y + 0.034), 0.0185), nose = bump(hypot(x, y - noseY(F) - 0.005), 0.0125); red = cheek * 0.85 + nose * 0.55 + bump(hypot(x, y - chinOf(F)), 0.013) * 0.2; shine = bump(hypot(x / 1.7, y - 0.05), 0.03) * 0.5 + bump(hypot(x, y - noseY(F) - 0.007 - F.nUp), 0.0065) * 0.9 + bump(x, 0.0035) * soft(-0.035, -0.01, y) * soft(0.015, 0, y) * 0.35 + 0.5 * bump(hypot(x - 0.05, y + 0.021), 0.012) + lip * 1.15;
         dark = max(0.5 * mouth * bump(at, 0.0009) * (0.45 + 0.55 * k), mix(0.78, 0.4, clamp(F.nUp * 300)) * bump(hypot((x - 0.0058 * mix(1, noseW(F), 0.75)) / (0.5 + 0.5 * noseW(F)), (z - tipOf(F) + 0.0088) / 1.5), 0.0028) * bump(y - noseY(F) + 0.0005 - F.nUp * 0.3, 0.0075) * soft(0.08, 0.087, z)); thin = nose * 0.16;
       }
-      p = moved(F, M, p, m);
-      if (inside > 0) { // the mouth is open: its skin goes in, behind the teeth
-        const down = M.open * sqrt(max(0, 1 - (x / (mh * 0.97)) ** 2)); p[1] -= inside * down * (0.0052 + 0.002 * M.round); p[2] -= inside * 0.021 * clamp(down * 4); dark = max(dark, inside * 0.97 * clamp(down * 5)); }
-      pos.push(p[0] * m, p[1], p[2]); zone.push(clamp(red) - lid, clamp(shine, 0, 1.2), lip * (1 - inside), thin); const c = (1 - dark * 0.85) * (1 - open * 0.55); const pink = lip * (1 - inside) * mix(1, 0.6, S0); tint.push(c * mix(1, 0.93, shadow) * mix(1, 0.83, pink), c * mix(1, 0.84, shadow) * (1 - inside * 0.4) * mix(1, 0.52, pink), c * mix(1, 0.85, shadow) * (1 - inside * 0.35) * mix(1, 0.54, pink));
+      if (!K) { raw.push(...p, m); ins.push(inside, x); } finish(p, m, x, inside); if (inside > 0) dark = max(dark, inside * 0.97 * clamp(M.open * sqrt(max(0, 1 - (x / (mh * 0.97)) ** 2)) * 5));
+      zone.push(clamp(red) - lid, clamp(shine, 0, 1.2), lip * (1 - inside), thin); const c = (1 - dark * 0.85) * (1 - open * 0.55); const pink = lip * (1 - inside) * mix(1, 0.6, S0); tint.push(c * mix(1, 0.93, shadow) * mix(1, 0.83, pink), c * mix(1, 0.84, shadow) * (1 - inside * 0.4) * mix(1, 0.52, pink), c * mix(1, 0.85, shadow) * (1 - inside * 0.35) * mix(1, 0.54, pink));
     };
     for (let j = 1; j < B; j++) for (let i = 0; i < W; i++) add(i, j); add(0, 0); add(0, B); // (the two ends)
-    return { pos, zone, tint };
+    return { M, pos, zone, tint, raw, ins, moves };
   };
-  const normals = (pos) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g.attributes.normal; };
+  const faces = new THREE.Uint32BufferAttribute(idx, 1), normals = (pos) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(faces); g.computeVertexNormals(); return g.attributes.normal; };
   // how much of the light from all round reaches each place: less in the hollows beside the nose, under the brow, the lip and the chin
   const lit = (pos, nor) => { const out = new Float32Array(pos.length / 3).fill(1); if (F.quick) return out; for (let i = 0; i < out.length; i++) { const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]; if (z < -0.02 || y < -0.125) continue; let k = 0; for (const [far, w] of [[0.007, 0.45], [0.021, 0.55]]) k += w * clamp(1 - away(abs(x + nor[i * 3] * far), y + nor[i * 3 + 1] * far, z + nor[i * 3 + 2] * far) / far); out[i] = 1 - k; } return out; };
-  const shade = (tint, k) => tint.map((v, i) => v * mix([0.62, 0.47, 0.45][i % 3], 1, k[(i / 3) | 0]));
+  const DIM = [0.62, 0.47, 0.45], shade = (tint, k) => { const out = new Float32Array(tint.length); for (let i = 0; i < out.length; i++) out[i] = tint[i] * mix(DIM[i % 3], 1, k[(i / 3) | 0]); return out; };
   const geos = new Map();
   // the skin in a mood, able to go to others (see alive.js)
-  const geo = (M, more = []) => { const q = JSON.stringify([M, more]); let g = geos.get(q); if (g) return g; const { pos, zone, tint: bare } = skin(M), first = normals(pos), k = lit(pos, first.array), tint = shade(bare, k); g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3)); g.setAttribute('zone', new THREE.Float32BufferAttribute(zone, 4)); g.setIndex(idx); g.setAttribute('normal', first); g.userData.kept = true;
-    if (more.length) { g.morphTargetsRelative = true; const n0 = g.attributes.normal.array, P = [], N = [], C = []; for (const to of more) { const o = skin(to), n = normals(o.pos).array; P.push(new THREE.Float32BufferAttribute(o.pos.map((v, i) => v - pos[i]), 3)); N.push(new THREE.Float32BufferAttribute(Array.from(n, (v, i) => v - n0[i]), 3)); C.push(new THREE.Float32BufferAttribute(shade(o.tint, k).map((v, i) => v - tint[i]), 3)); } g.morphAttributes.position = P; g.morphAttributes.normal = N; g.morphAttributes.color = C; }
+  const geo = (M, more = []) => { const q = JSON.stringify([M, more]); let g = geos.get(q); if (g) return g; const usual = skin(M), { pos, zone, tint: bare } = usual, first = normals(pos), k = lit(pos, first.array), tint = shade(bare, k); g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3)); g.setAttribute('zone', new THREE.Float32BufferAttribute(zone, 4)); g.setIndex(faces.clone()); g.setAttribute('normal', first); g.userData.kept = true;
+    if (more.length) { g.morphTargetsRelative = true; const n0 = g.attributes.normal.array, P = [], N = [], C = []; for (const to of more) { const o = skin(to, usual), n = normals(o.pos).array; const less = (l, b) => { const d = new Float32Array(l.length); for (let i = 0; i < d.length; i++) d[i] = l[i] - b[i]; return new THREE.BufferAttribute(d, 3); }; P.push(less(o.pos, pos)); N.push(less(n, n0)); C.push(o.moves ? new THREE.BufferAttribute(new Float32Array(tint.length), 3) : less(shade(o.tint, k), tint)); } g.morphAttributes.position = P; g.morphAttributes.normal = N; g.morphAttributes.color = C; }
     geos.set(q, g); if (geos.size > 4) { const [k0, old] = geos.entries().next().value; geos.delete(k0); old.dispose(); } return g; };
   // the skin in the direction of an angle from the middle: round (0 the front) and down from the top
   const at = (turn, tilt) => { const sb = sin(tilt), v = [sb * sin(turn), cos(tilt), sb * cos(turn)]; let r = 0.17; for (let k = 0; k < 40; k++) { const d = away(abs(v[0] * r), MID[1] + v[1] * r, MID[2] + v[2] * r); r -= d * 0.95; if (abs(d) < 0.0001) break; } return v.map((q, k) => MID[k] + q * r); };

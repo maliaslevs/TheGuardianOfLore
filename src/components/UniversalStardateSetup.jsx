@@ -5,6 +5,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { base44 } from '@/api/base44Client';
 import { getCurrentStardate, formatUniversalStardate, makeStardateAnchorUpdate } from '@/lib/universalStardate';
+import { parseTie } from '@/lib/worldTime';
+import { moveUniverse, refreshPaces } from '@/lib/worldTimeStore';
 
 export default function UniversalStardateSetup({ universe, onClose, onSaved }) {
   const [epochName, setEpochName] = useState(universe?.stardate_epoch_name || 'SD');
@@ -13,6 +15,7 @@ export default function UniversalStardateSetup({ universe, onClose, onSaved }) {
   const [defaultEventStardate, setDefaultEventStardate] = useState(universe?.default_event_stardate ?? '');
   const [liveStardate, setLiveStardate] = useState(getCurrentStardate(universe));
   const [saving, setSaving] = useState(false);
+  const tied = !!parseTie(universe?.time_flow); // its pace follows from the world it is tied to
 
   useEffect(() => {
     const interval = setInterval(() => setLiveStardate(getCurrentStardate(universe)), 500);
@@ -24,21 +27,20 @@ export default function UniversalStardateSetup({ universe, onClose, onSaved }) {
     try {
       const updates = {
         stardate_epoch_name: epochName.trim() || 'SD',
-        stardate_speed: speed,
+        ...(!tied && { stardate_speed: speed }),
       };
-      if (manualStardate !== '') {
-        const val = Number(manualStardate);
-        if (!isNaN(val)) {
-          Object.assign(updates, makeStardateAnchorUpdate(val));
-        }
+      const byHand = manualStardate !== '' && !isNaN(Number(manualStardate));
+      if (byHand) {
+        // set below: a tied universe has to be lined up again as well
       } else if (universe?.stardate_anchor_time == null) {
         Object.assign(updates, makeStardateAnchorUpdate(0));
-      } else if (speed !== (universe.stardate_speed ?? 1)) {
+      } else if (!tied && speed !== (universe.stardate_speed ?? 1)) {
         // a new speed carries on from now; it doesn't rewrite the time already passed
         Object.assign(updates, makeStardateAnchorUpdate(getCurrentStardate(universe)));
       }
       updates.default_event_stardate = defaultEventStardate === '' ? null : Number(defaultEventStardate);
-      await base44.entities.Universe.update(universe.id, updates);
+      if (byHand) await moveUniverse(universe, Number(manualStardate), updates);
+      else { await base44.entities.Universe.update(universe.id, updates); await refreshPaces(); }
       if (onSaved) onSaved();
       if (onClose) onClose();
     } catch (err) {
@@ -85,7 +87,8 @@ export default function UniversalStardateSetup({ universe, onClose, onSaved }) {
           </div>
 
           {/* Speed */}
-          <div>
+          {tied && <p data-tied className="rounded-lg border p-3 text-sm" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}>This universe’s time is tied to another world, so its speed follows from that. <a href={`/multiverse/time?place=${universe.id}`} className="underline">Change it in Time across worlds</a></p>}
+          <div hidden={tied}>
             <Label className="flex items-center gap-1.5"><Gauge className="h-3.5 w-3.5" /> Advancement Speed</Label>
             <div className="mt-1 flex items-center gap-3">
               <input type="range" min="0" max="10" step="0.1" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="flex-1 accent-[hsl(var(--primary))]" />

@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { base44 } from '@/api/base44Client';
+import { parseModel, readModel } from '../loadCharacterMesh';
+import { cutModel, settlePart } from './cutModel';
 import { BONES, BONE, baseOf, mirrorId, restJoints } from './skeleton';
 
 // Body part files ("kits"). A kit is one 3D file holding any number of body
@@ -19,8 +18,9 @@ import { BONES, BONE, baseOf, mirrorId, restJoints } from './skeleton';
 // Kits come from two places:
 //  - files in src/assets/character/parts/ (shipped with the app), and
 //  - 3D models uploaded to the user's model library.
-// A file with no recognisable part names is treated as a single part, used
-// for whichever part it is chosen for.
+// A file with no recognisable part names may be a whole body: then it is cut
+// into parts at its joints (see cutModel.js). Anything else is a single part,
+// used for whichever part it is chosen for.
 
 const BUNDLED = import.meta.glob('/src/assets/character/parts/*.{glb,gltf,fbx,obj}', { eager: true, query: '?url', import: 'default' });
 const fileName = (p) => p.split('/').pop();
@@ -29,7 +29,7 @@ const pretty = (n) => n.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
 export function listKits(assets = []) {
   return [
     ...Object.entries(BUNDLED).map(([path, url]) => ({ id: `file:${fileName(path)}`, label: pretty(fileName(path)), url, format: fileName(path).split('.').pop().toLowerCase(), source: 'app' })),
-    ...assets.filter((x) => ['glb', 'gltf', 'fbx', 'obj'].includes(x.format)).map((x) => ({ id: `asset:${x.id}`, label: x.name, asset: x, format: x.format, source: 'upload' })),
+    ...assets.filter((x) => ['glb', 'gltf', 'fbx', 'obj', 'stl'].includes(x.format)).map((x) => ({ id: `asset:${x.id}`, label: x.name, asset: x, format: x.format, source: 'upload' })),
   ];
 }
 
@@ -74,12 +74,6 @@ async function urlFor(kit) {
   return signed_url;
 }
 
-async function parseFile(format, url) {
-  if (format === 'glb' || format === 'gltf') return (await new GLTFLoader().loadAsync(url)).scene;
-  if (format === 'fbx') return new FBXLoader().loadAsync(url);
-  return new OBJLoader().loadAsync(url);
-}
-
 // A copy of `node` with its place in the file baked in, measured from `origin`.
 function bake(node, origin) {
   node.updateWorldMatrix(true, false);
@@ -100,9 +94,17 @@ const mirrored = (piece) => {
   return g;
 };
 
+const hasShape = (o) => { let has = false; o.traverse((m) => { has ||= m.isMesh; }); return has; };
+// A whole body, taken apart; a file whose parts are named is left to its names (unless bones move it)
+function cutPieces(scene, asset) {
+  const names = new Set(); let skinned = false; scene.traverse((o) => { if (o.isSkinnedMesh) skinned = true; if (o !== scene && !o.isBone && hasShape(o)) { const id = boneForName(o.userData?.name || o.name); if (id) names.add(baseOf(id)); } });
+  if (!skinned && names.size > 1) return null; try { return cutModel(scene, asset); } catch (err) { console.warn('This model could not be taken apart', err); return null; }
+}
+
 // Reads a kit into pieces: bone id → Object3D in that joint's frame, at the
 // reference body's size. `whole` is the file when no part names were found.
-export function buildPieces(scene) {
+export function buildPieces(scene, asset) {
+  const cut = cutPieces(scene, asset); if (cut) return { pieces: cut, whole: null, kind: 'cut' };
   const rest = restJoints();
   scene.updateMatrixWorld(true);
   const size = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3());
@@ -110,7 +112,7 @@ export function buildPieces(scene) {
   const found = {};
   const nameOf = (o) => o.userData?.name || o.name; // glTF keeps the original name (dots and all) here
   scene.traverse((o) => {
-    if (o === scene) return;
+    if (o === scene || o.isBone || !hasShape(o)) return;
     const id = boneForName(nameOf(o));
     if (!id || found[id]) return;
     // the top-most node with the name (a mesh's parent object, not its mesh)
@@ -130,25 +132,36 @@ export function buildPieces(scene) {
   }
   for (const b of BONES) if (!pieces[b.id] && pieces[mirrorId(b.id)] && mirrorId(b.id) !== b.id) pieces[b.id] = mirrored(pieces[mirrorId(b.id)]);
   const whole = Object.keys(pieces).length ? null : scene;
-  return { pieces, whole };
+  return { pieces, whole, kind: whole ? 'one' : 'named' };
 }
 
 const cache = new Map();
 export function loadKit(kit) {
-  if (!cache.has(kit.id)) {
-    const p = (async () => buildPieces(await parseFile(kit.format, await urlFor(kit))))();
-    p.catch(() => cache.delete(kit.id));
-    cache.set(kit.id, p);
+  const key = `${kit.id}|${kit.asset?.joints || ''}|${kit.asset?.pieces || ''}`; // (its joints may have been put right by hand)
+  if (!cache.has(key)) {
+    const p = (async () => buildPieces(await (kit.asset ? readModel(kit.asset) : parseModel(kit.format, await urlFor(kit))), kit.asset))();
+    p.catch(() => cache.delete(key));
+    cache.set(key, p);
   }
-  return cache.get(kit.id);
+  return cache.get(key);
 }
 
 // The piece a loaded kit gives for a bone (a single-part file is used whole).
 export function pieceFor(kitData, boneId) {
   if (!kitData) return null;
   if (kitData.pieces[boneId]) return kitData.pieces[boneId].clone(true);
-  if (kitData.whole) return bake(kitData.whole, restJoints()[boneId]);
+  if (kitData.whole) { const side = boneId.endsWith('_R') ? mirrorId(boneId) : boneId, one = settlePart(kitData.whole, side); return side === boneId ? one : mirrored(one); } // (made for the left, and mirrored)
   return null;
+}
+
+// What a kit gives: the parts it has, by their names without a side. A single part can be any.
+export const givenBy = (kitData) => (kitData?.kind === 'one' ? null : new Set(Object.keys(kitData?.pieces || {}).map(baseOf)));
+
+// How a part was moved by hand on top of that. fit: { size, turn, tilt, roll (degrees), x, y, z (metres), flip }
+export function adjusted(piece, fit, boneId) {
+  if (!fit || !Object.keys(fit).length) return piece;
+  const g = new THREE.Group(), s = boneId.endsWith('_R') ? -1 : 1, k = fit.size ?? 1, d = THREE.MathUtils.degToRad; g.userData = piece.userData;
+  g.position.set(s * (fit.x || 0), fit.y || 0, fit.z || 0); g.rotation.set(d(fit.tilt || 0), s * d(fit.turn || 0), s * d(fit.roll || 0)); g.scale.set(fit.flip ? -k : k, k, k); g.add(piece); return g;
 }
 
 // Fit a piece (made at the reference size) to the part's current size, and

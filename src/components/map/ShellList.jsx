@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Search } from 'lucide-react';
 import useShellPictures from '@/hooks/useShellPictures';
 
@@ -11,6 +11,7 @@ export default function ShellList({ groups, isOn, onPick, mark = {}, dim = false
   const [q, setQ] = useState(''), words = q.trim().toLowerCase().split(/\s+/).filter(Boolean), chosen = (l) => l.filter((s) => isOn(s.key)).length;
   const [open, setOpen] = useState(() => left || new Set([groups[0]?.[0], ...(groups[0]?.[1][0]?.own ? ['Homes'] : []), ...groups.filter(([, l]) => chosen(l)).map(([g]) => g)]));
   const toggle = (g) => setOpen((o) => { const n = new Set(o); if (!n.delete(g)) n.add(g); left = n; return n; });
+  const at = dim ? '' : groups.find(([, l]) => l.some((s) => isOn(s.key)))?.[0] || ''; useEffect(() => { if (at) setOpen((o) => { if (o.has(at)) return o; left = new Set(o).add(at); return left; }); }, [at]); // (one that was chosen elsewhere is seen here)
   const found = useMemo(() => (words.length ? groups.map(([g, l]) => [g, l.filter((s) => { const t = `${s.label} ${g} ${s.about || ''}`.toLowerCase(); return words.every((w) => t.includes(w)); })]).filter(([, l]) => l.length) : groups), [groups, q]); // eslint-disable-line react-hooks/exhaustive-deps
   const isOpen = (g) => words.length > 0 || open.has(g), pics = useShellPictures(found.flatMap(([g, l]) => (isOpen(g) ? l.map((s) => s.key) : [])));
   return (

@@ -12,11 +12,12 @@ export class Builder {
 
   // `m`: a Matrix4, or { p: [x,y,z], r: [x,y,z], s: scale }
   add(mat, geo, m) {
-    const M = this.base.clone().multiply(m instanceof THREE.Matrix4 ? m : place(m)); if (this.fine) geo = finer(geo, M, this.fine);
+    const { part } = geo.userData, M = this.base.clone().multiply(m instanceof THREE.Matrix4 ? m : place(m)); if (this.fine) geo = finer(geo, M, this.fine);
     let g = geo.index ? geo.toNonIndexed() : geo.clone();
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k) && !(k === 'color' && geo.userData.coloured)) g.deleteAttribute(k); // (coloured: its corners have colours of their own)
     g.applyMatrix4(M); along(g, geo, M);
-    g.userData = { ...g.userData, piece: this.piece }; /* (copies of one shape share theirs) */ (this.parts[mat] ||= []).push(g);
+    g.userData = { ...g.userData, piece: this.piece, ...(part ? { part: { k: part.k, at: new THREE.Vector3(...(part.at || [0, 0, 0])).applyMatrix4(M) } } : {}) }; // (part: an eye or an ear, which move by themselves: see landscape/beasts.js)
+    /* (copies of one shape share theirs) */ (this.parts[mat] ||= []).push(g);
     return this;
   }
 

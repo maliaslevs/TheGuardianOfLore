@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { base44 } from '@/api/base44Client';
+import { refreshPaces } from '@/lib/worldTimeStore';
 import { generateMonths, resizeMonths } from '@/lib/planetaryCalendar';
 import EraManager from '@/components/EraManager';
 import NumberBox from '@/components/NumberBox';
@@ -78,6 +79,7 @@ export default function StarDateSetupModal({ universeId, existingCalendar, onClo
       } else {
         calendar = await base44.entities.Calendar.create(payload);
       }
+      await refreshPaces();
       if (onCreated) onCreated(calendar);
       if (onClose) onClose();
     } catch (err) {

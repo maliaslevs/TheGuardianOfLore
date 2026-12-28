@@ -229,6 +229,56 @@ function milkyWay() {
   };
 }
 
+// ---------- The known universe ----------
+
+// The Milky Way in the middle, the galaxies people know best around it, nearer ones closer in.
+// Real distances run from 160,000 to billions of light-years, so they are only shown in order.
+function knownUniverse() {
+  const home = milkyWay().data;
+  const galaxy = (key, name, description, orbit_radius, orbit_offset, gas_size, color, gas_color_secondary, o = {}) => ({
+    _orig_id: key, name, description, color, gas_color_secondary, gas_size, gas_density: 0.6, gas_turbulence: 0.4,
+    orbit_radius, orbit_offset, orbit_speed: 0, parent_galaxy_id: '', label_color: '#ffffff', ...o,
+  });
+  const core = (galaxyKey, key, name, body) => ({
+    system: { _orig_id: `${key}_system`, galaxy_id: galaxyKey, name, description: `The core of ${name.replace(/ Center$/, '')}.`, orbit_radius: 0.001, orbit_speed: 0, label_color: '#ffffff' },
+    world: { _orig_id: key, system_id: `${key}_system`, parent_id: '', planet_size: 3, orbit_radius: 0, orbit_speed: 0, ...body },
+  });
+  const m87 = core('m87', 'm87_star', 'Messier 87 Center', {
+    name: 'M87*', planet_type: 'black_hole', planet_color: '#000000', mass_solar: 6.5e9,
+    description: 'A black hole of about 6.5 billion Suns, and the first ever to be pictured, by the Event Horizon Telescope. The picture was shown to the world on 10 April 2019.',
+  });
+  const quasar = core('3c273', '3c273_core', '3C 273 Center', {
+    name: '3C 273', planet_type: 'quasar', planet_color: '#FEF3C7',
+    description: 'The first quasar to be recognised, in 1963: a feeding black hole that outshines its whole galaxy. It is the brightest quasar in our sky.',
+  });
+  return {
+    id: 'builtin-galaxy-known-universe',
+    builtin: true,
+    kind: 'galaxy',
+    name: 'The Known Universe',
+    description: 'The Milky Way with our Solar System and its neighbours, its satellite galaxies, Andromeda and Triangulum, and well-known galaxies further out, up to one of the most distant ever seen. Distances are not to scale: nearer galaxies are drawn closer in.',
+    data: {
+      galaxies: [
+        ...home.galaxies,
+        galaxy('lmc', 'Large Magellanic Cloud', 'A small satellite galaxy of the Milky Way, about 160,000 light-years away. From the southern half of Earth it can be seen without a telescope.', 200, 2.4, 16, '#A5B4FC', '#312E81', { parent_galaxy_id: 'milkyway', gas_turbulence: 0.8 }),
+        galaxy('smc', 'Small Magellanic Cloud', 'A dwarf galaxy near the Milky Way, about 200,000 light-years away.', 235, 2.85, 11, '#C4B5FD', '#3B0764', { parent_galaxy_id: 'milkyway', gas_turbulence: 0.8 }),
+        galaxy('andromeda', 'Andromeda Galaxy', 'Messier 31, the nearest large galaxy: a spiral about 2.5 million light-years away. It is the furthest thing most people can see with the naked eye.', 430, 0.6, 85, '#93C5FD', '#1E3A8A'),
+        galaxy('m32', 'Messier 32', 'A small, dense elliptical galaxy beside Andromeda.', 115, 1.2, 8, '#FDE68A', '#78350F', { parent_galaxy_id: 'andromeda', gas_turbulence: 0.2 }),
+        galaxy('m110', 'Messier 110', 'A dwarf elliptical galaxy that goes with Andromeda.', 135, 4.1, 10, '#FCD34D', '#713F12', { parent_galaxy_id: 'andromeda', gas_turbulence: 0.2 }),
+        galaxy('triangulum', 'Triangulum Galaxy', 'Messier 33, the third-largest galaxy of our Local Group: a spiral about 2.7 million light-years away.', 520, 1.35, 38, '#7DD3FC', '#0C4A6E'),
+        galaxy('cena', 'Centaurus A', 'A bright galaxy with a dark band of dust, about 12 million light-years away. Jets of matter shoot out from the black hole in its core.', 620, 2.6, 46, '#FBBF24', '#7C2D12'),
+        galaxy('whirlpool', 'Whirlpool Galaxy', 'Messier 51, a spiral seen from above, about 30 million light-years away. In 1845 it was the first galaxy in which spiral arms were seen.', 740, 4.5, 44, '#F0ABFC', '#4A044E'),
+        galaxy('sombrero', 'Sombrero Galaxy', 'Messier 104, a galaxy with a bright, bulging middle and a wide brim of dust, about 30 million light-years away.', 790, 5.5, 42, '#FDE68A', '#451A03'),
+        galaxy('m87', 'Messier 87', 'A giant elliptical galaxy in the Virgo Cluster, about 54 million light-years away. The black hole in its core was the first to be pictured.', 920, 3.5, 90, '#FDBA74', '#7C2D12', { gas_turbulence: 0.15 }),
+        galaxy('3c273', '3C 273 Host Galaxy', 'The galaxy around the quasar 3C 273. Its light has been on its way to us for about 2.4 billion years.', 1150, 1.95, 34, '#FEF08A', '#713F12'),
+        galaxy('momz14', 'MoM-z14', 'One of the most distant galaxies known. The James Webb Space Telescope sees it as it was about 280 million years after the Big Bang.', 1400, 5.0, 9, '#F87171', '#450A0A'),
+      ],
+      systems: [...home.systems, m87.system, quasar.system],
+      worlds: [...home.worlds, m87.world, quasar.world],
+    },
+  };
+}
+
 let cache = null;
 export function builtinTemplates() {
   if (!cache) {
@@ -243,6 +293,7 @@ export function builtinTemplates() {
       planetTemplate('builtin-planet-proxima-b', ACEN, 'proxima_b'),
       planetTemplate('builtin-planet-trappist1e', TRAPPIST, 't1e'),
       milkyWay(),
+      knownUniverse(),
     ];
   }
   return cache;

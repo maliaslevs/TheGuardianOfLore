@@ -12,6 +12,7 @@ import { applyUniverseTheme, universeLook } from '@/lib/applyWorldTheme';
 import CoverImageField from '@/components/CoverImageField';
 import { duplicateUniverse } from '@/lib/duplicateUniverse';
 import { seedTutorialUniverse } from '@/lib/tutorialUniverse';
+import { fillOurUniverse, OUR_UNIVERSE, startToday } from '@/lib/ourUniverse';
 import WelcomePopup from '@/components/WelcomePopup';
 import UserMenu from '@/components/UserMenu';
 import DeleteUniverseDialog from '@/components/DeleteUniverseDialog';
@@ -22,7 +23,7 @@ import { alertDialog, promptDialog } from '@/lib/dialogs';
 export default function Home() {
   const [universes, setUniverses] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(false); // or 'ours': beginning from the real universe
   const [showWelcome, setShowWelcome] = useState(false);
   const { setThemeName } = useTheme();
   const themeApi = useTheme();
@@ -57,13 +58,17 @@ export default function Home() {
     setLoading(false);
   };
 
-  const handleCreate = async (data) => {
+  // ours: fill it with the real universe · onProgress(words)
+  const handleCreate = async (data, ours, onProgress) => {
+    let made = null;
     try {
-      await base44.entities.Universe.create(data);
+      made = await base44.entities.Universe.create(data);
+      if (ours) { await fillOurUniverse(made.id, onProgress); window.location.href = `/universe/${made.id}/home`; return; }
       setShowCreate(false);
       loadUniverses();
     } catch (err) {
       console.error(err);
+      if (made) { setShowCreate(false); loadUniverses(); alertDialog({ title: 'Not everything was added', message: `“${data.name}” was made, but something went wrong while filling it (${err?.message || 'no connection'}). Delete it and try again.` }); return; }
       alertDialog({ title: 'Couldn’t create the universe', message: err?.message || 'Please try again.' });
     }
   };
@@ -129,6 +134,9 @@ export default function Home() {
             <Button onClick={() => setShowCreate(true)} className="mt-6 gap-2">
               <Sparkles className="h-4 w-4" /> Start Building
             </Button>
+            <Button variant="outline" onClick={() => setShowCreate('ours')} className="mt-3 gap-2">
+              <Globe2 className="h-4 w-4" /> Start from our universe
+            </Button>
             <Link to="/backup" className="mt-3 text-sm underline opacity-70 hover:opacity-100" style={{ color: 'hsl(var(--foreground))' }}>or upload a backup</Link>
           </div>
         ) : (
@@ -140,7 +148,7 @@ export default function Home() {
         )}
       </div>
 
-      {showCreate && <CreateUniverseModal onClose={() => setShowCreate(false)} onCreate={handleCreate} />}
+      {showCreate && <CreateUniverseModal ours={showCreate === 'ours'} onClose={() => setShowCreate(false)} onCreate={handleCreate} />}
       {pendingDelete && (
         <DeleteUniverseDialog universe={pendingDelete} onClose={() => setPendingDelete(null)}
           onDeleted={() => { setPendingDelete(null); loadUniverses(); }} />
@@ -215,26 +223,44 @@ function UniverseCard({ universe, onDelete, onDuplicate }) {
   );
 }
 
-function CreateUniverseModal({ onClose, onCreate }) {
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [coverImage, setCoverImage] = useState('');
+function CreateUniverseModal({ ours: startOurs = false, onClose, onCreate }) {
+  const [ours, setOurs] = useState(startOurs), [doing, setDoing] = useState('');
+  const [name, setName] = useState(startOurs ? OUR_UNIVERSE.name : '');
+  const [description, setDescription] = useState(startOurs ? OUR_UNIVERSE.description : '');
+  const [coverImage, setCoverImage] = useState(startOurs ? OUR_UNIVERSE.cover_image : '');
+  // what is still as the other start had it changes along; what you wrote stays
+  const startFrom = (real) => {
+    if (real === ours) return; const [was, next] = real ? [{}, OUR_UNIVERSE] : [OUR_UNIVERSE, {}], swap = (key) => (v) => (v === (was[key] || '') ? next[key] || '' : v);
+    setOurs(real); setName(swap('name')); setDescription(swap('description')); setCoverImage(swap('cover_image'));
+  };
   const [theme, setTheme] = useState('cosmic');
   const [creating, setCreating] = useState(false);
 
   const handleSubmit = async () => {
     if (!name.trim() || creating) return;
     setCreating(true);
-    await onCreate({ name, description, cover_image: coverImage, theme, ...initStardateFields() });
+    await onCreate({ name, description, cover_image: coverImage, theme, ...initStardateFields(), ...(ours && startToday()) }, ours, setDoing);
     setCreating(false);
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-md rounded-2xl border p-6 shadow-2xl" style={{ background: 'hsl(var(--card))', borderColor: 'hsl(var(--border))' }}>
+      <div className="absolute inset-0 bg-black/60" onClick={creating ? undefined : onClose} />
+      <div className="relative z-10 max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl border p-6 shadow-2xl" style={{ background: 'hsl(var(--card))', borderColor: 'hsl(var(--border))' }}>
         <h2 className="mb-4 text-2xl font-bold" style={{ color: 'hsl(var(--card-foreground))' }}>Create New Universe</h2>
         <div className="space-y-4">
+          <div role="radiogroup" aria-label="Start from">
+            <Label>Start from</Label>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              {[[false, 'Empty', 'Nothing in it yet'], [true, 'Our universe', 'The Milky Way, the Solar System and Earth with its history']].map(([real, label, hint]) => (
+                <button key={label} type="button" role="radio" aria-checked={ours === real} disabled={creating} onClick={() => startFrom(real)} className="rounded-lg border-2 p-2 text-left text-xs"
+                  style={{ borderColor: ours === real ? 'hsl(var(--primary))' : 'hsl(var(--border))', background: 'hsl(var(--muted))' }}>
+                  <span className="block font-medium" style={{ color: 'hsl(var(--foreground))' }}>{label}</span>
+                  <span className="mt-0.5 block" style={{ color: 'hsl(var(--muted-foreground))' }}>{hint}</span>
+                </button>
+              ))}
+            </div>
+          </div>
           <div>
             <Label>Name</Label>
             <Input value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Aetheria" className="mt-1" autoFocus />
@@ -265,9 +291,9 @@ function CreateUniverseModal({ onClose, onCreate }) {
           </div>
         </div>
         <div className="mt-6 flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="outline" onClick={onClose} disabled={creating}>Cancel</Button>
           <Button onClick={handleSubmit} disabled={!name.trim() || creating}>
-              {creating ? 'Creating...' : 'Create Universe'}
+              {creating ? doing || 'Creating...' : 'Create Universe'}
             </Button>
         </div>
       </div>

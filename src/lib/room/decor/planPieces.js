@@ -12,6 +12,9 @@ import { FARM_PIECES } from './farmPieces';
 import { HARBOUR_PIECES } from './harbourPieces';
 import { HOME_PIECES } from './homePieces';
 import { DEEP_PIECES } from './deepPieces';
+import { TIDE_PIECES } from './tidePieces';
+import { WRECK_PIECES } from './wreckPieces';
+import { WRECK_WALK } from '@/lib/wreckItems';
 import { REALM_PIECES } from './realmPieces';
 import { SCI_PIECES } from './sciPieces';
 import { TREE_HUES, TREE_TONES } from '@/lib/treeItems';
@@ -238,7 +241,7 @@ export const PLAN = {
   ...SHOP_PIECES,
   ...SCI_PIECES,
   ...REALM_PIECES,
-  ...FARM_PIECES, ...HARBOUR_PIECES, ...HOME_PIECES, ...DEEP_PIECES,
+  ...FARM_PIECES, ...HARBOUR_PIECES, ...HOME_PIECES, ...DEEP_PIECES, ...TIDE_PIECES, ...WRECK_PIECES,
   stairs_log: M('bark', 1, logSteps), ladder_rope: M('wood', 1, ropeLadder),
   ladder: M('wood', [0.7, 0.8], (b, w, d, o) => { const down = o.to === 'down', H = o.open ? 2.8 : o.H || 2.7, W = Math.min(0.5, w * 0.8); if (down) { const s = Math.max(0.72, Math.min(w, d) * 1.05); pit(b, 0, 0, s, s, 2.6); kerb(b, s, s); for (const q of [-1, 1]) rod(b, 'pitwood', [q * W / 2, -2.5, s * 0.16], [q * W / 2, 0, -s * 0.36], 0.032); for (const q of [-1, 1]) rod(b, 'main', [q * W / 2, 0, -s * 0.36], [q * W / 2, 0.85, -s * 0.5], 0.032); for (let i = 0; i < 8; i++) { const y = -2.4 + i * 0.3; rod(b, 'pitwood', [-W / 2, y, s * 0.16 - ((y + 2.5) / 2.5) * s * 0.52], [W / 2, y, s * 0.16 - ((y + 2.5) / 2.5) * s * 0.52], 0.02); } for (const y of [0.25, 0.58]) rod(b, 'main', [-W / 2, y, -s * 0.36 - y * s * 0.16], [W / 2, y, -s * 0.36 - y * s * 0.16], 0.02); return; } const z = (y) => d / 2 - (y / H) * d; for (const q of [-1, 1]) rod(b, 'main', [q * W / 2, 0, z(0)], [q * W / 2, H + (o.open ? 0 : 0.3), z(H)], 0.032); for (let y = 0.28; y < H; y += 0.29) rod(b, 'main', [-W / 2 - 0.02, y, z(y)], [W / 2 + 0.02, y, z(y)], 0.02); if (!o.open) { const s = Math.max(0.8, W + 0.3); hatch(b, 0, -d / 2 + s * 0.2, s, s, H); } }),
   trapdoor: M('wood', 0.72, (b, w, d, o) => { if (o.to === 'up') { const H = o.open ? 2.6 : o.H || 2.7; b.box('main', w, 0.05, d, { p: [0, H - 0.03, 0] }, 0.008); for (const s of [-1, 1]) b.box('metal', w * 0.9, 0.012, 0.05, { p: [0, H - 0.06, s * d * 0.3] }, 0.003); b.add('metal', ring(0.07, 0.012, 22), { p: [0, H - 0.14, d * 0.32] }); rod(b, 'straw', [0, H - 0.2, d * 0.32], [0, 1.15, d * 0.32], 0.008); b.add('wood', ball(0.035, 14, 10), { p: [0, 1.12, d * 0.32] }); return; } const n = Math.max(3, Math.round(w / 0.2)); for (let i = 0; i < n; i++) b.box('main', w / n - 0.008, 0.045, d, { p: [-w / 2 + (w / n) * (i + 0.5), 0.024, 0] }, 0.008); kerb(b, w + 0.02, d + 0.02, 'dark'); for (const s of [-1, 1]) { b.box('metal', w * 0.8, 0.014, 0.055, { p: [-w * 0.08, 0.052, s * d * 0.3] }, 0.004); b.add('metal', cyl(0.024, 0.024, 0.12, 14), { p: [-w / 2 - 0.02, 0.052, s * d * 0.3], r: [PI / 2, 0, 0] }); } b.add('metal', ring(0.075, 0.013, 26), { p: [w * 0.34, 0.062, 0], r: [PI / 2 - 0.12, 0, 0] }); }),
@@ -252,7 +255,7 @@ export const planSize = realSize;
 
 const known = new Map();
 // How much of it can't be walked through: true (all of it), a radius, or 0
-const FIRM = { drowned_arch: 0, whale_ribs: 0, gangplank: 0, coracle: 0, log_raft: 0, rope_coils: 0, lifebuoy_post: 0.12, harbour_sign: 0.1, lighthouse: 1.8, torii: 0, triumph_arch: 0, paifang: 0, chhatri: 0, trilithon: 0, fale: 0, dolmen: 0,  arbor: 0, tree: 0.3, pine: 0.3, fruit_tree: 0.25, willow: 0.3, palm: 0.25, pool: true, lily_pond: true, lift: 0, grav_lift: 0, bulkhead_arch: 0, teleporter: 0, portal_ring: 0, spell_circle: 0, moon_arch: 0, stairs: true, ladder: true, ramp: true, stairs_log: true, ladder_rope: 0.25, hammock: true, trapdoor: 0, tilled_bed: 0, tilled_sown: 0, stage: 0, stage_round: 0, stage_half: 0, rope: 0, bones: 0, ...TREE_FIRM };
+const FIRM = { ...WRECK_WALK, drowned_arch: 0, whale_ribs: 0, gangplank: 0, coracle: 0, log_raft: 0, rope_coils: 0, lifebuoy_post: 0.12, harbour_sign: 0.1, lighthouse: 1.8, torii: 0, triumph_arch: 0, paifang: 0, chhatri: 0, trilithon: 0, fale: 0, dolmen: 0,  arbor: 0, tree: 0.3, pine: 0.3, fruit_tree: 0.25, willow: 0.3, palm: 0.25, pool: true, lily_pond: true, lift: 0, grav_lift: 0, bulkhead_arch: 0, teleporter: 0, portal_ring: 0, spell_circle: 0, moon_arch: 0, stairs: true, ladder: true, ramp: true, stairs_log: true, ladder_rope: 0.25, hammock: true, trapdoor: 0, tilled_bed: 0, tilled_sown: 0, stage: 0, stage_round: 0, stage_half: 0, rope: 0, bones: 0, ...TREE_FIRM };
 // What is needed to know about one: { name, put, back, top, light, main }
 export function planPiece(it) {
   const P = PLAN[it.q]; if (!P) return null; const pole = P.put === 'wall' && !!it.v, low = isLow(it), key = `${it.q}${pole ? 1 : 0}${low ? 2 : 0}|${it.w}|${it.d}`; let a = known.get(key);
@@ -278,7 +281,7 @@ export function makePlan(b, it, room = {}) {
   const H = (room.high || 2.7) / (it.s || 1), hung = room.open || !COLUMN.test(it.q) ? 0 : Math.min((room.hung || 0) / (it.s || 1), H * 0.3); if (hung) { const k = /^col_/.test(it.q) ? 0.7 : 0.78; b.box('main', w * k, hung + 0.02, d * k, { p: [0, H - hung / 2 - 0.01, 0] }, 0.012); } // a block on its head, which the beams run into
   P.make(b, w, d, { H: H - hung, open: !!room.open, to: it.to || (it.q === 'trapdoor' ? 'down' : 'up'), low: isLow(it), pole, hi: it.hi, st: it.st, ra: it.ra, wy: it.wy, tw: it.tw, cw: it.cw, mi: it.mi, q: it.q, rl: it.rl, src: it.src, wet: !!room.wet });
   // what is out of sight under the floor must not come through the ceiling of the room below
-  if (!P.put && !SUNKEN.test(it.q) && !(room.wet && P.boat)) for (const [n, list] of Object.entries(b.parts)) if (!/^pit|mask/.test(n)) for (const g of list.slice(from[n] || 0)) { const p = g.attributes.position, low = was.elements[13] - 0.15; for (let i = 0; i < p.count; i++) if (p.getY(i) < low) { p.setY(i, low); p.needsUpdate = true; } }
+  if (!P.put && !SUNKEN.test(it.q) && !(room.wet && (P.boat || P.wreck))) for (const [n, list] of Object.entries(b.parts)) if (!/^pit|mask/.test(n)) for (const g of list.slice(from[n] || 0)) { const p = g.attributes.position, low = was.elements[13] - 0.15; for (let i = 0; i < p.count; i++) if (p.getY(i) < low) { p.setY(i, low); p.needsUpdate = true; } }
   if (HEARTHS[it.q] && (it.sy || it.tp)) { const top = reshape(b, from, it, room); if (it.q === 'fireplace' && it.tp && top < hearthTop(it, room) - 0.02) b.box('main', w * 0.72, 0.09, d * 0.62, { p: [0, top, -d * 0.12] }, 0.016); }
   b.base.copy(was);
 }

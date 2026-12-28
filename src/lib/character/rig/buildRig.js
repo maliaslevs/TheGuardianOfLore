@@ -5,7 +5,7 @@ import { procPart } from './procParts';
 import { lookOf } from '../face';
 import { neckOf } from '../face/sculpt';
 import { dressBody } from '../body';
-import { pieceFor, fitPiece } from './partKits';
+import { adjusted, pieceFor, fitPiece } from './partKits';
 import { posable } from './posable';
 import { quatOf } from './pose';
 
@@ -19,21 +19,23 @@ import { quatOf } from './pose';
 // plain: hands as simple shapes, without fingers that bend.
 export function buildRig(a, colorOf, kits = {}, { plain = false, rough = false } = {}) {
   const dims = allPartDims(a); dims.stomach.bare = a.torso === 'none';
-  const rest = restJoints((b) => dims[b.id]);
+  // the parts that come from files, and the shoulders and hips of a trunk that has its own
+  const pieces = {}, held = {}; for (const bone of BONES) { const p = a.shape.parts[bone.id] || {}, kitId = p.model || a.shape.kit, one = kitId && kitId !== 'builtin' ? pieceFor(kits[kitId], bone.id) : null; if (one) pieces[bone.id] = adjusted(one, p.fit, bone.id); }
+  for (const [up, base] of [['chest', 'upperArm'], ['pelvis', 'upperLeg']]) { const holds = pieces[up]?.userData.holds; if (!holds) continue; const b = BONE[up], d = dims[up]; for (const s of ['L', 'R']) { const id = `${base}_${s}`, v = holds[id], usual = jointOffset(BONE[id], d, dims[id]); if (v) held[id] = [(v[0] * d.width) / b.width, base === 'upperLeg' ? usual[1] : (v[1] * d.len) / b.len, base === 'upperLeg' ? usual[2] : (v[2] * d.depth) / b.depth]; } }
+  const rest = restJoints((b) => dims[b.id], held);
   const root = new THREE.Group();
   const joints = {}, parts = {}, fromFile = {}, whole = !plain; // whole: one smooth body in its clothes (see body/)
 
   for (const bone of BONES) {
     const j = new THREE.Bone();
     j.name = `joint:${bone.id}`;
-    if (bone.parent) j.position.fromArray(jointOffset(bone, dims[bone.parent], dims[bone.id]));
+    if (bone.parent) j.position.fromArray(held[bone.id] || jointOffset(bone, dims[bone.parent], dims[bone.id]));
     else j.position.fromArray(rest[bone.id]);
     (bone.parent ? joints[bone.parent] : root).add(j);
     joints[bone.id] = j;
 
     const p = a.shape.parts[bone.id] || {};
-    const kitId = p.model || a.shape.kit;
-    const piece = kitId && kitId !== 'builtin' ? pieceFor(kits[kitId], bone.id) : null;
+    const piece = pieces[bone.id];
     const color = p.color || colorOf(bone.id);
     let part;
     if (piece) {
@@ -84,6 +86,7 @@ export function buildRig(a, colorOf, kits = {}, { plain = false, rough = false }
     leftHand: hand('hand_L'),
     back: at('chest', 0, chest.len - 0.14, -chest.depth / 2),
     chest: at('chest', 0, chest.len - 0.18, chest.depth / 2),
+    shoulderL: at('upperArm_L', 0, 0, 0), shoulderR: at('upperArm_R', 0, 0, 0),
     waist: at('pelvis', 0, 0, 0),
     tail: at('pelvis', 0, -0.02, -dims.pelvis.depth * 0.45),
   };
@@ -103,7 +106,7 @@ export function buildRig(a, colorOf, kits = {}, { plain = false, rough = false }
   const w = Math.max(0, d.pelvis.width - d.pelvis.depth) * 0.5; bar('pelvis', [-w, d.pelvis.len * 0.35, 0], [w, d.pelvis.len * 0.35, 0], d.pelvis.depth * 0.5);
   pt('stomach', 0, d.stomach.len * 0.5, 0, d.stomach.depth * 0.42); pt('head', 0, head.len * 0.5, 0, head.len * 0.5);
   return posable({
-    kind: 'figure', group: root, joints, parts, sockets, dims: measure, partDims: dims, fromFile, shape, rest, points, bars,
+    kind: 'figure', group: root, joints, parts, sockets, dims: measure, partDims: dims, fromFile, shape, rest, points, bars, handLen: { R: dims.hand_R.len, L: dims.hand_L.len },
     hips(x, y, z) { joints.pelvis.position.set(rest.pelvis[0] + x, y, rest.pelvis[2] + z); },
     turn(pose) { for (const b of BONES) quatOf(b.id, pose.joints[b.id], joints[b.id].quaternion); },
     fingers(pose) { for (const s of ['R', 'L']) parts[`hand_${s}`].userData.hold?.(pose.hands[s], joints[`hand_${s}`].quaternion); },

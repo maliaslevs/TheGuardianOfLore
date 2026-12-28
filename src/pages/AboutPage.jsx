@@ -34,6 +34,7 @@ export default function AboutPage() {
             <ul className="mt-3 flex flex-wrap gap-1.5">
               {CREDITS.map((c) => <li key={c} className="rounded-full border px-2.5 py-0.5 text-xs" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}>{c}</li>)}
             </ul>
+            <p className="mt-4 text-sm leading-relaxed" style={muted}>The first 130 sea creatures are after <a href="https://sketchfab.com/3d-models/fish-130-76f5d209c9774fdbb3a155fc82146347" target="_blank" rel="noreferrer" className="underline">Fish (130)</a> by <a href="https://sketchfab.com/Matics_0456" target="_blank" rel="noreferrer" className="underline">MATICS 0456</a>, used under the <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="underline">CC BY 4.0</a> licence. They were changed for this app: packed smaller, made smoother, recoloured where you choose, and given new movement.</p>
           </details>
         </div>
       </div>

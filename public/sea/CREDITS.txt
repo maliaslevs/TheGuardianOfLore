@@ -1,0 +1,9 @@
+The sea creatures in life.bin and pics/
+
+Made from "Fish (130)" by MATICS 0456 (https://sketchfab.com/Matics_0456)
+https://sketchfab.com/3d-models/fish-130-76f5d209c9774fdbb3a155fc82146347
+Licence: Creative Commons Attribution 4.0 (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+
+Changed for this app: packed smaller, made smoother, given new movement, colours that can be changed, and small pictures drawn from the models.
+
+The creatures in more.bin, and the pictures 131 to 173, were made for this app.

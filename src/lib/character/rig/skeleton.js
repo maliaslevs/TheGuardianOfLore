@@ -80,17 +80,18 @@ export function jointOffset(bone, parentDims, dims) {
 
 // The point a part file's piece is measured from: the joint in the rest pose
 // of the reference body (all parts at 100%).
-export function restJoints(dimsOf = (b) => ({ len: b.len, width: b.width, depth: b.depth })) {
+// held: joints a part from a model says itself where they are, { boneId: [x, y, z] from the joint above it }
+export function restJoints(dimsOf = (b) => ({ len: b.len, width: b.width, depth: b.depth }), held = {}) {
   const out = {};
   const footHeight = dimsOf(BONE.foot_L).depth;
   const legRun = (side) => {
     const ul = dimsOf(BONE[`upperLeg_${side}`]), ll = dimsOf(BONE[`lowerLeg_${side}`]);
-    return ul.len + ll.len + footHeight - jointOffset(BONE[`upperLeg_${side}`], dimsOf(BONE.pelvis), ul)[1];
+    return ul.len + ll.len + footHeight - (held[`upperLeg_${side}`] || jointOffset(BONE[`upperLeg_${side}`], dimsOf(BONE.pelvis), ul))[1];
   };
   const pelvisY = Math.max(legRun('L'), legRun('R'));
   for (const b of BONES) {
     if (!b.parent) { out[b.id] = [0, pelvisY, 0]; continue; }
-    const o = jointOffset(b, dimsOf(BONE[b.parent]), dimsOf(b));
+    const o = held[b.id] || jointOffset(b, dimsOf(BONE[b.parent]), dimsOf(b));
     const p = out[b.parent];
     out[b.id] = [p[0] + o[0], p[1] + o[1], p[2] + o[2]];
   }

@@ -2,7 +2,7 @@ import LoadingTale from '@/components/LoadingTale';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
-import { Layers, Sparkles, GitBranch } from 'lucide-react';
+import { Layers, Sparkles, GitBranch, Hourglass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/lib/ThemeContext';
 import MultiverseMap from '@/components/MultiverseMap';
@@ -47,6 +47,9 @@ export default function MultiverseTree() {
             <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1" style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--foreground))' }}>
               <GitBranch className="h-3 w-3" style={{ color: 'hsl(var(--primary))' }} /> {branchCount} {branchCount === 1 ? 'branch' : 'branches'}
             </span>
+            <Link to="/multiverse/time" className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 hover:bg-[hsl(var(--muted))]" style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}>
+              <Hourglass className="h-3 w-3" style={{ color: 'hsl(var(--primary))' }} /> Time across worlds
+            </Link>
           </div>
         </header>
 

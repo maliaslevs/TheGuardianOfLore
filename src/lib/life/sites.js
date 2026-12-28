@@ -9,7 +9,7 @@ const WORDS = [['tavern', /inn\b|tavern|pub\b|alehouse|bar\b/i], ['temple', /tem
 const TITLE = { home: 'House', tavern: 'Tavern', market: 'Market stall', square: 'Square', temple: 'Temple', castle: 'Castle', workshop: 'Mill', shop: 'Shop', harbour: 'Harbour' };
 const NAMED = { longhouse: 'Longhouse', manor: 'Manor', tower: 'Tower', tent: 'Tent', well: 'Well', campfire: 'Campfire', windmill: 'Windmill' };
 // what is no obstacle, and what is only as thick as a trunk
-const FLAT = new Set(['flowers', 'field', 'bridge', 'fence', 'seagrass', 'bubblespring']), TRUNK = new Set(['tree', 'pine', 'bush', 'kelp', 'coralfan']);
+const FLAT = new Set(['flowers', 'field', 'bridge', 'fence', 'seagrass', 'bubblespring']), TRUNK = new Set(['tree', 'pine', 'bush', 'kelp', 'coralfan', 'seawhips', 'redweed']);
 
 // how wide and deep the oblong ones are, as a share of their size
 const LONG = { house: [1, 0.62], longhouse: [1, 0.4] };

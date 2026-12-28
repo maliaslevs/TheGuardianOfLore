@@ -6,32 +6,32 @@ const T = (key, label, icon, team, subs) => ({ key, label, icon, team, subs: sub
 const FURNISH = 'Furniture', DECOR = 'Decor', MORE = 'Everything else';
 export const TYPES = [
   T('seats', 'Seats', 'Sofa', FURNISH, [
-    ['chairs', 'Chairs', 'chair wing_chair egg_chair elf_chair command_chair flightseat coachseat .armchair .highchair'],
+    ['chairs', 'Chairs', 'chair wing_chair egg_chair elf_chair anemone_chair command_chair flightseat coachseat .armchair .highchair'],
     ['sofas', 'Sofas', 'sofa sofa_leather chaise hover_sofa shell_sofa .divan'],
-    ['benches', 'Benches', 'bench settle pew garden_bench driftwood_bench .bench .ironbench'],
-    ['stools', 'Stools and cushions', 'stool camp_seats .stool .pouf .leatherpouf .cushions .milkstool'],
+    ['benches', 'Benches', 'bench settle pew garden_bench driftwood_bench oyster_bench .bench .ironbench'],
+    ['stools', 'Stools and cushions', 'stool camp_seats sponge_stool .stool .pouf .leatherpouf .cushions .milkstool'],
     ['thrones', 'Thrones', 'throne dragon_throne shell_throne sea_king_throne'],
   ]),
   T('tables', 'Tables and desks', 'Table2', FURNISH, [
-    ['tables', 'Tables', 'table table_round coffee_table round_council feast_table elf_table toadstool_table float_table coral_table sea_banquet fortune_table book_table maptable galaxy_table .sidetable .table .roundtable .traytable'],
-    ['desks', 'Desks', 'desk bureau scribe_desk holo_desk dressing_table mermaid_dresser'],
+    ['tables', 'Tables', 'table table_round coffee_table round_council feast_table elf_table toadstool_table float_table coral_table sea_banquet fortune_table book_table maptable galaxy_table captain_table .sidetable .table .roundtable .traytable'],
+    ['desks', 'Desks', 'desk bureau scribe_desk holo_desk shell_desk dressing_table mermaid_dresser'],
     ['work', 'Workbenches', 'alchemy_table lab_bench shipwright_bench seed_bench dairy_bench .cogbench .worktable'],
     ['counters', 'Counters and bars', 'counter bar shop_counter potion_counter moss_counter cake_counter neon_bar'],
     ['stands', 'Pedestals and altars', 'altar tide_altar .pedestal'],
   ]),
   T('beds', 'Beds', 'BedDouble', FURNISH, [
-    ['beds', 'Beds', 'bed bed_double four_poster elf_bed hover_bed clam_bed .canopybed'],
-    ['small', 'Bunks, hammocks and cradles', 'bunk hammock cradle bedrolls capsule_bunks sleeppod cryo_tube'],
+    ['beds', 'Beds', 'bed bed_double four_poster elf_bed hover_bed clam_bed jelly_bed .canopybed'],
+    ['small', 'Bunks, hammocks and cradles', 'bunk hammock net_hammock cradle shell_cradle bedrolls capsule_bunks sleeppod cryo_tube'],
   ]),
   T('storage', 'Storage', 'Archive', FURNISH, [
-    ['shelves', 'Bookcases and shelves', 'bookshelf library_wall shelves shop_shelves spell_books potion_wall potion_corner bakery_shelves neon_shelf .shelfunit .wallshelf'],
-    ['cupboards', 'Cupboards and drawers', 'wardrobe larder map_chest potion_cabinet apothecary glass_case suit_locker .dresser'],
+    ['shelves', 'Bookcases and shelves', 'bookshelf library_wall shelves shop_shelves spell_books potion_wall potion_corner bakery_shelves neon_shelf coral_shelves boat_shelf .shelfunit .wallshelf'],
+    ['cupboards', 'Cupboards and drawers', 'wardrobe shell_wardrobe larder map_chest potion_cabinet apothecary glass_case suit_locker .dresser'],
     ['chests', 'Chests and trunks', 'chest sea_chest_big wreck_chest luggage .chest'],
-    ['barrels', 'Barrels, crates and sacks', 'barrel crate sack cargo crate_stack barrel_cradle ale_rack goods_barrels cargo_pods cargo_net grain_bin grain_sacks apple_crates toxic_drums fish_barrels .crate .barrel .basket .bucket .tapbarrel .grainsacks .supplycrate .shopbasket'],
+    ['barrels', 'Barrels, crates and sacks', 'barrel crate sack cargo wreck_cargo crate_stack barrel_cradle ale_rack goods_barrels cargo_pods cargo_net grain_bin grain_sacks apple_crates toxic_drums fish_barrels .crate .barrel .basket .bucket .tapbarrel .grainsacks .supplycrate .shopbasket'],
     ['racks', 'Racks and rails', 'broom_rack herb_rack robe_rail clothes_rail towel_rail oar_rack .scrollrack .teatowels'],
   ]),
   T('lights', 'Lights and fires', 'Lamp', FURNISH, [
-    ['lamps', 'Lamps and lanterns', 'lamp jelly_lamp .lantern .floorlamp .tablelamp .globelamp .floorlantern .bellflower .filigreelamp .stormlantern .levlamp .plasmaglobe .bubblelamp .arcfloorlamp .jellylamp .pearllamp .tidelantern .fireflies'],
+    ['lamps', 'Lamps and lanterns', 'lamp jelly_lamp nautilus_lamp wreck_lantern .lantern .floorlamp .tablelamp .globelamp .floorlantern .bellflower .filigreelamp .stormlantern .levlamp .plasmaglobe .bubblelamp .arcfloorlamp .jellylamp .pearllamp .tidelantern .fireflies'],
     ['candles', 'Candles', '.candle .candles .candelabra .crystalcandles'],
     ['hanging', 'Hanging from the ceiling', '.hanglantern .droplamp .lampcluster .stringlamps .wheelchandelier .antlerchandelier .floatcandles .bottlelights .bottlelight .orbchandelier .crystalstrands .haloring .tubelights .lightcables .sealamp .jellyshoal .coralchandelier'],
     ['wall', 'Wall lights and neon', 'torch .torch .glowring .twinsconce .shellsconce .neonsign .neonbare .neonplanet .neonheart .neonbolt .neoncat .neonarrow .neonnoodles .neoneye .lightbars .hexlights'],
@@ -46,8 +46,8 @@ export const TYPES = [
     ['bits', 'Soap, towels and small things', '.looroll .loorolls .loobrush .rubberduck .soapdish .towelring .bathmat .mopbucket'],
   ]),
   T('ornaments', 'Ornaments', 'Frame', DECOR, [
-    ['statues', 'Statues and figures', 'statue gargoyle angel_statue sea_king_statue mermaid_statue dolphin_statue seahorse_statue .bust .statue .genie .dragon .dragonegg .hatchling .robot .figurehead .seahorsefigure .dolphinfigure'],
-    ['vases', 'Vases, jars and glass', 'amphora_stand .vase .cloche .claypots .crocks .brasspot .amphora .decglobe .decsquare .dectall .bottleship .glassfloats .perfumes'],
+    ['statues', 'Statues and figures', 'statue gargoyle angel_statue sea_king_statue mermaid_statue wreck_figurehead dolphin_statue seahorse_statue .bust .statue .genie .dragon .dragonegg .hatchling .robot .figurehead .seahorsefigure .dolphinfigure'],
+    ['vases', 'Vases, jars and glass', 'amphora_stand amphora_heap .vase .cloche .claypots .crocks .brasspot .amphora .decglobe .decsquare .dectall .bottleship .glassfloats .perfumes'],
     ['clocks', 'Clocks', 'long_clock .hourglass .mantelclock .wallclock .digiclock .shipclock'],
     ['globes', 'Globes and instruments', 'great_globe .globe .orrery .telescope .armillary .bigcompass .spyglass .sextant .tidechart .planetmobile'],
     ['models', 'Models and holograms', 'holo_city dolls_house .hologram .shipmodel .starshipmodel .rocketmodel .satellitemodel .atlantismodel .holoplanet .holodna .holoperson .holokoi .holowords'],
@@ -72,7 +72,7 @@ export const TYPES = [
     ['stands', 'Lecterns', 'spell_lectern .doclectern'],
   ]),
   T('food', 'Kitchen and food', 'UtensilsCrossed', DECOR, [
-    ['cook', 'Ovens and cooking fires', 'oven smart_kitchen food_maker .range .breadoven .firecauldron .spit .hangcauldron .kettlehook'],
+    ['cook', 'Ovens and cooking fires', 'oven smart_kitchen food_maker vent_stove .range .breadoven .firecauldron .spit .hangcauldron .kettlehook'],
     ['tools', 'Pots, pans and tools', '.potrack .panrail .spiceshelf .platerack .bellows .breadpeels .butterchurn .mortar .choppingblock .doughboard .quern .knifeblock .scales .utensils .copperpots .kettle .storagejars'],
     ['meals', 'Meals', '.feast .pie .trencher .hogroast .boarshead .drumsticks .salmon .lobster .sausagedish .dragonsteak .pasties .peacockpie .stewpot .pumpkinsoup .mushroomdish .onionsoup .lobsterdish .oysters .mealtray .cupnoodles .leafbread'],
     ['sweets', 'Cakes and sweet things', '.honeycakes .honeypot .gingercastle .jamtarts .berrybowl .castlecake .toffeeapples .chocfountain .macarons .fairycakes .glowjelly .sweetjar .pretzels'],
@@ -93,7 +93,7 @@ export const TYPES = [
     ['crops', 'Vegetables and crops', 'veg_patch tilled_bed tilled_sown compost cold_frame grow_tower grow_rack t_wheat t_barley t_maize t_rice t_grapevine t_hops t_cotton t_cabbages t_pumpkins t_tomatoes t_carrots t_strawberries t_beans t_tea t_sugarcane t_flax t_sprouts t_mandrakes t_moonwheat t_beanstalk t_haystack t_sheaves t_scarecrow'],
     ['water', 'Ponds and fountains', 'well pool fountain birdbath lily_pond shell_fountain tide_pool .fountain'],
     ['paths', 'Paths, arbours and greenhouses', 'stepping_stones gravel_path arbor mini_glasshouse'],
-    ['sea', 'Under the sea', 'coral_garden coral_tree kelp_tall'],
+    ['sea', 'Under the sea', 'coral_garden coral_tree kelp_tall table_coral barrel_sponge rose_coral sea_whips anemone_big sea_pens tube_worms sea_grapes ribbon_weed sea_lettuce red_weed'],
   ]),
   T('animals', 'Animals and creatures', 'PawPrint', DECOR, [
     ['pets', 'Small animals', 'falcon familiar_cages .cat .toad .seagull .gullflying .crabby .fishbowl .nesthen .chicks'],
@@ -104,13 +104,13 @@ export const TYPES = [
     ['robots', 'Robots', 'robot_helper farm_robot .robothand .robothead .robotdog .butlerbot .hoverdrone'],
   ]),
   T('play', 'Music and games', 'Music', MORE, [
-    ['music', 'Music', 'grand_piano pipe_organ cello_stand war_drums great_gong lute_rack shell_harp ships_bell .harp .synth .orbspeaker .shopbell'],
-    ['games', 'Games and sport', 'chess_table billiards card_table arcade_game rocking_horse archery_target training_dummy gravity_bench .vrset'],
+    ['music', 'Music', 'grand_piano pipe_organ cello_stand war_drums great_gong lute_rack shell_harp coral_organ ships_bell .harp .synth .orbspeaker .shopbell'],
+    ['games', 'Games and sport', 'chess_table billiards card_table arcade_game rocking_horse seahorse_rocker archery_target training_dummy gravity_bench .vrset'],
   ]),
   T('arms', 'Weapons and armour', 'Swords', MORE, [
     ['arms', 'Weapons', 'weapon_rack arms_display blaster_rack .raygun .energyblade'],
     ['armour', 'Armour and suits', 'armor_stand diving_suit exo_suit .armour .jetpack .gravboots .spacehelmet .ledhelmet'],
-    ['siege', 'Cannons and siege', 'cannon catapult ballista trebuchet battering_ram sharp_stakes sentry_turret'],
+    ['siege', 'Cannons and siege', 'cannon wreck_cannon catapult ballista trebuchet battering_ram sharp_stakes sentry_turret'],
     ['dungeon', 'Dungeon', 'cage chains stocks'],
   ]),
   T('work', 'Work, shops and machines', 'Hammer', MORE, [
@@ -124,15 +124,16 @@ export const TYPES = [
     ['stairs', 'Stairs and ladders', 'stairs stairs_spiral stairs_winding stairs_tower stairs_curved stairs_stone stairs_corner stairs_turn stairs_grand stairs_split stairs_ship stairs_glow stairs_glowturn stairs_glowcurve stairs_helix stairs_glass stairs_grate stairs_moving stairs_log ladder_rope ladder trapdoor ramp lift grav_lift'],
     ['stages', 'Stages', 'stage stage_round stage_half'],
     ['columns', 'Columns', 'pillar pillar_square drowned_column fallen_column col_doric col_ionic col_corinth col_papyrus col_persian col_minoan col_dougong col_india col_moorish col_stave col_gothic col_twist col_veranda col_maya col_deco'],
-    ['arches', 'Arches and gateways', 'moon_arch bulkhead_arch triumph_arch torii paifang trilithon drowned_arch'],
+    ['arches', 'Arches and gateways', 'moon_arch bulkhead_arch triumph_arch torii paifang trilithon drowned_arch reef_arch'],
     ['monuments', 'Monuments and graves', 'obelisk stupa chhatri stele step_pyramid standing_stone dolmen coffin sarcophagus headstones celtic_cross mausoleum open_grave'],
     ['tents', 'Tents and small houses', 'yurt tipi roundhouse fale longhut war_tent ridge_tent lighthouse'],
-    ['rocks', 'Rocks and caves', 'boulder stalagmite stalagmites rock_column rock_columns stalactite stalactites rock_curtain rubble crystal_giant'],
+    ['rocks', 'Rocks and caves', 'boulder stalagmite stalagmites rock_column rock_columns stalactite stalactites rock_curtain rubble crystal_giant reef_spire reef_ledge boulder_heap basalt_columns deep_vent'],
   ]),
   T('travel', 'Boats and vehicles', 'Anchor', MORE, [
     ['boats', 'Boats', 'rowboat canoe coracle log_raft gondola_boat swan_boat sail_dinghy fishing_boat longship_moored merchant_cog galleon_moored steam_tug boat_upturned'],
+    ['wrecks', 'Shipwrecks', 'wreck_bow wreck_stern wreck_ribs wreck_mast wreck_boat diving_bell'],
     ['vehicles', 'Carts and vehicles', 'hay_wagon hover_bike flying_car hover_skiff escape_pod shell_chariot coalheap grabpole'],
-    ['harbour', 'Ship and harbour parts', 'mast helm capstan funnel ship_wheel bollard mooring_post harbour_crane anchor_big lifebuoy_post gangplank harbour_sign prow_dragon sea_buoy'],
+    ['harbour', 'Ship and harbour parts', 'mast helm capstan funnel ship_wheel bollard mooring_post harbour_crane anchor_big wreck_anchor wreck_wheel lifebuoy_post gangplank harbour_sign prow_dragon sea_buoy'],
   ]),
 ];
 
@@ -156,7 +157,7 @@ const LENT = [
 // ── styles ──
 export const STYLES = [['home', 'Everyday home'], ['medieval', 'Castle and medieval'], ['magic', 'Magic and fairy tales'], ['farm', 'Farm and country'], ['garden', 'Garden and woodland'], ['ancient', 'Caves and prehistoric'], ['temple', 'Old temples and monuments'], ['east', 'Desert and genie'], ['sea', 'Ships and harbour'], ['undersea', 'Mermaids and Atlantis'], ['steam', 'Clockwork, steam and trains'], ['scifi', 'Future and space']];
 const GROUP_STYLE = {
-  Furniture: 'home', 'Kitchen & hearth': 'home medieval', 'Tavern & storage': 'medieval home farm', 'Temple & hall': 'medieval temple', 'Castle & dungeon': 'medieval', Ship: 'sea', Spaceship: 'scifi', Vehicles: 'steam', 'Nature & cave': 'ancient garden', 'Garden & landscape': 'garden', 'Stairs & levels': 'home', 'Columns of the world': 'temple', 'Monuments of the world': 'temple', 'Dwellings of the world': 'temple ancient', 'Trees & bushes': 'garden', 'Crops & orchards': 'farm', 'Spell & potion shop': 'magic', 'Shops & market': 'home medieval', 'Future home & city': 'scifi', 'Laboratory & machines': 'scifi', 'Castle & manor': 'medieval', 'Elves, dragons & fairies': 'magic', 'Toilets & washing': 'home', 'Farm & harvest': 'farm', 'Farm animals': 'farm', 'Boats & ships': 'sea', Harbour: 'sea', 'Living room & library': 'home', 'Music & games': 'home', 'Camp, training & siege': 'medieval', 'Graveyard & museum': 'medieval', 'Mermaids & Atlantis': 'undersea',
+  Furniture: 'home', 'Kitchen & hearth': 'home medieval', 'Tavern & storage': 'medieval home farm', 'Temple & hall': 'medieval temple', 'Castle & dungeon': 'medieval', Ship: 'sea', Spaceship: 'scifi', Vehicles: 'steam', 'Nature & cave': 'ancient garden', 'Garden & landscape': 'garden', 'Stairs & levels': 'home', 'Columns of the world': 'temple', 'Monuments of the world': 'temple', 'Dwellings of the world': 'temple ancient', 'Trees & bushes': 'garden', 'Crops & orchards': 'farm', 'Spell & potion shop': 'magic', 'Shops & market': 'home medieval', 'Future home & city': 'scifi', 'Laboratory & machines': 'scifi', 'Castle & manor': 'medieval', 'Elves, dragons & fairies': 'magic', 'Toilets & washing': 'home', 'Farm & harvest': 'farm', 'Farm animals': 'farm', 'Boats & ships': 'sea', Harbour: 'sea', 'Living room & library': 'home', 'Music & games': 'home', 'Camp, training & siege': 'medieval', 'Graveyard & museum': 'medieval', 'Mermaids & Atlantis': 'undersea', Shipwrecks: 'sea undersea', 'Sea bed': 'undersea',
   '.docs': 'home', '.tools': 'home', '.plants': 'garden home', '.lights': 'home', '.seats': 'home', '.storage': 'home medieval', '.kitchen': 'medieval home farm', '.feast': 'medieval', '.farm': 'farm', '.sea': 'sea', '.mermaid': 'undersea', '.wash': 'home', '.spells': 'magic', '.shop': 'home', '.scifi': 'scifi', '.ornaments': 'home', '.wall': 'home medieval', '.rugs': 'home', '.figures': 'home',
 };
 // those that go with something else than, or (+) something besides, what the rest of their group does

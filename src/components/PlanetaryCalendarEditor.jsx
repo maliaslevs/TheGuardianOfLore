@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { base44 } from '@/api/base44Client';
+import { refreshPaces } from '@/lib/worldTimeStore';
 import { calculateSolarDay, calculateDaysPerYear, describeTilt, generateMonths, hasSeasons, redistributeMonths, resizeMonths, stardateToDate, formatStarDate } from '@/lib/planetaryCalendar';
 import EraManager from '@/components/EraManager';
 import NumberBox from '@/components/NumberBox';
@@ -204,6 +205,7 @@ export default function PlanetaryCalendarEditor({ worldId, universeId, existingC
       } else {
         saved = await base44.entities.Calendar.create(payload);
       }
+      await refreshPaces();
       setShowOrbitFix(false);
       if (onSaved) onSaved(saved);
       if (onClose) onClose();

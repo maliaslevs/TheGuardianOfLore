@@ -1,20 +1,20 @@
 import { invokeLLM, contextBudget } from '@/lib/llm';
-import { buildContext, named, stripHtml } from '@/lib/loreKnowledge';
+import { buildContext, named, secretsText, stripHtml } from '@/lib/loreKnowledge';
 
 // Reading a chapter against the lore: it is read in parts, each beside the lore it speaks of,
 // and anything that disagrees comes back as { quote, problem, source, says, sure }.
 
-const plain = (s) => String(s || '').toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
-const holds = (text, bit) => { const b = plain(bit).replace(/^["'.… ]+|["'.… ]+$/g, ''); return b.length > 3 && plain(text).includes(b); };
+export const plain = (s) => String(s || '').toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
+export const holds = (text, bit) => { const b = plain(bit).replace(/^["'.… ]+|["'.… ]+$/g, ''); return b.length > 3 && plain(text).includes(b); };
 
-const bare = (s) => { const t = String(s || '').trim(), m = t.match(/^["“]([^"“”]*)["”]$/); return m ? m[1] : t; }; // without quote marks around all of it
+export const bare = (s) => { const t = String(s || '').trim(), m = t.match(/^["“]([^"“”]*)["”]$/); return m ? m[1] : t; }; // without quote marks around all of it
 
 // The chapters of a written document, by its headings: [{ title, text }] (one, if it has none).
-export function chaptersOf(html) {
+export function chaptersOf(html, heading = /^H[12]$/) {
   const box = new DOMParser().parseFromString(String(html || ''), 'text/html').body, out = [];
   let cur = { title: 'The beginning', html: '' };
   for (const el of box.childNodes) {
-    if (/^H[12]$/.test(el.nodeName) && el.textContent.trim()) { out.push(cur); cur = { title: el.textContent.trim().slice(0, 80), html: '' }; }
+    if (heading.test(el.nodeName) && el.textContent.trim()) { out.push(cur); cur = { title: el.textContent.trim().slice(0, 80), html: '' }; }
     cur.html += el.outerHTML || el.textContent;
   }
   return [...out, cur].map((c) => ({ title: c.title, text: stripHtml(c.html) })).filter((c) => c.text.length > 1);
@@ -64,7 +64,7 @@ const SCHEMA = {
 
 /** Reads the parts. onPart(findings, done, total) after each; stop() says whether to leave off. Returns how many parts failed. */
 export async function checkContinuity({ kb, plan, docId, title, onPart, stop = () => false }) {
-  const others = { ...kb, items: kb.items.filter((it) => !it.foreign && it.key !== `document:${docId}`) };
+  const others = { ...kb, items: kb.items.filter((it) => !it.foreign && it.kind !== 'mislead' && it.key !== `document:${docId}`) }, secrets = secretsText(kb, Math.round(plan.lore * 0.1));
   let next = 0, done = 0, failed = 0, last = null;
   const read = async () => {
     while (next < plan.parts.length && !stop()) {
@@ -78,7 +78,7 @@ ${lore}
 === THE CHAPTER (part of “${title}”) ===
 ${text}
 === END OF THE CHAPTER ===
-
+${secrets ? `\n${secrets}\nPassages that lead readers to one of these false beliefs are meant to be there: they are not disagreements. Neither is a character believing one.\n` : ''}
 List every place where the chapter disagrees with the lore above, or with itself: names and spellings, looks, ages, family, titles, who is alive, where things are, distances, dates and the order of events, what people know, how magic or customs work.
 - Only real disagreements between two things that are written. Something the lore simply doesn't mention is not one. Nor is a character lying, being mistaken, dreaming or speaking in metaphor, or a thing that changed over time as the lore allows.
 - quote: copy the words exactly from the chapter (at most 200 letters). source: the exact title from the library, or "This chapter" when it disagrees with itself. says: copy the words exactly from there.

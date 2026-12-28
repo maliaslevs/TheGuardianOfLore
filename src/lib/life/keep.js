@@ -10,7 +10,7 @@ export const lifeOf = (id) => { if (!all.has(id)) all.set(id, createKeeper(id));
 export const livesOn = (map) => !!map && !!(all.get(map.id)?.life || map.life || lifeOf(map.id).peek());
 
 function createKeeper(id) {
-  let life = null, town = null, send = null, others = null, fed, sent = Date.now(), timer = 0, going = null, failed = false, kept = true, moved = false, gen = null, goal = 0, looked = false; const hearing = new Set(), tell = () => hearing.forEach((f) => f());
+  let life = null, town = null, send = null, others = null, fed, sent = Date.now(), fishes = null, timer = 0, going = null, failed = false, kept = true, moved = false, gen = null, goal = 0, looked = false; const hearing = new Set(), tell = () => hearing.forEach((f) => f());
   const write = () => { life.t = Date.now(); const text = lifeText(life); local.set(id, text); return text; };
   const post = () => {
     clearTimeout(timer); timer = 0; if (!life || !send || gen) { if (gen && life) later(); return going || Promise.resolve(true); } const text = write(); sent = Date.now(); moved = false;
@@ -23,9 +23,11 @@ function createKeeper(id) {
     // the map's own text, as it was just loaded · f(text): writes it there
     feed(stored, f) { if (f) send = f; if (stored === fed) { api.peek(); return; } fed = stored; const there = parseLife(stored), here = api.peek(); if (there && (!here || there.t > here.t)) { life = there; gen = null; if (town) tidy(life, town); tell(); } },
     // what the town looks like now (see sites.js)
-    settle(t) { town = Object.assign(town || {}, t); town.partners = () => others?.() || []; if (life) tidy(life, town); tell(); },
+    settle(t) { town = Object.assign(town || {}, t); town.partners = () => others?.() || []; town.fishes = () => fishes; if (life) tidy(life, town); tell(); },
     // f(): the towns it can trade with (see trade.js)
     trades(f) { others = f; },
+    // what its fishers bring home, by name (see lib/sea/fishing.js)
+    waters(l) { fishes = l; },
     // f(life): changes it; it is begun if nobody lived here yet
     change(f) { if (!api.peek()) life = emptyLife(); const out = f(life); later(); tell(); return out; },
     // forgets all of it

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useOwnVersion } from '@/hooks/useOwnHouses';
 import { shellMap } from '@/lib/landscape/houseShells';
-import { pictureOf, readyFor } from '@/lib/landscape/buildingArt';
+import { ownFace, pictureOf, readyFor } from '@/lib/landscape/buildingArt';
 
 // Small pictures of ready-made buildings, drawn a few at a time so the page never waits for them: → { key: address }
 export default function useShellPictures(keys) {
@@ -14,7 +14,8 @@ export default function useShellPictures(keys) {
       while (todo.length && performance.now() < end) { const k = todo.shift(); try { shots.current[k] = pictureOf(shellMap(k), null, 64); } catch (err) { console.error(`No picture of ${k}`, err); } }
       again((n) => n + 1); if (todo.length) t = setTimeout(draw, 0);
     };
-    t = setTimeout(async () => { await readyFor(todo.map(shellMap)); draw(); }, 0);
+    const late = todo.filter((k) => ownFace(shellMap(k))); todo.splice(0, todo.length, ...todo.filter((k) => !late.includes(k))); // (those with an outside of your own have a file to fetch first: the others don't wait for them)
+    t = setTimeout(async () => { await readyFor(todo.map(shellMap)); draw(); }, 0); late.forEach((k) => readyFor([shellMap(k)]).then(() => { if (live) { todo.push(k); if (todo.length === 1) draw(); } }));
     return () => { live = false; clearTimeout(t); };
   }, [sig]);
   return shots.current;

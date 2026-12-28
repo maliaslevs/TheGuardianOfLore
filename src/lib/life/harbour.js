@@ -1,6 +1,7 @@
 import { craftFor, handy, has, pay, put } from './goods';
 import { deal, lacks, loadUp } from './trade';
 import { comesHome, sailing, speedAt, wayLength } from './quay';
+import { fishingSpot, named } from './seafood';
 
 // The harbour at work: fishers on the pier and out in their boat, dockworkers who carry cargo, and the ship that trades with other towns by the sea.
 //   life.port: see quay.js, or null · life.boat: the fishing boat while it is out { p: who, q: 'out' | 'fish' | 'home', s: metres from its berth, n: caught, h: hours of fishing }
@@ -25,8 +26,8 @@ function change(life, port) {
 // ── what there is to do ──
 export function fisherWork(p, life, env, rnd) {
   const P = life.port, i = life.people.filter((q) => q.job === 'fisher').indexOf(p), hour = env.hour ?? 9, room = craftFor('fisher', life);
-  if (P.boat && !life.boat && room && hour >= 5 && hour < 14.5 && !(env.rain > 0.6) && !life.people.some((q) => q !== p && q.act?.sea) && rnd() < 0.8) return { at: P.boat.by, sea: true, long: 12 };
-  const taken = life.people.filter((q) => q !== p && q.act?.quay).map((q) => q.act.quay - 1), free = P.fish.map((_, k) => k).filter((k) => !taken.includes(k)); if (!free.length) return P.fish.length ? null : { at: P.stack, long: 1 }; const k = free[(Math.max(0, i) * 3 + Math.floor(rnd() * 2)) % free.length], [x, y, face] = P.fish[k]; return { at: [x, y], quay: k + 1, face };
+  if (P?.boat && !life.boat && room && hour >= 5 && hour < 14.5 && !(env.rain > 0.6) && !life.people.some((q) => q !== p && q.act?.sea) && rnd() < 0.8) return { at: P.boat.by, sea: true, long: 12 };
+  return fishingSpot(p, life, rnd, Math.max(0, i)) || (P && !P.fish.length && !life.shore ? { at: P.stack, long: 1 } : null);
 }
 // from the store to the ship, or from the ship to the store, a crate at a time
 export function dockWork(p, life) {
@@ -45,7 +46,7 @@ export function harbourOn(life, town, env, dt, { pace, rnd, tell }) {
   const B = life.boat; if (B && !P.boat) { put(life, 'fish', Math.floor(B.n)); free(life.people.find((q) => q.id === B.p)); life.boat = null; } else if (B) {
     const far = wayLength(P.boat.way), go = pace * FAST.boat * dt * speedAt(P.boat, B.s), p = life.people.find((q) => q.id === B.p);
     if (B.q === 'out') { B.s += go; if (B.s >= far) { B.s = far; B.q = 'fish'; } } else if (B.q === 'fish') { B.h += dt; B.n += dt * 4.5 * handy(life); if (B.h > 2.4 || env.hour > 17 || env.hour < 4 || env.rain > 0.8 || !p) B.q = 'home'; }
-    else { B.s -= go; if (B.s <= 0) { const n = Math.floor(B.n); if (n) { put(life, 'fish', n); if (p) pay(life, p, n * 0.25); tell('catch', { ...(p ? { p: p.id } : {}), g: ['fish', n] }); } if (p) { [p.x, p.y] = P.boat.by; free(p); } life.boat = null; } }
+    else { B.s -= go; if (B.s <= 0) { const n = Math.floor(B.n); if (n) { put(life, 'fish', n); const of = named(life, town, n, rnd).map(([k]) => k); if (p) pay(life, p, n * 0.25); tell('catch', { ...(p ? { p: p.id } : {}), g: ['fish', n], ...(of.length ? { of } : {}) }); } if (p) { [p.x, p.y] = P.boat.by; free(p); } life.boat = null; } }
   }
   // ── the trading ship ──
   const T = (life.trade ||= { next: env.at + 20 }), S = (T.sea ||= { q: 'port', next: env.at + 5 }), V = P.ship; if (!V) return; const L = wayLength(V.way), go = pace * FAST.ship * dt * speedAt(V, S.s || 0), crew = S.p && life.people.find((q) => q.id === S.p);

@@ -54,11 +54,16 @@ export function guessJoints(raw, known = {}) {
     set(`upperLeg_${q}`, h[0], hip, h[1]); set(`lowerLeg_${q}`, k[0], knee, k[1] + 0.004); set(`foot_${q}`, f[0], ankle, f[1]);
   }
   // the arms: held out to both sides alike (and really arms: thin all the way, not a brim or hair), or else hanging down
-  const sides = [['L', 1], ['R', -1]].map(([q, w]) => {
+  const armsAt = (sh, neck) => [['L', 1], ['R', -1]].map(([q, w]) => {
     const s0 = [mid + w * chest * 0.92, sh, front(sh, mid + w * chest * 0.8, 0.04)], l = own.filter((p) => (p[0] - mid) * w > chest * 0.95 && p[1] > hip - 0.13 && p[1] < neck + 0.16), side = part(l.map((p) => (p[0] - mid) * w), 0.997), ends = l.filter((p) => (p[0] - mid) * w > side - 0.025); set(`upperArm_${q}`, ...s0); if (ends.length < 4 || side - chest < 0.13 * B) return { q, w, s0, l };
     const tip = [mean(ends, 0), mean(ends, 1), mean(ends, 2)], long = hypot(tip[0] - s0[0], tip[1] - s0[1], tip[2] - s0[2]); let thin = long > 0.24 * B && long < 0.56; for (let k = 0.3; thin && k < 0.95; k += 0.1) { const p = [0, 1, 2].map((i) => s0[i] + (tip[i] - s0[i]) * k), at = (r) => l.filter((o) => abs(o[0] - p[0]) < 0.02 && hypot(o[1] - p[1], o[2] - p[2]) < r).length; if (at(0.06) < 5 || at(0.06) < at(0.14) * 0.7) thin = false; }
     return { q, w, s0, l, tip: thin ? tip : null };
-  }), [aL, aR] = sides, out = !!aL.tip && !!aR.tip && abs(aL.tip[1] - aR.tip[1]) < 0.09 && abs(aL.tip[0] + aR.tip[0] - 2 * mid) < 0.09;
+  }), alike = ([l, r]) => !!l.tip && !!r.tip && abs(l.tip[1] - r.tip[1]) < 0.09 && abs(l.tip[0] + r.tip[0] - 2 * mid) < 0.09;
+  let sides = armsAt(sh, neck), out = alike(sides);
+  if (!out) { // the neck may have been taken for something else: arms that stand out show themselves how high the shoulders are
+    const up = [1, -1].map((w) => { const l = own.filter((p) => (p[0] - mid) * w > chest * 1.2 && p[1] > 0.55), side = part(l.map((p) => (p[0] - mid) * w), 0.997); if (!(side - chest > 0.2 * B)) return null; const y = (k) => { const x = chest + (side - chest) * k, q = l.filter((p) => abs((p[0] - mid) * w - x) < 0.02).map((p) => p[1]); return q.length > 4 && part(q, 0.9) - part(q, 0.1) < 0.14 ? part(q, 0.5) : null; }, a = y(0.35), b = y(0.75); return a === null || b === null ? null : a + (a - b) * 0.875; });
+    if (up[0] && up[1] && abs(up[0] - up[1]) < 0.05) { const y = (up[0] + up[1]) / 2, high = y + 0.045 * B, again = y > hip + 0.12 && high < 0.92 ? armsAt(y, high) : null; if (again && alike(again)) { sides = again; out = true; set('neck', mid, high - 0.01, front(high)); set('head', mid, high + 0.035 * B, front(high + 0.03)); } else armsAt(sh, neck); }
+  }
   for (const { q, w, s0, l, tip } of sides) {
     if (out) for (const [id, k] of [['lowerArm', 0.43], ['hand', 0.78]]) { const p = [0, 1, 2].map((i) => s0[i] + (tip[i] - s0[i]) * k), near = l.filter((o) => hypot(o[0] - p[0], o[1] - p[1], o[2] - p[2]) < 0.045); set(`${id}_${q}`, ...(near.length > 6 ? [0, 1, 2].map((i) => (mean(near, i) + p[i]) / 2) : p)); }
     else for (const [id, y] of [['lowerArm', sh - 0.175 * B], ['hand', sh - 0.335 * B]]) { const r = slab(y, 0.02).filter((p) => (p[0] - mid) * w > 0).map((p) => (p[0] - mid) * w), x = clamp(part(r, 0.97) - 0.025, chest * 0.8, chest + 0.1); set(`${id}_${q}`, mid + w * x, y, front(y, mid + w * x, 0.04)); }
@@ -93,7 +98,7 @@ const kept = new Map(); // what was worked out, for the next time the same model
 // Gives the model its bones, in place. holder: it, sized and with its feet on y = 0 · → { arms, joints: as guessed or set } or null when it was left as it is
 export function autoBones(holder, asset, sig = '') {
   const known = settingOf(asset); if (known.off) return null; holder.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(holder), tall = box.max.y - box.min.y; if (!(tall > 0)) return null;
-  const key = `${asset.id}|${sig}|${JSON.stringify(known)}`; let got = kept.get(key);
+  const key = `${asset.id}|${asset.pieces || ''}|${sig}|${JSON.stringify(known)}`; let got = kept.get(key);
   if (!got) { const J = guessJoints(sample(holder, tall), known); got = { J, skins: J ? [] : null }; if (J) delete J.own; kept.set(key, got); if (kept.size > 12) kept.delete(kept.keys().next().value); } const { J } = got; if (!J) return null;
   const [c, s] = QUARTER[J.turn], [mx, mz] = J.middle, out = ([x, y, z]) => V((x * c + z * s + mx) * tall, y * tall, (-x * s + z * c + mz) * tall), places = placesOf(J).map(out), root = new THREE.Group(); root.name = 'given bones'; holder.add(root); root.updateMatrixWorld(true);
   const bones = LIST.map(([name]) => { const b = new THREE.Bone(); b.name = name; return b; }); LIST.forEach(([, up], i) => { const at = root.worldToLocal(places[i].clone()); if (up === null) { root.add(bones[i]); bones[i].position.copy(at); } else { bones[up].add(bones[i]); bones[i].position.copy(at.sub(root.worldToLocal(places[up].clone()))); } }); root.updateMatrixWorld(true);

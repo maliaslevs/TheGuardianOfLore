@@ -3,6 +3,7 @@ import { fetchAll } from '@/lib/fetchAll';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
+import { quietLast } from '@/lib/sea/cards';
 import { Armchair, Box, PersonStanding, Search, Layers, Sparkles, Plus, CheckSquare, Square, Copy, Coins, BookOpen, Languages, Link2, Images, LayoutDashboard, FileText, X, Pencil, Trash2, Briefcase } from 'lucide-react';
 import LoreEntryEditor from '@/components/LoreEntryEditor';
 import { confirmLoreDelete } from '@/lib/confirmLoreDelete';
@@ -87,7 +88,7 @@ export default function MultiversalLibrary() {
       ]);
       setUniverses(us);
       setWorlds(ws);
-      setEntries(allEntries);
+      setEntries(quietLast(allEntries));
     } catch (err) {
       console.error(err);
     }

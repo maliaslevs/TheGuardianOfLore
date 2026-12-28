@@ -20,6 +20,7 @@ import { useAIExtra } from '@/lib/aiSettings';
 import EditorLibrarian, { LibrarianButton, useEditorLibrarian } from '@/components/ai/EditorLibrarian';
 import { stripHtml } from '@/lib/loreKnowledge';
 import ContinuityChecker from '@/components/ai/ContinuityChecker';
+import MisleadsPanel from '@/components/series/MisleadsPanel';
 import { confirmDialog } from '@/lib/dialogs';
 import { insertPageBreak } from '@/lib/book/quillFormats';
 import { pictureCss } from '@/lib/book/pictures';
@@ -362,6 +363,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
           )}
 
           {canCheck && <ContinuityChecker docId={doc.id} title={doc.title} html={body} worldId={worldId} universeId={doc.universe_id || world?.universe_id} onShow={showWords} buttonClassName="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))] border-[hsl(var(--sidebar-border))] text-[hsl(var(--sidebar-foreground))]" />}
+          {(doc.universe_id || world?.universe_id) && <MisleadsPanel doc={doc} universeId={doc.universe_id || world.universe_id} html={body} onShow={showWords} buttonClassName="flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-xs hover:bg-[hsl(var(--muted))] border-[hsl(var(--sidebar-border))] text-[hsl(var(--sidebar-foreground))]" />}
           <DocumentFolderField doc={doc} worldId={worldId} onMoved={(v) => setDoc((d) => ({ ...d, folder_id: v }))} />
           <Connections doc={doc} worldId={worldId} universeId={doc.universe_id || world?.universe_id} />
 

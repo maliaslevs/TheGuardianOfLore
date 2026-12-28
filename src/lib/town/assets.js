@@ -2,6 +2,7 @@ import { BUILDINGS } from '@/lib/town/drawBuildings';
 import { NATURE } from '@/lib/town/drawNature';
 import { CULTURES } from '@/lib/town/drawCultures';
 import { SEA } from '@/lib/town/drawSea';
+import { SEA_BED } from '@/lib/town/drawSeaBed';
 import { rng } from '@/lib/town/textures';
 
 // layer: 0 = on the ground, 1 = structures, 2 = canopies (drawn over roofs)
@@ -55,6 +56,22 @@ export const ASSETS = {
     { id: 'seacolumns', label: 'Fallen Columns', layer: 1, spin: 'full' },
     { id: 'sunkenship', label: 'Sunken Ship', layer: 1, spin: 'full' },
     { id: 'seatreasure', label: 'Treasure', layer: 1, spin: 'full' },
+    { id: 'wreckbow', label: 'Broken Bow', layer: 1, spin: 'full' },
+    { id: 'wreckribs', label: 'Ship Ribs', layer: 1, spin: 'full' },
+    { id: 'seaanchor', label: 'Lost Anchor', layer: 1, spin: 'full' },
+    { id: 'seacannons', label: 'Cannons', layer: 1, spin: 'full' },
+    { id: 'amphorae', label: 'Amphorae', layer: 1, spin: 'full' },
+    { id: 'divingbell', label: 'Diving Bell', layer: 1, spin: 'full' },
+    { id: 'rockarch', label: 'Rock Arch', layer: 1, spin: 'full' },
+    { id: 'seapinnacle', label: 'Rock Spires', layer: 1, spin: 'full' },
+    { id: 'rockledge', label: 'Rock Ledge', layer: 1, spin: 'full' },
+    { id: 'seabasalt', label: 'Basalt Columns', layer: 1, spin: 'full' },
+    { id: 'seavents', label: 'Hot Vents', layer: 1, spin: 'full' },
+    { id: 'tablecoral', label: 'Table Coral', layer: 1, spin: 'full' },
+    { id: 'barrelsponge', label: 'Barrel Sponge', layer: 1, spin: 'full' },
+    { id: 'seawhips', label: 'Sea Whips', layer: 1, spin: 'full' },
+    { id: 'sealettuce', label: 'Sea Lettuce', layer: 1, spin: 'full' },
+    { id: 'redweed', label: 'Red Weed', layer: 1, spin: 'full' },
   ],
 };
 
@@ -94,7 +111,7 @@ export const CULTURE_BUILDINGS = [
 export const CULTURE_NAMES = [...new Set(CULTURE_BUILDINGS.map((a) => a.culture))];
 
 export const ALL_ASSETS = [...Object.values(ASSETS).flat(), ...CULTURE_BUILDINGS];
-const PAINT = { ...BUILDINGS, ...NATURE, ...CULTURES, ...SEA };
+const PAINT = { ...BUILDINGS, ...NATURE, ...CULTURES, ...SEA, ...SEA_BED };
 export const findAsset = (id) => ALL_ASSETS.find((a) => a.id === id);
 
 export function initialRotation(asset, r = Math.random) {

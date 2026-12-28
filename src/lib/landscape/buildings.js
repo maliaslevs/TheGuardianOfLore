@@ -7,6 +7,7 @@ import { clothOf } from '@/lib/room/decor/bannerCloth';
 import { insideOf, isSettlement, placeKind } from './places3d';
 import { shellModel } from './biggerInside';
 import { outerMats, outerModel, outerOn } from './outerShape';
+import { facadeMats, facadeModel, facadeOf, isFacade, isSkin, onFacade } from './facade';
 import { ORDER, createSea, mixed } from './seaBasins';
 import { PLAIN_YEAR } from './yearLook';
 import { createOutside, madeAt, madeFor } from '@/lib/grain/outside';
@@ -32,9 +33,9 @@ function kingdomModel(castle, fine = false) {
 const withCastle = (look, kids) => (look.seat ? look.seat === 'castle' : !kids.length);
 const wrapped = new Map(); // …and with another shape outside
 // a ready-made house: only its outside (and what shows through glass walls), and its door stays shut
-const houses = new Map(), houseOf = (map) => { let m = houses.get(map.id); if (m && m.real !== shapesReady()) m = null; if (!m) { m = planBuilding(map.canvas_data, map.building_type); const only = (all) => { const { inside: _in, ...geo } = all; return all.clear || map.airy ? all : geo; }, { near } = m; m = { ...m, real: shapesReady(), geo: only(m.geo), near: near && (() => { const q = near(); return { geo: only(q.geo), boats: q.boats }; }), storeys: [], walk: { ...m.walk, doors: [] } }; houses.set(map.id, m); for (const k of houses.keys()) if (k !== map.id && k.startsWith(`shell:${map.shell}:`)) houses.delete(k); } return m; };
+const houses = new Map(), houseOf = (map) => { let m = houses.get(map.id); if (m && m.real !== shapesReady()) m = null; if (!m) { m = planBuilding(map.canvas_data, map.building_type); const only = (all) => { const { inside: _in, ...geo } = all; return all.clear || map.airy ? all : geo; }, { near } = m; m = { ...m, front: m.walk?.doors, real: shapesReady(), geo: only(m.geo), near: near && (() => { const q = near(); return { geo: only(q.geo), boats: q.boats }; }), storeys: [], walk: { ...m.walk, doors: [] } }; houses.set(map.id, m); for (const k of houses.keys()) if (k !== map.id && k.startsWith(`shell:${map.shell}:`)) houses.delete(k); } return m; };
 const modelOf = (map, look = {}, inside = { kids: [] }, wet = false) => { // wet: a town that lies under the sea
-  const outer = placeKind(map) === 'floorplan' && look.outer !== null ? outerOn(look, map.canvas_data) : null; if (outer) { const rest = { ...look, outer: null }, base = modelOf(map, rest, inside), key = `${map.id}|${JSON.stringify(outer)}`, was = wrapped.get(key), fresh = rest.inner ? map.canvas_data : base; if (was?.of === fresh) return was.m; const m = outerModel(base, outer); wrapped.delete(key); wrapped.set(key, { of: fresh, m }); while (wrapped.size > 24) wrapped.delete(wrapped.keys().next().value); return m; }
+  const outer = placeKind(map) === 'floorplan' && look.outer !== null ? outerOn(look, map.canvas_data) : null; if (outer) { const rest = { ...look, outer: null }, base = modelOf(map, rest, inside), own = isFacade(outer) ? facadeOf(outer) : null; if (isFacade(outer) && !own) return base; /* (as drawn, until it is here) */ const key = `${map.id}|${JSON.stringify(outer)}${own && isPlain() ? '|plain' : ''}`, was = wrapped.get(key), fresh = rest.inner ? map.canvas_data : base; if (was?.of === fresh) return was.m; const m = own ? facadeModel(base, outer, own) : outerModel(base, outer); wrapped.delete(key); wrapped.set(key, { of: fresh, m }); while (wrapped.size > 24) wrapped.delete(wrapped.keys().next().value); return m; }
   const kind = placeKind(map), town = isSettlement(map), spots = town ? inside.kids.map((k) => [k.x, k.y, k.r]) : null, castle = kind === 'kingdom' && withCastle(look, inside.kids);
   const key = kind === 'kingdom' ? `kingdom|${castle}` : town ? `${kind}|${map.id}|${wet ? look.sea || 'auto' : ''}|${map.width}|${map.height}|${map.canvas_data || ''}|${JSON.stringify(spots)}` : `${map.building_type}|${shapesReady()}|${map.canvas_data || ''}`;
   if (map.shell) return houseOf(map);
@@ -72,7 +73,8 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
   const bedY = (b, dx = 0, dz = 0) => -(deep.bed(b.x + dx, b.z + dz)?.deep || 0); // in its own metres
   const place = (b, again = false) => {
     if (b.owner) { const o = b.owner, k = b.kid, [dx, dz] = o.model.settlement ? turned(o, (k.x - o.model.middle[0]) * TOWN_M * o.s, (k.y - o.model.middle[1]) * TOWN_M * o.s) : turned(o, k.d[0] * unit * o.look.size, k.d[1] * unit * o.look.size); b.x = o.x + dx; b.z = o.z + dz; }
-    const s = scaleOf(b), r = b.model.extent * 0.3 * s; let y = -9; for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const h = heightHere(b.x + i * r, b.z + j * r); y = Math.max(y, h); if (b.model.settlement) { y = h; break; } }
+    const s = scaleOf(b), r = b.model.extent * 0.3 * s; let y = -9, least = 9; for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const h = heightHere(b.x + i * r, b.z + j * r); y = Math.max(y, h); least = Math.min(least, h); if (b.model.settlement) { y = h; break; } }
+    if (b.model.outer?.own) y = Math.max(least, y - (b.model.height * 0.2 * s) / flat) - (0.06 * s) / flat; // (a model of one's own has no footings to reach down a slope: it stands in the ground a little instead)
     if (b.model.walk?.decks) { // a dock: at the water's edge its boards lie at one height over the sea; inland, just clear of the ground
       let wet = null; for (let i = 0; i < 24 && wet === null; i++) { const a = i * 2.4, q = Math.sqrt((i + 0.5) / 24) * 0.5, [dx, dz] = turned(b, Math.cos(a) * q * b.model.width * s, Math.sin(a) * q * b.model.depth * s); wet = heightHere(b.x + dx, b.z + dz) <= sea + 0.0002 ? sea : waterAt(b.x + dx, b.z + dz); } y = wet !== null ? wet : y - ((DECK - 0.4) * s) / flat;
     }
@@ -129,7 +131,7 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
   const lift = (b) => { // look inside: take off everything above a storey
     const ends = b.ends || b.model.storeys, at = b.storey === null || b.storey === undefined ? null : ends[Math.min(b.storey, ends.length - 1)];
     for (const m of b.group.children) if (m.name) m.geometry.setDrawRange(0, at ? at.before[m.name] : Infinity);
-    if (b.model.outer) for (const m of b.group.children) if (m.name) { const skin = ['panes', 'frames', 'core', 'shine'].includes(m.name); m.visible = skin ? !at : !!at; if (skin) m.geometry.setDrawRange(0, Infinity); }
+    if (b.model.outer) for (const m of b.group.children) if (m.name) { const skin = isSkin(m.name); m.visible = skin ? !at : !!at; if (skin) m.geometry.setDrawRange(0, Infinity); }
     const rooms = b.group.children.find((m) => m.name === 'inside'); if (rooms && b.map.building_type === 'cave' && !b.model.outer) rooms.visible = !!at; // a cave's rooms are under the rock
   };
   const shapeOf = (g) => { const geo = new THREE.BufferGeometry(), a = g.attributes; geo.setAttribute('position', g.userData.own ? a.position.clone() : a.position); for (const k of ['color', 'normal', 'uv', 'yearly']) if (a[k]) geo.setAttribute(k, a[k]); return geo; }, facesOf = (geo) => Object.values(geo).reduce((n, g) => n + g.attributes.position.count / 3, 0);
@@ -151,20 +153,23 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
     }
   };
   const farOff = (b, x, z, d) => Math.hypot(Math.max(0, Math.hypot(b.x - x, b.z - z) - b.model.extent * 0.5 * b.s), d) / b.s / (b.model.settlement ? NEAR_TOWN : NEAR) / byDetail(1, 1, 1.8); // below 1: near
+  // outsides of the person's own that have come in since: whatever wears one is built again
+  const come = new Set(), deaf = onFacade((src) => come.add(src)), wears = (b) => come.has(outerOn(b.look, b.map.canvas_data)?.src) || b.kids.some(wears);
+  const arrived = () => { const l = [...all.values()].filter((b) => !b.owner && wears(b)); come.clear(); for (const b of l) { api.add(b.id, b.map, b.x, b.z, b.look, { ghost: b.ghost, inside: b.inside }); if (b.storey !== null) { const now = all.get(b.id); now.storey = b.storey; lift(now); } } return l.length > 0; };
   const api = {
     all,
     // which of a dock's boats are drawn by themselves, or null: all lie in it again
     sails(id, away) { const b = all.get(id); if (!b || String(b.away || '') === String(away || '')) return; b.away = away?.length ? away : null; if (b.away) { moor(b); return; } b.boats = null; for (const m of b.group.children) { const g = m.name && b.worn[m.name]; if (g && !g.userData.own) m.geometry.setAttribute('position', g.attributes.position); } },
     // the eye is d from a spot: → whether anything is drawn another way now (at most one place is made finer at a time, as each takes a moment)
     nearer(x, z, d) {
-      if (isPlain()) return false; let any = outside.ready(), sum = 0; const may = []; for (const b of all.values()) { if (b.ghost) continue; const far = farOff(b, x, z, d); if (b.clad && !b.finely && far > 1.35) clad(b, false); if (!b.model.near) { if (far < 1 && !b.clad) { clad(b); return true; } continue; } if (b.finely && far > 1.35) { wear(b, null); any = true; } else if (b.finely) sum += b.finely; else if (far < 1) may.push([far, b]); }
+      if (come.size && arrived()) return true; if (isPlain()) return false; let any = outside.ready(), sum = 0; const may = []; for (const b of all.values()) { if (b.ghost) continue; const far = farOff(b, x, z, d); if (b.clad && !b.finely && far > 1.35) clad(b, false); if (!b.model.near) { if (far < 1 && !b.clad) { clad(b); return true; } continue; } if (b.finely && far > 1.35) { wear(b, null); any = true; } else if (b.finely) sum += b.finely; else if (far < 1) may.push([far, b]); }
       if (!may.length) return any; may.sort((p, q) => p[0] - q[0]); for (const [, b] of may) { if (sum + facesOf(b.model.geo) * 2 > MOST_NEAR * byDetail(1, 1, 2.5)) { if (b.clad) continue; clad(b); return true; } const q = finely(b.model); if (q) wear(b, q); else clad(b); return true; } return any;
     },
     // `inside`: what it holds (see insideOf)
     add(id, map, x, z, look, { ghost = false, inside = { kids: [], edge: null }, owner = null, kid = null } = {}) {
       this.remove(id); look = parseLook(look); const [ax, az] = owner?.model.kingdom ? turned(owner, kid.d[0] * unit * owner.look.size, kid.d[1] * unit * owner.look.size) : [0, 0], wet = (!owner || owner.model.kingdom) && wetAt(map, look, x + ax, z + az, (isSettlement(map) ? 45 : 14) * metre * look.size), model = modelOf(map, look, inside, wet), group = new THREE.Group(), std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...(ghost ? { transparent: true, opacity: 0.72 } : {}), ...o }), pick = owner ? owner.id : id;
-      const mats = { walls: std(), trim: std(), roof: std({ roughness: 0.8 }), inside: std(), clear: windowGlass({ vertexColors: true, opacity: ghost ? 0.15 : 0.22, sky: MAP_SKY }), glass: map.building_type === 'ship' ? std({ color: '#efe6d2' }) /* (its sails) */ : windowGlass({ solid: true, sky: MAP_SKY, vertexColors: true, ...(map.building_type === 'starship' ? { color: '#5fa3c4', emissive: '#2f8fd0', emissiveIntensity: 0.45 } : { emissive: '#ffab4e', emissiveIntensity: 0.42 }), ...(ghost ? { transparent: true, opacity: 0.72 } : {}) }), ...(model.kingdom ? { flag: std(), pole: std() } : {}), ...(model.outer ? outerMats(model.outer, ghost ? { transparent: true, opacity: 0.72 } : {}) : {}) };
-      if (!wet && !(owner && sunk(owner))) { ['walls', 'trim', 'roof', 'frames'].forEach((k) => mats[k] && year.solid(mats[k])); year.glass(mats.glass, map.building_type !== 'starship'); }
+      const mats = { walls: std(), trim: std(), roof: std({ roughness: 0.8 }), inside: std(), clear: windowGlass({ vertexColors: true, opacity: ghost ? 0.15 : 0.22, sky: MAP_SKY }), glass: map.building_type === 'ship' ? std({ color: '#efe6d2' }) /* (its sails) */ : windowGlass({ solid: true, sky: MAP_SKY, vertexColors: true, ...(map.building_type === 'starship' ? { color: '#5fa3c4', emissive: '#2f8fd0', emissiveIntensity: 0.45 } : { emissive: '#ffab4e', emissiveIntensity: 0.42 }), ...(ghost ? { transparent: true, opacity: 0.72 } : {}) }), ...(model.kingdom ? { flag: std(), pole: std() } : {}), ...(model.outer ? (model.outer.own ? facadeMats : outerMats)(model.outer, ghost ? { transparent: true, opacity: 0.72 } : {}) : {}) };
+      if (!wet && !(owner && sunk(owner))) { Object.keys(mats).forEach((k) => { if (['walls', 'trim', 'roof', 'frames'].includes(k) || k.startsWith('own')) year.solid(mats[k]); }); year.glass(mats.glass, map.building_type !== 'starship'); }
       const foul = { value: 0 }; if (model.geo.soil) { mats.soil = grimeMaterial(foul, true); mats.soil.visible = false; }
       const b = { foul, id, map, model, group, mats, look, x, z, storey: null, ghost, owner, kid, kids: [], inside, band: [], worn: model.geo, sunk: wet, base: { value: 0 }, edge: (model.kingdom && !inside.bordered) || model.settlement ? inside.edge : null };
       for (const [k, g] of Object.entries(model.geo)) {
@@ -176,7 +181,7 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
         const m = new THREE.Mesh(g, mats.ground); m.receiveShadow = !ghost; m.frustumCulled = false; m.renderOrder = 1; m.userData.building = pick; b.ground = m; group.add(m);
       }
       if (sunk(b)) for (const m of group.children) { const k = m.name || 'lanes', clear = k === 'clear' || !m.name; m.renderOrder = k === 'lanes' ? ORDER.lanes : clear ? ORDER.clear : ORDER.solid; m.castShadow = m.receiveShadow = false; if (clear) Object.assign(m.material, mixed); else m.material.transparent = false; if (k === 'glass' && b.model.sea) { m.material.color.set('#ffffff'); m.material.emissive.set('#000000'); } deep.soak(m.material, b.base, k === 'glass' ? 0.85 : 0); }
-      if (!ghost) for (const [k, m] of Object.entries(mats)) if (!['glass', 'clear', 'ground', 'core', 'shine', 'soil', 'pole', 'flag'].includes(k)) outside.wear(m, foul); else if (k === 'pole' || k === 'flag') outside.wear(m);
+      if (!ghost) for (const [k, m] of Object.entries(mats)) if (k.startsWith('own')) continue; else if (!['glass', 'clear', 'ground', 'core', 'shine', 'soil', 'pole', 'flag'].includes(k)) outside.wear(m, foul); else if (k === 'pole' || k === 'flag') outside.wear(m);
       if (b.edge) b.band = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -200, toneMapped: false })); m.frustumCulled = false; m.renderOrder = 2; layer.add(m); return m; });
       all.set(id, b); layer.add(group); b.kids = inside.kids.map((k) => this.add(`${id}/${k.id}`, k.map, x, z, k.look, { ghost, owner: b, kid: k, inside: k.inside })); if (model.settlement && !owner) b.kids.forEach((k) => k.group.children.forEach((m) => { m.userData.kid = k.kid.id; })); // (a house of a town can be picked by itself)
       paint(b); if (!owner) { place(b, true); circle(); } lift(b); return b;
@@ -205,11 +210,11 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
     trueSize(id) { const b = all.get(id); if (!b) return b; const { model: m, look: { size } } = b; const under = !!sunk(b), wetHere = !b.owner && canSink(b.map, { ...b.look, deep: true }) && wetAt(b.map, { ...b.look, deep: true }, b.x, b.z, 14 * metre * size); if (m.kingdom) { const e = b.inside.edge || [], k = (i) => (Math.max(...e.map((q) => q[i])) - Math.min(...e.map((q) => q[i]))) * size; return { across: [k(0), k(1)], storeys: [], drawn: true, castle: withCastle(b.look, b.inside.kids), kids: b.kids.length }; } return { width: m.width * size, depth: m.depth * size, height: m.height * size, storeys: m.storeys, drawn: m.drawn, under, wet: wetHere, bare: !!m.settlement && !m.geo.walls && !m.geo.roof, kids: b.kids.length }; },
     sea: deep, sunkAt: (id) => { const b = all.get(id); return !!b && !!sunk(b); }, canSink, // (what lies in open water where nothing may stand)
     meshes: () => [...all.values()].filter((b) => !b.ghost).flatMap((b) => b.group.children),
-    dispose() { rings.forEach((c) => { layer.remove(c); c.geometry.dispose(); }); ring.geometry.dispose(); ring.material.dispose(); [...all.values()].filter((b) => !b.owner).forEach((b) => this.remove(b.id)); deep?.dispose(); outside.dispose(); },
+    dispose() { deaf(); rings.forEach((c) => { layer.remove(c); c.geometry.dispose(); }); ring.geometry.dispose(); ring.material.dispose(); [...all.values()].filter((b) => !b.owner).forEach((b) => this.remove(b.id)); deep?.dispose(); outside.dispose(); },
   };
   // moved from the land into the sea, or back: it is built the other way
   const again = (b, look, storey) => { const wet = wetAt(b.map, look, b.x, b.z, (isSettlement(b.map) ? 45 : 14) * metre * look.size); if (wet === !!b.sunk) return false; api.add(b.id, b.map, b.x, b.z, look, { ghost: b.ghost, inside: b.inside }); if (storey !== undefined || b.storey !== null) { const now = all.get(b.id); now.storey = storey === undefined ? b.storey : storey; lift(now); } return true; };
-  const mats = (b) => Object.values(b.mats).forEach((m) => { m.map?.dispose(); m.dispose(); });
+  const mats = (b) => Object.values(b.mats).forEach((m) => { if (!m.userData.lent) m.map?.dispose(); m.dispose(); });
   return api;
 }
 // How much ground to level beneath a place, in table units: a little more than it covers.

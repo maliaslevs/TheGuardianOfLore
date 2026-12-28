@@ -117,7 +117,7 @@ const SPECIES_COMMON = {
 const SPECIES_BY_KIND = {
   animal: {
     ...SPECIES_COMMON,
-    Type: { multi: true, presets: ['Mammal', 'Bird', 'Reptile', 'Amphibian', 'Fish', 'Insect', 'Arachnid', 'Crustacean', 'Mollusc', 'Worm', 'Dragon', 'Beast', 'Magical Beast', 'Elemental', 'Undead', 'Construct', 'Aberration'] },
+    Type: { multi: true, presets: ['Mammal', 'Bird', 'Reptile', 'Amphibian', 'Fish', 'Insect', 'Arachnid', 'Crustacean', 'Mollusc', 'Jellyfish', 'Echinoderm', 'Worm', 'Dragon', 'Beast', 'Magical Beast', 'Elemental', 'Undead', 'Construct', 'Aberration'] },
     Diet: { multi: true, presets: ['Herbivore', 'Carnivore', 'Omnivore', 'Insectivore', 'Piscivore', 'Scavenger', 'Filter Feeder', 'Nectarivore', 'Frugivore', 'Blood-drinker', 'Magical Energy'] },
     Prey: { multi: true, from: ['species'] },
     Predators: { multi: true, from: ['species'] },

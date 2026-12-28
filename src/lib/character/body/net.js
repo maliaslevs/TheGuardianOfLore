@@ -1,14 +1,15 @@
 // Surfaces of shapes that are only known by how far a point is from them (below 0: inside). The body is measured once, on a
 // grid, and everything worn is worked out from the same measurements; only the parts of space near a surface are looked at.
 //   measure(x, y, z) → writes what it finds into `into` (an array of `each` numbers) · lo, hi: the box, s: how fine
+//   steep: how much faster than the distance itself the numbers may change (more: slower, but no holes in shapes that swell suddenly)
 //   half: both sides are alike, so only x ≥ 0 is worked out, and mirrored
 const { ceil, abs, sqrt, hypot } = Math, SIDE = 4;
-export function gridOf({ measure, each, lo, hi, s, half }) {
+export function gridOf({ measure, each, lo, hi, s, half, steep = 1.45 }) {
   const L = [half ? -s / 2 : lo[0], lo[1], lo[2]], B = L.map((v, i) => ceil((hi[i] - v) / s / SIDE) + 1), [nx, ny, nz] = B.map((b) => b * SIDE + 1), slot = new Int32Array(nx * ny * nz).fill(-1), into = new Float64Array(each); let kept = new Float32Array(each * 65536), used = 0;
   const look = (q, i, j, k) => { let at = slot[q]; if (at < 0) { if ((used + 1) * each > kept.length) { const more = new Float32Array(kept.length * 2); more.set(kept); kept = more; } at = slot[q] = used++; measure(half && !i ? s / 2 : L[0] + i * s, L[1] + j * s, L[2] + k * s, into); kept.set(into, at * each); } return at * each; };
   // of(x, y, z, data, at) → how far from this surface, given what was measured there
   return (of) => {
-    const D = new Float32Array(nx * ny * nz).fill(NaN), reach = SIDE * s * 0.5 * sqrt(3) * 1.45, near = [], pos = [], nor = [], idx = [], cells = [], vert = new Int32Array(nx * ny * nz).fill(-1);
+    const D = new Float32Array(nx * ny * nz).fill(NaN), reach = SIDE * s * 0.5 * sqrt(3) * steep, near = [], pos = [], nor = [], idx = [], cells = [], vert = new Int32Array(nx * ny * nz).fill(-1);
     const val = (i, j, k) => { const q = i + nx * (j + ny * k); let d = D[q]; if (d !== d) { const at = look(q, i, j, k); d = D[q] = of(half && !i ? s / 2 : L[0] + i * s, L[1] + j * s, L[2] + k * s, kept, at) || 1e-9; } return d; };
     const h = SIDE / 2; for (let c = 0; c < B[2]; c++) for (let b = 0; b < B[1]; b++) for (let a = 0; a < B[0]; a++) if (abs(val(a * SIDE + h, b * SIDE + h, c * SIDE + h)) < reach) near.push([a * SIDE, b * SIDE, c * SIDE]);
     const v = new Float64Array(8);

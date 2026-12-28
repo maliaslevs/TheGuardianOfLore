@@ -1,3 +1,4 @@
+import { WEAR_KINDS } from './wearKinds';
 import { DEFAULT_SHAPE, REGIONS, parseShape } from './rig/bodyShape';
 import { SKIN } from './skin';
 import { DEFAULT_FACE, parseFace } from './face/spec';
@@ -5,7 +6,7 @@ import { DEFAULT_FACE, parseFace } from './face/spec';
 // Option lists for the character creator. Format: "id:Label,id:Label"
 const opts = (s) => s.split(',').map((p) => { const [id, label] = p.split(':'); return { id, label }; });
 
-export const HAIR_STYLES = opts('bald:Bald,short:Short,long:Long,ponytail:Ponytail,swept:Swept ponytail,bun:Bun,mohawk:Mohawk,braids:Braids,wild:Wild,bob:Bob,wavy:Wavy,curly:Curly,coily:Coily,locs:Locs,box:Box braids,fade:Short coils,pixie:Pixie');
+export const HAIR_STYLES = opts('bald:Bald,cropped:Cropped,short:Short,long:Long,ponytail:Ponytail,swept:Swept ponytail,bun:Bun,mohawk:Mohawk,braids:Braids,wild:Wild,bob:Bob,wavy:Wavy,curly:Curly,coily:Coily,locs:Locs,box:Box braids,fade:Short coils,pixie:Pixie');
 export const FACIAL_HAIR = opts('none:None,moustache:Moustache,goatee:Goatee,beard:Beard,long_beard:Long beard');
 export const EARS = opts('round:Round,pointed:Pointed,long:Elven,beast:Beast');
 export const HORNS = opts('none:None,nubs:Nubs,spikes:Spikes,ram:Ram,demon:Demon,unicorn:Unicorn');
@@ -17,7 +18,9 @@ export const FEET = opts('bare:Bare,boots:Boots,greaves:Greaves');
 export const HELD = opts('none:Empty,sword:Sword,greatsword:Greatsword,dagger:Dagger,axe:Axe,hammer:Warhammer,mace:Mace,spear:Spear,staff:Staff,wand:Wand,bow:Bow,shield_round:Round shield,shield_kite:Kite shield,tome:Tome,lantern:Lantern,torch:Torch,orb:Orb');
 export const BACK = opts('none:None,cape:Cape,wings_feather:Feathered wings,wings_bat:Bat wings,wings_fairy:Fairy wings,quiver:Quiver,backpack:Backpack,sheathed_sword:Sheathed sword');
 export const TAIL = opts('none:None,demon:Demon,lizard:Lizard,fox:Fox');
-export const SLOTS = opts('body:Full body (replaces figure),head:Head,rightHand:Right hand,leftHand:Left hand,back:Back,chest:Chest,waist:Waist');
+export const SLOTS = opts('body:Full body (replaces figure),head:Head,rightHand:Right hand,leftHand:Left hand,back:Back,chest:Chest,waist:Waist,shoulders:Shoulders (one for each side),wings:Wings,tail:Tail');
+// where an uploaded model can go: also as something to wear, fitted to the body (see wear.js)
+export const PLACES = [...SLOTS, ...Object.entries(WEAR_KINDS).map(([id, k]) => ({ id, label: `${k.label} (fitted)` }))];
 
 export const PALETTES = {
   skin: ['#f6d7c3', '#e0ac8a', '#c68863', '#8d5524', '#5c3a21', '#6f8f4e', '#8fae5b', '#b04a4a', '#5b7fb5', '#9a8fb8', '#b8c2b0', '#3f7f73'],
@@ -45,6 +48,7 @@ export const DEFAULT_APPEARANCE = {
   primary: '#7c3aed', secondary: '#3f3f46', metal: '#a8a29e',
   rightHand: 'none', leftHand: 'none', back: 'none', tail: 'none',
   customs: [],
+  grips: {}, // how they hold the app's own things, where that was changed: { id: a hold } (see rig/grasp.js)
 };
 
 export function parseAppearance(str) {
@@ -57,6 +61,6 @@ export function parseAppearance(str) {
     face: parseFace(a.face), traits: { ...DEFAULT_APPEARANCE.traits, ...(a.traits || {}) },
     shape: parseShape(a.shape),
     ...Object.fromEntries(['joints', 'hands', 'aim', 'stand'].map((k) => [k, a[k] && typeof a[k] === 'object' ? a[k] : {}])),
-    customs: a.customs || [],
+    customs: a.customs || [], grips: a.grips && typeof a.grips === 'object' ? a.grips : {},
   };
 }

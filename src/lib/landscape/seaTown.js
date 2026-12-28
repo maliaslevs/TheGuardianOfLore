@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BED_BUILD, BED_SMALL, BED_WILD } from './seaBedTown';
 
 // What stands in a town under the sea, for mermaids and for the people of Atlantis.
 // Each is drawn by the pen of settlement.js, in parts of its own size: (u, v) across and down, y up.
@@ -84,6 +85,7 @@ export const SEA_BUILD = {
     p.quad('walls', at(-0.5, -0.1, -0.02), at(-0.5, -0.1, 0.02), at(-0.5, 0.3, 0.16), at(-0.5, 0.3, -0.16), d); for (const [u, h, l] of [[-0.22, 0.72, 0.1], [0.16, 0.36, 0.3]]) p.put('trim', tube([at(u, 0, 0), at(u + 0.02, h * 0.5, 0), at(u + l * 0.3, h, 0)], 0.022, 0.014, 6, 7), d); p.put('trim', tube([at(-0.2, 0.52, -0.22), at(-0.2, 0.55, 0.22)], 0.012, 0.012, 3, 6), d); for (let i = 0; i < 6; i++) branches(p, r, -0.42 + i * 0.17, (i % 2 ? 0.26 : -0.22) + r() * 0.05, 0.14 + r() * 0.1, CORALS[i], 2); for (let i = 0; i < 3; i++) p.put('trim', frond(r, 0.35 + r() * 0.2, 0.02, 0.1), KELP, { u: -0.3 + i * 0.3, v: 0.3 });
   },
   seatreasure: (p, r) => { p.box('walls', 0, -0.06, 0.62, 0.4, -0.02, 0.24, '#6d4a2c', 0.12); for (const x of [-0.24, 0, 0.24]) p.box('trim', x, -0.06, 0.05, 0.42, -0.02, 0.255, GOLD, 0.12); p.put('walls', new THREE.CylinderGeometry(0.2, 0.2, 0.62, 16, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), '#7d5735', { v: -0.24, y: 0.36, rx: -0.5, ry: -0.12 }); for (let i = 0; i < 34; i++) { const a = r() * TAU, d = Math.sqrt(r()); p.put('glass', new THREE.CylinderGeometry(0.026, 0.026, 0.009, 9), i % 7 ? '#ffd66b' : '#ff9ab2', { u: Math.cos(a) * d * (i < 20 ? 0.24 : 0.46), v: (i < 20 ? -0.05 : 0.18) + Math.sin(a) * d * 0.16, y: i < 20 ? 0.25 + (1 - d) * 0.07 : 0.01, rx: r() - 0.5, rz: r() - 0.5 }); } pearl(p, 0.12, -0.02, 0.33, 0.04); },
+  ...BED_BUILD,
 };
 
 // A town that lies in the sea was mostly drawn for dry land: what each thing of it becomes down there.
@@ -103,5 +105,5 @@ export function seaFor(id, style, r) {
   if (SEA_BUILD[id]) return id; const q = AS[style][id]; if (q !== undefined) return typeof q === 'function' ? q(r) : q;
   if (HOMES[style]) { if (DWELLINGS.has(id)) return HOMES[style](r); if (id in GRAND) return style === 'atlantis' ? (GRAND[id] ? 'atlantistower' : 'atlantistemple') : GRAND[id] ? 'seaspire' : 'coralpalace'; } return id;
 }
-export const SEA_SMALL = new Set(['kelp', 'seagrass', 'coral', 'coralfan', 'anemone', 'pearllamp', 'giantclam', 'seatreasure', 'bubblespring']); // you can walk close to these
-export const SEA_WILD = [['kelp', 16, 38], ['kelp', 20, 44], ['seagrass', 14, 34], ['coral', 10, 24], ['coralfan', 9, 20], ['anemone', 6, 13], ['coral', 12, 28], ['seagrass', 18, 34], ['giantclam', 7, 12], ['searocks', 10, 30], ['searocks', 8, 20], ['kelp', 14, 30]]; // grows by itself about a town
+export const SEA_SMALL = new Set(['kelp', 'seagrass', 'coral', 'coralfan', 'anemone', 'pearllamp', 'giantclam', 'seatreasure', 'bubblespring', ...BED_SMALL]); // you can walk close to these
+export const SEA_WILD = [['kelp', 16, 38], ['kelp', 20, 44], ['seagrass', 14, 34], ['coral', 10, 24], ['coralfan', 9, 20], ['anemone', 6, 13], ['coral', 12, 28], ['seagrass', 18, 34], ['giantclam', 7, 12], ['searocks', 10, 30], ['searocks', 8, 20], ['kelp', 14, 30], ...BED_WILD]; // grows by itself about a town

@@ -18,7 +18,7 @@ export const LONG = ['body', 'sheet_data', 'text_content', 'annotations']; // a 
 const NAMES = {
   Universe: ['universe', 'universes'], World: ['planet or other body', 'planets and other bodies'], LoreEntry: ['lore card', 'lore cards'], WorldMap: ['map', 'maps'], MapPin: ['map pin', 'map pins'],
   TimelineEvent: ['timeline event', 'timeline events'], TradeGood: ['resource', 'resources'], TradeRoute: ['trade route', 'trade routes'], TradePrice: ['price', 'prices'], Recipe: ['recipe', 'recipes'], Career: ['career', 'careers'], Taxon: ['taxon', 'taxa'],
-  Document: ['document', 'documents'], Language: ['language', 'languages'], Lexeme: ['word', 'words'], MediaAsset: ['picture in the library', 'pictures in the library'], SolarSystem: ['solar system', 'solar systems'], Galaxy: ['galaxy', 'galaxies'],
+  Document: ['document', 'documents'], BookSeries: ['series plan', 'series plans'], Mislead: ['mislead', 'misleads'], Language: ['language', 'languages'], Lexeme: ['word', 'words'], MediaAsset: ['picture in the library', 'pictures in the library'], SolarSystem: ['solar system', 'solar systems'], Galaxy: ['galaxy', 'galaxies'],
   Era: ['era', 'eras'], River: ['river', 'rivers'], Road: ['road', 'roads'], Territory: ['border', 'borders'], SavedHouse: ['saved building', 'saved buildings'], Board: ['board', 'boards'], CharacterAsset: ['3D model', '3D models'],
 };
 export const nameOf = (type, n = 2) => (NAMES[type] || ['other thing', 'other things'])[n === 1 ? 0 : 1];

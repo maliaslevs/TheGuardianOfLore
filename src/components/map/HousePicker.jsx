@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import MadeOf from '@/components/map/MadeOf';
-import { DoorOpen, ListX, LocateFixed, Move, PencilLine, Trash2, Undo2 } from 'lucide-react';
+import { DoorOpen, House, ListX, LocateFixed, Move, PencilLine, Trash2, Undo2, Upload } from 'lucide-react';
 import useOwnHouses from '@/hooks/useOwnHouses';
-import { askRenameHouse, askRetireHouse } from '@/lib/saveHouseDialog';
+import FacadeDialog from '@/components/map/FacadeDialog';
+import { ownFace } from '@/lib/landscape/buildingArt';
+import { toast } from '@/components/ui/use-toast';
+import { askRenameHouse, askRetireHouse, refitHouse, saveOwnBuilding } from '@/lib/saveHouseDialog';
 import { houseShell, shellMap, variedLook } from '@/lib/landscape/houseShells';
 import ShellList from '@/components/map/ShellList';
 import { footprint } from '@/lib/landscape/buildingArt';
@@ -21,19 +24,25 @@ export const nextLook = (key, way) => {
 
 // Choose a ready-made house. way: how they are placed (see above) · onUndo: takes the last one placed away again
 export function HousePicker({ chosen, onChoose, way, onWay, metric = true, placed = 0, onUndo }) {
-  const groups = useOwnHouses(), size = chosen && footprint(shellMap(chosen), null);
+  const groups = useOwnHouses(), size = chosen && footprint(shellMap(chosen), null), [facing, setFacing] = useState(null), own = chosen && houseShell(chosen)?.own ? houseShell(chosen) : null, face = own && ownFace(own.map);
   return (
     <div className="space-y-3">
+      <button type="button" onClick={() => setFacing({})} className={`${btn} w-full`} style={line} title="A 3D model of your own (.glb, .obj, .fbx…), to place as often as you like"><Upload className="h-3.5 w-3.5" /> Upload a building of your own</button>
+      {facing && <FacadeDialog map={facing.of?.map || null} value={facing.value} metric={metric} onCancel={() => setFacing(null)} onDone={async (v) => {
+        if (!facing.of) { const h = await saveOwnBuilding(v); setFacing(null); onChoose(h.key); return; }
+        setFacing(null); try { await refitHouse(facing.of, v); } catch (err) { console.error(err); toast({ title: 'It was not changed', description: 'Please check your connection and try again.', variant: 'destructive' }); }
+      }} />}
       <ShellList groups={groups} isOn={(k) => k === chosen} onPick={(s) => onChoose(s.key === chosen ? null : s.key)} />
       {!groups.some(([, l]) => l[0]?.own) && <p style={muted}>Your own floorplans can be here too: open one, or click it on the map, and choose Save as ready-made.</p>}
       <div className="space-y-2 border-t pt-2" style={line}>
         {chosen && <p style={muted}><b style={{ color: 'hsl(var(--foreground))' }}>{houseShell(chosen).label}</b> · {metresOf(size.width, metric)} × {metresOf(size.depth, metric)}. Click to place one after another; scroll or R turns it, Esc stops.{houseShell(chosen).deep ? ' In open water it stands on the sea bed.' : ''}</p>}
         {chosen && houseShell(chosen).own && <div className="flex gap-1.5 [&>*]:flex-1"><button onClick={() => askRenameHouse(chosen)} className={btn} style={line}><PencilLine className="h-3.5 w-3.5" /> Rename</button><button onClick={async () => { if (await askRetireHouse(chosen)) onChoose(null); }} className={btn} style={line} title="Those already on your maps stay"><ListX className="h-3.5 w-3.5" /> Off the list</button></div>}
+        {face && <button onClick={() => setFacing({ of: own, value: face })} className={`${btn} w-full`} style={line} title="Its size and its front door. Those already on your maps change too"><House className="h-3.5 w-3.5" /> Fit it again</button>}
         <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={way.vary} onChange={(e) => onWay({ vary: e.target.checked })} /> Each a little different</label>
         <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={way.anyTurn} onChange={(e) => onWay({ anyTurn: e.target.checked })} /> Turn each at random</label>
         {!way.anyTurn && <label className="block"><span className="flex justify-between">Turn <span style={muted}>{way.turn}°</span></span><input type="range" min="0" max="359" value={way.turn} onChange={(e) => onWay({ turn: Number(e.target.value) })} className="mt-1 w-full" /></label>}
         <label className="block"><span className="flex justify-between">Size <span style={muted}>{way.size === 1 ? 'usual' : `${way.size}×`}</span></span><input type="range" min="0.5" max="2" step="0.05" value={way.size} onChange={(e) => onWay({ size: Number(e.target.value) })} className="mt-1 w-full" /></label>
-        <Hues look={way} usual={coloursOf(shellMap(chosen || 'cottage'))} onLook={onWay} />
+        {!face && <Hues look={way} usual={coloursOf(shellMap(chosen || 'cottage'))} onLook={onWay} />}
         {onUndo && <button onClick={onUndo} disabled={!placed} className={`${btn} w-full`} style={line}><Undo2 className="h-3.5 w-3.5" /> Take the last one away</button>}
       </div>
     </div>
@@ -63,7 +72,7 @@ export function HouseCard({ look, metric = true, onLook, onMove, onVisit, onRemo
         <select value={look.shell} onChange={(e) => onLook({ shell: e.target.value })} className="mt-1 h-8 w-full truncate rounded-md border px-2" style={{ ...line, background: 'hsl(var(--popover))' }}>{!groups.some(([, l]) => l.some((s) => s.key === kind.key)) && <option value={kind.key}>{kind.label}</option>}{groups.map(([g, list]) => <optgroup key={g} label={g}>{list.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</optgroup>)}</select></label>
       <label className="block"><span className="flex justify-between">Turn <span style={muted}>{Math.round(look.turn)}°</span></span><input type="range" min="0" max="359" value={look.turn} onChange={(e) => onLook({ turn: Number(e.target.value) })} className="mt-1 w-full" /></label>
       <label className="block"><span className="flex justify-between">Size <span style={muted}>{look.size === 1 ? 'usual' : `${look.size}×`}</span></span><input type="range" min="0.5" max="5" step="0.05" value={look.size} onChange={(e) => onLook({ size: Number(e.target.value) })} className="mt-1 w-full" /></label>
-      <Hues look={look} usual={coloursOf(map)} onLook={onLook} />
+      {!ownFace(map, look) && <Hues look={look} usual={coloursOf(map)} onLook={onLook} />}
     </div>
   );
 }

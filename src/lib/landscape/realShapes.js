@@ -23,7 +23,7 @@ class Plain {
 export function realShape(kind, w, d, o = {}) {
   if (!kit?.hasPlan(kind)) return null; const key = `${kind}|${w.toFixed(2)}|${d.toFixed(2)}|${o.wet ? 1 : 0}${o.fine ? '+' : ''}|${o.own ? JSON.stringify(o.own) : ''}`; if (kept.has(key)) return kept.get(key); let out = null;
   try { for (const small of o.fine ? [0.03, SMALL, 0.11] : [SMALL, 0.11, 0.2]) { const b = new Plain(small, o.fine); kit.makePlan(b, { ...o.own, q: kind, w, d, p: [0, 0, 0] }, { high: o.high || 3, open: true, wet: o.wet }); let high = 0; const list = Object.entries(b.parts).flatMap(([part, l]) => l.map((geo) => { geo.computeBoundingBox(); high = Math.max(high, geo.boundingBox.max.y); return { part, geo }; })); out = list.length ? { list, high, n: b.n } : null; if (b.n < (o.most || (o.fine ? NEAR_MOST : MOST))) break; if (o.most && !o.fine && small === 0.2 && b.n > o.most * 1.6) out = null; } if (o.fine && out && out.n > (o.most || NEAR_MOST) * 1.3) out = null; } catch { out = null; }
-  if (kept.size > 200) kept.clear(); kept.set(key, out); return out;
+  if (o.once) return out; if (kept.size > 200) kept.clear(); kept.set(key, out); return out; // (once: whoever asked keeps it)
 }
 // the colour of one of its parts: chosen for it, or the usual one
 //   like: the room some stairs are made like (see lib/stairTheme.js)

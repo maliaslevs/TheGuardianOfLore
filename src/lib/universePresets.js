@@ -118,7 +118,7 @@ const realPreset = (id) => () => {
   const t = builtinTemplates().find((x) => x.id === id);
   const data = structuredClone(t.data);
   if (t.kind === 'system') data.systems.forEach((sys) => { sys.orbit_radius = 100; sys.orbit_speed = 0.05; });
-  if (t.kind === 'galaxy') data.galaxies.forEach((g) => { g.orbit_radius = 300; });
+  if (t.kind === 'galaxy') data.galaxies.filter((g) => data.galaxies.length === 1).forEach((g) => { g.orbit_radius = 300; });
   return data;
 };
 const realEntry = (id) => {
@@ -133,7 +133,7 @@ export const PRESET_GROUPS = [
   },
   {
     key: 'realgalaxies', label: 'Real Galaxies',
-    presets: [realEntry('builtin-galaxy-milky-way')],
+    presets: [realEntry('builtin-galaxy-milky-way'), realEntry('builtin-galaxy-known-universe')],
   },
   {
     key: 'systems', label: 'Solar Systems', placeInGalaxy: true,

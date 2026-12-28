@@ -14,7 +14,7 @@ export default function PlanOuter({ plan, type, onChange }) {
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="mb-2 text-xs">
       <summary className="cursor-pointer py-1 font-medium">Outside of the building</summary>
-      {open && <div className="pt-1"><OuterShape value={value} onChange={set} map={() => ({ canvas_data: serializePlan(plan), building_type: type })} mapKey={plan} /></div>}
+      {open && <div className="pt-1"><OuterShape value={value} onChange={set} map={() => ({ canvas_data: serializePlan(plan), building_type: type })} mapKey={plan} metric={plan.unit_label === 'm'} /></div>}
     </details>
   );
 }

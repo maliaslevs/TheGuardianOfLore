@@ -230,6 +230,15 @@
       "default": false,
       "title": "Built-in resources were added to the Resource Bank once"
     },
+    "sea_seeded": {
+      "type": "boolean",
+      "default": false,
+      "title": "The built-in sea creatures got their species cards once"
+    },
+    "sea_life": {
+      "type": "string",
+      "title": "Sea life of this planet (JSON: how many, how large, which creatures are left out)"
+    },
     "enable_trade": {
       "type": "boolean",
       "default": true,
@@ -307,6 +316,10 @@
     "clock": {
       "type": "string",
       "title": "The planet's clock (JSON: the time it shows, how fast its days pass, whether it is held)"
+    },
+    "time_flow": {
+      "type": "string",
+      "title": "How fast time passes here compared with another planet or universe (JSON: to, years here per years there, the two dates that fall together, and the pace that follows)"
     },
     "office_room": {
       "type": "string",

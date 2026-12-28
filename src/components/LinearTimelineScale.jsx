@@ -25,13 +25,13 @@ function niceStep(rough) {
 
 // Place events by their universal stardate (in star-calendar years), since each era
 // restarts its own year count at 0 and planet years can't be compared directly.
-let yearLen = 365.25 * 86400;
+let yearLen = 365.25 * 86400, told = null; // told(event): its star date in the universe's time
 function eventToYearValue(ev) {
-  if (ev.universal_stardate != null) return Number(ev.universal_stardate) / yearLen;
+  if (ev.universal_stardate != null) return Number(told ? told(ev) : ev.universal_stardate) / yearLen;
   return (Number(ev.year) || 0) + ((ev.month || 1) - 1) / 12 + ((ev.day || 1) - 1) / 365;
 }
 
-export default function LinearTimelineScale({ events, eras, worlds, starCalendar, worldCalendars, onEventClick }) {
+export default function LinearTimelineScale({ events, eras, worlds, starCalendar, worldCalendars, onEventClick, stardateOf = null }) {
   const containerRef = useRef(null);
   const [width, setWidth] = useState(800);
   const [height, setHeight] = useState(0);
@@ -43,7 +43,7 @@ export default function LinearTimelineScale({ events, eras, worlds, starCalendar
   const viewRef = useRef({ start: null, end: null, width: 800 });
 
   viewRef.current = { start: viewStart, end: viewEnd, width };
-  yearLen = yearLengthStardate(starCalendar) || 365.25 * 86400;
+  yearLen = yearLengthStardate(starCalendar) || 365.25 * 86400; told = stardateOf;
 
   useEffect(() => {
     const el = containerRef.current;

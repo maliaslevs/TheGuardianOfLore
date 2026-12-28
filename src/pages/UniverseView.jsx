@@ -29,6 +29,7 @@ import SpaceTemplatesModal from '@/components/SpaceTemplatesModal';
 import BranchUniverseModal from '@/components/BranchUniverseModal';
 import { useUniverseTradeRoutes } from '@/hooks/useTradeRoutes';
 import { buildRegistryNames } from '@/lib/registryNames';
+import { moveUniverse } from '@/lib/worldTimeStore';
 import { formatUniversalStardate, getCurrentStardate, ensureStardateAnchor, makeStardateAnchorUpdate } from '@/lib/universalStardate';
 import { useAIEnabled } from '@/lib/aiSettings';
 import { usePageLabel } from '@/lib/navHistory';
@@ -119,9 +120,9 @@ export default function UniverseView() {
 
   // Persist the stardate so it carries over to the next visit and the timeline.
   const reanchorStardate = async (val) => {
-    const patch = makeStardateAnchorUpdate(val);
+    setUniverse((prev) => ({ ...prev, ...makeStardateAnchorUpdate(val) }));
+    const patch = await moveUniverse(universe, val);
     setUniverse((prev) => ({ ...prev, ...patch }));
-    await base44.entities.Universe.update(id, patch);
   };
 
   const loadData = async () => {

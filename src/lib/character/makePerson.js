@@ -22,6 +22,6 @@ export async function makePerson(a, assets = [], alive = () => true) {
 // An uploaded model as a character of its own: it is their whole body.
 export const bodyOnly = (id, more = {}) => ({ ...parseAppearance(''), customs: [{ id: 'body', slot: 'body', asset_id: id, scale: 1, rotX: 0, rotY: 0, offsetY: 0, color: null, ...more }] });
 // everything about how someone looks except how they stand: only when this changes are they made again
-export const looksOf = (a) => JSON.stringify(a, (k, v) => (POSE_KEYS.includes(k) ? undefined : v));
+export const looksOf = (a) => JSON.stringify(a, (k, v) => (k === 'species' || POSE_KEYS.includes(k) ? undefined : v));
 // the uploads they are made of
 export const partsNeeded = (a) => [...a.customs.map((x) => x.asset_id), ...kitsIn(a).filter((k) => k.startsWith('asset:')).map((k) => k.slice(6))];

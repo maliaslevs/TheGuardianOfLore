@@ -24,9 +24,10 @@ export const useAIEnabled = () => useAISettings().enabled;
 
 // The extra helpers, each with its own switch in AI Settings (all off until turned on).
 export const AI_EXTRAS = [
-  { id: 'librarian_acts', label: 'Librarian can make changes', text: 'Ask the Librarian to make a card, link two cards or fill in a detail. It can also change words in your documents and cells in your spreadsheets. It uses only what you tell it or have written, shows you each change first, and does nothing until you press the button.' },
+  { id: 'librarian_acts', label: 'Librarian can make changes', text: 'Ask the Librarian to make a card, link two cards, fill in a detail, or tie the time of one world to another’s. It can also change words in your documents and cells in your spreadsheets. It uses only what you tell it or have written, shows you each change first, and does nothing until you press the button.' },
   { id: 'character_chat', label: 'Talk to your characters', text: 'A “Talk to them” button on character cards. They answer in their own voice from what is on their card. It is only for play: nothing said is saved as lore.' },
   { id: 'continuity', label: 'Continuity checker', text: 'A “Check continuity” button on documents and PDFs. It reads your chapter and lists anything that disagrees with your lore. It never changes your text.' },
+  { id: 'misleads', label: 'Mislead checker', text: 'For novels: plan what readers should wrongly believe, and the Librarian reads your books to see whether you lead them there fairly, without being heavy-handed or giving it away, up to the book where the truth comes out. It never changes your text.' },
 ];
 export function useAIExtra(id) {
   const s = useAISettings();

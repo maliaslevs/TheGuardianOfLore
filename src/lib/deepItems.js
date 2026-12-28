@@ -1,12 +1,14 @@
 // The furniture of mermaids and of Atlantis, as it is listed and drawn on a plan. Its shapes are in room/decor/deepPieces.js,
 // and the small things in deepGoods.js.
+import { SEABED, WRECKS, WRECK_HUES, WRECK_LABELS, WRECK_LIST, wreckDraw } from './wreckItems';
 export const DEEP_HUES = {
+  ...WRECK_HUES,
   nacre: '#f3eae6', shellrose: '#f1b3a4', coralpink: '#ee7f74', coralred: '#cf4637', coralviolet: '#8a62bd', coralyellow: '#e8b13f', seamarble: '#e4eaea', orichalc: '#d79a52', aquatile: '#2f9f9b', deeptile: '#1f5a80', sandstone: '#dccba4', seasilk: '#3f7f9c', kelpgreen: '#4c8a3f', kelpbrown: '#7c7434', kelpgold: '#d3a63c', pebble: '#8d9490', turtleskin: '#8f9a5e', scaleteal: '#3a9a8c', rayblue: '#3d5a78', urchin: '#4a2f63', jelly: '#8fdcff', jellypink: '#ffaede', tidecrystal: '#27a9c9', lumenblue: '#7fe9ff', oysterflesh: '#d9cdbb', seagrape: '#8fc65a', octopusred: '#b8543f', seawater: '#4fb0b8', drowned: '#bfc9bf', whalebone: '#e6dcc4',
 };
-export const DEEP_LABELS = { nacre: 'Mother of pearl', shellrose: 'Shell', coralpink: 'Coral', coralred: 'Red coral', coralviolet: 'Violet coral', coralyellow: 'Yellow coral', seamarble: 'Marble', orichalc: 'Orichalcum', aquatile: 'Tiles', deeptile: 'Dark tiles', sandstone: 'Sandstone', seasilk: 'Sea silk', kelpgreen: 'Kelp', kelpbrown: 'Brown kelp', kelpgold: 'Gold', pebble: 'Stones', turtleskin: 'Skin', scaleteal: 'Scales', jelly: 'Bell', jellypink: 'Pink bells', tidecrystal: 'Crystal', lumenblue: 'Light', seawater: 'Water', drowned: 'Old marble', whalebone: 'Bone', octopusred: 'Skin', pearl: 'Pearls' };
+export const DEEP_LABELS = { ...WRECK_LABELS, nacre: 'Mother of pearl', shellrose: 'Shell', coralpink: 'Coral', coralred: 'Red coral', coralviolet: 'Violet coral', coralyellow: 'Yellow coral', seamarble: 'Marble', orichalc: 'Orichalcum', aquatile: 'Tiles', deeptile: 'Dark tiles', sandstone: 'Sandstone', seasilk: 'Sea silk', kelpgreen: 'Kelp', kelpbrown: 'Brown kelp', kelpgold: 'Gold', pebble: 'Stones', turtleskin: 'Skin', scaleteal: 'Scales', jelly: 'Bell', jellypink: 'Pink bells', tidecrystal: 'Crystal', lumenblue: 'Light', seawater: 'Water', drowned: 'Old marble', whalebone: 'Bone', octopusred: 'Skin', pearl: 'Pearls' };
 const DEEP = 'Mermaids & Atlantis', TAU = Math.PI * 2;
-export const DEEP_GROUPS = [DEEP];
-const HUE = { ...DEEP_HUES, gold: '#d9ab4c', pearl: '#f4efe6', beachsand: '#e2cfa3', starorange: '#d9743a', wood: '#7c6a54', seairon: '#4b5257', terracotta: '#b0603c', patina: '#4f7f76', light: '#ffe6b0', mirror: '#dfe9ee', lobster: '#a33a26', water: '#4fb0b8' };
+export const DEEP_GROUPS = [DEEP, WRECKS, SEABED];
+const HUE = { ...DEEP_HUES, gold: '#d9ab4c', pearl: '#f4efe6', beachsand: '#e2cfa3', starorange: '#d9743a', wood: '#7c6a54', seairon: '#4b5257', terracotta: '#b0603c', patina: '#4f7f76', light: '#ffe6b0', mirror: '#dfe9ee', lobster: '#a33a26', water: '#4fb0b8', linen: '#e4dac4', paper: '#e6d3a3', ember: '#ff7a2e', ivorykey: '#efe6d2', portglass: '#2c4a58', tarrope: '#6e5a3c', emberglow: '#ff6a2a', netting: '#8f8a68' };
 // [key, label, w, h (squares), high (metres), main, parts, how it is drawn, { round, words: what else people may search for }]
 const LIST = [
   ['shell_throne', 'Shell throne', 0.8, 0.7, 1.75, 'shellrose', ['nacre', 'coralpink', 'seasilk', 'pearl'], 'shellseat', { words: 'chair seat queen mermaid' }],
@@ -43,6 +45,7 @@ const LIST = [
   ['octopus_friend', 'Friendly octopus', 1, 1, 0.85, 'octopusred', ['nacre', 'kelpgold'], 'octopus', { round: true, words: 'animal pet kraken' }],
   ['turtle_friend', 'Sea turtle', 0.8, 0.85, 0.42, 'seawater', ['turtleskin', 'kelpgold'], 'turtle', { words: 'animal pet' }],
   ['whale_ribs', 'Ribs of a whale', 2.2, 1.6, 2.3, 'whalebone', ['beachsand', 'kelpgreen', 'coralpink'], 'ribs', { words: 'bones skeleton arch' }],
+  ...WRECK_LIST,
 ];
 export const DEEP_HIGH = Object.fromEntries(LIST.map((q) => [q[0], q[4]])), DEEP_ROUND = LIST.filter((q) => q[8]?.round).map((q) => q[0]), DEEP_WORDS = Object.fromEntries(LIST.map((q) => [q[0], q[8]?.words || '']));
 
@@ -58,6 +61,7 @@ export const deepItems = ({ rect, circ, ell, lines, poly }) => {
   const ribbon = (x, pts, w0, w1, col, lw) => { const L = [], M = []; pts.forEach(([p, q], i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, k = (w0 + ((w1 - w0) * i) / (pts.length - 1)) / 2, nx = (-(b[1] - a[1]) / l) * k, ny = ((b[0] - a[0]) / l) * k; L.push([p + nx, q + ny]); M.unshift([p - nx, q - ny]); }); poly(x, [...L, ...M], col, lw); };
   const sand = (x, w, h, col) => ell(x, 0, 0, w * 0.5, h * 0.5, col, 0);
   const DRAW = {
+    ...wreckDraw({ rect, circ, ell, lines, poly }, { around, fan, star, branchy, leaf, ribbon, sand }),
     shellseat: (x, w, h, c, lw) => { ell(x, 0, h * 0.1, w * 0.46, h * 0.4, c.nacre, lw); fan(x, 0, h * 0.02, h * 0.52, -Math.PI / 2, c.main, lw, 9, 1.35); circ(x, 0, h * 0.18, h * 0.22, c.seasilk, lw * 0.7); for (const s of [-1, 1]) circ(x, s * w * 0.4, h * 0.16, h * 0.07, c.pearl, lw * 0.6); },
     kingseat: (x, w, h, c, lw) => { rect(x, -w / 2, -h / 2, w, h, c.main, lw, 2); R(x, w, h, -0.44, -0.5, 0.88, 0.86, c.main, lw * 0.7); for (const s of [-1, 1]) circ(x, s * w * 0.4, -h * 0.36, h * 0.1, c.orichalc, lw * 0.7); R(x, w, h, -0.28, -0.42, 0.56, 0.14, c.aquatile, lw * 0.7); R(x, w, h, -0.24, -0.24, 0.48, 0.46, c.seasilk, lw * 0.7, 3); lines(x, [[-w * 0.1, -h * 0.47, w * 0.1, -h * 0.47], [0, -h * 0.47, 0, -h * 0.34]], lw * 1.6, c.orichalc); },
     sofa: (x, w, h, c, lw) => { rect(x, -w / 2, -h * 0.2, w, h * 0.7, c.nacre, lw, h * 0.3); for (const a of [-0.31, 0.31, 0]) fan(x, a * w, h * 0.02, h * 0.52, -Math.PI / 2, c.main, lw * 0.9, 7, 1.2); rect(x, -w * 0.42, -h * 0.06, w * 0.84, h * 0.46, c.seasilk, lw * 0.8, h * 0.16); },
@@ -90,5 +94,5 @@ export const deepItems = ({ rect, circ, ell, lines, poly }) => {
     turtle: (x, w, h, c, lw) => { for (const s of [-1, 1]) { ell(x, s * w * 0.38, h * 0.18, w * 0.13, h * 0.09, c.turtleskin, lw); ell(x, s * w * 0.25, -h * 0.36, w * 0.1, h * 0.07, c.turtleskin, lw); } circ(x, 0, h * 0.4, w * 0.1, c.turtleskin, lw); ell(x, 0, 0, w * 0.33, h * 0.36, c.kelpgold, lw); ell(x, 0, 0, w * 0.29, h * 0.32, c.main, lw * 0.6); for (const b of [-0.18, 0, 0.18]) circ(x, 0, b * h, w * 0.08, c.main, lw * 0.7); },
     ribs: (x, w, h, c, lw) => { sand(x, w * 0.96, h * 0.6, c.beachsand); for (let i = 0; i < 7; i++) { const a = (-0.42 + i * 0.13) * w; for (const s of [-1, 1]) ribbon(x, [[a, s * h * 0.03], [a + w * 0.02, s * h * 0.2], [a + w * 0.025, s * h * 0.36], [a + w * 0.005, s * h * 0.49]], w * 0.034, w * 0.018, c.main, lw * 0.7); } rect(x, -w * 0.5, -h * 0.045, w, h * 0.09, c.main, lw, h * 0.03); leaf(x, w * 0.24, h * 0.2, h * 0.16, 0.6, c.kelpgreen, lw); },
   };
-  return LIST.map(([key, label, w, h, , main, parts, how]) => ({ key, label, group: DEEP, w, h, col: HUE[main], draw(ctx, pw, ph, col, lw, k) { const c = { main: col }; for (const p of parts) c[p] = k(p, HUE[p]); DRAW[how](ctx, pw, ph, c, lw); } }));
+  return LIST.map(([key, label, w, h, , main, parts, how, , group = DEEP]) => ({ key, label, group, w, h, col: HUE[main], draw(ctx, pw, ph, col, lw, k) { const c = { main: col }; for (const p of parts) c[p] = k(p, HUE[p]); DRAW[how](ctx, pw, ph, c, lw); } }));
 };

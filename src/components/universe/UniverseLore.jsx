@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, ChevronDown, Plus, LayoutGrid, List, GitBranch, Share2, CheckSquare, FileInput, Layers, Network, Pencil, Trash2, Sparkles, Link2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
+import { quietLast } from '@/lib/sea/cards';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/use-toast';
 import ToolMenu from '@/components/ui/tool-menu';
@@ -49,7 +50,7 @@ export default function UniverseLore({ lib }) {
 
   // (copies no planet has were made by a switch that is gone: they are never listed)
   const load = useCallback(() => fetchAll(base44.entities.LoreEntry, { universe_id: universe.id }, '-updated_date')
-    .then((all) => setEntries(all.filter((e) => e.world_id || !e.is_multiversal_copy)))
+    .then((all) => setEntries(quietLast(all.filter((e) => e.world_id || !e.is_multiversal_copy))))
     .catch((err) => { console.error(err); toast({ title: 'The lore cards could not be loaded', description: 'They are safe. Check your connection and reload the page.', variant: 'destructive' }); setEntries((was) => was || []); }), [universe.id]);
   useEffect(() => { load(); }, [load]);
 

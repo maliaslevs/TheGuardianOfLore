@@ -6,6 +6,7 @@ import { plainModel } from '@/lib/landscape/buildings';
 import { insideOf, isSettlement } from '@/lib/landscape/places3d';
 import { parseLook } from '@/lib/landscape/planBuilding';
 import { houseIn, shapeOf } from '@/lib/landscape/townShape';
+import { feelOf } from '@/lib/expression/feelings';
 import { insiders, placeAll, wayTo } from '@/lib/life/indoors';
 import { lifeOf, livesOn } from '@/lib/life/keep';
 import { MOST_PEOPLE, doingOf, iconOf, moveOut } from '@/lib/life/life';
@@ -13,6 +14,8 @@ import { beginWith, bringIn, liveOn, seenAs } from '@/lib/life/settlers';
 import { houseOf } from '@/lib/room/houseOf';
 import { createIndoorFolk, mostHere } from '@/lib/room/indoorFolk';
 import { useSaver } from '@/lib/saveHub';
+import { landings } from '@/lib/sea/fishing';
+import { watersOf } from '@/lib/sea/ours';
 
 const places = new Map(), GRACE = 1300; // places: who is where in each building, kept while one goes from room to room
 const pause = () => new Promise((r) => setTimeout(r, 30));
@@ -36,7 +39,7 @@ export default function useIndoorLife({ world, map, maps, plan, type, room, S, l
     if (!keeper) return undefined; let on = true; keeper.feed(town.map.life || '', (text) => base44.entities.WorldMap.update(town.map.id, { life: text })); again();
     if (!keeper.town) (async () => {
       const pins = await base44.entities.MapPin.filter({ map_id: town.map.id }), v = insideOf(town.map, null, { pins, maps }), houses = []; for (const k of v.kids) { await pause(); if (!on || keeper.town) return; const look = parseLook(k.look); houses.push(houseIn(k, look, plainModel(k.map, look))); } if (!on || keeper.town) return;
-      const model = plainModel.town(town.map, v); keeper.settle(shapeOf(model, houses, keeper.life)); again();
+      const model = plainModel.town(town.map, v); keeper.settle(shapeOf(model, houses, keeper.life)); if (keeper.life && (keeper.life.port || keeper.life.shore)) watersOf(world?.id).then((w) => keeper.waters(landings(w.kinds, w.sea))).catch(() => {}); again();
     })().catch((err) => console.warn('The town round this building could not be laid out', err));
     const away = () => { if (document.visibilityState === 'hidden') keeper.leave(); }; document.addEventListener('visibilitychange', away); return () => { on = false; document.removeEventListener('visibilitychange', away); keeper.leave(); };
   }, [keeper, town, maps]);
@@ -60,7 +63,7 @@ export default function useIndoorLife({ world, map, maps, plan, type, room, S, l
       const using = r?.using?.state?.().stance?.id, taken = new Set([...standing.map((x) => x.sat), using].filter(Boolean)), at = placeAll(h, inn, was, taken); for (const p of inn) at.get(p.id).act = p.act; places.set(key, at);
       const mine = room.id, f = folk.current; if (f) {
         const from = (id) => { if (first) return null; const w = was.get(id); return w?.room === mine ? null : wayTo(h, mine, w ? w.room : '') || wayTo(h, mine, ''); }, gone = new Map(); for (const [id, w] of was) if (w.room === mine && at.get(id)?.room !== mine) gone.set(id, doubles.has(id) ? null : wayTo(h, mine, at.get(id)?.room || '') || wayTo(h, mine, ''));
-        f.tell(inn.filter((p) => at.get(p.id).room === mine).map((p) => { const l = at.get(p.id), s = seenAs(p.id, byId.get(p.id), p); return { id: p.id, name: s.name, sig: s.sig, look: s.look, small: s.small, piece: l.piece, n: l.n, how: l.how, act: p.act.k, job: p.act.craft || p.job, chat: p.chat && ids.has(p.chat.id) && at.get(p.chat.id)?.room === mine ? p.chat.id : null, from: from(p.id) }; }), gone); first = false;
+        f.tell(inn.filter((p) => at.get(p.id).room === mine).map((p) => { const l = at.get(p.id), s = seenAs(p.id, byId.get(p.id), p); return { id: p.id, name: s.name, sig: s.sig, look: s.look, small: s.small, piece: l.piece, n: l.n, how: l.how, act: p.act.k, feel: feelOf(p), job: p.act.craft || p.job, chat: p.chat && ids.has(p.chat.id) && at.get(p.chat.id)?.room === mine ? p.chat.id : null, from: from(p.id) }; }), gone); first = false;
       }
       const called = (id) => byId.get(id)?.title || life.people.find((p) => p.id === id)?.n || 'someone', rows = inn.map((p) => { const l = at.get(p.id), q2 = h.rooms.find((x) => x.id === l.room); return { id: p.id, name: called(p.id), icon: iconOf(p), doing: doingOf(p, life, keeper.town, called), room: l.room, floor: q2?.f, roomName: q2?.name || 'Unnamed room', near: l.room === mine }; }).sort((a, b) => b.near - a.near), s2 = JSON.stringify(rows); if (s2 !== sig) { sig = s2; setHere(rows); }
     };

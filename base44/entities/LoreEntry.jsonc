@@ -93,7 +93,7 @@
     },
     "appearance": {
       "type": "string",
-      "title": "Character Appearance (JSON: body, face, hair, outfit, gear, custom 3D models)"
+      "title": "Appearance (JSON. Characters: body, face, hair, outfit, gear, custom 3D models; species: its 3D model, colours, how it swims, whether it is good to eat)"
     },
     "citation": {
       "type": "string",

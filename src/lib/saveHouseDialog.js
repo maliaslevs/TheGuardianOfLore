@@ -16,6 +16,12 @@ export async function askSaveHouse({ map, look: given, universeId }) {
   try { const look = given || await base44.entities.MapPin.filter({ linked_map_id: map.id }).then((l) => (l[0] ? parseLook(l[0].building_look) : null)), h = await saveHouse({ map, look, name, universeId, over }); toast({ title: over ? `“${name}” is updated` : `“${name}” is saved`, description: 'It is under Yours wherever you place ready-made houses or fill a town with them, in every world.' }); return h; }
   catch (err) { if (err.message === 'empty') toast({ title: 'There is nothing to save yet', description: 'Draw some walls first.' }); else failed('The building was not saved', err); return null; }
 }
+// A building made of a 3D model of the person's own (see FacadeDialog), among the ready-made ones. Says so when it is there; throws when it can't be saved
+export async function saveOwnBuilding({ name, canvas_data }) {
+  const h = await saveHouse({ map: { id: '', canvas_data, building_type: 'house' }, name }); toast({ title: `“${name}” is saved`, description: 'It is under Yours wherever you place ready-made houses or fill a town with them, in every world.' }); return h;
+}
+// …fitted another way: every one of them that stands changes
+export const refitHouse = (h, outer) => saveHouse({ map: { ...h.map, id: h.source }, look: { wall: h.wall, roof: h.roof, wm: h.wm, rm: h.rm, outer }, name: h.label, universeId: h.universe, over: h.key });
 export async function askRenameHouse(key) {
   const h = ownHouse(key), name = (await promptDialog({ title: 'Rename this building', defaultValue: h.label, confirmLabel: 'Rename' }))?.trim().slice(0, MOST); if (!name || name === h.label) return;
   try { await renameHouse(key, name); } catch (err) { failed('It was not renamed', err); }

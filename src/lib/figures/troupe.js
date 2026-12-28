@@ -20,14 +20,14 @@ export function lookOf(f, { cards = {}, assets = [], ready = true }) {
   else if (up) { const asset = assets.find((x) => x.id === up); if (!asset) return ready ? { lost: 'This 3D model has been deleted.' } : null; if (asset.area === 'decor') return { item: { id: f.from, label: asset.name, kind: 'model', asset }, version: asset.file_uri }; a = bodyOnly(asset.id); }
   else if (kind) { const race = RACE_PRESETS.find((r) => r.id === kind); if (!race) return { lost: 'This kind of figure is no longer in the app.' }; a = parseAppearance(JSON.stringify(race.patch)); }
   else { const item = itemOf(f.from); return item ? { item } : { lost: 'This is no longer in the app.' }; }
-  if (f.mood) a = { ...a, face: { ...a.face, mood: f.mood } }; if (f.R) a.rightHand = f.R; if (f.L) a.leftHand = f.L;
+  if (f.mood) a = { ...a, face: { ...a.face, mood: f.mood } }; for (const [s, slot] of [['R', 'rightHand'], ['L', 'leftHand']]) if (f[s]) a = { ...a, [slot]: f[s], customs: a.customs.filter((c) => c.slot !== slot) };
   return { a: asPosed(a, f.ps) };
 }
 // What they are made of, in letters: only when this changes are they made again. null: wait, it isn't all known yet
 export function madeOf(f, known) {
   const look = lookOf(f, known); if (!look) return null; if (!look.a) return look.item ? `item ${f.from} ${look.version || ''}` : `lost ${look.lost}`;
   const parts = partsNeeded(look.a); if (parts.length && known.ready === false) return null;
-  return `person ${f.from} ${looksOf(look.a)} ${parts.map((id) => { const x = known.assets.find((y) => y.id === id); return x ? `${x.file_uri}${x.joints || ''}` : '-'; }).join()}`;
+  return `person ${f.from} ${looksOf(look.a)} ${parts.map((id) => { const x = known.assets.find((y) => y.id === id); return x ? `${x.file_uri}${x.joints || ''}${x.hold || ''}` : '-'; }).join()}`;
 }
 
 // ── the body as a few rods, each with the name of its joint: what a click meets, and how much space it takes ──

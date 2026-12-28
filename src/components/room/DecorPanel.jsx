@@ -164,7 +164,7 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
     const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
     const most = cast ? BIGGEST_BODY : BIGGEST; if (f.size > most * 1048576) { setSay(`${f.name} is ${Math.round(f.size / 1048576)} MB. ${cast ? 'Characters' : 'Models'} up to ${most} MB work here, so the room stays smooth.`); return; }
     setBusy(true); setSay(`Uploading ${f.name}…`);
-    try { const a = await uploadCharacterModel(f, cast ? 'character' : 'decor'); await reloadModels(); if (cast) add({ k: PERSON, who: `m:${a.id}`, n: a.name }, a.name); else addModel(a); } catch (err) { console.error(err); setSay(err?.message?.startsWith('Use a') ? err.message : 'That model could not be uploaded. Please try again.'); }
+    try { const a = await uploadCharacterModel(f, cast ? 'character' : 'decor'); await reloadModels(); if (cast) add({ k: PERSON, who: `m:${a.id}`, n: a.name }, a.name); else addModel(a); } catch (err) { console.error(err); setSay(err?.plain || err?.message?.startsWith('Use a') ? err.message : 'That model could not be uploaded. Please try again.'); }
     setBusy(false);
   };
   const addPlan = (key, label) => { const [w, d] = planSize(key); add({ k: 'plan', q: key, w, d }, label.toLowerCase()); };

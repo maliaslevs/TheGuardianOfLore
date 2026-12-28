@@ -47,14 +47,16 @@ export function filesIn(type, r) {
 }
 
 // → fn for `through`: points ids at new ids, and file addresses at new addresses.
+// Uploaded 3D models have an address of another kind (no http), which plans and buildings hold in the middle of their text.
 // An address isn't searched for ids when it is a file's: its name may hold one.
-export const relinker = (ids, urls = new Map()) => (s) => {
+export const relinker = (ids, urls = new Map()) => { const own = [...urls].filter(([u]) => u.length > 8 && !/^https?:/.test(u)); return (s) => {
   if (ids.has(s)) return ids.get(s); if (urls.has(s)) return urls.get(s);
+  const at = own.filter(([u]) => s.includes(u)); if (at.length) { const [u, now] = at[0]; return s.split(u).map(relinker(ids, new Map([...urls].filter(([k]) => k !== u)))).join(now); }
   return s.replace(LINK_OR_ID, (m) => {
     if (!m.startsWith('http')) return ids.get(m) || m;
     const u = tidy(m); if (urls.has(u)) return urls.get(u) + m.slice(u.length);
     return isAppFile(u) ? m : m.replace(ID, (id) => ids.get(id) || id);
   });
-};
+}; };
 export const maskIds = (s) => s.replace(ID, '#');
 export const opened = (v) => { let text = v; if (typeof v === 'string' && v.startsWith('{') && v.includes('"z":"')) through(v, (s) => { text = s; return s; }); return text; };

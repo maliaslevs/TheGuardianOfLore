@@ -1,4 +1,5 @@
 import { base44 } from '@/api/base44Client';
+import { untouched } from '@/lib/sea/cards';
 
 // While something loads inside a planet or universe, the little stories shown are
 // bits of its own lore: a line or two from each card, with the card's name.
@@ -47,8 +48,8 @@ export async function loreTalesHere() {
   if (!scope) return null;
   if (!cache.has(scope)) {
     const [key, id] = scope.split(':');
-    const page = await base44.entities.LoreEntry.filter({ [key]: id }, { sort: '-updated_date', limit: 200 }).catch(() => null);
-    const items = page?.items || [], titles = new Map(items.map((e) => [e.id, e.title]));
+    const page = await base44.entities.LoreEntry.filter({ [key]: id }, { sort: '-updated_date', limit: 600 }).catch(() => null);
+    const items = (page?.items || []).filter((e) => !untouched(e)).slice(0, 200), titles = new Map(items.map((e) => [e.id, e.title]));
     cache.set(scope, items.map(blurb(titles)).filter(Boolean));
   }
   const list = cache.get(scope);

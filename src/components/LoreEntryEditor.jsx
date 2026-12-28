@@ -258,6 +258,11 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
     if (category === 'species') setFields(prev => withoutRemoved(cardFields(planetTemplates, 'species', '', prev, speciesOpts), removed, prev));
   }, [speciesSubtype, isSentient]); // eslint-disable-line
 
+  // A character always has a species: their body and its sizes come from its card. A new card needs one to be saved;
+  // cards from before that only get a reminder.
+  useEffect(() => { if (category === 'character' && !('Species' in fields)) setFields(prev => ({ Species: '', ...prev })); }, [category, fields]);
+  const needed = (key) => category === 'character' && key === 'Species', noSpecies = category === 'character' && !splitValues(fields.Species).length, blocked = noSpecies && !entry?.id;
+
   const [addingField, setAddingField] = useState(false);
   const handleAddField = () => setAddingField(true);
   const submitNewField = (name, type) => {
@@ -290,7 +295,7 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
 
 
   const handleSave = async () => {
-    if (!title.trim()) return;
+    if (!title.trim() || blocked) return;
     setSaving(true);
     const data = {
       world_id: worldId,
@@ -449,7 +454,7 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
                   <div key={key} className="space-y-2">
                   <div className="flex items-start gap-2">
                     <div className="w-1/3 shrink-0">
-                      <NameInput name={key} label="Field name" onRename={(name) => handleRenameField(key, name)} />
+                      {needed(key) ? <p className="pt-2 text-sm" style={{ color: 'hsl(var(--foreground))' }}>Species <span className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>(required)</span></p> : <NameInput name={key} label="Field name" onRename={(name) => handleRenameField(key, name)} />}
                       {fieldTypes[key] && <p className="mt-0.5 flex items-center gap-1 truncate text-[10px]" style={{ color: 'hsl(var(--muted-foreground))' }} title="This field's dropdown searches these lore cards"><Link2 className="h-3 w-3 shrink-0" /> From your {sourceNames(fieldTypes[key].from)}</p>}
                     </div>
                     {plain && (
@@ -470,8 +475,9 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
                     ) : (
                       <AutoGrowTextarea value={val} onChange={e => handleFieldChange(key, e.target.value)} className="flex-1" />
                     )}
-                    <Button variant="ghost" size="icon" onClick={() => handleRemoveField(key)}><Trash2 className="h-4 w-4" /></Button>
+                    {needed(key) ? <span className="w-9 shrink-0" /> : <Button variant="ghost" size="icon" onClick={() => handleRemoveField(key)}><Trash2 className="h-4 w-4" /></Button>}
                   </div>
+                  {needed(key) && noSpecies && <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>Choose their species, or type a new one. It gives them their body in 3D and how small or large they can be.</p>}
                   {sections && <LongTextSections sections={sections} onChange={s => handleFieldChange(key, serializeSections(s))} />}
                   </div>
                   );
@@ -547,7 +553,8 @@ export default function LoreEntryEditor({ entry, worldId, universeId, onSave, on
         <div className="sticky bottom-0 flex justify-end gap-2 border-t px-6 py-4"
           style={{ background: 'hsl(var(--background))', borderColor: 'hsl(var(--border))' }}>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSave} disabled={saving || !title.trim()}>{saving ? 'Saving...' : 'Save Entry'}</Button>
+          {noSpecies && <p className="mr-auto self-center text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>{blocked ? 'Choose a species to save this character.' : 'This character has no species yet.'}</p>}
+          <Button onClick={handleSave} disabled={saving || !title.trim() || blocked}>{saving ? 'Saving...' : 'Save Entry'}</Button>
         </div>
       </div>
       {addingField && (

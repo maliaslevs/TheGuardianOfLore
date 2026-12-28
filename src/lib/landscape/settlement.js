@@ -91,7 +91,7 @@ export function settlementModel(map, kind = 'town', within = [], sea = null, fin
         const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), a = g.attributes.position, b = g.attributes.normal, ix = g.index, N = ix ? ix.count : a.count, q = rgb(col), w = new THREE.Vector3(); for (let i = 0; i < N; i++) { const j = ix ? ix.getX(i) : i; w.fromBufferAttribute(a, j).applyMatrix4(m).multiplyScalar(k); const o = mass[to].length / 3; mass[to].push(...at([u + w.x, y + w.y, v + w.z])); tint[to].push(q[0], q[1], q[2]); own[to].push(me); w.fromBufferAttribute(b, j).applyMatrix4(m); round[to].push([o, w.x * c - w.z * n, w.y, w.x * n + w.z * c]); } g.dispose();
       },
       lump(u, v, r, y, col, flatness = 0.8) { P.dome('trim', u, v, r, y - r * 0.1, r * flatness * 1.4, col, 6); },
-    }; return fine ? Object.assign({}, P, finePen(P, { S, leaves })) : P;
+    }; return fine ? Object.assign({}, P, finePen(P, { S, leaves }), { close: true }) : P;
   };
 
   const build = {

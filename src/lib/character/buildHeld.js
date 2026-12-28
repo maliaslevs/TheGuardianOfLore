@@ -5,10 +5,10 @@ import { GRIP } from './rig/pose';
 const WOOD = '#6b4423';
 const LEATHER = '#3b2a1f';
 
-// Items held in a hand (see sockets in rig/buildRig.js). Local +y points forward
+// Items held in a hand (see sockets in rig/buildRig.js, and heldThings.js, which puts them there). Local +y points forward
 // out of the fist, on the thumb's side, and +z along the fingers; x goes from palm
 // to palm, so `out` is the back of this hand.
-export function buildHeld(sock, id, a, d, side = 'R') {
+export function buildHeld(id, a, d, side = 'R') {
   if (!id || id === 'none') return null;
   const g = new THREE.Group(), out = side === 'L' ? 1 : -1, thick = GRIP[id] ?? (id === 'orb' ? 0.09 : 0.03);
   g.scale.setScalar(d.H);
@@ -92,6 +92,5 @@ export function buildHeld(sock, id, a, d, side = 'R') {
       break;
     default: break;
   }
-  sock.add(g);
   return g;
 }

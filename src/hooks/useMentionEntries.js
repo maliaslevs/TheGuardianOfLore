@@ -9,7 +9,7 @@ const cache = new Map(); // universeId -> { at, promise }
 export function loadMentionEntries(universeId) {
   const hit = cache.get(universeId);
   if (hit && Date.now() - hit.at < 30000) return hit.promise;
-  const promise = base44.entities.LoreEntry.filter({ universe_id: universeId }, 'title', 2000).catch(() => []);
+  const promise = base44.entities.LoreEntry.filter({ universe_id: universeId }, 'title', 5000).catch(() => []);
   cache.set(universeId, { at: Date.now(), promise });
   return promise;
 }

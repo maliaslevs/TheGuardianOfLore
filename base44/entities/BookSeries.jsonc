@@ -1,0 +1,47 @@
+{
+  "name": "BookSeries",
+  "type": "object",
+  "properties": {
+    "universe_id": {
+      "type": "string",
+      "title": "Universe"
+    },
+    "name": {
+      "type": "string",
+      "title": "Name (documents belong to it by this name, in their own series field)"
+    },
+    "plot": {
+      "type": "string",
+      "title": "The overall plot (plain text; packed when long)"
+    },
+    "details": {
+      "type": "string",
+      "title": "The writer's other sections, such as themes and loose threads (JSON array of { id, title, text }; packed when long)"
+    },
+    "books": {
+      "type": "string",
+      "title": "Its books: planned ones, and what happens in each (JSON array of { key, doc, number, title, plot }; packed when long)"
+    },
+    "order": {
+      "type": "number",
+      "default": 0,
+      "title": "Order"
+    }
+  },
+  "required": [
+    "universe_id",
+    "name"
+  ],
+  "rls": {
+    "create": true,
+    "read": {
+      "created_by": "{{user.email}}"
+    },
+    "update": {
+      "created_by": "{{user.email}}"
+    },
+    "delete": {
+      "created_by": "{{user.email}}"
+    }
+  }
+}

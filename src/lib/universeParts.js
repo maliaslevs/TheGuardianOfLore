@@ -8,6 +8,6 @@ export const UNIVERSE_PARTS = [
   ['Language', 'uw'], ['WritingSystem', 'uw'], ['LoreEntry', 'uw'], ['WorldMap', 'w'], ['TimelineEvent', 'uw'], ['MapPin', 'w'], ['Territory', 'w'], ['River', 'uw'],
   ['Road', 'w'], ['MapLabel', 'w'], ['MapEraLayer', 'w'], ['GlobeEraLayout', 'w'], ['Continent', 'uw'], ['TradeRoute', 'w'], ['TradeGood', 'uw'], ['TradePrice', 'uw'], ['Recipe', 'uw'],
   ['CareerGroup', 'uw'], ['Career', 'uw'], ['Affix', 'u'], ['Lexeme', { parent: 'Language', key: 'language_id' }], ['WritingCharacter', { parent: 'WritingSystem', key: 'writing_system_id' }], ['ConlangFont', { parent: 'WritingSystem', key: 'writing_system_id' }],
-  ['CelestialSnapshot', 'u'], ['DocumentFolder', 'uw'], ['Document', 'uw'], ['DocumentLink', 'uw'], ['MediaAsset', 'uw'], ['Board', 'uw'], ['FamilyBoard', 'uw'], ['FamilyBoardCard', 'uw'], ['FamilyBoardLink', 'u'],
+  ['CelestialSnapshot', 'u'], ['DocumentFolder', 'uw'], ['Document', 'uw'], ['DocumentLink', 'uw'], ['BookSeries', 'u'], ['Mislead', 'u'], ['MediaAsset', 'uw'], ['Board', 'uw'], ['FamilyBoard', 'uw'], ['FamilyBoardCard', 'uw'], ['FamilyBoardLink', 'u'],
   ['TimelineStoryline', 'uw'], ['TimelineBoardCard', 'uw'], ['TimelineBoardLink', 'u'], ['TimelineView', 'u'], ['WorldTemplate', 'u'], ['MapTemplate', 'u'], ['GalaxyTemplate', 'u'],
 ];

@@ -16,6 +16,7 @@ export const ACTS = {
   play: { name: 'Playing', ask: 'Go and play', icon: '🪁', at: ['square', 'street'], long: [0.7, 2], tags: ['people', 'roam'], gives: { fun: 0.6, company: 0.3, rest: -0.02 }, when: (h) => between(h, 8, 19), open: true, pose: 'play', only: 'child' },
   visit: { name: 'Visiting a friend', ask: 'Visit a friend', icon: '🏡', at: ['friend'], in: true, long: [0.8, 2], tags: ['people'], gives: { company: 0.45, fun: 0.2 }, when: (h) => between(h, 13, 21), pose: 'idle' },
   pet: { name: 'With the animals', ask: 'Visit the animals', icon: '🐑', at: ['pen'], long: [0.4, 0.9], tags: ['beasts', 'alone'], gives: { fun: 0.45, company: 0.08 }, when: (h) => between(h, 8, 19), open: true, pose: 'look' },
+  angle: { name: 'Fishing', ask: 'Go fishing', icon: '🎣', at: ['shore'], long: [0.9, 2.2], tags: ['alone', 'roam', 'idle'], gives: { fun: 0.38, rest: 0.01 }, when: (h) => Math.max(between(h, 5.5, 9.5), between(h, 15.5, 20)), open: true, pose: 'fish' },
   work: { name: 'At work', ask: 'Get to work', icon: '⚒️', at: ['work'], long: [1, 2.5], tags: ['work'], gives: { fun: -0.02, rest: -0.006 }, pose: 'craft' },
   trek: { name: 'Away trading', icon: '🛒', at: ['here'], in: true, long: [1, 1], tags: [], gives: {}, open: true, pose: 'stand', hidden: true }, // (until their business is done: see trade.js)
   wait: { name: 'Waiting', icon: '⏳', at: ['here'], long: [0.2, 0.4], tags: [], gives: {}, open: true, pose: 'stand', hidden: true },

@@ -5,6 +5,11 @@ import { gaitOf, legOf, upright } from '@/lib/character/walker';
 import { blendPoses, poseOf, withPose } from '@/lib/character/rig/pose';
 import { byDetail } from '@/lib/detailSetting';
 import { folkPose } from '@/lib/landscape/folkPoses';
+import { createTurn, followWith, heeded, turned as headed } from '@/lib/expression/attention';
+import { aimAt, mouthAt } from '@/lib/expression/mind';
+import { CALM } from '@/lib/expression/feelings';
+import { allFaces } from '@/lib/character/face/alive';
+import { handsFree } from '@/lib/character/heldThings';
 import { createWays } from '@/lib/life/way';
 import { asPosed, rodsOf, seated } from './decor/person';
 import { makeThing } from './use/things';
@@ -70,7 +75,8 @@ export function createIndoorFolk({ room, parent, area, assets = () => [] }) {
   const PROP = { tavern: 'mug', eat: 'bun', read: 'book', work: { smith: 'hammer', scholar: null } };
   const prop = (f, k) => { if (f.held?.k === k) return; if (f.held) { f.held.o.removeFromParent(); f.held.o.userData.free?.(); f.held = null; } if (!k) return; const o = makeThing(k); o.traverse((q) => { q.userData.person = true; if (q.isMesh) q.castShadow = true; }); f.held = { k, o }; (k === 'book' ? f.fig : f.man.rig.sockets?.rightHand || f.fig).add(o); };
   const poses = (f) => (f.poses ||= { read: poseOf({ ...f.base, ...withPose('read') }), drink: poseOf({ ...f.base, ...withPose('drink') }), write: poseOf({ ...f.base, ...withPose('write') }), pray: poseOf({ ...f.base, ...withPose('pray') }) });
-  const moment = (f, t) => {
+  const moment = (f, t) => { const m = doing(f, t); return f.turn && !f.spot?.lie ? { ...m, joints: headed(m.joints, f.turn) } : m; };
+  const doing = (f, t) => {
     const { act, job, chat } = f.want, sits = !!f.spot.pose, k = f.seed, base = f.spot.pose || f.idle; if (f.spot.lie) { const b = sin(t * 1.35 + k * 9) * 0.014; return { ...base, joints: { ...base.joints, chest: plus(base.joints.chest, [b, 0, 0]) } }; }
     const j = { ...base.joints }; let hands = base.hands; const P = poses(f), take = (from, ids) => { for (const id of ids) j[id] = from.joints[id] || [0, 0, 0]; }, calm = [sin(t * 0.21 + k * 11) * 0.03, sin(t * 0.31 + k * 30) * 0.22, 0];
     if (chat) { const q = folkPose('talk', t, k); if (!sits) for (const id of Object.keys(q)) { if (Array.isArray(q[id])) j[id] = q[id]; } else { const w = max(0, sin(t * 0.7 + k * 40)); j.lowerArm_R = plus(j.lowerArm_R, [-0.5 * w, 0.25 * w, 0]); j.head = plus(j.head, q.head); } return { ...base, joints: j }; }
@@ -90,6 +96,16 @@ export function createIndoorFolk({ room, parent, area, assets = () => [] }) {
     const w = f.fig.localToWorld(o.clone()), e = f.fig.localToWorld(o.clone().add(d)).sub(w).normalize(), foot = f.spot.end ? (f.spot.end - w.x * e.x - w.z * e.z) / f.size : 9, long = end < foot ? min(foot, end + 0.1) : end + 0.1; // (tucked in at the foot of the bed)
     f.quilt = quilt(['#6b3a3a', '#3f5670', '#54683f', '#7a5a34', '#5b4670'][floor(f.seed * 5)], tops, (f.spot.wide || 0.86) / f.size, long); f.quilt.userData.person = true; f.quilt.position.copy(o); f.quilt.rotation.y = atan2(d.x, d.z); f.fig.add(f.quilt);
   };
+  // whom they look at, and what shows on their faces. Who reads, writes, eats or prays keeps their eyes on that
+  const BUSY = new Set(['read', 'work', 'pray', 'sleep']), eyesOf = (f) => (f.man.stiff ? null : f.man.rig.at('head', V()).multiplyScalar(f.size).applyAxisAngle(UP, f.yaw).add(V(f.x, f.y + 0.1 * f.size, f.z)));
+  const attend = (all, dt, still) => {
+    const heads = new Map(all.map((f) => [f.id, eyesOf(f)]).filter((o) => o[1])), me = room.me; heads.set('you', V(me.x, ground(me.x, me.z) + 1.55, me.z));
+    for (const f of all) {
+      const at = heads.get(f.id); if (!at) continue; const lies = f.state === 'there' && f.spot?.lie, chat = f.state === 'there' ? f.want.chat : null, free = !still && !lies && (chat || !BUSY.has(f.want.act) || f.state !== 'there'), aim = (id) => { const o = id !== f.id && heads.get(id); return o ? aimAt(o.x - at.x, o.y - at.y, o.z - at.z, f.yaw) : null; };
+      const near = []; if (free) for (const [id, o] of heads) { const d = hypot(o.x - at.x, o.z - at.z); if (d < 4 && aim(id)) near.push([d, id]); } const who = free ? heeded(clockT, f.seed, chat && heads.has(chat) ? chat : null, near.sort((a, b) => a[0] - b[0]).map((o) => o[1])) : null, to = who ? aim(who) : null; followWith(f.turn ||= createTurn(), to, dt, still);
+      for (const o of (f.faces ||= allFaces(f.man.group))) { const m = o.userData.mind; m.feel = f.want.feel || CALM; m.mouth = chat ? mouthAt(clockT, f.seed, sin(clockT * 0.7 + f.seed * 40)) : 0; m.notice = false; m.look = to ? root.localToWorld((f.see ||= V()).copy(heads.get(who))) : null; }
+    }
+  };
   // a book lies open before the face
   const tend = (f) => { if (f.held?.k !== 'book') return; const { rig } = f.man, a = rig.at('hand_R'), b = rig.at('hand_L'), h = rig.at('head').add(V(0, 0.1, 0.05)); f.held.o.position.copy(a.add(b).multiplyScalar(0.5)); f.held.o.position.y += 0.05; f.held.o.position.addScaledVector(V(sin(0), 0, 1), 0.05); f.held.o.up.copy(UP); f.held.o.updateMatrixWorld(true); f.held.o.lookAt(f.fig.localToWorld(h)); };
   const place = (f) => { f.fig.position.set(f.x, f.y, f.z); f.fig.rotation.y = f.yaw; f.man.rig.moved?.(); };
@@ -100,7 +116,7 @@ export function createIndoorFolk({ room, parent, area, assets = () => [] }) {
   const leave = (f, way) => { f.going = true; if (!f.man || !way || room.still || f.state === 'new') { shut(f); return; } const inn = [way.x + way.nx * 0.55, way.z + way.nz * 0.55], at = way.nx || way.nz ? (open(...inn) ? inn : stand(...inn)) : stand(way.x, way.z); setOff(f, at, 'out'); if (way.nx || way.nz) f.path.push([way.x - way.nx * 0.35, way.z - way.nz * 0.35]); f.spot = null; };
   const shut = (f) => { folk.delete(f.id); f.gone = true; if (!f.man) return; if (f.held) { f.held.o.removeFromParent(); f.held.o.userData.free?.(); } nod(f, false); f.fig.removeFromParent(); f.man.free(); f.man = null; room.stirred(); };
   const make = (f) => {
-    making = true; const { look } = f.want; f.base = upright({ ...look, rightHand: 'none', leftHand: 'none' }); // (indoors they put down what they carry)
+    making = true; const { look } = f.want; f.base = upright(handsFree(look)); // (indoors they put down what they carry)
     makePerson(f.base, assets(), () => !dead && !f.gone).then((man) => {
       if (!man) return; f.man = man; f.fig = new THREE.Group(); f.fig.add(man.group); f.size = f.want.small ? 0.66 : 1; f.fig.scale.setScalar(f.size); if (f.want.small && !man.stiff) man.rig.joints.head.scale.setScalar(1.22);
       man.group.traverse((o) => { o.userData.person = true; if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); f.idle = man.stiff ? null : poseOf(f.base); root.add(f.fig);
@@ -125,12 +141,12 @@ export function createIndoorFolk({ room, parent, area, assets = () => [] }) {
     update(dt, still) {
       if (dead) return; clockT += still ? 0 : dt; rest -= dt; const me = room.me;
       if (!making && rest <= 0 && room.decor && room.using) { let next = null, far = Infinity, n = 0; for (const f of folk.values()) { if (f.man) n++; else if (!f.failed) { const P = D().item?.(f.want.piece), d = P ? hypot(P.p[0] - me.x, P.p[2] - me.z) : 5; if (d < far) { far = d; next = f; } } } if (next && n < mostHere()) make(next); }
-      const all = [...folk.values()].filter((f) => f.man); let stir = false;
+      const all = [...folk.values()].filter((f) => f.man); let stir = false; attend(all, dt, still);
       for (const f of all) {
         if (f.state === 'walk') {
           let go = dt * SPEED * (f.size < 1 ? 1.1 : 1); const from = [f.x, f.z]; while (go > 0 && f.path.length) { const [x, z] = f.path[0], l = hypot(x - f.x, z - f.z); if (l <= go) { f.x = x; f.z = z; go -= l; f.path.shift(); } else { f.x += ((x - f.x) / l) * go; f.z += ((z - f.z) / l) * go; go = 0; } }
           const dx = f.x - from[0], dz = f.z - from[1], v = hypot(dx, dz) / max(dt, 1e-3); if (v > 0.01) f.yaw = turned(f.yaw, atan2(dx, dz), 1 - exp(-dt * 9)); f.y += (ground(f.x, f.z) - f.y) * (1 - exp(-dt * 10)); f.phase = onward(f.phase, dt * SPEED * (f.size < 1 ? 1.1 : 1), SPEED, legOf(f.man.rig) * f.size); place(f); stir = true;
-          if (!f.man.stiff) { const p = gaitOf(f.idle, SPEED, f.phase, {}, f.seed, legOf(f.man.rig) * f.size); f.odd = !f.odd; if (f.cost > 3 && f.odd) f.man.rig.set(p, { quick: true }); else full(f, p); }
+          if (!f.man.stiff) { const p0 = gaitOf(f.idle, SPEED, f.phase, {}, f.seed, legOf(f.man.rig) * f.size), p = { ...p0, joints: headed(p0.joints, f.turn || [0, 0]) }; f.odd = !f.odd; if (f.cost > 3 && f.odd) f.man.rig.set(p, { quick: true }); else full(f, p); }
           if (!f.path.length || still) { if (f.then === 'out') { shut(f); continue; } if (still || f.man.stiff) { sitDown(f); continue; } f.state = 'settle'; f.t = 0; f.was = { x: f.x, y: f.y, z: f.z, yaw: f.yaw, pose: f.man.rig.pose, h: f.man.rig.height }; const m = moment(f, clockT), h0 = f.man.rig.height; f.man.rig.set(m, { quick: true }); f.high = f.man.rig.height; f.man.rig.set(f.was.pose, { quick: true, hold: h0 }); f.to = { ...f.spot, pose: m }; }
         } else if (f.state === 'settle' || f.state === 'rise') {
           f.t = min(1, f.t + dt / (f.state === 'rise' ? 0.6 : 0.8)); const k = smooth(f.t), rise = f.state === 'rise', to = rise ? { ...f.to, pose: f.idle } : f.to, h1 = rise ? f.man.rig.rest.pelvis[1] : f.high; f.x = f.was.x + (to.x - f.was.x) * k; f.z = f.was.z + (to.z - f.was.z) * k; f.y = f.was.y + (to.y - f.was.y) * k; f.yaw = turned(f.was.yaw, to.yaw, smooth(min(1, f.t * 1.6))); place(f); full(f, blendPoses(f.was.pose, to.pose, k), f.was.h + (h1 - f.was.h) * k); stir = true;

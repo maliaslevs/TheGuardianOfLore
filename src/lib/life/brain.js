@@ -7,6 +7,7 @@ import { tieOf } from './ties';
 import { craftFor } from './goods';
 import { buildTasks } from './grow';
 import { dockWork, fisherWork } from './harbour';
+import { fishingSpot } from './seafood';
 
 // How somebody decides what to do next, all by themselves. Everything they could do is weighed: how much it helps
 // with what they lack, whether it is the time for it, their work, what they are like, the habits they were given,
@@ -24,6 +25,7 @@ export function placeFor(k, p, life, town, rnd) {
     if (kind === 'street') { const l = town.streets.length ? town.streets[Math.floor(rnd() * town.streets.length)].p : null, s = !l && town.sites[Math.floor(rnd() * town.sites.length)], [x, y] = l ? l[Math.floor(rnd() * l.length)] : [s.x + (rnd() - 0.5) * 8, s.y + (rnd() - 0.5) * 8]; return { at: [x, y] }; }
     if (kind === 'friend') { const f = life.people.filter((q) => q !== p && q.home && q.home !== p.home && tieOf(p, q.id) > 0.3 && q.act?.in && q.act.site === q.home && q.act.k !== 'sleep' && town.byId.has(q.home)); if (f.length) return { site: f[Math.floor(rnd() * f.length)].home }; continue; }
     if (kind === 'pen') { const f = life.pens.filter((q) => life.beasts.some((b) => b.pen === q.id)); if (f.length) return { pen: f[Math.floor(rnd() * f.length)].id }; continue; }
+    if (kind === 'shore') { const f = fishingSpot(p, life, rnd, life.people.indexOf(p)); if (f) return f; continue; }
     if (kind === 'here') return { at: [p.x, p.y] };
     if (kind === 'work') return workFor(p, life, town, null, rnd);
     const s = nearest(p, of(kind), rnd); if (s) return { site: s.id };
@@ -39,7 +41,7 @@ export function workFor(p, life, town, env, rnd) {
   if (job.tasks === 'build') return build() || (craftFor('woodcutter', life) ? { at: wild(p, town, rnd), craft: 'woodcutter' } : null);
   if (job.tasks) return (job.tasks === 'farm' ? pick(farmTasks(life, e), 'farm') : pick(herdTasks(life), 'herd')) || (job.tasks === 'farm' ? pick(herdTasks(life), 'herd') : pick(farmTasks(life, e), 'farm'));
   if (p.job === 'none') return pick(farmTasks(life, e), 'farm') || pick(herdTasks(life), 'herd') || build(); if (!job.at) return null;
-  if (life.port && p.job === 'fisher') return fisherWork(p, life, e, rnd); if (life.port && p.job === 'docker') return dockWork(p, life);
+  if ((life.port || life.shore) && p.job === 'fisher') return fisherWork(p, life, e, rnd); if (life.port && p.job === 'docker') return dockWork(p, life);
   if (job.at[0] === 'wild') return { at: wild(p, town, rnd) };
   if (job.at[0] === 'round') { const s = town.sites[Math.floor(rnd() * town.sites.length)]; return s && { site: s.id, out: true, brief: true }; }
   for (const kind of job.at) { const s = kind === 'home' ? town.byId.get(p.home) : nearest(p, town.sites.filter((q) => q.kind === kind), rnd); if (s) return { site: s.id, out: !s.door }; } return null;

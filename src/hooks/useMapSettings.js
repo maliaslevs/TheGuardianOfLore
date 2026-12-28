@@ -40,6 +40,9 @@ async function send() {
   cache = unsent.reduce((s, over) => over(s), next); emit();
 }
 
+// The settings as the account has them now, for what isn't on a page
+export const readMapSettings = async () => { try { return { ...DEFAULT_MAP_SETTINGS, ...(await base44.auth.me())?.map_settings }; } catch { return cache || DEFAULT_MAP_SETTINGS; } };
+
 export default function useMapSettings() {
   const [settings, setSettings] = useState(cache || DEFAULT_MAP_SETTINGS);
   useEffect(() => {
