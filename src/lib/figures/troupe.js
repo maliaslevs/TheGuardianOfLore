@@ -27,7 +27,7 @@ export function lookOf(f, { cards = {}, assets = [], ready = true }) {
 export function madeOf(f, known) {
   const look = lookOf(f, known); if (!look) return null; if (!look.a) return look.item ? `item ${f.from} ${look.version || ''}` : `lost ${look.lost}`;
   const parts = partsNeeded(look.a); if (parts.length && known.ready === false) return null;
-  return `person ${f.from} ${looksOf(look.a)} ${parts.map((id) => { const x = known.assets.find((y) => y.id === id); return x ? `${x.file_uri}${x.joints || ''}${x.hold || ''}` : '-'; }).join()}`;
+  return `person ${f.from} ${looksOf(look.a)} ${parts.map((id) => { const x = known.assets.find((y) => y.id === id); return x ? `${x.file_uri}${x.joints || ''}${x.hold || ''}${x.design || ''}` : '-'; }).join()}`;
 }
 
 // ── the body as a few rods, each with the name of its joint: what a click meets, and how much space it takes ──

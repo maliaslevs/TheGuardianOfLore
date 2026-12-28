@@ -11,16 +11,22 @@ const noise = (n, seed) => { const r = rand(seed), g = Float32Array.from({ lengt
 const cloth = {
   linen: () => { const N = 40, k = noise(20, 3), r = rand(5), wa = Array.from({ length: N }, () => 0.62 + 0.5 * r()), we = Array.from({ length: N }, () => 0.62 + 0.5 * r()); return (u, v) => { const x = u * N, y = v * N, i = floor(x) % N, j = floor(y) % N, a = sin((x % 1) * PI) ** 0.7 * wa[i], b = sin((y % 1) * PI) ** 0.7 * we[j]; return ((i + j) % 2 ? a * 0.95 + b * 0.25 : b * 0.95 + a * 0.25) * (0.82 + 0.3 * k(u, v)); }; },
   wool: () => { const N = 32, k = noise(64, 7), q = noise(16, 8); return (u, v) => { const t = (u * N + v * N) % 1, s = (v * N * 2) % 1; return 0.55 * sin(t * PI) + 0.12 * sin(s * PI) + 0.5 * k(u, v) + 0.2 * q(u, v); }; },
+  cotton: () => { const N = 64, k = noise(64, 41); return (u, v) => 0.5 + 0.22 * sin(u * N * TAU) * sin(v * N * TAU) + 0.12 * k(u, v); },
+  denim: () => { const N = 40, k = noise(80, 42); return (u, v) => 0.5 + 0.4 * sin((u * N + v * N) * TAU) * (0.75 + 0.5 * k(u, v)); }, // (twill: its ribs run aslant)
+  knit: () => { const N = 14; return (u, v) => { const x = (u * N) % 1, s = abs(x - 0.5) * 2, y = (v * N * 1.4 + s * 0.55) % 1; return (1 - s * s * 0.75) * (0.45 + 0.55 * sin(y * PI) ** 0.7); }; }, // (columns of little v's)
   velvet: () => { const k = noise(128, 9), q = noise(12, 10); return (u, v) => 0.6 * k(u, v) + 0.4 * q(u, v); },
   silk: () => { const k = noise(8, 12), N = 96; return (u, v) => 0.12 * sin(v * N * TAU) + 0.5 * k(u, v * 3); },
   leather: () => { const N = 26, r = rand(21), c = Array.from({ length: N * N }, () => [r(), r()]), q = noise(10, 22); return (u, v) => { const x = u * N, y = v * N; let a = 9, b = 9; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const X = floor(x) + i, Y = floor(y) + j, p = c[((Y + N) % N) * N + ((X + N) % N)], d = hypot(X + p[0] - x, Y + p[1] - y); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return min(1, (b - a) * 2.4) * 0.8 + 0.3 * q(u, v); }; },
 };
 export const FABRICS = {
-  linen: { label: 'Linen', size: 0.062, bump: 0.85, rough: 1, sheen: 0.22, soft: 0.9, mottle: 0.04, spec: 0.16, thread: 0.05, creased: 0.35 },
-  wool: { label: 'Wool', size: 0.06, bump: 1, rough: 1, sheen: 0.45, soft: 0.85, mottle: 0.08, spec: 0.12, thread: 0.07, creased: 0.25 },
-  velvet: { label: 'Velvet', size: 0.09, bump: 0.4, rough: 1, sheen: 1, soft: 0.36, glow: 1.0, mottle: 0.12, spec: 0.1, thread: 0, creased: 0.2, nap: 0.22 },
-  silk: { label: 'Silk', size: 0.12, bump: 0.05, rough: 0.36, sheen: 0.5, soft: 0.3, mottle: 0.02, spec: 0.6, thread: 0.02, creased: 0.25 },
-  leather: { label: 'Leather', size: 0.075, bump: 0.5, rough: 0.58, mottle: 0.18, thread: 0, creased: 0.45 },
+  cotton: { label: 'Cotton', size: 0.05, bump: 0.1, rough: 0.92, sheen: 0.2, soft: 0.85, mottle: 0.01, spec: 0.2, thread: 0.004, creased: 0.03 },
+  denim: { label: 'Denim', size: 0.05, bump: 0.38, rough: 0.9, sheen: 0.1, soft: 0.9, mottle: 0.05, spec: 0.18, thread: 0.03, creased: 0.05 },
+  knit: { label: 'Knit', size: 0.1, bump: 0.6, rough: 1, sheen: 0.4, soft: 0.85, mottle: 0.02, spec: 0.1, thread: 0, creased: 0 },
+  linen: { label: 'Linen', size: 0.062, bump: 0.22, rough: 0.9, sheen: 0.3, soft: 0.8, mottle: 0.015, spec: 0.22, thread: 0.012, creased: 0.05 },
+  wool: { label: 'Wool', size: 0.06, bump: 0.4, rough: 0.95, sheen: 0.45, soft: 0.8, mottle: 0.03, spec: 0.14, thread: 0.02, creased: 0.04 },
+  velvet: { label: 'Velvet', size: 0.09, bump: 0.15, rough: 0.95, sheen: 0.8, soft: 0.42, glow: 1.0, mottle: 0.04, spec: 0.12, thread: 0, creased: 0.03, nap: 0.08 },
+  silk: { label: 'Silk', size: 0.12, bump: 0.05, rough: 0.4, sheen: 0.4, soft: 0.35, mottle: 0.01, spec: 0.55, thread: 0.005, creased: 0.03 },
+  leather: { label: 'Leather', size: 0.075, bump: 0.28, rough: 0.55, mottle: 0.07, thread: 0, creased: 0.1 },
 };
 
 const texture = (n, paint, srgb) => { const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); paint(x, n); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.userData = { kept: true }; return t; };
@@ -47,6 +53,8 @@ export const PATTERNS = {
   stars: { label: 'Stars', size: 0.17, art: (x, n) => { const r = rand(77); around(x, n, () => {}); const star = (X, Y, R, k) => around(x, n, () => { x.beginPath(); for (let i = 0; i < k * 2; i++) { const a = (i / k) * PI, q = i % 2 ? R * 0.26 : R; x.lineTo(X + sin(a) * q, Y - cos(a) * q); } x.fill(); }); star(n * 0.25, n * 0.3, n * 0.085, 4); star(n * 0.75, n * 0.8, n * 0.085, 4); star(n * 0.72, n * 0.24, n * 0.05, 4); star(n * 0.22, n * 0.76, n * 0.05, 4); for (let i = 0; i < 16; i++) star(r() * n, r() * n, n * 0.012, 6); } },
   sprigs: { label: 'Sprigs', size: 0.1, art: (x, n) => around(x, n, () => { for (const [X, Y, a] of [[0.27, 0.32, 0.3], [0.75, 0.82, -0.3]]) { x.save(); x.translate(X * n, Y * n); x.rotate(a); x.lineWidth = n * 0.012; x.beginPath(); x.moveTo(0, n * 0.13); x.quadraticCurveTo(n * 0.02, 0, 0, -n * 0.05); x.stroke(); for (let i = 0; i < 5; i++) leaf(x, 0, -n * 0.06, (i / 5) * TAU, n * 0.055, n * 0.03); leaf(x, 0, n * 0.08, 1, n * 0.07, n * 0.025); leaf(x, 0, n * 0.05, -1, n * 0.07, n * 0.025); x.restore(); } }) },
   plaid: { label: 'Plaid', size: 0.12, art: (x, n) => { x.globalAlpha = 0.3; x.fillRect(0, n * 0.1, n, n * 0.26); x.fillRect(n * 0.1, 0, n * 0.26, n); x.globalAlpha = 0.85; for (const k of [0.6, 0.68, 0.225]) { x.fillRect(0, n * k, n, n * 0.018); x.fillRect(n * k, 0, n * 0.018, n); } x.globalAlpha = 1; } },
+  dots: { label: 'Dots', size: 0.06, art: (x, n) => around(x, n, () => { for (const [X, Y] of [[0.25, 0.25], [0.75, 0.75]]) { x.beginPath(); x.arc(X * n, Y * n, n * 0.09, 0, 7); x.fill(); } }) },
+  sailor: { label: 'Wide stripes', size: 0.06, art: (x, n) => { x.fillRect(0, n * 0.3, n, n * 0.34); } },
   stripes: { label: 'Stripes', size: 0.05, art: (x, n) => { x.fillRect(n * 0.2, 0, n * 0.12, n); x.fillRect(n * 0.4, 0, n * 0.03, n); } },
 };
 export const patternOf = (id) => PATTERNS[id] && once(`p${id}`, () => draw(512, PATTERNS[id].art));
@@ -68,7 +76,7 @@ export const trimOf = (id) => TRIMS[id] && once(`t${id}`, () => strip(TRIMS[id].
 //   attributes of what is drawn: uv (metres) · color (how much light reaches it) · hem (how far from the edge that is trimmed, how far along it)
 export function clothMaterial(o) {
   const f = FABRICS[o.fabric] || FABRICS.linen, c = new THREE.Color(o.color), pat = patternOf(o.pattern), trim = trimOf(o.trim), P = PATTERNS[o.pattern], T = TRIMS[o.trim];
-  const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', vertexColors: true, roughness: f.rough, metalness: 0, side: THREE.DoubleSide, normalMap: weaveOf(o.fabric in FABRICS ? o.fabric : 'linen'), specularIntensity: f.spec ?? 0.5 }); m.normalScale.setScalar(f.bump);
+  const m = new THREE.MeshPhysicalMaterial({ color: c, vertexColors: true, roughness: f.rough, metalness: 0, side: THREE.DoubleSide, normalMap: weaveOf(o.fabric in FABRICS ? o.fabric : 'linen'), specularIntensity: f.spec ?? 0.5 }); m.normalScale.setScalar(f.bump);
   if (f.sheen) { m.sheen = f.sheen; m.sheenRoughness = f.soft; const s = c.clone().lerp(new THREE.Color('#ffffff'), 0.22).multiplyScalar(f.glow || 1); m.sheenColor = s; }
   const u = { cMain: { value: c }, cTwo: { value: new THREE.Color(o.second || o.color) }, cTrim: { value: new THREE.Color(o.trimColor || '#d8a93f') }, cGround: { value: new THREE.Color(o.ground || o.color) }, cIn: { value: new THREE.Color(o.lining || o.color) }, tPat: { value: pat || null }, tTrim: { value: trim || null }, uPat: { value: P ? 1 / P.size : 1 }, uTrim: { value: new THREE.Vector2(T ? 1 / T.long : 1, o.wide || 0.03) }, uGold: { value: o.gold === false ? 0 : 1 }, uMot: { value: f.mottle || 0 }, tCrease: { value: creases() }, uFeel: { value: new THREE.Vector3(f.thread || 0, (f.creased || 0) * (o.creased ?? 1), f.nap || 0) } };
   m.customProgramCacheKey = () => `cloth${pat ? 1 : 0}${trim ? 1 : 0}`;
@@ -91,7 +99,7 @@ c *= 1. + uMot * ( cloud( vCut * 38. ) + .5 * cloud( vCut * 140. ) - .75 );
 if ( ! gl_FrontFacing ) c = cIn * .8;
 ${trim ? `float w = max( fwidth( vHem.x ), .0002 ), v = vHem.x / uTrim.y, on = smoothstep( uTrim.y + w, uTrim.y - w, vHem.x ) * step( 0., vHem.y + 50. ); if ( gl_FrontFacing && on > 0. ) { vec4 t = texture2D( tTrim, vec2( vHem.y * uTrim.x, clamp( v, .01, .99 ) ) ); gThread = t.r * on; gRise = mix( gRise, t.g, on ); c = mix( c, mix( cGround, cTrim * ( .72 + .5 * t.g ), t.r ), on ); }
 c *= 1. - .3 * smoothstep( .0022, 0., abs( vHem.x - uTrim.y ) );` : ''}
-diffuseColor.rgb *= c * vColor.rgb; }`)
+diffuseColor.rgb = c * vColor.rgb; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, .38, gThread * uGold );')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix( metalnessFactor, .72, gThread * uGold );')
       // threads of a trim stand out

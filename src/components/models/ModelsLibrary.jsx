@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Box, Castle, Layers, Loader2, PencilLine, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Archive, ArchiveRestore, Box, Castle, Layers, Loader2, PencilLine, Plus, Scissors, Search, Trash2, Upload, X } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import CharacterCreator from '@/components/character/CharacterCreator';
 import LoadingTale from '@/components/LoadingTale';
@@ -30,6 +30,8 @@ import { saveOwnBuilding } from '@/lib/saveHouseDialog';
 import CategorySelect from './CategorySelect';
 import ModelDetails from './ModelDetails';
 
+const FashionStudio = lazy(() => import('@/components/fashion/FashionStudio'));
+
 const muted = { color: 'hsl(var(--muted-foreground))' }, line = { borderColor: 'hsl(var(--border))' };
 const ROOM = 18000; // letters: how big a small picture may be on its record
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
@@ -42,12 +44,12 @@ const areaOf = (a, entries) => (a.area ? (a.area === 'character' ? 'characters' 
 //   area: 'characters' | 'decor' · entries: all lore cards · onEntry(card): one was changed
 export default function ModelsLibrary({ area, entries, onEntry }) {
   const [assets, reload, ready, setAssets] = useCharacterAssets(), keeper = useModelShelf(), { shelf } = keeper, houses = useOwnVersion();
-  const [at, setAt] = useState(''), [search, setSearch] = useState(''), [openId, setOpenId] = useState(null), [creating, setCreating] = useState(null), [facing, setFacing] = useState(null), [busy, setBusy] = useState(''), [uploading, setUploading] = useState('');
+  const [at, setAt] = useState(''), [search, setSearch] = useState(''), [openId, setOpenId] = useState(null), [creating, setCreating] = useState(null), [facing, setFacing] = useState(null), [designing, setDesigning] = useState(null), [busy, setBusy] = useState(''), [uploading, setUploading] = useState('');
   const sel = useMultiSelect(), file = useRef(null), characters = area === 'characters';
   useEffect(() => { if (!characters) readOwnHouses(); }, [characters]);
 
   // what there is
-  const mine = useMemo(() => assets.filter((a) => areaOf(a, entries) === area).map((a) => ({ id: modelId(a.id), label: a.name || 'Model', words: `your model upload ${a.format} ${a.category || ''}`, kind: 'model', asset: a, area, picture: a.picture || '', away: !!a.archived })), [assets, entries, area]);
+  const mine = useMemo(() => assets.filter((a) => areaOf(a, entries) === area).map((a) => ({ id: modelId(a.id), label: a.name || 'Model', words: a.design ? `your clothes designed fashion studio wardrobe ${a.category || ''}` : `your model upload ${a.format} ${a.category || ''}`, kind: 'model', asset: a, area, picture: a.picture || '', away: !!a.archived })), [assets, entries, area]);
   const people = useMemo(() => (characters ? entries.filter((e) => hasLook(e) && !e.source_record_id && !e.is_multiversal_copy).map((e) => ({ id: personId(e.id), label: personTitle(e), words: e.category === 'species' ? 'your species typical person' : 'your character person', kind: 'person', appearance: e.appearance, world: e.world_id, entry: e })) : []), [entries, characters]);
   const built = useMemo(() => { const one = (h) => ({ id: houseId(h.key), label: h.label, words: 'your building house', kind: 'house', house: h.key, version: h.map.id, mine: true, away: h.retired }); return characters ? [] : [...ownHouses(), ...retiredHouses()].map(one); }, [characters, houses]); // eslint-disable-line react-hooks/exhaustive-deps
   const app = characters ? CHARACTER_SECTIONS : APP_SECTIONS;
@@ -60,7 +62,7 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
   const kinds = useMemo(() => app.map((s) => s.label), [app]);
   const names = useMemo(() => [...new Set([...shelf.own[area], ...mine.map((x) => x.asset.category).filter(Boolean), ...[...shelf.at].filter(([id]) => all.has(id)).map(([, c]) => c)])].filter((c) => !kinds.includes(c)).sort((a, b) => a.localeCompare(b)), [shelf, mine, all, area, kinds]);
   const sections = useMemo(() => {
-    const yours = [{ key: 'mine', label: 'Your uploads', icon: 'Box', team: 'Yours', all: true, parts: [['', mine.filter((x) => !x.away)]] },
+    const yours = [{ key: 'mine', label: 'Your uploads and designs', icon: 'Box', team: 'Yours', all: true, parts: [['', mine.filter((x) => !x.away)]] },
       ...(characters ? [{ key: 'people', label: 'Your characters', icon: 'PersonStanding', team: 'Yours', all: true, parts: [['', people]] }] : [{ key: 'built', label: 'Your buildings', icon: 'Castle', team: 'Yours', all: true, parts: [['', built.filter((x) => !x.away)]] }])];
     return shelve([...yours, ...app], shelf, { empty: names, more: new Map(mine.filter((x) => x.asset.category).map((x) => [x.id, x.asset.category])) });
   }, [mine, people, built, app, shelf, names, characters]);
@@ -124,6 +126,7 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
   const act = open && {
     rename: (name) => change(null, () => (open.mine ? renameHouse(open.house, name) : put(open.asset.id, { name })), 'The name was not saved'), place: (c) => place([open], c), addCategory: (n) => keeper.addCategory(area, n), archive: (on) => archive([open], on),
     remove: async () => { if (await remove([open])) setOpenId(null); }, move: async () => { setOpenId(null); await move([open]); }, customize: () => { setOpenId(null); setCreating(open.entry); },
+    studio: () => { setDesigning({ asset: open.asset }); setOpenId(null); },
     building: () => { setFacing({ asset: open.asset }); setOpenId(null); },
     reload, joints: (joints) => put(open.asset.id, { joints }),
     download: async () => { setBusy('download'); try { await downloadCharacterModel(open.asset); } catch (err) { oops('It could not be downloaded', err); } setBusy(''); },
@@ -139,7 +142,7 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
       <SelectBox checked={on} show={sel.count > 0} onToggle={(e) => sel.toggle(x.id, e, ids)} />
       <button type="button" onClick={(e) => (sel.count > 0 || isSelectClick(e) ? sel.toggle(x.id, e, ids) : setOpenId(x.id))} title={x.label} className="flex h-full w-full flex-col overflow-hidden rounded-xl border text-left" style={{ borderColor: on ? 'hsl(var(--primary))' : 'hsl(var(--border))', background: 'hsl(var(--card))', boxShadow: on ? '0 0 0 2px hsl(var(--primary))' : undefined }}>
         <span className="flex aspect-square w-full items-center justify-center p-1.5" style={{ background: 'hsl(var(--muted))' }}>{url ? <img src={url} alt="" className="h-full w-full object-contain transition-transform group-hover:scale-105" /> : <I className={`h-8 w-8 opacity-25 ${url === undefined ? 'animate-pulse' : ''}`} style={{ color: 'hsl(var(--foreground))' }} />}</span>
-        <span className="block w-full p-2"><span className="block truncate text-xs font-medium" style={{ color: 'hsl(var(--card-foreground))' }}>{x.label}</span><span className="block truncate text-[10px]" style={muted}>{where || (x.kind === 'model' ? 'Your upload' : x.kind === 'person' ? 'Your character' : 'Your building')}</span></span>
+        <span className="block w-full p-2"><span className="block truncate text-xs font-medium" style={{ color: 'hsl(var(--card-foreground))' }}>{x.label}</span><span className="block truncate text-[10px]" style={muted}>{where || (x.kind === 'model' ? (x.asset.design ? 'Your design' : 'Your upload') : x.kind === 'person' ? 'Your character' : 'Your building')}</span></span>
       </button>
     </div>); };
   const parts = []; for (const { x, head } of long.shown) { if (!parts.length || parts[parts.length - 1][0] !== head) parts.push([head, []]); parts[parts.length - 1][1].push(x); }
@@ -151,6 +154,7 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 opacity-40" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={away ? 'Search what is archived…' : characters ? 'Search characters, clothes and gear…' : 'Search furniture, plants, buildings and doors…'} aria-label="Search 3D models" className="pl-9 pr-9" />{search && <button type="button" onClick={() => setSearch('')} aria-label="Clear the search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 opacity-60 hover:opacity-100"><X className="h-4 w-4" /></button>}</div>
         {!characters && here?.key === 'built' && <Button variant="outline" onClick={() => setFacing({})} className="gap-2"><Castle className="h-4 w-4" /> A building of your own</Button>}
+        {characters && <Button variant="outline" onClick={() => setDesigning({})} className="gap-2"><Scissors className="h-4 w-4" /> Design clothes</Button>}
         <Button onClick={() => file.current?.click()} disabled={!!uploading} className="gap-2" title=".glb, .gltf, .vrm, .obj, .fbx or .stl files">{uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} {uploading || 'Upload models'}</Button>
         <input ref={file} type="file" accept={MODEL_ACCEPT} multiple className="hidden" aria-label="Upload 3D models" onChange={upload} />
       </div>
@@ -167,7 +171,7 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
           <SelectionBar count={sel.count} total={ids.length} noun="model" onSelectAll={() => sel.selectAll(ids)} onClear={sel.clear}>
             <CategorySelect placeholder="Set category…" groups={groups} usual="Usual place" onChange={async (c) => { await place(chosen, c); sel.clear(); }} onNew={(n) => keeper.addCategory(area, n)} />
             <Button size="sm" variant="outline" className="gap-1.5" onClick={async () => { await archive(chosen, !away); sel.clear(); }}>{away ? <><ArchiveRestore className="h-3.5 w-3.5" /> Bring back</> : <><Archive className="h-3.5 w-3.5" /> Archive</>}</Button>
-            {ups.length > 0 && ups.length === chosen.length && <><Button size="sm" variant="outline" onClick={async () => { await move(ups); sel.clear(); }}>Move to {characters ? 'Decor' : 'Characters'}</Button><Button size="sm" variant="destructive" className="gap-1.5" onClick={() => remove(ups)}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></>}
+            {ups.length > 0 && ups.length === chosen.length && <>{!ups.some((x) => x.asset.design) && <Button size="sm" variant="outline" onClick={async () => { await move(ups); sel.clear(); }}>Move to {characters ? 'Decor' : 'Characters'}</Button>}<Button size="sm" variant="destructive" className="gap-1.5" onClick={() => remove(ups)}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></>}
           </SelectionBar>
           <div className="mb-3 flex min-h-8 flex-wrap items-center gap-2"><h2 className="text-lg font-bold" style={{ color: 'hsl(var(--foreground))' }}>{looked ? `“${looked}”` : away ? 'Archived' : here?.group || here?.label || 'Everything'}</h2><span className="text-sm" style={muted}>{many(list.length, 'model')}</span>
             {here?.own && !looked && <><Button size="sm" variant="ghost" className="gap-1.5" onClick={() => renameCategory(here.label)}><PencilLine className="h-3.5 w-3.5" /> Rename</Button><Button size="sm" variant="ghost" className="gap-1.5" onClick={() => dropCategory(here.label)}><X className="h-3.5 w-3.5" /> Remove category</Button></>}</div>
@@ -178,6 +182,7 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
       </div>
       {open && <ModelDetails item={open} assets={assets} archived={isAway(open)} category={catOf(open)} where={usual.get(open.id) || ''} groups={groups} usedBy={open.kind === 'model' ? wearers([open]) : []} busy={busy} act={act} onClose={() => setOpenId(null)} />}
       {facing && <FacadeDialog asset={facing.asset} onCancel={() => setFacing(null)} onDone={async (v) => { await saveOwnBuilding(v); setFacing(null); setSearch(''); setAt('built'); }} />}
+      {designing && <Suspense fallback={null}><FashionStudio asset={designing.asset} assets={assets} onClose={() => setDesigning(null)} onSaved={async (made) => { await reload(); if (made.id !== designing.asset?.id) { setSearch(''); setAt('mine'); } toast({ title: `“${made.name}” is in your wardrobe`, description: 'Put it on a character under Outfits in the character creator.' }); }} /></Suspense>}
       {creating && <CharacterCreator entry={creating} onClose={() => { setCreating(null); reload().catch(() => {}); }} onSaved={onEntry} />}
     </div>
   );

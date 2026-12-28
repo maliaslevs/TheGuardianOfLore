@@ -14,13 +14,13 @@ import CustomMeshRow from './CustomMeshRow';
 
 const TEXT = {
   hair: { title: 'Your hair', upload: 'Upload hair', help: 'A hairstyle as a 3D model. It is fitted to the head and takes the place of the hair below. Hair color, below, still colors the scalp and brows.' },
-  clothes: { title: 'Your clothes', upload: 'Upload clothes, shoes or a hat', help: 'A 3D model of a top, dress, trousers, skirt, shoes or hat. It is fitted to this body and moves with it.' },
+  clothes: { title: 'Uploaded clothes', upload: 'Upload clothes, shoes or a hat', help: 'A 3D model of a top, dress, trousers, skirt, shoes or hat. It is fitted to this body and moves with it.' },
   gear: { title: 'Your gear', upload: 'Upload gear or an accessory', help: 'A weapon, bag, wings, jewellery… Choose where it is worn.' },
 };
 // Hair, clothes and gear of your own: upload it, put it on, take it off, and adjust how it sits.
 export default function OwnPieces({ of, a, set, assets, reloadAssets }) {
   const kinds = useMemo(() => (of === 'gear' ? [] : of === 'hair' ? ['hair'] : Object.keys(WEAR_KINDS).filter((k) => k !== 'hair')), [of]), places = of === 'gear' ? WEAR : kinds.map((k) => [k, WEAR_KINDS[k].label]), T = TEXT[of];
-  const mine = useMemo(() => { const here = (x) => (of === 'gear' ? isGear(x) : kinds.includes(kindOf(x))), worn = new Set(a.customs.filter((c) => kinds.includes(c.slot)).map((c) => c.asset_id)); return [...onHand(assets).filter(here), ...assets.filter((x) => worn.has(x.id) && !(here(x) && onHand([x]).length))]; }, [assets, a.customs, kinds, of]);
+  const mine = useMemo(() => { const here = (x) => (of === 'gear' ? isGear(x) : kinds.includes(kindOf(x))), worn = new Set(a.customs.filter((c) => kinds.includes(c.slot)).map((c) => c.asset_id)); return [...onHand(assets).filter(here), ...assets.filter((x) => worn.has(x.id) && !x.design && !(here(x) && onHand([x]).length))]; }, [assets, a.customs, kinds, of]);
   const list = useMemo(() => mine.map((x) => ({ id: modelId(x.id), label: x.name, kind: 'model', asset: x, picture: x.picture || '' })), [mine]), picture = useModelPictures(list, { assets });
   const [busy, setBusy] = useState(''), [error, setError] = useState(''), [open, setOpen] = useState('');
   const wear = (asset, slot) => set((was) => ({ ...was, ...(of === 'gear' ? wearGear(was, asset, slot, assets) : putOn(was, asset, slot)) })), off = (item) => set((was) => ({ ...was, ...takeOff(was, item) }));

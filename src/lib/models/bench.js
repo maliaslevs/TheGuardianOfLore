@@ -23,6 +23,9 @@ import { createDonors } from '@/lib/room/donors';
 import { createSwitches } from '@/lib/room/lampSwitch';
 import { openingShapes } from '@/lib/room/openingTool';
 import { showOne } from '@/lib/sea/showOne';
+import { READY_MADE } from '@/lib/character/readyMade';
+import { putOn } from '@/lib/character/wearKinds';
+import { readDesign, slotOf } from '@/lib/fashion/design';
 
 // Makes any 3D model there is by itself, to look at: see lib/models/list.js for the app's, 'person' for a character
 // on a lore card and 'model' for an upload. One at a time: free what it made before asking for the next.
@@ -80,7 +83,11 @@ export function createBench() {
       return { object: fig.group, focus: near(fig, x), from: x.behind ? VIEWS.behind : x.near === 'nose' ? VIEWS.nose : x.near === 'hair' || x.near === 'crown' ? VIEWS.face : NEAR[x.near] ? VIEWS.front3 : VIEWS.figure, free };
     },
     person: async (x, { assets }) => { const { fig, free } = await figure(parseAppearance(x.appearance), assets); return { object: fig.group, from: VIEWS.figure, free }; },
-    model: async (x) => { const { object } = await loadCharacterMesh(x.asset), o = clone(object); let bones = false; o.traverse((m) => { if (m.isSkinnedMesh) bones = true; if (m.isMesh) m.frustumCulled = false; }); return { object: o, from: bones ? VIEWS.figure : VIEWS.stand, bones }; },
+    model: async (x, { assets = [] } = {}) => {
+      if (x.asset.design) { // (a garment: on somebody)
+        const a = parseAppearance(JSON.stringify(READY_MADE[x.asset.id.charCodeAt(x.asset.id.length - 1) % 2 ? 0 : 1].look)), on = { ...a, ...putOn(a, x.asset, slotOf(readDesign(x.asset.design))) }, { fig, free } = await figure(on, [...assets, x.asset]); return { object: fig.group, from: VIEWS.figure, free };
+      }
+      const { object } = await loadCharacterMesh(x.asset), o = clone(object); let bones = false; o.traverse((m) => { if (m.isSkinnedMesh) bones = true; if (m.isMesh) m.frustumCulled = false; }); return { object: o, from: bones ? VIEWS.figure : VIEWS.stand, bones }; },
   };
   return {
     async make(x, more = {}) {

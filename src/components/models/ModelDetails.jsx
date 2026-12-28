@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Archive, ArchiveRestore, ArrowLeftRight, Castle, Download, Loader2, PawPrint, PersonStanding, Sparkles, Sword, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeftRight, Castle, Download, Loader2, PawPrint, PersonStanding, Scissors, Sparkles, Sword, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import CharacterViewport from '@/components/character/CharacterViewport';
@@ -17,7 +17,7 @@ const metres = (v) => `${v < 10 ? v.toFixed(2) : v.toFixed(1)} m`;
 // One 3D model of the library, large, with all that can be done with it.
 //   where: the category it is in as it came · usedBy: the characters that wear it · act: { rename, place, addCategory, archive, remove, move, download, customize }
 export default function ModelDetails({ item, assets, archived, category, where, groups, usedBy, busy, act, onClose }) {
-  const [about, setAbout] = useState(null), [fitting, setFitting] = useState(false), [gear, setGear] = useState(false), [creature, setCreature] = useState(false), upload = item.kind === 'model', person = item.kind === 'person', ownHouse = item.kind === 'house' && item.mine;
+  const [about, setAbout] = useState(null), [fitting, setFitting] = useState(false), [gear, setGear] = useState(false), [creature, setCreature] = useState(false), upload = item.kind === 'model', sewn = upload && !!item.asset.design, person = item.kind === 'person', ownHouse = item.kind === 'house' && item.mine;
   useEffect(() => { setAbout(null); setGear(false); }, [item.id]);
   useEffect(() => { const key = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"], [role="alertdialog"]')?.contains(e.target)) onClose(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [onClose]);
   return (
@@ -36,7 +36,7 @@ export default function ModelDetails({ item, assets, archived, category, where, 
           {archived && <p className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm" style={{ background: 'hsl(var(--muted))' }}><Archive className="h-4 w-4 shrink-0" /> Archived: it is no longer offered when you add things. Where it is already in use, it stays.</p>}
           <div><p className={`mb-1 ${head}`} style={muted}>Category</p><CategorySelect value={category} groups={groups} usual={where ? `Usual: ${where}` : 'No category'} onChange={act.place} onNew={act.addCategory} className="w-full" /></div>
           <div className="space-y-0.5 text-sm" style={muted}>
-            <p>{upload ? `Your upload (.${item.asset.format})` : person ? 'A character you made' : ownHouse ? 'A building of yours' : 'Comes with the app'}</p>
+            <p>{sewn ? 'Clothes you designed' : upload ? `Your upload (.${item.asset.format})` : person ? 'A character you made' : ownHouse ? 'A building of yours' : 'Comes with the app'}</p>
             {item.about && <p>{item.about}</p>}
             {about && !upload && !['look', 'race'].includes(item.kind) && <p>{metres(about.size[0])} wide, {metres(about.size[2])} deep, {metres(about.size[1])} tall</p>}
             {about && <p>{about.faces.toLocaleString()} triangles</p>}
@@ -45,7 +45,8 @@ export default function ModelDetails({ item, assets, archived, category, where, 
           {upload && usedBy.length > 0 && <div><p className={`mb-1 ${head}`} style={muted}>Used by</p><ul className="space-y-1">{usedBy.map((e) => <li key={e.id}><Link to={`/world/${e.world_id}/lore/${e.id}`} className="text-sm hover:underline" style={{ color: 'hsl(var(--primary))' }}>{e.title}</Link></li>)}</ul></div>}
           <div className="space-y-2">
             {person && <><Button size="sm" className="w-full gap-1.5" onClick={act.customize}><Sparkles className="h-3.5 w-3.5" /> Customize</Button>{item.world && <Button size="sm" variant="outline" className="w-full gap-1.5" asChild><Link to={`/world/${item.world}/lore/${item.id.slice(7)}`}><PersonStanding className="h-3.5 w-3.5" /> Open the character’s card</Link></Button>}</>}
-            {upload && <>
+            {sewn && <><Button size="sm" className="w-full gap-1.5" onClick={act.studio}><Scissors className="h-3.5 w-3.5" /> Open in the fashion studio</Button><p className="text-xs" style={muted}>Put it on a character under Outfits in the character creator.</p></>}
+            {upload && !sewn && <>
               <Button size="sm" variant="outline" className="w-full gap-1.5" disabled={!!busy} onClick={act.download}>{busy === 'download' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} Download</Button>
               {item.area === 'characters' && about && !about.bones && <Button size="sm" variant="outline" className="w-full gap-1.5" onClick={() => setFitting(true)}><PersonStanding className="h-3.5 w-3.5" /> How it moves…</Button>}
               <Button size="sm" variant="outline" className="w-full gap-1.5" title="For animals and creatures: it gets joints, and walks, runs or flies" onClick={() => setCreature(true)}><PawPrint className="h-3.5 w-3.5" /> Bring it to life as a creature…</Button>

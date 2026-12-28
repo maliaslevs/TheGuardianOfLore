@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Scissors } from 'lucide-react';
 import * as THREE from 'three';
 import { OrbitControls } from '@/lib/orbitControls';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -49,7 +50,7 @@ const faceKey = (a) => JSON.stringify([a.face, a.features, a.hair, a.hairLook, a
 export default function CharacterViewport({ appearance, assets = [], className = '', selected = [], onPickPart = null, figureRef = null, posing = null, holding = null, onRig = null, close: upClose = false }) {
   const mountRef = useRef(null);
   const ctx = useRef(null);
-  const [failed, setFailed] = useState([]), [close, setClose] = useState(false);
+  const [failed, setFailed] = useState([]), [close, setClose] = useState(false), [sewing, setSewing] = useState(false);
   const [kits, setKits] = useState({}), [fine, setFine] = useState(null);
   const pickRef = useRef(onPickPart);
   pickRef.current = onPickPart;
@@ -192,10 +193,10 @@ export default function CharacterViewport({ appearance, assets = [], className =
     if (figureRef) figureRef.current = fig.group;
     c.scene.add(fig.group);
     c.go(poseOf(appearance), { now: true, frame: first || !had }); c.glow(c.lit || []);
-    let alive = true;
+    let alive = true; setSewing(false);
     if (!appearance.customs.length) live.current.onRig?.({ rig: fig, stiff: null, found: null });
-    if (appearance.customs.length) wearCustoms(fig, appearance, assets, () => alive).then(({ rig, failed: f, stiff, found }) => {
-      if (!alive) return; setFailed(f); c.rig = rig; regrip(rig, now.current); live.current.onRig?.({ rig, stiff, found }); if (rig !== fig || rig.things) c.go(poseOf(now.current), { now: true, frame: rig !== fig }); if (c.hand) c.seeHand(c.hand);
+    if (appearance.customs.length) wearCustoms(fig, appearance, assets, () => alive, { soon: true, quick: rough }).then(({ rig, failed: f, stiff, found, sewing: sewn }) => {
+      if (!alive) return; if (sewn) { const t = rough ? 0 : setTimeout(() => { if (alive) setSewing(true); }, 400); sewn.then((bad) => { clearTimeout(t); if (!alive) return; setSewing(false); c.wake(); if (bad.length) setFailed((l) => [...l, ...bad]); }); } setFailed(f); c.rig = rig; regrip(rig, now.current); live.current.onRig?.({ rig, stiff, found }); if (rig !== fig || rig.things) c.go(poseOf(now.current), { now: true, frame: rig !== fig }); if (c.hand) c.seeHand(c.hand);
     }); else setFailed([]);
     return () => { alive = false; };
   }, [look, assets, kits, fine]);
@@ -224,6 +225,7 @@ export default function CharacterViewport({ appearance, assets = [], className =
       <button type="button" aria-pressed={close} onClick={() => { setClose(!close); ctx.current?.see(!close); }}
         className="absolute bottom-2 left-3 inline-flex items-center gap-1.5 rounded-md border border-border bg-background/80 px-2 py-1 text-xs text-foreground hover:bg-muted">{close ? 'Whole body' : 'Face'}</button>
       <p className="pointer-events-none absolute bottom-2 right-3 ml-3 hidden rounded sm:block bg-background/70 px-2 py-0.5 text-right text-[11px] text-muted-foreground">{holding ? 'Pull the handles to move or turn it · drag beside it to look round' : posing ? 'Pull a dot to move that part · pick a part to turn it · drag beside it to look round' : `Drag to rotate · scroll to zoom${onPickPart ? ' · click a body part to edit it' : ''}`}</p>
+      {sewing && <p role="status" className="absolute bottom-12 left-3 flex items-center gap-1.5 rounded-md bg-background/85 px-2 py-1 text-xs text-foreground"><Scissors className="h-3.5 w-3.5 animate-pulse" /> Sewing their clothes to fit…</p>}
       {failed.length > 0 && (
         <p className="absolute bottom-12 left-3 rounded bg-destructive px-2 py-1 text-xs text-destructive-foreground">Couldn't load: {failed.join(', ')}</p>
       )}

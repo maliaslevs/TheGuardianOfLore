@@ -7,7 +7,7 @@ import { uploadCharacterModel, downloadCharacterModel, MODEL_ACCEPT } from '@/li
 import FileGroup, { EmptyNote } from './FileGroup';
 
 export default function CharacterModelFiles() {
-  const [assets, reload] = useCharacterAssets();
+  const [every, reload] = useCharacterAssets(), assets = every.filter((a) => a.file_uri);
   const { busy, run } = useBusyAction();
 
   return (

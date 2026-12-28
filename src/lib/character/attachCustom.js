@@ -17,6 +17,7 @@ const SLOT_SIZE = { body: 1.8, head: 0.4, back: 0.8, chest: 0.4, waist: 0.5, sho
 const rad = THREE.MathUtils.degToRad;
 
 export async function attachCustom(item, asset) {
+  if (asset.design) return { design: asset.design, rig: null }; // (made in the fashion studio: sewn for whoever wears it)
   const { object, maxDim } = await loadCharacterMesh(asset); if (WEAR_KINDS[item.slot]) return { garment: object, rig: null }; // (fitted once it is known on whom)
   const o = clone(object);
   o.traverse((m) => {
@@ -51,9 +52,10 @@ const otherSide = (object) => { const g = new THREE.Group(); g.scale.x = -1; g.a
 
 // Puts a character's own models on its figure, the body first. When the body is a
 // model with bones, that is what is posed and what holds things from then on.
-//   → { rig, failed: [names], stiff: the body model that cannot be posed, if there is one,
+//   soon: what has to be sewn for them first comes later, all else is there · quick: and only what is at hand already
+//   → { rig, sewing: until all of it is on (when `soon`), failed: [names], stiff: the body model that cannot be posed, if there is one,
 //       found: which of its bones are known, with the id of its item }
-export async function wearCustoms(fig, a, assets, alive = () => true) {
+export async function wearCustoms(fig, a, assets, alive = () => true, { soon = false, quick = false } = {}) {
   const failed = []; let rig = fig, stiff = null;
   const load = async (item) => { const asset = assets.find((x) => x.id === item.asset_id); if (!asset) return null; try { return { item, asset, ...(await attachCustom(item, asset)) }; } catch (e) { console.warn('Could not load model', asset.name, e); failed.push(asset.name); return null; } };
   const all = (await Promise.all(a.customs.map(load))).filter(Boolean); if (!alive()) return { rig, failed, stiff, found: null };
@@ -68,5 +70,8 @@ export async function wearCustoms(fig, a, assets, alive = () => true) {
   }
   let holds = false; for (const x of all) if (x.held) { const s = SIDE_OF[x.item.slot]; holds = true; putOwn(rig, x.held, x.maxDim, x.item, x.asset, s, x.source); if (x.item.pair) putOwn(rig, steady(clone(x.held)), x.maxDim, x.item, x.asset, s === 'R' ? 'L' : 'R', x.source); }
   if (holds) { regrip(rig, a); if (rig === fig && rig.pose) rig.set(poseOf(a)); }
-  return { rig, failed, stiff, found: body?.found ? { ...body.found, item: body.item.id } : null };
+  const cloth = all.filter((x) => x.design), late = cloth.filter(() => rig.shape && !stiff), needle = late.length ? await import('@/lib/fashion/sewn') : null; if (!alive()) return { rig, failed, stiff, found: null }; if (cloth.length && !late.length) failed.push(...cloth.map((x) => `${x.asset.name} (what you design fits the app’s own bodies, not uploaded ones yet)`));
+  const sewing = late.length ? Promise.all(late.map((x) => needle.wearSewn(rig, a, x.design, { alive, known: quick, first: soon }).then(() => '', (e) => { console.warn('Could not be sewn', x.asset.name, e); return x.asset.name; }))).then((l) => l.filter(Boolean)) : null;
+  if (sewing && !soon) failed.push(...await sewing);
+  return { rig, sewing: soon ? sewing : null, failed, stiff, found: body?.found ? { ...body.found, item: body.item.id } : null };
 }

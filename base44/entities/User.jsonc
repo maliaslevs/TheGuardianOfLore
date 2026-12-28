@@ -37,6 +37,17 @@
         }
       }
     },
+    "starter_universe": {
+      "type": "object",
+      "title": "Universe A",
+      "description": "Whether this person was given Universe A, the real universe to start from. It is given once and stays away when deleted.",
+      "properties": {
+        "state": { "type": "string", "enum": ["making", "done"] },
+        "by": { "type": "string" },
+        "at": { "type": "number" },
+        "tries": { "type": "number" }
+      }
+    },
     "map_settings": {
       "type": "object",
       "title": "Map Studio settings",

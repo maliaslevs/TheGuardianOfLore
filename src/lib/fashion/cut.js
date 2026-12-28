@@ -119,8 +119,9 @@ export function corset(S, o = {}) {
 }
 export function belt(S, { y, high = 0.042, off = 0.02 }) { const T = tape(S), at = (x, yy, z) => { const turn = atan2(x, z - T.zc), c = high / 2 - abs(yy - y + 0.006 * cos(turn)); const st = bell((c - 0.0045) / 0.0009) * (0.6 + 0.4 * Math.sign(sin(turn * 160))); return [T.body(x, yy, z), off + 0.0008 * soft(0, 0.004, c) - 0.0006 * st, c, 9, 0, 1 - 0.3 * st - 0.25 * bell(c / 0.002)]; }; return { at, tape: T, geo: () => shell(S, { at, lo: [-0.3, y - high, -0.32], hi: [0.3, y + high, 0.35], s: 0.0036 }) }; }
 
-export function trousers(S, { to = 1.95, off = 0.0085, ease = 0.012 } = {}) {
-  const T = tape(S), { Y, info } = T, at = (x, y, z) => { const t = info.legAt, w = info.legTurn, c = min(Y.waist - 0.02 - y, y < Y.crotch + 0.08 ? (to - t) * 0.41 : 1), f = 0.0048 * bell((t - 1.02) / 0.15) * crease(t * 17 + sin(w * 2) * 1.2) + 0.006 * bell((t - 1.42) / 0.15) * crease(t * 15 + sin(w * 2 + 2) * 1.1) + 0.0035 * bell((y - Y.crotch) / 0.06) * bell(w / 1.1) * sin(y * 95 + abs(x) * 70) + 0.0016 * sin(w * 3 + t * 5); return [melt(info.trunk, info.leg, 0.045), off + ease * soft(0.15, 0.7, t) * soft(2.02, 1.35, t) + f, c, 9, 0, 1 + clamp(f * 60, -0.4, 0.1)]; };
+//   tuck: they go into boots there
+export function trousers(S, { to = 1.95, off = 0.0085, ease = 0.012, tuck = false } = {}) {
+  const T = tape(S), { Y, info } = T, at = (x, y, z) => { const t = info.legAt, w = info.legTurn, slim = tuck ? soft(to - 0.015, to - 0.16, t) : 1, c = min(Y.waist - 0.02 - y, y < Y.crotch + 0.08 ? (to - t) * 0.41 : 1), f = 0.0048 * bell((t - 1.02) / 0.15) * crease(t * 17 + sin(w * 2) * 1.2) + 0.006 * bell((t - 1.42) / 0.15) * crease(t * 15 + sin(w * 2 + 2) * 1.1) + 0.0035 * bell((y - Y.crotch) / 0.06) * bell(w / 1.1) * sin(y * 95 + abs(x) * 70) + 0.0016 * sin(w * 3 + t * 5); return [melt(info.trunk, info.leg, 0.045), off + ease * soft(0.15, 0.7, t) * soft(2.02, 1.35, t) * slim + f * slim, c, 9, 0, 1 + clamp(f * 60, -0.4, 0.1)]; };
   return { at, tape: T, geo: (more = {}) => shell(S, { at, lo: [-0.42, 0, -0.32], hi: [0.42, Y.waist, 0.36], s: 0.006, ...more }) };
 }
 

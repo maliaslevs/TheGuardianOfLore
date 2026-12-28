@@ -10,6 +10,7 @@ import { PEN, newPen } from '@/lib/life/herd';
 import { lifeOf, livesOn } from '@/lib/life/keep';
 import { MOST_PEOPLE, freshId, moveOut, tell } from '@/lib/life/life';
 import { beginWith, bringIn, liveOn, seenAs } from '@/lib/life/settlers';
+import { plainly } from '@/lib/character/wearKinds';
 import { giveFish } from '@/lib/life/seafood';
 import { landings } from '@/lib/sea/fishing';
 import { useSaver } from '@/lib/saveHub';
@@ -31,7 +32,7 @@ export default function useTownLife({ core, ready, clock, world, labels, shown =
   useSaver({ busy: () => some('busy'), failed: () => some('failed'), flush: () => Promise.all([...keepers.current].map((q) => q.flush())) });
 
   const person = useCallback((id) => {
-    const e = who.current.get(id), p = lifeOf(live.current.awake?.map.id || live.current.open?.map.id).life?.people.find((q) => q.id === id); return seenAs(id, e, p);
+    const e = who.current.get(id), p = lifeOf(live.current.awake?.map.id || live.current.open?.map.id).life?.people.find((q) => q.id === id); const s = seenAs(id, e, p); return { ...s, look: plainly(s.look) };
   }, []);
   useEffect(() => {
     const s = core.current; if (!ready || !s?.built) return undefined; const { near } = s.built, folk = createTownsfolk({ near, layer: s.built.layers.places, tags: labels.current, person }); let nextLook = 0, lastRun = 0, waters = null, catches = null;

@@ -1,8 +1,2 @@
-- Sea life: 173 sea creatures with species cards of their own, shipwrecks, rocks, plants and undersea furniture. Characters can swim and fish, and townspeople fish too.
-- Time across worlds: tie how fast time passes on one planet or universe to another, and the app keeps the years. The Librarian can set it and answer questions about it.
-- Our universe: start a universe as the real one, with the Milky Way, the Solar System, and Earth with its calendar and 96 real events.
-- Your own 3D models: use them as buildings, as the outside of a floorplan, or as hair, clothes and accessories fitted to a character.
-- Uploaded creatures come to life: their joints are found and they move by themselves, and a window lets you correct them.
-- Species cards hold typical models and size limits. Characters begin with their species' model, and a body can be put together from the parts of several models.
-- Characters show feelings, blink and look at each other, and things sit properly in their hands. You can set the grip by hand.
-- Series and misleads: plan what readers should wrongly believe, and check it from book to book.
+- Universe A: everyone now has the real universe to start from, with the Milky Way, the Solar System, and Earth with its known history. It appears by itself on the first screen. Work or play in it, or delete it, and it stays away.
+- Fashion studio (first version): design clothes that are cut, sewn and draped to fit any character. You find it in the Outfits tab of the character creator.

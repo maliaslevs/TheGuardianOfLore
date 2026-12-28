@@ -21,7 +21,7 @@ const OWN_HEAD = { hair: 'bald', facialHair: 'none', ears: 'round', horns: 'none
 export default function PartsPanel({ a, set, assets, reloadAssets, range }) {
   const { shape } = a, [from, setFrom] = useState(''), [about, setAbout] = useState({}), [busy, setBusy] = useState(''), [error, setError] = useState(''), [open, setOpen] = useState('');
   const worn = new Set(kitsIn(a)), kits = useMemo(() => listKits(assets.filter((x) => x.area !== 'decor' && (!x.archived || worn.has(`asset:${x.id}`)))), [assets, [...worn].join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const models = assets.filter((x) => !x.archived && x.area !== 'decor');
+  const models = assets.filter((x) => !x.archived && !x.design && x.area !== 'decor');
 
   // what the models in use can give: they are opened to see
   const look = [...new Set([from, ...worn])].filter(Boolean).join();

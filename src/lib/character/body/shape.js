@@ -68,5 +68,5 @@ export function bodyShape(d, rest, curve, neckTop) {
     w.sort((p, q) => q[1] - p[1]); return w.slice(0, 4);
   };
   const reach = max(...['L', 'R'].map((s) => abs(at(`hand_${s}`).x))) + 0.06, box = [[-reach, -0.03, -max(pd, cd) * 1.5 - 0.12], [reach, yh + 0.05, max(pd * (1 + 0.6 * max(0, fs)), cd, sd * (1 + 1.2 * max(0, fs))) * 1.5 + 0.1]]; for (const s of ['L', 'R']) box[1][2] = max(box[1][2], d[`foot_${s}`].len + 0.03);
-  return { away: body, measure, read, each: 8, info, weigh, box, J, sides, y: { hips: y0, waist: y1, ribs: y2, neck: y3, head: yh, crotch: y0 - 0.06 }, W, P, curve: c, neck: nr, PI, sin, cos };
+  return { away: body, measure, read, each: 8, info, weigh, box, J, sides, y: { hips: y0, waist: y1, ribs: y2, neck: y3, head: yh, crotch: y0 - 0.06 }, W, P, curve: c, neck: nr, neckTop, PI, sin, cos };
 }

@@ -1,3 +1,5 @@
+import { readDesign } from '@/lib/fashion/design';
+
 // What an uploaded piece can be worn as. It is kept as the model's category, so that the library sorts them too.
 //   on: what it is fitted to · bare: what the character's own look gives up for it
 export const WEAR_KINDS = {
@@ -30,6 +32,14 @@ export const kindOf = (asset) => Object.keys(WEAR_KINDS).find((k) => WEAR_KINDS[
 // where gear most likely goes, by its name
 export const gearPlace = (name) => { const w = wordsOf(name); return /\b(shield|book|tome|lantern)\b/.test(w) ? 'leftHand' : /\b(wings?|cape|cloak|backpack|bag|quiver|tail)\b/.test(w) ? 'back' : /\b(belt|pouch|holster|sash)\b/.test(w) ? 'waist' : /\b(necklace|pendant|amulet|badge|brooch|medal|scarf|choker)\b/.test(w) ? 'chest' : /\b(glasses|goggles|mask|earrings?|halo|eyepatch|monocle)\b/.test(w) ? 'head' : 'rightHand'; };
 
+// What a designed garment looks like from afar, in the app's own clothes
+function likeOf(design) { const d = readDesign(design), { color } = d.cloth; return { top: { torso: 'tunic', primary: color }, dress: { torso: 'robe', legs: 'skirt', primary: color, secondary: d.skirt.split ? d.underCloth.color : color }, skirt: { legs: 'skirt', secondary: color }, trousers: { legs: 'pants', secondary: color } }[d.kind]; }
+// Someone as they are drawn where there is no time for clothes of their own (a crowd): in the app's clothes, never without any
+export function plainly(a) {
+  const worn = a?.customs?.filter((c) => WEAR_KINDS[c.slot]) || []; if (!worn.length) return a; const out = { ...a };
+  for (const c of worn) { for (const [k, v] of Object.entries(WEAR_KINDS[c.slot].bare)) if (out[k] === v) out[k] = c.was?.[k] && c.was[k] !== v ? c.was[k] : { torso: 'tunic', legs: 'pants' }[k] || v; Object.assign(out, c.like); } return out;
+}
+
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7), LESS = { dress: ['dress', 'top', 'bottom'], top: ['top', 'dress'], bottom: ['bottom', 'dress'] };
 // Something is taken off → a change for the appearance. What was worn before comes back
 export function takeOff(a, item) {
@@ -40,7 +50,7 @@ export function takeOff(a, item) {
 export function putOn(a, asset, slot, more = {}) {
   let now = a; for (const c of a.customs) if (c.asset_id === asset.id || (LESS[slot] || [slot]).includes(c.slot)) now = { ...now, ...takeOff(now, c) };
   const was = {}, bare = { ...WEAR_KINDS[slot].bare }; if (slot === 'hair' && now.hair === 'bald') delete bare.hair; for (const k of Object.keys(bare)) was[k] = now[k];
-  const change = { ...bare, customs: [...now.customs, { id: uid(), asset_id: asset.id, slot, scale: 1, rotX: 0, rotY: 0, offsetY: 0, color: null, ...more, was }] };
+  const change = { ...bare, customs: [...now.customs, { id: uid(), asset_id: asset.id, slot, scale: 1, rotX: 0, rotY: 0, offsetY: 0, color: null, ...(asset.design ? { sewn: true, like: likeOf(asset.design) } : {}), ...more, was }] };
   for (const k of ['hair', 'headgear', 'torso', 'legs', 'feet']) if (!(k in change) && now[k] !== a[k]) change[k] = now[k]; return change;
 }
 // One of the app's own is chosen (a hairstyle, a tunic): an uploaded one in its place comes off

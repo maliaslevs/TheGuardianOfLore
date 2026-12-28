@@ -7,6 +7,8 @@ import { bell, clamp, cut, melt, mix, soft } from './shape';
 //   over(x, y, z)   how far it reaches past a place (above 0: what lies under it is not drawn)
 //   paint, look     its colours, and what it is made of · on: only this side of the body may be hidden under it
 const { abs, sin, min, max, hypot } = Math, LEATHER = '#6b4630', DARK = '#3a2519';
+// a top or dress that was designed in the app takes the place of the chest band once it is sewn (see lib/fashion): until then there is one, with skin under it
+export const sewnTop = (a) => !!a.sewn || !!a.customs?.some((c) => c.sewn && (c.slot === 'top' || c.slot === 'dress'));
 export const told = { fold: 0, two: -1, three: -1 };
 
 export function clothesFor(a, S) {
@@ -22,7 +24,7 @@ export function clothesFor(a, S) {
 
   // ── the body's own ── shorts, and a band round the chest, under anything else
   if (a.legs === 'none' || a.legs === 'skirt') add({ key: 'shorts', paint: [col('secondary')], look: cloth, at: (x, y, z) => { const c = min(Y.waist - 0.045 - y, (0.5 - info.legAt) * 0.4), h = band(c, 0.012); say(0, 0.012 - c); return [legs(), 0.0055 + h * 0.002, c]; } });
-  if (a.torso === 'none' && curve > 0.4 && !a.sewn) add({ key: 'band', paint: [col('primary')], look: cloth, at: (x, y) => { const c = 0.082 - abs(y - Y.ribs - 0.118), h = band(c, 0.01); say(0, 0.01 - c); return [arms(), 0.006 + h * 0.002, info.arm < info.trunk + 0.004 ? min(c, (0.1 - info.armAt) * 0.3) : c]; } });
+  if (a.torso === 'none' && curve > 0.4) add({ key: 'band', ...(sewnTop(a) ? { reach: () => -1 } : {}), paint: [col('primary')], look: cloth, at: (x, y) => { const c = 0.082 - abs(y - Y.ribs - 0.118), h = band(c, 0.01); say(0, 0.01 - c); return [arms(), 0.006 + h * 0.002, info.arm < info.trunk + 0.004 ? min(c, (0.1 - info.armAt) * 0.3) : c]; } });
 
   // ── legs ──
   if (a.legs === 'pants' || a.legs === 'armored') {

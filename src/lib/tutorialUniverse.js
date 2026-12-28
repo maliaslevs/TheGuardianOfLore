@@ -25,7 +25,7 @@ export async function seedTutorialUniverse() {
     name: `${TUTORIAL_PREFIX} Welcome to The Guardian of Lore`,
     description: '👋 This is your guided tour! The Tutorial Guide in the corner follows you from page to page and explains each one. Start on this home page, then open the planet Verdania: its lore cards, board, resources and timeline are all examples. When you\'re ready, delete this universe and start building your own!',
     theme: 'cosmic',
-    cover_image: 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=1200&q=80',
+    cover_image: '/covers/galaxy.webp',
   });
 
   const uId = universe.id;

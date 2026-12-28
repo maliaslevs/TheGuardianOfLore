@@ -65,12 +65,15 @@
       "type": "string",
       "title": "How it is held",
       "description": "For gear that goes in a hand: how it lies in it and how the fingers go round it, for everybody who holds it (JSON)."
+    },
+    "design": {
+      "type": "string",
+      "title": "Design",
+      "description": "For clothes made in the fashion studio: what they are cut and coloured like (JSON). They have no file."
     }
   },
   "required": [
-    "name",
-    "file_uri",
-    "format"
+    "name"
   ],
   "rls": {
     "create": true,

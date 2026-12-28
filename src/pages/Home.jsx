@@ -13,6 +13,8 @@ import CoverImageField from '@/components/CoverImageField';
 import { duplicateUniverse } from '@/lib/duplicateUniverse';
 import { seedTutorialUniverse } from '@/lib/tutorialUniverse';
 import { fillOurUniverse, OUR_UNIVERSE, startToday } from '@/lib/ourUniverse';
+import { giveUniverseA, isHalfMade, UNIVERSE_A, useStarterWords } from '@/lib/starterUniverse';
+import { inComputer } from '@/lib/room/computer';
 import WelcomePopup from '@/components/WelcomePopup';
 import UserMenu from '@/components/UserMenu';
 import DeleteUniverseDialog from '@/components/DeleteUniverseDialog';
@@ -25,19 +27,21 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false); // or 'ours': beginning from the real universe
   const [showWelcome, setShowWelcome] = useState(false);
+  const starting = useStarterWords(); // Universe A being made, in words
   const { setThemeName } = useTheme();
   const themeApi = useTheme();
 
   usePageLabel('The Guardian of Lore');
   useEffect(() => {
     loadUniverses();
+    if (!inComputer) giveUniverseA().then(loadUniverses);
     if (!localStorage.getItem('cosmolore_welcome_seen')) {
       setShowWelcome(true);
     }
   }, []);
 
   const handleStartTutorial = async () => {
-    const universe = await seedTutorialUniverse();
+    const universe = await seedTutorialUniverse(); await giveUniverseA(); // (leaving the page would stop it halfway)
     localStorage.setItem('cosmolore_welcome_seen', '1');
     setShowWelcome(false);
     window.location.href = `/universe/${universe.id}/home`;
@@ -51,7 +55,7 @@ export default function Home() {
   const loadUniverses = async () => {
     try {
       const data = await base44.entities.Universe.list('-created_date');
-      setUniverses(data);
+      setUniverses(data.filter((u) => !isHalfMade(u)));
     } catch (err) {
       console.error(err);
     }
@@ -63,7 +67,7 @@ export default function Home() {
     let made = null;
     try {
       made = await base44.entities.Universe.create(data);
-      if (ours) { await fillOurUniverse(made.id, onProgress); window.location.href = `/universe/${made.id}/home`; return; }
+      if (ours) { await fillOurUniverse(made.id, onProgress); await giveUniverseA(); window.location.href = `/universe/${made.id}/home`; return; }
       setShowCreate(false);
       loadUniverses();
     } catch (err) {
@@ -126,7 +130,7 @@ export default function Home() {
           <div className="flex items-center justify-center py-32">
             <LoadingTale />
           </div>
-        ) : universes.length === 0 ? (
+        ) : universes.length === 0 && !starting ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed py-32" style={{ borderColor: 'hsl(var(--border))' }}>
             <Globe2 className="mb-4 h-16 w-16 opacity-20" />
             <h2 className="text-xl font-semibold" style={{ color: 'hsl(var(--muted-foreground))' }}>No universes yet</h2>
@@ -141,6 +145,7 @@ export default function Home() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {starting && <StarterCard words={starting} />}
             {universes.map(u => (
               <UniverseCard key={u.id} universe={u} onDelete={setPendingDelete} onDuplicate={handleDuplicate} />
             ))}
@@ -154,6 +159,22 @@ export default function Home() {
           onDeleted={() => { setPendingDelete(null); loadUniverses(); }} />
       )}
       {showWelcome && <WelcomePopup onClose={handleCloseWelcome} onStartTutorial={handleStartTutorial} />}
+    </div>
+  );
+}
+
+// Where Universe A will be, while it is being made
+function StarterCard({ words }) {
+  return (
+    <div role="status" className="relative overflow-hidden rounded-2xl border" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--card))' }}>
+      <div className="relative h-48">
+        <img src={UNIVERSE_A.cover_image} alt="" className="h-full w-full object-cover opacity-60" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+        <h3 className="absolute bottom-0 left-0 p-4 text-2xl font-bold text-white">{UNIVERSE_A.name}</h3>
+      </div>
+      <div className="flex items-center gap-2 p-4 text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
+        <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> {words}
+      </div>
     </div>
   );
 }

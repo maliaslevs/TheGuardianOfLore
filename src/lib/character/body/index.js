@@ -4,7 +4,7 @@ import { skinMaterial } from '../skin';
 import { hold } from '../steady';
 import { BONES } from '../rig/skeleton';
 import { bodyShape, clamp } from './shape';
-import { clothesFor, told } from './clothes';
+import { sewnTop, clothesFor, told } from './clothes';
 import { gridOf } from './net';
 
 // The built-in body in what it wears: smooth nets over the bones, cut up by body part, so that each part can still be
@@ -65,7 +65,7 @@ ${look.metal ? '' : '{ float rimmed = pow( 1. - saturate( dot( normalize( vNorma
 
 // joints: the figure's own bones, standing at rest. → { boneId: group of what is drawn there }, and the shape it was made from
 export function dressBody(a, dims, rest, joints, { neckTop, look, skip = {}, rough = false }) {
-  const own = Object.fromEntries(BONES.map((b) => [b.id, a.shape.parts[b.id]?.color]).filter(([, c]) => c)), size = (d) => BONES.map((b) => ['len', 'width', 'depth', 'muscle', 'fat'].map((k) => +d[b.id][k].toFixed(4))), wear = [a.torso + (a.sewn ? '+' : ''), a.legs, a.feet, dims.chest.ribs, dims.chest.bust, dims.pelvis.seat, curveOf(a).toFixed(3), neckTop.toFixed(4), rough], key = JSON.stringify([size(dims), wear]);
+  const own = Object.fromEntries(BONES.map((b) => [b.id, a.shape.parts[b.id]?.color]).filter(([, c]) => c)), size = (d) => BONES.map((b) => ['len', 'width', 'depth', 'muscle', 'fat'].map((k) => +d[b.id][k].toFixed(4))), wear = [a.torso + (sewnTop(a) ? '+' : ''), a.legs, a.feet, dims.chest.ribs, dims.chest.bust, dims.pelvis.seat, curveOf(a).toFixed(3), neckTop.toFixed(4), rough], key = JSON.stringify([size(dims), wear]);
   const { layers, J, S } = keep(nets, key, () => netsOf(a, dims, rest, neckTop, rough), 5);
   const paint = JSON.stringify([key, a.primary, a.secondary, a.metal, own]), all = keep(done, paint, () => { const list = Object.fromEntries(clothesFor(a, S).map((o) => [o.key, o.paint])); return layers.flatMap((l) => cut(l, l.key === 'skin' ? () => null : (id) => shades(list[l.key], l.key === 'belt' ? null : own[id]))); }, 10, (l) => l.forEach((x) => x.geo.dispose()));
   const skeleton = new THREE.Skeleton(BONES.map((b) => joints[b.id]), BONES.map((b) => J[b.id].matrixWorld.clone().invert())), parts = {}, mats = {}, same = new THREE.Matrix4(), bent = [];

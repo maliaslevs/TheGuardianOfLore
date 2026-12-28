@@ -61,7 +61,7 @@ export async function fillOurUniverse(universeId, onProgress = () => {}) {
 export const OUR_UNIVERSE = {
   name: 'Our Universe',
   description: 'The real one: the Milky Way and its neighbours, the Solar System, and Earth with its history. Change anything you like, or tie the time of your own worlds to Earth’s.',
-  cover_image: 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=1200&q=80',
+  cover_image: '/covers/galaxy.webp',
 };
 /** The star date of a universe that begins as ours: today. */
 export const startToday = () => ({ stardate_anchor_value: stardateOfDay(), stardate_anchor_time: Date.now() / 1000, stardate_speed: 1, stardate_epoch_name: 'SD' });

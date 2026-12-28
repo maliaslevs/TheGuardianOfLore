@@ -59,10 +59,10 @@ export default function MeshPanel({ a, set, assets, reloadAssets, body }) {
         <p className="text-xs text-muted-foreground">GLB, GLTF (single file), VRM, OBJ, FBX or STL. GLB keeps textures best. A full body with bones inside (a “rig”), such as one from Mixamo, Blender, Unreal or VRoid, takes every pose in the Pose tab and holds this character’s gear. A person without bones gets some from the app, so it can walk and be posed too. Pieces that are separate from the body, such as a sword beside it, are saved as gear. Hair, clothes and gear can also be uploaded in their own tabs.</p>
         {error && <p className="text-xs text-destructive">{error}</p>}
       </div>
-      {a.customs.length > 0 && (
+      {a.customs.some((c) => !c.sewn) && (
         <div className="space-y-2">
           <FieldLabel>On this character</FieldLabel>
-          {a.customs.map((c) => (
+          {a.customs.filter((c) => !c.sewn).map((c) => (
             <CustomMeshRow key={c.id} item={c} found={body?.found?.item === c.id ? body.found : null} asset={assets.find((x) => x.id === c.asset_id)}
               onChange={(p) => update(c.id, p)} onJoints={async (joints) => { await base44.entities.CharacterAsset.update(c.asset_id, { joints }); await reloadAssets(); }} onRemove={() => set(takeOff(a, c))} />
           ))}

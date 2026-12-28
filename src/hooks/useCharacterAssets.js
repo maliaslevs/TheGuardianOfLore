@@ -12,4 +12,6 @@ export default function useCharacterAssets() {
   useEffect(() => { reload().catch((err) => console.error('Your 3D models did not load', err)); }, [reload]);
   return [assets, reload, ready, setAssets];
 }
-export const onHand = (assets) => assets.filter((a) => !a.archived);
+export const onHand = (assets) => assets.filter((a) => !a.archived && !a.design);
+// clothes designed in the fashion studio: they have no file, and can only be worn
+export const wardrobeOf = (assets, all = false) => assets.filter((a) => a.design && (all || !a.archived));

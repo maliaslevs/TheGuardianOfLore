@@ -132,7 +132,7 @@ function Studio({ entry, kind, species, onClose, onSaved }) {
         <div className="flex-1 overflow-y-auto p-4">
           {model && <div className="mb-4 empty:hidden"><GearFinder key={model.id} asset={model} onChanged={reloadAssets} onWear={(gear, slot) => set((was) => ({ ...was, ...wearGear(was, gear, slot, assets) }))} onDropped={(id) => set((was) => ({ ...was, customs: was.customs.filter((c) => c.asset_id !== id) }))} /></div>}
           {other && <p className="mb-4 rounded-md border border-border bg-muted/40 p-2 text-xs text-foreground">Their species is now {limited}, but this look was begun from another. <button type="button" className="underline" onClick={() => set((now) => asTypical(main.looks[0].look, now, `${main.id}:${main.looks[0].id}`))}>Begin from {main.title}</button> <button type="button" className="underline" onClick={() => set((now) => ({ ...now, from: `${main.id}:${main.looks[0].id}` }))}>Keep this look</button></p>}
-          <PictureDesk assets={assets}><Panel a={a} set={set} assets={assets} reloadAssets={reloadAssets} part={part} setPart={setPart} body={body} grip={grip} setGrip={setGrip} species={species} range={range} usual={usual} limited={limited} /></PictureDesk>
+          <PictureDesk assets={assets}><Panel a={a} set={set} name={entry.title} assets={assets} reloadAssets={reloadAssets} part={part} setPart={setPart} body={body} grip={grip} setGrip={setGrip} species={species} range={range} usual={usual} limited={limited} /></PictureDesk>
         </div>
         <div className="space-y-2 border-t border-border p-3">
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
