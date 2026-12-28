@@ -3,7 +3,7 @@ import { Redo2, Undo2, X } from 'lucide-react';
 
 // Where the panel for changing a room stands: down the right side, or the foot of a phone.
 export const EDIT_DOCK = 'absolute bottom-4 right-4 top-16 z-30 flex w-80 flex-col overflow-hidden rounded-xl text-xs shadow-2xl backdrop-blur-md max-sm:left-2 max-sm:right-2 max-sm:top-auto max-sm:h-[46vh] max-sm:w-auto';
-// { list: [[id, label, icon, title]], at, go(id), moved: ref, true when a tab was just chosen }
+// { title, if it isn’t a room, list: [[id, label, icon, title]], at, go(id), moved: ref, true when a tab was just chosen }
 export const EditTabs = createContext(null);
 
 // The top of every tab of "Edit room": its name, undo and redo, and the row of tabs.
@@ -14,7 +14,7 @@ export default function EditHead({ steps, undo, redo, onClose }) {
   return (
     <div className="space-y-2 p-3 pb-2">
       <div className="flex items-center gap-1">
-        <h2 className="flex-1 text-sm font-bold">Edit room</h2>
+        <h2 className="flex-1 text-sm font-bold">{tabs?.title || 'Edit room'}</h2>
         {steps && <><button className={icon} disabled={!steps[0]} onClick={undo} title="Undo" aria-label="Undo"><Undo2 className="h-4 w-4" /></button>
           <button className={icon} disabled={!steps[1]} onClick={redo} title="Redo" aria-label="Redo"><Redo2 className="h-4 w-4" /></button></>}
         <button className={icon} onClick={onClose} title="Finish editing" aria-label="Finish editing"><X className="h-4 w-4" /></button>

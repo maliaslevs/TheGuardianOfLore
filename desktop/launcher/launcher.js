@@ -48,5 +48,6 @@ let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 21474836
 const draw = (t) => { x.clearRect(0, 0, innerWidth, innerHeight); for (const [a, b, r, p] of stars) { x.globalAlpha = 0.35 + 0.3 * Math.sin(t / 1400 + p); x.fillStyle = '#fff4d8'; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); } };
 draw(0); if (!still) setInterval(() => { if (!document.hidden) draw(performance.now()); }, 90);
 
-g.state().then(show).then(look).catch((err) => { $('news').textContent = err.message; });
+// (the button to open is off in the page until there is something behind it: a click before this ran did nothing)
+g.state().then(show).then(look).catch((err) => { $('news').textContent = err.message; if (!now) $('open').disabled = false; });
 addEventListener('focus', () => { if (!$('update').disabled) g.state().then(show).catch(() => {}); });

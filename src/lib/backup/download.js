@@ -1,7 +1,7 @@
 // Makes a backup of a whole account: one zip file with every record and every
 // uploaded file, that restore.js can put back here or anywhere else.
 //
-//   backup.json              what this is, from when, the list of files, Map Studio settings
+//   backup.json              what this is, from when, the list of files, settings (also how the Akashic Records are furnished)
 //   records/LoreEntry-1.json every record of a kind, as the server holds it (long texts whole)
 //   files/00001 map.png      the uploaded files
 //   Read me.txt
@@ -10,6 +10,7 @@ import { zipWriter } from '@/lib/zipFile';
 import { filesIn, learnHosts } from './links';
 import { TYPES, count, pool, readAccount } from './records';
 import { partOf } from './share';
+import { hallFiles, hallOf } from './hall';
 
 export const KIND = 'guardian-of-lore-multiverse-backup', VERSION = 1, EXTENSION = 'lorebackup';
 const PRIVATE = ['created_by', 'created_by_id', 'app_id', 'entity_name', 'is_sample']; // whose it is isn't written in the file, so it can be given to someone else
@@ -19,7 +20,7 @@ const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'im
 const README = (d) => `The Guardian of Lore: backup of ${d}
 
 This file holds all your universes: planets, maps, lore cards, timelines, trade,
-languages, documents, boards, and the pictures and other files that go with them.
+languages, documents, boards, how the Akashic Records are furnished, and the pictures and other files that go with them.
 
 To put it back: open the app, choose Backup on the first page, then Upload a backup.
 You are asked what to bring back before anything changes.
@@ -63,6 +64,7 @@ export async function makeBackup({ files: withFiles = true, only = null, onStep 
   await z.add('Read me.txt', share ? SHARED({ ...share, name: share.universe, day: now.toLocaleDateString() }) : README(now.toLocaleString()));
 
   const wanted = new Map(); if (withFiles) for (const t of TYPES) for (const r of recs[t]) for (const [u, sure] of filesIn(t, r)) wanted.set(u, wanted.get(u) || sure);
+  if (withFiles && !share) for (const [u, sure] of hallFiles(hallOf(me))) wanted.set(u, wanted.get(u) || sure);
   const models = withFiles ? recs.CharacterAsset.filter((a) => a.file_uri) : [], list = []; let done = 0, outside = 0, n = 0, turn = Promise.resolve();
   const total = wanted.size + models.length, keep = (url, blob, name, extra) => { // one at a time into the zip
     const path = `files/${String(++n).padStart(5, '0')} ${name}`; list.push({ path, url, type: blob.type || '', size: blob.size, ...extra });

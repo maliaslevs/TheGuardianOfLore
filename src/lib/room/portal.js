@@ -16,6 +16,13 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
+// The light round the edge of a shut door, which leads somewhere far away. top(u), bot(u): its shape from -wide / 2 to wide / 2 · z: just before it
+export function doorGlow({ top, bot, wide, z, hue }) {
+  const pos = [], uv = [], idx = [], cols = 24, rows = 8; for (let i = 0; i <= cols; i++) { const u = (i / cols - 0.5) * wide * 0.998, b = bot(u), t = top(u); for (let j = 0; j <= rows; j++) { pos.push(u, b + ((t - b) * j) / rows, z); uv.push((i / cols) * 2 - 1, (j / rows) * 2 - 1); if (i && j) { const k = i * (rows + 1) + j, l = k - rows - 1; idx.push(l - 1, k - 1, k, l - 1, k, l); } } }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+  const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { hue: { value: new THREE.Color(hue) }, time: { value: 0 }, open: { value: 0 } } }), mesh = new THREE.Mesh(geo, m); mesh.name = 'portal'; mesh.renderOrder = 5; mesh.raycast = () => {}; return mesh;
+}
+
 // The glow in the doors of a room that lead somewhere far away.
 //   ways: a room's ways out, those with a link { g: colour } · high: the room's · M, tall, type: as measured
 export function createPortals(ways, { high, tall, arched, type }) {

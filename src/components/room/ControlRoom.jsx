@@ -27,8 +27,8 @@ const NONE = [];
 //   sections: [{ key, title, to | act, stat, lines … }], placed on whatever this kind of room has for them
 //   globe: the planet on the globe · bodies: planets outside, when that is space · system: { worlds, centre } above the ship's table
 //   size: { width, depth } · showLand(space, high, on, out): draws the land or sea outside, if it is somewhere real
-//   annex: the rooms added to it (see hooks/useAnnex), plot: their tab of Edit room · onAct(section, frame): anything that isn't a page · extra: more settings, for what is outside
-export default function ControlRoom({ frame, scope, owner, design, change, sections, subtitle, label, spot, size = {}, world = null, moons = NONE, globe, mapsOf, bodies = NONE, system, annex = null, plot, showLand, facing, onAct, onUsed, onWorld, canBack, onBackTo, onClassic, classicTitle, onNoGraphics, links, extra, children }) {
+//   annex: the rooms added to it (see hooks/useAnnex), plot: their tab of Edit room · fit(room): puts in more, once all that is there · onAct(section, frame): anything that isn't a page · extra: more settings, for what is outside
+export default function ControlRoom({ frame, scope, owner, design, change, sections, subtitle, label, spot, size = {}, world = null, moons = NONE, globe, mapsOf, bodies = NONE, system, annex = null, fit, plot, showLand, facing, onAct, onUsed, onWorld, canBack, onBackTo, onClassic, classicTitle, onNoGraphics, links, extra, children }) {
   useMarkSpot(scope === 'world' ? 'control' : ''); const own = useRef(null), at = frame || own, stay = useRef(false); // stay: Settings stays open while the room is rebuilt
   const kind = themeOf(design), K = KINDS[kind], out = outsideOf(design, scope);
   const [live, setLive] = useState(null); // the running room
@@ -61,7 +61,7 @@ export default function ControlRoom({ frame, scope, owner, design, change, secti
   const plain = [size.width, size.depth].map((n) => Math.round((n || 8.4) * 2) / 2), sized = kind !== 'ship' && !!(design.wide || design.deep), w = (sized && design.wide) || plain[0], d = (sized && design.deep) || plain[1], tall = Math.max(0, Number(design.tall) || 0);
   const fits = [kind === 'ship' ? '' : `${w}×${d}`, tall ? `+${tall}` : ''].join('');
   const make = () => {
-    const room = addDayNight(K.make({ look: design.look, width: w, depth: d, free: sized, tall, landed: out !== 'space' }), kind); if (scope === 'universe' && kind !== 'ship') addUniverse(room, kind); if (tall && K.cut) raiseRoom(room, tall, K.cut[design.look] || K.cut.any); annex?.fit(room);
+    const room = addDayNight(K.make({ look: design.look, width: w, depth: d, free: sized, tall, landed: out !== 'space' }), kind); if (scope === 'universe' && kind !== 'ship') addUniverse(room, kind); if (tall && K.cut) raiseRoom(room, tall, K.cut[design.look] || K.cut.any); annex?.fit(room); fit?.(room);
     return { room, outside: createView({ out, kind, world, moons, round: !!K.round, clear: kind === 'ship' ? undefined : Math.max(9, Math.hypot(w, d) / 2 + 0.7), indoors: typeof K.indoors === 'function' ? K.indoors(design.look) : K.indoors }) };
   };
 

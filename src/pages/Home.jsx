@@ -2,7 +2,7 @@ import LoadingTale from '@/components/LoadingTale';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
-import { Plus, Globe2, Sparkles, Settings as SettingsIcon, MoreVertical, Trash2, Layers, Copy, GitBranch, Archive, Share2 } from 'lucide-react';
+import { Plus, Globe2, Sparkles, Settings as SettingsIcon, MoreVertical, Trash2, Layers, Copy, Archive, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,6 +16,7 @@ import { fillOurUniverse, OUR_UNIVERSE, startToday } from '@/lib/ourUniverse';
 import { giveUniverseA, isHalfMade, UNIVERSE_A, useStarterWords } from '@/lib/starterUniverse';
 import { inComputer } from '@/lib/room/computer';
 import WelcomePopup from '@/components/WelcomePopup';
+import RecordsBanner from '@/components/multiverse/RecordsBanner';
 import UserMenu from '@/components/UserMenu';
 import DeleteUniverseDialog from '@/components/DeleteUniverseDialog';
 import { initStardateFields } from '@/lib/universalStardate';
@@ -113,10 +114,6 @@ export default function Home() {
               style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}>
               <Layers className="h-4 w-4" /> Multiversal Library
             </Link>
-            <Link to="/multiverse" className="flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors hover:bg-[hsl(var(--muted))]"
-              style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}>
-              <GitBranch className="h-4 w-4" /> Multiverse
-            </Link>
             <Link to="/backup" title="Download or upload all your universes" className="flex items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors hover:bg-[hsl(var(--muted))]"
               style={{ borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}>
               <Archive className="h-4 w-4" /> Backup
@@ -127,6 +124,8 @@ export default function Home() {
             </Button>
           </div>
         </header>
+
+        <RecordsBanner />
 
         {loading ? (
           <div className="flex items-center justify-center py-32">

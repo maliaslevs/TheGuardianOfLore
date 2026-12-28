@@ -22,6 +22,7 @@ import LanguageLibrary from '@/components/LanguageLibrary';
 import { useTheme } from '@/lib/ThemeContext';
 import useLoreCategories, { matchesCategory } from '@/hooks/useLoreCategories';
 import CustomCategoryChips from '@/components/lore/CustomCategoryChips';
+import RecordsBanner from '@/components/multiverse/RecordsBanner';
 import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
 import ModelsLibrary from '@/components/models/ModelsLibrary';
@@ -175,6 +176,8 @@ export default function MultiversalLibrary() {
             </Button>
           )}
         </header>
+
+        <RecordsBanner low />
 
         <div className="mb-6 flex flex-wrap items-center gap-4">
           <div className="inline-flex flex-wrap rounded-lg border p-1" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--muted))' }}>

@@ -27,8 +27,9 @@ export const solidAs = (o, s) => (s?.o !== undefined ? s.o : o < 0.3 && (s?.c ||
 
 const ELSEWHERE = /^(r[1-9]\d*|o\d+)\||^roofs$/; // other rooms of the building, as seen from this one
 
-export function createSurfaces({ room, look, nameOf }) {
-  const root = room.ship.group, made = new Map(), maps = new Map(), changed = new Set(), overlay = new THREE.MeshBasicMaterial({ color: '#ffd24a', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), none = new THREE.MeshBasicMaterial({ visible: false });
+// within: only what is in this group, instead of the whole room
+export function createSurfaces({ room, look, nameOf, within = null }) {
+  const root = within || room.ship.group, made = new Map(), maps = new Map(), changed = new Set(), overlay = new THREE.MeshBasicMaterial({ color: '#ffd24a', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), none = new THREE.MeshBasicMaterial({ visible: false });
   const words = new Map(); let lids = 0, skin = {}, outside = {}, design = null, dead = false, soon = 0, over = null, chosen = null, flash = 0, shown = null, listener = null, unnamed = 0;
 
   // ── the walls, one by one ── triangles are put in order of the wall they belong to

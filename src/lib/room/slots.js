@@ -7,4 +7,5 @@ export const slotOf = (kind, scope, key) => { const map = kind === 'ship' ? (sco
 // Furniture lent to another room is named after what it opens for a planet;
 // this is the same thing for a universe.
 const HERE = { home: 'registry', map: 'table', room: 'settings' };
-export const roleHere = (scope, opens) => (scope === 'universe' && HERE[opens]) || opens;
+const RECORDS = { timeline: 'time', documents: 'papers', careers: 'economy' }; // and in the Akashic Records
+export const roleHere = (scope, opens) => (scope === 'universe' && HERE[opens]) || (scope === 'multiverse' && RECORDS[opens]) || opens;

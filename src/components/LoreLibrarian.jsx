@@ -255,7 +255,7 @@ Librarian:`;
                   I'm your Lore Librarian, an oracle of your own lore.
                 </p>
                 <p className="mt-1 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  I read your lore cards, documents, PDFs and spreadsheets, timeline, boards, maps, languages and more. Ask me anything about them: I'll answer from what you've written, point out contradictions, and show you the holes. {canAct ? 'I can also write down what you tell me: ask me to make a card, link two cards, fill in a detail, tie the time of one world to another’s, or update a document or spreadsheet from another, and I’ll show you each change to approve. I never make lore up.' : 'I never write new lore.'}
+                  I read your lore cards, documents, PDFs and spreadsheets, timeline, boards, maps, languages and more. Ask me anything about them: I'll answer from what you've written, point out contradictions, show you the holes, and tell you what day it is on any of your worlds. {canAct ? 'I can also write down what you tell me: ask me to make a card, link two cards, fill in a detail, tie the time of one world to another’s, or update a document or spreadsheet from another, and I’ll show you each change to approve. I never make lore up.' : 'I never write new lore.'}
                 </p>
                 <div className="mt-4 w-full space-y-2">
                   {(passage ? [
@@ -269,7 +269,7 @@ Librarian:`;
                     ...(kb?.counts.mislead ? [focusKeys[0]?.startsWith('series:') ? 'How are its misleads holding up from book to book?' : `Does ${focusLabel} carry my misleads fairly, without being heavy-handed?`] : []),
                   ] : [
                     ...(kb?.counts.mislead ? ['How are my misleads holding up across my books?'] : []),
-                    ...(kb?.time?.places.some((p) => p.tie) ? ['What day is it now on each of my tied worlds?'] : []),
+                    ...(kb?.time?.places.length > 1 ? [worldName ? `What day is it on ${worldName}, and on my other worlds?` : kb.time.places.some((p) => p.tie) ? 'What day is it now on each of my tied worlds?' : 'What day is it now on each of my worlds?'] : []),
                     'What happened in the timeline, in order?',
                     'Do any of my documents contradict my lore cards?',
                     'Where are the holes in my lore?',

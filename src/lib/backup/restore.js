@@ -13,6 +13,7 @@ import { saveMapSettings } from '@/hooks/useMapSettings';
 import { saveMapKeybinds } from '@/hooks/useMapKeybinds';
 import { filesIn, learnHosts, maskIds, opened, relinker, through } from './links';
 import { harmless } from './harmless';
+import { hallFiles, hallKept, hallOf } from './hall';
 import { KIND, VERSION } from './download';
 import { LONG, TYPES, codeOf, count, nameOf, pool, readAccount, steady, universeFinder } from './records';
 
@@ -35,7 +36,8 @@ export async function openBackup(file) {
     if (info.counts?.[type] && recs[type].length !== info.counts[type]) throw new Error('Part of this backup is missing. Use the file as it was downloaded.');
   }
   learnHosts(recs); const files = new Map((info.files || []).filter((f) => f?.url && zip.has(root + f.path)).map((f) => [f.url, f]));
-  return { info, share: said && { by: words(said.by, 80), note: words(said.note, 2000) }, cleaned, recs, files, readFile: (f) => zip.blob(root + f.path, f.type) };
+  if (info.settings?.map_settings) info.settings.map_settings = harmless(info.settings.map_settings)[0];
+  return { info, hall: said ? null : hallOf(info.settings), share: said && { by: words(said.by, 80), note: words(said.note, 2000) }, cleaned, recs, files, readFile: (f) => zip.blob(root + f.path, f.type) };
 }
 
 // ── matching ──
@@ -101,7 +103,7 @@ async function send(list, fn, onBad) { try { await steady(() => fn(list)); } cat
 const alive = async (url) => { if (onDesktop && new URL(url, window.location.href).origin !== window.location.origin) return false; for (const method of ['HEAD', 'GET']) { const stop = new AbortController(); try { const res = await fetch(url, { method, signal: stop.signal, cache: 'no-store' }); if (res.ok) return true; if ([404, 410].includes(res.status)) return false; } catch { /* try the other way */ } finally { stop.abort(); } } return false; };
 const titleOf = (r) => r.name || r.title || r.label || r.word || r.text || 'Untitled';
 
-// what: { universes: Set of ids, shared, settings, as: 'missing' | 'copies', rewind }
+// what: { universes: Set of ids, shared, settings, hall, as: 'missing' | 'copies', rewind }
 // → { added, back, linked, uploaded, problems }; when it stops part of the way, the error says so.
 export async function restoreBackup(backup, look, what, onStep = () => {}) {
   const copies = what.as === 'copies', chosen = (type, r) => { const u = look.scope(type, r); return u ? what.universes.has(u) : what.shared; }, inCopy = (type, r) => copies && !!look.scope(type, r);
@@ -113,6 +115,7 @@ export async function restoreBackup(backup, look, what, onStep = () => {}) {
   // Files that are still where they were keep their address; the others are uploaded again.
   const urls = new Map(), need = new Map(), models = [];
   for (const [type, r] of [...Object.entries(make).flatMap(([t, l]) => l.map((x) => [t, x])), ...rewind]) { for (const u of filesIn(type, r).keys()) if (backup.files.has(u)) need.set(u, backup.files.get(u)); if (type === 'CharacterAsset' && backup.files.has(r.file_uri)) models.push(backup.files.get(r.file_uri)); }
+  if (what.hall && backup.hall) for (const u of hallFiles(backup.hall).keys()) if (backup.files.has(u)) need.set(u, backup.files.get(u));
   let done = 0; const total = need.size + models.length; onStep({ step: 'check', done, total });
   const fileOf = async (f) => new File([await backup.readFile(f)], f.path.split('/').pop().replace(/^\d+ /, ''), { type: f.type || 'application/octet-stream' }), core = base44.integrations.Core;
   await pool([...need], 6, async ([url, f]) => {
@@ -179,8 +182,9 @@ export async function restoreBackup(backup, look, what, onStep = () => {}) {
 
   if (what.settings && backup.info.settings) try {
     const { map_settings: m, map_keybinds: b } = backup.info.settings;
-    if (m) await saveMapSettings((s) => { const had = new Set((s.tree_brushes || []).map((t) => t.id)); return { ...m, tree_brushes: [...(s.tree_brushes || []), ...(m.tree_brushes || []).filter((t) => !had.has(t.id))] }; });
+    if (m) await saveMapSettings((s) => { const had = new Set((s.tree_brushes || []).map((t) => t.id)); const { multiverse_hall: _h, multiverse_furniture: _f, ...rest } = m.kept || {}, { multiverse_hall: h, multiverse_furniture: f } = s.kept || {}; /* the hall is chosen by itself, below */ return { ...m, kept: { ...rest, ...(h && { multiverse_hall: h }), ...(f && { multiverse_furniture: f }) }, tree_brushes: [...(s.tree_brushes || []), ...(m.tree_brushes || []).filter((t) => !had.has(t.id))] }; });
     if (b) await saveMapKeybinds(b);
   } catch (err) { console.error(err); problems.push(`Your Map Studio settings could not be brought back (${err.message}).`); }
+  if (what.hall && backup.hall) try { const now = hallKept(backup.hall, link); await saveMapSettings((s) => ({ kept: { ...s.kept, ...now } })); try { for (const k of Object.keys(now)) localStorage.setItem(`gol-kept:${k}`, JSON.stringify(now[k])); } catch { /* storage unavailable */ } } catch (err) { console.error(err); problems.push(`The Akashic Records could not be furnished as they were (${err.message}).`); }
   return out;
 }

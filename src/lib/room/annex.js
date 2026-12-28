@@ -8,6 +8,7 @@ import { themeOf } from './design';
 import { boxOf, hits } from './fitOut';
 import { woodGrain } from './officeArt';
 import { styleFor } from './roomSets';
+import { doorGlow } from './portal';
 import { Shapes, drawDoorIn } from './planRoom';
 import { GLASS_DARK, windowGlass } from '@/lib/grain/glass';
 
@@ -58,9 +59,9 @@ function wallsOf(room) {
 // Finds where doors can really stand. Small furniture, and what opens nothing, makes way for one; a bookcase, and whatever was put somewhere by hand, does not.
 //   → { every: all places, test(place) → the place against the wall as it is built, or null, cost(place): how much is in its way (Infinity: it can't go there), at(x, z): the place for a door that belongs there }
 //   a place that is tested has gap: how uneven the wall is there, and cover: { u0, u1, top } the window it takes the place of
-export function finder(room, form, { wide = 1.05, high = 2.1, design = {} } = {}) {
+export function finder(room, form, { wide = 1.05, high = 2.1, design = {}, but = '' } = {}) { // but: a thing that is not in the way
   const kit = room.furniture, items = (design.decor?.[design.look]?.items || []).filter(Boolean), hand = new Map(items.filter(isOwn).map((x) => [x.i.slice(4), x])), low = (f) => f.put !== 'flat' && f.at[1] + f.box.min.y < high && !(f.put === 'hang' && f.at[1] + f.box.min.y > 1.9);
-  const things = [...kit.all.values()].filter((f) => f.ready && low(f) && !hand.get(f.id)?.off).map((f) => { const it = hand.get(f.id), put = !!(it?.p || it?.r !== undefined), [w, d] = spanOf(f.box), big = Math.max(w, d) > 1.35 || /^(curtain|drape)/.test(f.id); return { f, box: put ? floorBox(f, it.p || f.at, it.r ?? f.face, it.s || 1) : floorBox(f), light: !put && !FIXED.test(f.id) && Math.max(w, d) < (f.places.length ? 1.35 : 2.7), big, used: f.places.length > 0 }; });
+  const things = [...kit.all.values()].filter((f) => f.ready && f.id !== but && low(f) && !hand.get(f.id)?.off).map((f) => { const it = hand.get(f.id), put = !!(it?.p || it?.r !== undefined), [w, d] = spanOf(f.box), big = Math.max(w, d) > 1.35 || /^(curtain|drape)/.test(f.id); return { f, box: put ? floorBox(f, it.p || f.at, it.r ?? f.face, it.s || 1) : floorBox(f), light: !put && !FIXED.test(f.id) && Math.max(w, d) < (f.places.length ? 1.35 : 2.7), big, used: f.places.length > 0 }; });
   for (const it of items) if (!isOwn(it) && Array.isArray(it.p) && !['flat', 'hang'].includes(putOf(it)) && it.p[1] < 1.6) things.push({ box: boxOf({ x: it.p[0], y: it.p[2], w: 0.8, h: 0.6, rot: -(it.r || 0) * deg }), light: false });
   room.group.updateMatrixWorld(true); const fixed = (room.blocks || []).filter((c) => !kit.blocks.includes(c)), owned = new Set(things.flatMap((t) => t.f?.places.map((p) => p.at.hit) || [])), uses = [...room.stations.values()].flatMap((s) => (s.places || [s]).filter((p) => p.look && p.hit && !owned.has(p.hit))).map((p) => { p.hit.geometry.computeBoundingBox(); const b = new THREE.Box3().copy(p.hit.geometry.boundingBox).applyMatrix4(p.hit.matrixWorld), m = b.getCenter(V(0, 0, 0)); return { x: m.x, z: m.z, low: b.min.y, r: Math.min(1.6, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2) }; }); // (what is built in: screens, a hatch)
   const feel = wallsOf(room), reach = 1.6, taken = [], front = (q, deep = ROOM.deep) => boxOf({ x: q.x + (q.n[0] * deep) / 2, y: q.z + (q.n[1] * deep) / 2, w: wide + ROOM.side * 2, h: deep, rot: -Math.atan2(q.n[0], q.n[1]) * deg }), every = [...along(form, wide), ...(SPOTS[themeOf(design)] || [])], rough = form.cave ? 1.3 : form.type === 'starship' ? 0.9 : form.round && form.high < 3.1 ? 0.6 : 0.36;
@@ -80,7 +81,7 @@ export function finder(room, form, { wide = 1.05, high = 2.1, design = {} } = {}
     if (lo < reach - 1.1) return null; const off = reach - lo, out = { ...q, x: q.x + q.n[0] * off, z: q.z + q.n[1] * off, gap: hi - lo, box: b, cover }; return cover && !loose && cost(out) === Infinity ? null : out;
   };
   const near = (x, z) => [...every].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
-  const F = { every, things, test, cost, inWay, near, take: (q) => taken.push(q.box), at: (x, z) => { // the very place it was given, whatever stands there now; else the nearest that will do
+  const F = { every, things, fixed, front, test, cost, inWay, near, take: (q) => taken.push(q.box), at: (x, z) => { // the very place it was given, whatever stands there now; else the nearest that will do
     const list = near(x, z); for (const q of list) { if (Math.hypot(q.x - x, q.z - z) > 0.4) break; const t = test(q, true); if (t) return t; } for (const q of list) { if (cost(q) === Infinity) continue; const t = test(q); if (t && clearing(F, t)) return t; } return null;
   } }; return F;
 }
@@ -95,11 +96,12 @@ function clearing(F, spot) {
   } return out;
 }
 function makeWay(room, F, spot) {
+  for (const c of room.group.children) if (c.userData.spare && new THREE.Box3().setFromObject(c).expandByScalar(0.1).containsPoint(V(spot.x, 1, spot.z))) c.visible = false;
   const kit = room.furniture; for (const [t, to] of clearing(F, spot) || []) { const { f } = t; if (to) { f.at = to.p; f.face = to.face; kit.set(f.id, kit.usual(f)); } else { f.blocks.forEach((b) => { b.c.x = 999; b.c.r = 0; }); f.node.removeFromParent(); kit.all.delete(f.id); } }
 }
 
 // The door itself, in a frame, facing +z, with its foot in the middle at 0, 0, 0. gap: how uneven the wall behind it is · cover: { u0, u1, top } a window it is in front of, boarded over
-function model(o, form, { wide, gap, name, cover }) {
+function model(o, form, { wide, gap, name, cover, glow }) {
   const v = openingKind(o.kind), base = openingBase(o.kind), [lo, top] = openingHeights({ ...o, lo: 0 }, 1), high = Math.min(o.hi || top, 2.45), g = { ...openingShape(o.kind, { u0: -wide / 2, u1: wide / 2, lo: Math.max(0, lo), hi: high, o }), o, kind: base === 'arch' ? 'door' : base }; g.v = base === 'arch' ? openingKind('door') : v;
   const group = new THREE.Group(), sh = new Shapes(), b = new Builder(), back = 0.06 + gap, mats = {}, arc = (g.form ? g.stops : g.rise ? Array.from({ length: ARC + 1 }, (_, i) => (-Math.cos((i / ARC) * Math.PI) * wide) / 2) : [-wide / 2, wide / 2]).map((u) => [u, g.top(u)]);
   drawDoorIn(b, sh, g, { k: 'w', P: (u, y, z) => [u, y, z + back], N: () => [0, 0, 1], planky: !['manor', 'temple', 'other', 'starship'].includes(form.type), arc, straight: true });
@@ -113,15 +115,16 @@ function model(o, form, { wide, gap, name, cover }) {
   if (g.lo < 0.02) b.box('w|frame', wide + t * 2, 0.025, deep + 0.05, { p: [0, 0.0125, (deep + 0.05) / 2] }, 0.006); if (seesThrough(g.v)) for (let i = 0; i < 16; i++) { const [p, q] = [i, i + 1].map((k) => (k / 16 - 0.5) * wide * 0.995), z = gap + 0.055; sh.quad('w|dim', [p, g.bot(p), z], [q, g.bot(q), z], [q, g.top(q), z], [p, g.top(p), z], [0, 0, 1]); }
   sh.into(b); const grain = woodGrain(6), std = (q) => new THREE.MeshStandardMaterial(q), tiles = {};
   for (const m of Object.keys(b.parts)) { const [part] = m.split('|')[1].split('~'); mats[m] = part === 'glass' ? windowGlass({ opacity: 0.12 }) : part === 'pane' ? windowGlass({ solid: true, emissive: '#ffb765', emissiveIntensity: 0.35 }) : part === 'dim' ? std({ color: '#1a1613', roughness: 1 }) : part === 'iron' ? std({ roughness: 0.45, metalness: 0.7 }) : part === 'brass' || part === 'gold' ? std({ roughness: 0.3, metalness: 0.9 }) : part === 'paper' ? std({ color: '#f3ecda', roughness: 0.95, emissive: '#f3ddb0', emissiveIntensity: 0.3 }) : form.type === 'starship' ? std({ roughness: 0.4, metalness: 0.45 }) : ((tiles[m] = 0.9), std({ map: grain, roughness: 0.6 })); }
+  if (form.type === 'starship') for (const [m, mat] of Object.entries(mats)) if (/\|(frame|door|iron|board)/.test(m)) mat.userData.stuff = 'brushed'; // (nothing on a spaceship is hammered)
   // what is behind it, on a small plate above
-  const c = document.createElement('canvas'); c.width = 512; c.height = 96; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const wide2 = Math.min(0.86, wide * 0.8), plate = new THREE.Mesh(new THREE.PlaneGeometry(wide2, wide2 * 0.1875), std({ map: tex, emissive: '#fff', emissiveMap: tex, emissiveIntensity: 0.25, roughness: 0.6 })); b.box('w|frame', wide2 + 0.05, wide2 * 0.1875 + 0.05, 0.03, { p: [0, high + t + 0.13, back + 0.05] }, 0.008); mats['w|frame'] ||= std({ roughness: 0.6 }); plate.position.set(0, high + t + 0.13, back + 0.067);
-  const built = b.build(mats, tiles); built.children.forEach((m) => { m.castShadow = m.receiveShadow = true; }); group.add(built, plate);
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const wide2 = Math.min(0.86, wide * 0.8), plate = new THREE.Mesh(new THREE.PlaneGeometry(wide2, wide2 * 0.1875), std({ map: tex, emissive: '#fff', emissiveMap: tex, emissiveIntensity: 0.25, roughness: 0.6 })); const lean = form.cave ? 0.22 : 0; b.box('w|frame', wide2 + 0.05, wide2 * 0.1875 + 0.05, 0.03 + lean, { p: [0, high + t + 0.13, back + 0.05 + lean / 2] }, 0.008); /* rock leans over it */ mats['w|frame'] ||= std({ roughness: 0.6 }); plate.position.set(0, high + t + 0.13, back + 0.067 + lean);
+  const built = b.build(mats, tiles); built.children.forEach((m) => { m.castShadow = m.receiveShadow = true; }); group.add(built, plate); const shine = glow && doorGlow({ top: g.top, bot: g.bot, wide, z: back + 0.1, hue: glow }); if (shine) group.add(shine);
   const paint = (d2, look) => {
     const at = (m, hex, k = 1) => m.color.set(hex).multiplyScalar(k), wood = new THREE.Color(look.trim).lerp(new THREE.Color(look.wood || look.trim), 0.4).getStyle();
     for (const [m, mat] of Object.entries(mats)) { const [part, hue] = m.split('|')[1].split('~'); if (['glass', 'dim', 'paper'].includes(part)) continue; if (hue) { at(mat, hue, 1.1); continue; } if (part === 'iron') at(mat, form.type === 'starship' ? look.wood : '#3a3a3e'); else if (part === 'brass' || part === 'gold') at(mat, look.metal); else if (part === 'pane') at(mat, GLASS_DARK); else if (part === 'board') at(mat, form.type === 'starship' ? look.walls || look.trim : d2.wood || d2.panel || look.trim, 1); else at(mat, part === 'door' ? wood : look.trim, 1.15); }
     const x = c.getContext('2d'), space = form.type === 'starship', bg = space ? '#0b1622' : look.trim, ink = space ? d2.screens || '#7fe3ff' : new THREE.Color(bg).getHSL({}, THREE.SRGBColorSpace).l > 0.5 ? '#221a10' : '#f0dfb6'; x.fillStyle = bg; x.fillRect(0, 0, 512, 96); x.strokeStyle = ink; x.globalAlpha = 0.6; x.lineWidth = 3; x.strokeRect(8, 8, 496, 80); x.globalAlpha = 1; x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle'; let size = 46; do { x.font = `600 ${size}px ${d2.font_title || 'Georgia, serif'}`; size -= 3; } while (size > 16 && x.measureText(name).width > 460); x.fillText(name, 256, 50); tex.needsUpdate = true;
   };
-  return { group, paint, high: high + 0.35, door: high, deep: deep + 0.05 };
+  return { group, paint, shine, high: high + 0.35, door: high, deep: deep + 0.05 };
 }
 
 // how large a door is here: a little smaller than some are on the plan, so it finds a place
@@ -131,13 +134,32 @@ const sizeOf = (o, M) => Math.min(1.5, Math.max(0.8, (o.width || openingKind(o.k
 export function addWays(room, ways, { design, box, M, main }) {
   const form = formOf(design, room.bounds), at = mapper(form, box), made = [], here = new Set(), kit = room.furniture, glow = room.stations.get('door')?.halo?.material;
   for (const w of ways) {
-    if (w.id === main) { here.add(w.id); continue; } const wide = sizeOf(w.o, M), F = finder(room, form, { wide, high: Math.min(2.2, w.o.hi || 2.2), design }), [x, z] = at.toRoom(w.at); for (const q of made) F.take(q.spot); const spot = F.at(x, z); if (!spot) continue; makeWay(room, F, spot); for (const c of room.group.children) if (c.userData.spare && new THREE.Box3().setFromObject(c).expandByScalar(0.1).containsPoint(V(spot.x, 1, spot.z))) c.visible = false;
-    const D = model(w.o, form, { wide, gap: Math.min(0.7, spot.gap), name: w.to.name || 'The next room', cover: spot.cover }), id = `way-${w.id}`, face = Math.atan2(spot.n[0], spot.n[1]), on = (off, y = 0) => V(spot.x + spot.n[0] * off, y, spot.z + spot.n[1] * off); D.group.position.copy(on(-spot.gap)); D.group.rotation.y = face;
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.2, D.high, 0.5), new THREE.MeshBasicMaterial({ visible: false })), halo = new THREE.Sprite(glow ? glow.clone() : new THREE.SpriteMaterial({ transparent: true, depthWrite: false })); hit.position.copy(on(0.1, D.high / 2)); hit.rotation.y = face; hit.userData.station = id; halo.position.copy(on(0.2, 1.2)); halo.scale.setScalar(2.2); halo.material.opacity = 0; if (!glow) halo.visible = false;
-    kit.start(id, `Door to ${w.to.name || 'the next room'}`, { put: 'stand', face, back: true }); room.group.add(D.group, hit, halo); const s = kit.place(id, { hit, halo, stand: on(1.7), look: on(0, 1.45) }); kit.end(); room.stations.set(id, { ...s, at: s, places: [s] }); made.push({ D, spot, id }); here.add(w.id);
+    if (w.id === main) { here.add(w.id); continue; } const wide = sizeOf(w.o, M), F = finder(room, form, { wide, high: Math.min(2.2, w.o.hi || 2.2), design }), [x, z] = at.toRoom(w.at); for (const q of made) F.take(q.spot); const spot = F.at(x, z); if (!spot) continue; makeWay(room, F, spot);
+    made.push(standDoor(room, form, spot, { id: w.id, o: w.o, wide, name: w.to.name, glow })); here.add(w.id);
   }
-  kit.finish(room); if (made.length) { const { setDesign } = room; room.setDesign = (d) => { setDesign(d); const look = { trim: '#6b4a2c', metal: '#c9a24a', ...formOf(d, room.bounds).look }; for (const q of made) q.D.paint(d, look); }; }
+  kit.finish(room); paintDoors(room, made);
   return here;
+}
+function standDoor(room, form, spot, { id: key, o, wide, name, glow, light }) {
+    const kit = room.furniture, D = model(o, form, { wide, gap: Math.min(0.7, spot.gap), name: name || 'The next room', cover: spot.cover, glow: light }), id = `way-${key}`, face = Math.atan2(spot.n[0], spot.n[1]), on = (off, y = 0) => V(spot.x + spot.n[0] * off, y, spot.z + spot.n[1] * off); D.group.position.copy(on(-spot.gap)); D.group.rotation.y = face;
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.2, D.high, 0.5), new THREE.MeshBasicMaterial({ visible: false })), halo = new THREE.Sprite(glow ? glow.clone() : new THREE.SpriteMaterial({ transparent: true, depthWrite: false })); hit.position.copy(on(0.1, D.high / 2)); hit.rotation.y = face; hit.userData.station = id; halo.position.copy(on(0.2, 1.2)); halo.scale.setScalar(2.2); halo.material.opacity = 0; if (!glow) halo.visible = false;
+    kit.start(id, `Door to ${light ? 'the ' : ''}${name || 'the next room'}`, { put: 'stand', face, back: true }); room.group.add(D.group, hit, halo); const s = kit.place(id, { hit, halo, stand: on(1.7), look: on(0, 1.45) }); kit.end(); room.stations.set(id, { ...s, at: s, places: [s] }); return { D, spot, id };
+}
+const paintDoors = (room, made) => { if (!made.length) return; const { setDesign } = room; room.setDesign = (d) => { setDesign(d); const look = { trim: '#6b4a2c', metal: '#c9a24a', ...formOf(d, room.bounds).look }; for (const q of made) q.D.paint(d, look); }; };
+
+// The door from a universe's control room back to the Akashic Records, the hall with a door for every universe. It is no room
+// of the building, so it isn't on the floorplan: it stands where the wall is emptiest, or where it was moved to by hand.
+export const RECORDS = 'records';
+export function addRecordsDoor(room, { design, name }) {
+  const form = formOf(design, room.bounds), [kind, more = {}] = styleFor(kitOf(design), form.type).door, o = { kind, ...more }, high = Math.min(2.2, more.hi || 2.2), home = room.home || { x: 0, z: 0 }; let best = null, F = null, wide = 0;
+  const B = room.bounds, within = (q) => { const x = q.x + q.n[0], z = q.z + q.n[1]; return !B || (Math.abs(x) < B.x + 0.3 && z > B.z0 - 0.3 && z < B.z1 + 0.3); }; // (some have a wall further in, which one can't go beyond)
+  for (const w of [...new Set([sizeOf(o, 1), 0.95, 0.8])]) {
+    wide = w; F = finder(room, form, { design, wide, high }); const before = (q) => { const b = F.front(q, 2.5); return F.things.filter((t) => hits(t.box, b, -0.15)).length + F.fixed.filter((c) => { const dx = c.x - q.x, dz = c.z - q.z, d = dx * q.n[0] + dz * q.n[1]; return d > 0 && d < 2.6 + c.r && Math.abs(dx * q.n[1] - dz * q.n[0]) < wide * 0.4 + c.r; }).length; }; // what one would have to walk round
+    const every = F.every.filter((q, i, all) => i % 2 === 0 || i > all.length - 3), list = every.filter(within).map((q) => ({ q, n: F.cost(q) + Math.hypot(q.x - home.x, q.z - home.z) * 0.04 + before(q) * 0.7 })).filter((e) => e.n < Infinity).sort((a, b) => a.n - b.n);
+    for (const e of list) { if (best && e.n >= best.n) break; const t = F.test(e.q); if (!t || t.open || !clearing(F, t)) continue; const n = e.n + (t.cover ? 1.4 : 0) + t.gap * 1.5; if (!best || n < best.n) best = { n, t }; } if (best) break;
+  }
+  if (!best) return false; makeWay(room, F, best.t); const glow = room.stations.get('door')?.halo?.material, made = standDoor(room, form, best.t, { id: RECORDS, o, wide, name, glow, light: '#ffc65a' }); room.furniture.finish(room); paintDoors(room, [made]);
+  const { update } = room, time = made.D.shine.material.uniforms.time; room.update = (dt, still) => { update(dt, still); if (!still) time.value += Math.min(dt, 0.1); }; return true;
 }
 // Coming in by one of them: just inside it, with your back to it
 export function comeIn(room, id) {
@@ -147,7 +169,7 @@ export function comeIn(room, id) {
 // The walls of this room on the plan that a room can be added to, now that it is known where a door can stand:
 //   sides: from sidesOf (addRoom) → those that will do, each with door: how far along it the door goes (squares from its middle), moves: what makes way for it, window: it takes the place of one
 export function sidesWithDoors(room, sides, { design, box, main }) {
-  const form = formOf(design, room.bounds), at = mapper(form, box), [kind, more = {}] = styleFor(kitOf(design), form.type).door, full = sizeOf({ kind, width: more.width }, 1), high = Math.min(2.2, more.hi || 2.2), seek = (wide) => { const F = finder(room, form, { design, wide, high }); return { F, wide, spots: F.every.map((q) => ({ q, p: at.toPlan([q.x, q.z]), cost: F.cost(q) })).filter((e) => e.cost < Infinity) }; }, tries = [seek(full)]; // (a narrower door, where the usual one is too wide)
+  const form = formOf(design, room.bounds), at = mapper(form, box), [kind, more = {}] = styleFor(kitOf(design), form.type).door, full = sizeOf({ kind, width: more.width }, 1), high = Math.min(2.2, more.hi || 2.2), seek = (wide) => { const F = finder(room, form, { design, wide, high, but: `way-${RECORDS}` }); return { F, wide, spots: F.every.map((q) => ({ q, p: at.toPlan([q.x, q.z]), cost: F.cost(q) })).filter((e) => e.cost < Infinity) }; }, tries = [seek(full)]; // (a narrower door, where the usual one is too wide)
   return sides.flatMap((s) => {
     const t = [(s.b[0] - s.a[0]) / s.long, (s.b[1] - s.a[1]) / s.long], u = (p) => (p[0] - s.a[0]) * t[0] + (p[1] - s.a[1]) * t[1], bulge = (s.mid[0] - s.a[0]) * s.n[0] + (s.mid[1] - s.a[1]) * s.n[1], off = (p) => (p[0] - s.a[0]) * s.n[0] + (p[1] - s.a[1]) * s.n[1]; if (main && s.walls.includes(main.wall)) return [{ ...s, door: u(main.at) - s.long / 2 }];
     for (let k = 0; k < (full > 1 ? 2 : 1); k++) { const { F, wide, spots } = (tries[k] ||= seek(0.95)), mine = spots.map((e) => ({ ...e, u: u(e.p), off: off(e.p) })).filter((e) => e.u > 0.3 && e.u < s.long - 0.3 && e.off > -0.75 && e.off < bulge + 0.6).map((e) => ({ ...e, least: e.cost + Math.abs(e.u - s.long / 2) * 0.12 })).sort((a, b) => a.least - b.least); let best = null;

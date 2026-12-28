@@ -26,27 +26,30 @@ function sign(x, i, k) { const r = seeded(i * 31 + 7); x.lineWidth = k * 0.1; x.
 
 // Handwriting in gold, for the band that runs round the hall
 const LINES = ['Every door was a question before it was a door', 'and whoever wrote the first word left the lamp burning', 'Here one world leans close enough to hear another', 'what is imagined with care does not forget its maker', 'Turn the handle gently: somebody is living there', 'all the roads not taken were taken, only elsewhere', 'Between two stories there is always a shelf of books', 'and between two books, room for one more'];
-export function script(w = 4096, h = 176) {
+export function script(ink = '#ffce73', w = 4096, h = 176) { // ink: the colour it is written in
+  const deep = `#${new THREE.Color(ink).lerp(new THREE.Color('#ff6a00'), 0.18).multiplyScalar(0.8).getHexString()}`;
   const [c, x] = canvas(w, h); x.fillStyle = '#17131f'; x.fillRect(0, 0, w, h); const r = seeded(3); for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(255,214,140,${0.1 + r() * 0.35})`; x.fillRect(r() * w, r() * h, 1.6, 1.6); }
-  x.textBaseline = 'middle'; x.fillStyle = '#ffce73'; x.shadowColor = '#ff9b2f'; x.shadowBlur = 10; const font = '"Snell Roundhand", "Apple Chancery", "Segoe Script", "Lucida Handwriting", "URW Chancery L", Georgia, serif'; x.font = `italic 74px ${font}`;
+  x.textBaseline = 'middle'; x.fillStyle = ink; x.shadowColor = deep; x.shadowBlur = 10; const font = '"Snell Roundhand", "Apple Chancery", "Segoe Script", "Lucida Handwriting", "URW Chancery L", Georgia, serif'; x.font = `italic 74px ${font}`;
   let at = 0; const words = LINES.map((t) => [t, x.measureText(t).width]), gap = 130, all = words.reduce((s, [, l]) => s + l + gap, 0), k = w / all; x.save(); x.scale(k, 1); for (const [t, l] of words) { x.fillText(t, at + gap / 2, h * 0.52); star(x, at, h / 2, 17, 6, 4); x.fill(); at += l + gap; } star(x, at, h / 2, 17, 6, 4); x.fill(); x.restore();
-  x.shadowBlur = 0; x.fillStyle = '#c8953f'; x.fillRect(0, 5, w, 4); x.fillRect(0, h - 9, w, 4); return as(c, { wrapS: THREE.RepeatWrapping });
+  x.shadowBlur = 0; x.fillStyle = deep; x.fillRect(0, 5, w, 4); x.fillRect(0, h - 9, w, 4); return as(c, { wrapS: THREE.RepeatWrapping });
 }
 
 // The night over the dome, seen from inside: across (u) all round, up (v) to the top
-export function night(px = 2048) {
-  const [c, x] = canvas(px, px / 2), h = px / 2, r = seeded(41), g = x.createLinearGradient(0, h, 0, 0); g.addColorStop(0, '#2a2458'); g.addColorStop(0.4, '#141a4a'); g.addColorStop(1, '#070a24'); x.fillStyle = g; x.fillRect(0, 0, px, h);
-  x.globalCompositeOperation = 'lighter'; for (let i = 0; i < 70; i++) { const u = r() * px, v = h * (0.35 + 0.25 * sin((u / px) * TAU) + (r() - 0.5) * 0.34); for (const d of [-px, 0, px]) glow(x, u + d, v, 60 + r() * 130, ['#4a3a9c', '#2a4a9c', '#8a4a8c', '#2a7a9c'][i % 4], 0.13); }
+export function night(px = 2048, hue = '') { // hue: its colour, if not midnight blue
+  const tone = (k, turn = 0) => { const c = new THREE.Color(hue), o = c.getHSL({}); return `#${c.setHSL((o.h + turn + 1) % 1, o.s, Math.min(0.62, o.l * k)).getHexString()}`; }, [low, main, top] = hue ? [tone(1.55, 0.04), hue, tone(0.45)] : ['#2a2458', '#141a4a', '#070a24'], mist = hue ? [tone(2.4, 0.06), tone(2.3, -0.04), tone(2.6, 0.14), tone(2.4, -0.1)] : ['#4a3a9c', '#2a4a9c', '#8a4a8c', '#2a7a9c'];
+  const [c, x] = canvas(px, px / 2), h = px / 2, r = seeded(41), g = x.createLinearGradient(0, h, 0, 0); g.addColorStop(0, low); g.addColorStop(0.4, main); g.addColorStop(1, top); x.fillStyle = g; x.fillRect(0, 0, px, h);
+  x.globalCompositeOperation = 'lighter'; for (let i = 0; i < 70; i++) { const u = r() * px, v = h * (0.35 + 0.25 * sin((u / px) * TAU) + (r() - 0.5) * 0.34); for (const d of [-px, 0, px]) glow(x, u + d, v, 60 + r() * 130, mist[i % 4], 0.13); }
   for (let i = 0; i < 1900; i++) { x.fillStyle = `rgba(${225 + r() * 30},${225 + r() * 30},255,${0.2 + 0.8 * r() ** 3})`; x.beginPath(); x.ellipse(r() * px, r() * h, 0.5 + r() ** 3 * 1.6, 0.5 + r() ** 3 * 1.5, 0, 0, TAU); x.fill(); } for (let i = 0; i < 34; i++) glow(x, r() * px, r() * h, 8 + r() * 9, '#e8ecff', 0.7);
   return as(c, { wrapS: THREE.RepeatWrapping });
 }
 
 // A name plate: enamel in the colour of what is behind the door, gold letters. small: a second line
-export function plate(name, small, hue) {
+export function plate(name, small, hue, gilt = '#d9a94e') {
+  const pale = `#${new THREE.Color(gilt).lerp(new THREE.Color('#fff6e0'), 0.62).getHexString()}`, soft = `#${new THREE.Color(gilt).lerp(new THREE.Color('#e8dcc8'), 0.4).getHexString()}`;
   const w = 768, h = 150, [c, x] = canvas(w, h), g = x.createLinearGradient(0, 0, 0, h), deep = new THREE.Color(hue).lerp(new THREE.Color('#0d0b18'), 0.84); g.addColorStop(0, `#${deep.clone().multiplyScalar(1.5).getHexString()}`); g.addColorStop(1, `#${deep.getHexString()}`); x.fillStyle = g; x.fillRect(0, 0, w, h);
-  x.strokeStyle = '#d9a94e'; x.lineWidth = 5; x.strokeRect(9, 9, w - 18, h - 18); x.lineWidth = 1.5; x.strokeRect(17, 17, w - 34, h - 34); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ffe3a6'; x.shadowColor = '#000'; x.shadowBlur = 6;
+  x.strokeStyle = gilt; x.lineWidth = 5; x.strokeRect(9, 9, w - 18, h - 18); x.lineWidth = 1.5; x.strokeRect(17, 17, w - 34, h - 34); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = pale; x.shadowColor = '#000'; x.shadowBlur = 6;
   const fit = (t, px, most, y, style = '') => { let k = px; x.font = `${style} ${k}px Georgia, "Times New Roman", serif`; while (x.measureText(t).width > most && k > px * 0.55) x.font = `${style} ${(k -= 2)}px Georgia, "Times New Roman", serif`; let s = t; while (x.measureText(s).width > most && s.length > 3) s = `${s.slice(0, -2).trimEnd()}…`; x.fillText(s, w / 2, y); };
-  fit(name || 'Unnamed universe', small ? 66 : 76, w - 80, small ? h * 0.42 : h * 0.53, 'bold'); if (small) { x.fillStyle = '#d8b477'; fit(small, 31, w - 90, h * 0.77, 'italic'); } return as(c);
+  fit(name || 'Unnamed universe', small ? 66 : 76, w - 80, small ? h * 0.42 : h * 0.53, 'bold'); if (small) { x.fillStyle = soft; fit(small, 31, w - 90, h * 0.77, 'italic'); } return as(c);
 }
 // what a point of light looks like
 export function spark() { const [c, x] = canvas(64, 64); glow(x, 32, 32, 32, '#ffffff', 1); return as(c); }

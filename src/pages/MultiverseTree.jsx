@@ -1,6 +1,6 @@
 import LoadingTale from '@/components/LoadingTale';
 import React, { lazy, Suspense, useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import { Layers, Sparkles, DoorOpen, GitBranch, Hourglass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import BackLink from '@/components/BackLink';
 import { usePageLabel } from '@/lib/navHistory';
 import { useDetail } from '@/lib/detailSetting';
 import { inComputer } from '@/lib/room/computer';
+import { RECORDS_NAME } from '@/lib/multiverse/records';
 import { isHalfMade } from '@/lib/starterUniverse';
 
 const MultiverseHall = lazy(() => import('@/components/multiverse/MultiverseHall'));
@@ -18,11 +19,12 @@ const VIEW_KEY = 'gol-multiverse-view'; // 'hall' or 'classic': how it was looke
 const chosenView = () => { if (inComputer) return 'classic'; try { return localStorage.getItem(VIEW_KEY) || 'hall'; } catch { return 'hall'; } }; // (a room's own screen shows the map)
 
 export default function MultiverseTree() {
-  usePageLabel('Multiverse');
   const [universes, setUniverses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [branchSource, setBranchSource] = useState(null);
-  const [view, setView] = useState(chosenView), [noGraphics, setNoGraphics] = useState(false), detail = useDetail();
+  const toHall = useLocation().state?.hall; // (through the door of a control room or a page’s large button, which lead to the hall itself)
+  const [view, setView] = useState(() => (toHall && !inComputer ? 'hall' : chosenView())), [noGraphics, setNoGraphics] = useState(false), detail = useDetail();
+  usePageLabel(view === 'hall' ? RECORDS_NAME : 'Multiverse');
   const { setThemeName, theme } = useTheme();
 
   useEffect(() => { setThemeName('cosmic'); load(); }, []);
@@ -50,7 +52,7 @@ export default function MultiverseTree() {
     const key = `${detail}|${universes.map((u) => [u.id, u.name, u.parent_universe_id, u.theme, u.accent_color, u.cover_image].join('~')).join('|')}`;
     return (
       <Suspense fallback={waiting}>
-        <MultiverseHall key={key} universes={universes} onBranch={setBranchSource} onClassic={() => choose('classic')} onNoGraphics={() => { setNoGraphics(true); setView('classic'); }} />
+        <MultiverseHall key={key} universes={universes} onBranch={setBranchSource} onChanged={(id, patch) => setUniverses((l) => l.map((u) => (u.id === id ? { ...u, ...patch } : u)))} onClassic={() => choose('classic')} onNoGraphics={() => { setNoGraphics(true); setView('classic'); }} />
         {branching}
       </Suspense>
     );

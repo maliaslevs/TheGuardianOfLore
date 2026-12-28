@@ -13,6 +13,7 @@ import RoomsPanel from '@/components/room/RoomsPanel';
 import { bodiesOutside, groupShown, systemGroups, universeSections, useUniverseCounts } from '@/components/room/universeSections';
 import useAnnex from '@/hooks/useAnnex';
 import useMapSettings from '@/hooks/useMapSettings';
+import { RECORDS_NAME, rememberDoor } from '@/lib/multiverse/records';
 import { ownerOf, roomPath } from '@/lib/room/officeRef';
 
 const HERE = 'gol-ship-station'; // where you were, so Back puts you there again
@@ -39,9 +40,13 @@ export default function UniverseRoom({ universe, worlds, systems, worldMaps, aiE
   const annex = useAnnex({ refKey, worldId: ownerOf(id), name: `${universe.name || 'The'} Control Room`, maps: plans, design: style, size: SIZE, metric: useMapSettings().units === 'km', spot: { key: HERE, id }, saveRef: async (ref) => change({ annex: ref }), path: wayTo, navigate });
   const plot = annex.panel ? { ...annex.tab, render: (close, look, f) => <RoomsPanel {...annex.panel} here={annex.panel.home} connect={annex.connect} go={annex.panel.go && ((fl, r) => annex.panel.go(fl, r, f))} open2d={annex.map && (() => f.leave(null, () => navigate(`/world/${ownerOf(id)}/map?map=${annex.map.id}`)))} onClose={close} style={look} /> } : annex.tab;
 
+  // ── the door back to the Akashic Records, where every universe has one ──
+  const [doors, setDoors] = useState(null); useEffect(() => { let on = true; import('@/lib/room/annex').then((m) => { if (on) setDoors(m); }).catch((err) => { console.error('The door could not be read', err); if (on) setDoors({}); }); return () => { on = false; }; }, []); // (without it, the Go to menu still leads there)
+  const fit = (room) => { try { doors.addRecordsDoor?.(room, { design, name: RECORDS_NAME }); } catch (err) { console.error('The door to the Akashic Records could not be put in', err); } };
+
   // ── what's in the library, for the screens ──
   const counts = useUniverseCounts(id, { turn });
-  const sections = useMemo(() => [...annex.sections, ...universeSections({ universe, worlds, counts, ship, aiEnabled }).map((x) => (x.key === 'door' && annex.main ? { ...x, key: 'leave' } : x))], [annex.sections, annex.main, counts, worlds, universe, aiEnabled, ship]);
+  const sections = useMemo(() => [...annex.sections, ...universeSections({ universe, worlds, counts, ship, aiEnabled }).map((x) => (x.key === 'door' && annex.main ? { ...x, key: 'leave' } : x)), { key: 'way-records', act: 'records', title: `Door to the ${RECORDS_NAME}`, stat: 'The hall with a door for every universe' }], [annex.sections, annex.main, counts, worlds, universe, aiEnabled, ship]);
 
   // ── planets: on the table, outside the windows and on the globe ──
   const groups = useMemo(() => systemGroups(systems, worlds), [systems, worlds]);
@@ -56,6 +61,7 @@ export default function UniverseRoom({ universe, worlds, systems, worldMaps, aiE
     setBody(null); setTable(false);
     if (s.act === 'hatch') { if (await f.room()?.leaveBy('hatch')) f.leave('hatch', onHatch); }
     else if (s.act === 'door') f.leave(null, () => navigate(`/universe/${id}/home`));
+    else if (s.act === 'records') { rememberDoor(id); f.leave('way-records', () => navigate('/multiverse', { state: { hall: true } })); }
     else if (s.act === 'table') setTable(true);
     else if (s.act === 'librarian') setAsking(true);
   };
@@ -63,10 +69,10 @@ export default function UniverseRoom({ universe, worlds, systems, worldMaps, aiE
 
   const solid = useMemo(() => worlds.filter((w) => !['sun', 'nebula'].includes(w.planet_type)), [worlds]); // somewhere to build
   const pick = (w) => { setBody(w); setTable(false); };
-  if (!plans || !annex.ready) return <div className="h-screen bg-black" />;
+  if (!plans || !annex.ready || !doors) return <div className="h-screen bg-black" />;
   return (
     <ControlRoom frame={frame} scope="universe" owner={universe} design={design} change={change} sections={sections} label={`The control room of ${universe.name}. Use the Go to menu to open each part of the library.`} spot={{ key: HERE, id }}
-      size={SIZE} annex={annex} plot={plot} globe={outside[0]} mapsOf={mapsOf} bodies={outside} system={system} onAct={onAct} onWorld={pick} onUsed={refresh}
+      size={SIZE} annex={annex} fit={fit} plot={plot} globe={outside[0]} mapsOf={mapsOf} bodies={outside} system={system} onAct={onAct} onWorld={pick} onUsed={refresh}
       canBack={(m) => m.place === 'universe' && m.id === id} onBackTo={(m, f) => { if (m.place === 'universe') f.leave(null, () => navigate(`/universe/${m.id}`)); }}
       onNoGraphics={onNoGraphics} onClassic={onClassic} classicTitle="The original universe view with its side panel. The app remembers your choice."
       links={[{ label: 'Universe Home', icon: Home, run: () => navigate(`/universe/${id}/home`) }, ...(solid.length ? [{ label: 'Build out…', icon: Hammer, title: 'Make this control room a floorplan on one of your planets, or put it on a map', run: () => setBuilding(true) }] : [])]}

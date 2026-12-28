@@ -1,4 +1,6 @@
 import React, { useRef, useState } from 'react';
+import useMapSettings from '@/hooks/useMapSettings';
+import { hallOf } from '@/lib/backup/hall';
 import { Check, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -42,7 +44,7 @@ const stateOf = (u, as, gift) => {
 
 export default function UploadCard({ job }) {
   const input = useRef(null), [backup, setBackup] = useState(null), [look, setLook] = useState(null), [size, setSize] = useState(0);
-  const [picked, setPicked] = useState(new Set()), [shared, setShared] = useState(true), [settings, setSettings] = useState(false), [as, setAs] = useState('missing'), [rewind, setRewind] = useState(false);
+  const [picked, setPicked] = useState(new Set()), [shared, setShared] = useState(true), [settings, setSettings] = useState(false), [hall, setHall] = useState(false), hallNow = hallOf(useMapSettings()), [as, setAs] = useState('missing'), [rewind, setRewind] = useState(false);
   const mine = job?.kind === 'restore' ? job : null, busy = !!job?.running, done = !mine?.running && mine?.result?.added !== undefined ? mine.result : null;
   const gift = backup?.share || null; // a universe that someone shared, rather than a backup of one's own
   const day = backup && new Date(backup.info.exported_at).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' });
@@ -52,7 +54,7 @@ export default function UploadCard({ job }) {
     const r = await runJob('restore', async ({ onStep }) => { onStep({ step: 'open' }); const b = await openBackup(file); return { b, l: await lookAt(b, onStep) }; });
     if (!r) return; clearJob('restore');
     setBackup(r.b); setLook(r.l); setAs('missing'); setRewind(false); setShared(r.l.shared.total > 0);
-    setSettings(!!Object.keys(r.b.info.settings || {}).length && !r.l.here.Universe.length); setPicked(new Set(r.l.universes.map((u) => u.id)));
+    setSettings(!!Object.keys(r.b.info.settings || {}).length && !r.l.here.Universe.length); setHall(!!r.b.hall && !hallNow); setPicked(new Set(r.l.universes.map((u) => u.id)));
   };
 
   const lines = look ? look.universes.filter((u) => picked.has(u.id)) : [], known = !!look?.universes.some((u) => !u.gone);
@@ -61,7 +63,7 @@ export default function UploadCard({ job }) {
   const go = async () => {
     if (backs && !(await confirmDialog({ title: gift ? `Replace ${num(backs, 'thing', 'things')}?` : `Put back ${num(backs, 'earlier version', 'earlier versions')}?`, danger: true, confirmLabel: gift ? 'Replace them' : 'Put them back',
       message: `${gift ? 'They become as they are in the shared file, and your own changes to them are lost.' : `Whatever changed since ${day} goes back to how it was then, and the changes are lost.`} What you added ${gift ? 'yourself' : 'since'} stays.\n\nTo be able to undo this, download a backup of how things are now first.` }))) return;
-    const r = await runJob('restore', async ({ onStep }) => { const o = await restoreBackup(backup, look, { universes: picked, shared, settings, as, rewind }, onStep); return o; }, backup.share ? 'The shared universe has been added' : 'Your backup has been brought back');
+    const r = await runJob('restore', async ({ onStep }) => { const o = await restoreBackup(backup, look, { universes: picked, shared, settings, hall, as, rewind }, onStep); return o; }, backup.share ? 'The shared universe has been added' : 'Your backup has been brought back');
     if (r) { setBackup(null); setLook(null); }
     else setLook(null); // it has to be compared again
   };
@@ -100,9 +102,10 @@ export default function UploadCard({ job }) {
             {look.universes.map((u) => <Tick key={u.id} checked={picked.has(u.id)} onChange={(v) => setPicked((s) => { const n = new Set(s); if (v) n.add(u.id); else n.delete(u.id); return n; })} title={u.name} hint={stateOf(u, as, gift)} />)}
             {look.shared.total > 0 && <Tick checked={shared} onChange={setShared} title={gift ? 'What it uses from the Multiversal Library' : 'Shared by all universes'} hint={`${gift ? '3D models, saved buildings and categories. Without them, parts of this universe may be missing.' : 'Multiversal Library copies, templates, themes and 3D models.'} ${gift ? (look.shared.missing ? `${num(look.shared.missing, 'is', 'are')} new to you.` : 'You have all of these.') : stateOf({ ...look.shared, gone: false }, 'missing')}`} />}
             {Object.keys(backup.info.settings || {}).length > 0 && <Tick checked={settings} onChange={setSettings} title="Map Studio settings and shortcuts" hint="Replaces your units and shortcuts with the backup’s. Tree brushes are added to yours." />}
+            {backup.hall && <Tick checked={hall} onChange={setHall} title="How the Akashic Records are furnished" hint={hallNow ? 'Replaces the furniture and colours of your hall with the backup’s.' : 'The furniture, characters, paint and colours of the hall.'} />}
           </div>
-          <Button size="lg" className="gap-2" disabled={busy || (!adds && !backs && !settings)} onClick={go}><Upload className="h-5 w-5" />
-            {adds || backs ? (gift ? [adds && `Add ${num(adds, 'thing', 'things')}`, backs && `${adds ? 'and replace' : 'Replace'} ${num(backs, 'thing', 'things')}`] : [adds && `Bring back ${num(adds, 'thing', 'things')}`, backs && `${adds ? 'and put' : 'Put'} back ${num(backs, 'earlier version', 'earlier versions')}`]).filter(Boolean).join(' ') : settings ? 'Bring back the settings' : gift ? 'You already have all of it' : 'Nothing to bring back'}
+          <Button size="lg" className="gap-2" disabled={busy || (!adds && !backs && !settings && !hall)} onClick={go}><Upload className="h-5 w-5" />
+            {adds || backs ? (gift ? [adds && `Add ${num(adds, 'thing', 'things')}`, backs && `${adds ? 'and replace' : 'Replace'} ${num(backs, 'thing', 'things')}`] : [adds && `Bring back ${num(adds, 'thing', 'things')}`, backs && `${adds ? 'and put' : 'Put'} back ${num(backs, 'earlier version', 'earlier versions')}`]).filter(Boolean).join(' ') : settings && hall ? 'Bring back the settings and the hall' : settings ? 'Bring back the settings' : hall ? 'Bring back the hall' : gift ? 'You already have all of it' : 'Nothing to bring back'}
           </Button>
         </div>
       )}

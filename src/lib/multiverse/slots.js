@@ -12,17 +12,17 @@ export function familyOrder(universes) {
   return out;
 }
 
-/** How large the hall must be. around: doors in each ring · the one opposite where you come in is the way out, on the ground */
+/** How large the hall must be. around: doors in each ring · glass: the bookcase whose place the magic mirror, the way out, has on the ground */
 export function hallFor(n) {
-  const around = n <= 9 ? 10 : n <= 55 ? 14 : 18, used = n <= around - 1 ? 1 : 1 + Math.ceil((n - around + 1) / around);
+  const around = n <= 10 ? 10 : n <= 56 ? 14 : 18, used = Math.max(1, Math.ceil(n / around));
   return { around, used, storeys: Math.max(4, used) };
 }
 
 /** → [{ u, storey, k }]: k counts doors round the ring, 0 straight ahead as you come in, to the right first */
 export function placeAll(universes) {
   const list = familyOrder(universes), { around, used, storeys } = hallFor(list.length), out = []; let i = 0;
-  for (let s = 0; s < used; s++) { const room = s ? around : around - 1, some = list.slice(i, i + room), from = -Math.floor((some.length - 1) / 2); some.forEach((u, j) => out.push({ u, storey: s, k: (from + j + around) % around })); i += some.length; }
-  return { around, used, storeys, places: out, exit: around / 2 };
+  for (let s = 0; s < used; s++) { const some = list.slice(i, i + around), from = -Math.floor((some.length - 1) / 2); some.forEach((u, j) => out.push({ u, storey: s, k: (from + j + around) % around })); i += some.length; }
+  return { around, used, storeys, places: out, glass: around / 2 };
 }
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };

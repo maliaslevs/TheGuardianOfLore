@@ -407,7 +407,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
   const holds = (id) => { const it = itemOf(id), n = nodes.get(id); if (!it) return false; if (isOwn(it) || it.k === 'room') { const b = n?.box; return !!b && (putOf(it) === 'flat' || (putOf(it) === 'stand' && Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > 0.35)); } return it.k === 'model' || it.k === 'case' || !!about(it).top; }; // pieces others can stand on
   // what a piece can be put on or against: the room's own shapes, and the pieces that hold others
   const solids = (it, ...but) => {
-    if (!solid) { const list = []; ship.group.traverse((o) => { for (let q = o; q; q = q.parent) if (q === root || !q.visible || (q.userData.piece && kit)) return; if (!o.isMesh || o === ship.floor || o.userData.station || o.userData.toggle || o.userData.world || o.userData.straw || (o.isInstancedMesh && o.count > 4000)) return; const m = [].concat(o.material)[0]; if (!m || !m.visible || m.isShaderMaterial || m.colorWrite === false || m.depthWrite === false || (m.transparent && m.opacity < 0.5)) return; list.push(o); }); if (ship.floor) list.push(ship.floor); solid = createTree(list); }
+    if (!solid && ship.bodies) solid = createTree(ship.bodies); if (!solid) { const list = []; ship.group.traverse((o) => { for (let q = o; q; q = q.parent) if (q === root || !q.visible || (q.userData.piece && kit)) return; if (!o.isMesh || o === ship.floor || o.userData.station || o.userData.toggle || o.userData.world || o.userData.straw || (o.isInstancedMesh && o.count > 4000)) return; const m = [].concat(o.material)[0]; if (!m || !m.visible || m.isShaderMaterial || m.colorWrite === false || m.depthWrite === false || (m.transparent && m.opacity < 0.5)) return; list.push(o); }); if (ship.floor) list.push(ship.floor); solid = createTree(list); }
     return putOf(it) === 'wall' ? onGlass([]) : [...nodes].filter(([id]) => id !== it.i && !but.includes(id) && holds(id)).map(([, n]) => n);
   };
   // Panes of glass: other things pass them by, but what hangs on a wall can be stuck to them.
@@ -591,6 +591,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
   };
 
   const api = {
+    root,
     set(list, d = design) {
       design = d; tones = tonesOf(d, theme); donors.setDesign(d, tones); const all = whole(list); items = all.filter((x) => !x.off); away = all.filter((x) => x.off); stray = (Array.isArray(list) ? list : []).filter((x) => x && isOwn(x) && !mine(x));
       const keep = new Set(items.map((x) => x.i)); let changed = false; [...nodes.keys()].forEach((id) => { if (!keep.has(id)) { drop1(id); changed = true; } }); for (const it of away) { const f = mine(it); if (!f.off) { kit.set(f.id, it); changed = true; } }

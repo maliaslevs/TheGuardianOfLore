@@ -11,7 +11,7 @@ import { createDecor, isOwn, nameOf } from '@/lib/room/decor';
 import { setRays, useRays } from '@/lib/ray/setting';
 import useMapSettings from '@/hooks/useMapSettings';
 import usePeople from '@/hooks/usePeople';
-import WalkAs, { useEyesKey, useWalkAs } from '@/components/room/WalkAs';
+import { useEyesKey, useWalkAs, WalkAsHere } from '@/components/room/WalkAs';
 import { createWalker } from '@/lib/character/walker';
 import { startRoom } from '@/lib/room/engine';
 import { getDetail, plainerThan, setDetail, useDetail } from '@/lib/detailSetting';
@@ -114,7 +114,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
     if ((tab === 'doors') !== (was === 'doors')) tool?.onOpen(tab === 'doors'); if ((tab === 'plot') !== (was === 'plot')) plot?.onOpen(tab === 'plot');
     if (tab) { setMenu(false); try { localStorage.setItem('gol-room-tab', tab); } catch { /* storage unavailable */ } } setEdit(tab);
   };
-  const tabs = [['decorate', 'Decorate', Armchair, 'Move the furniture, and add plants, pictures, documents and your own 3D models'], ['people', 'Characters', PersonStanding, 'Put your characters in the room, sit them down and pose them'], ['paint', 'Paint', Paintbrush, 'Change the colour, pattern and shine of any wall, floor or piece of furniture'], tool && ['doors', tool.label, tool.icon, tool.title], plot && ['plot', 'Floorplan', PencilRuler, 'Add rooms to this one, or change those it has'], ['room', 'Room', Settings, 'Walls, ceiling, size, colours, lettering and light']].filter(Boolean);
+  const tabs = [['decorate', 'Decorate', Armchair, 'Move the furniture, and add plants, pictures, documents and your own 3D models'], ['people', 'Characters', PersonStanding, 'Put your characters in the room, sit them down and pose them'], ['paint', 'Paint', Paintbrush, 'Change the colour, pattern and shine of any wall, floor or piece of furniture'], tool && ['doors', tool.label, tool.icon, tool.title], plot && ['plot', 'Floorplan', PencilRuler, 'Add rooms to this one, or change those it has'], ['room', 'Room', Settings, 'Walls, ceiling, size, colours, lettering, light, and who you walk about as']].filter(Boolean);
   const lastTab = () => { let t = null; try { t = localStorage.getItem('gol-room-tab'); } catch { /* storage unavailable */ } return tabs.some(([k]) => k === t) ? t : 'decorate'; };
   const kept = design.decor?.[place.look], decor = fitted || kept?.items || NONE;
   const folded = folds ? design.folded || [] : [];
@@ -125,9 +125,9 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
   useEffect(() => { setNear(!!room.current?.ship.beyond?.rest?.some((x) => x.it.k === 'person')); }, [ready, decor]);
   useEffect(() => { room.current?.decor.folk(); }, [turned, ready]);
   // who you walk about as
-  const as = useWalkAs(), asNow = useRef(as); asNow.current = as; useEyesKey(as, ready && !seat && !opened && !edit);
+  const as = useWalkAs(), asNow = useRef(as); asNow.current = as; useEyesKey(as, ready && !seat && !opened && (!edit || edit === 'room'));
   useEffect(() => { const r = room.current; if (!r || !ready) return undefined; r.walkAs(as.a ? (parent) => createWalker({ parent, a: asNow.current.a, assets: asNow.current.assets, onReady: () => room.current?.stirred(), onFail: (why) => toast({ title: asNow.current.name, description: why }) }) : null); return () => { if (room.current === r) r.walkAs(null); }; }, [ready, as.look, !!as.a]);
-  useEffect(() => { room.current?.follow(as.behind && !edit); }, [as.behind, edit, ready]);
+  useEffect(() => { room.current?.follow(as.behind && (!edit || edit === 'room')); }, [as.behind, edit, ready]);
   const myHands = useMapSettings().kept?.hands; // (your height comes with them)
   const act = useRef(null), busy = useRef(false), designRef = useRef(design), decorRef = useRef(decor); designRef.current = design; decorRef.current = decor;
   useEffect(() => {
@@ -159,7 +159,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
     const key = (e) => { const u = room.current?.using; if (!u || editing.current || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], iframe')) return; if (e.key === 'Escape' && u.active()) { e.preventDefault(); u.leave(); } else if (e.key.toLowerCase() === 'e' && !act.seated) { const t = room.current.ahead(); if (t && (t.piece || t.station || t.person)) { e.preventDefault(); act.current?.(t); } } };
     const dress = (e) => room.current?.using.dress(e.detail); window.addEventListener('keydown', key); window.addEventListener('gol-hands', dress); return () => { window.removeEventListener('keydown', key); window.removeEventListener('gol-hands', dress); };
   }, []);
-  useEffect(() => { const u = room.current?.using; if (!u || edit !== 'room') return undefined; u.show(); return () => u.unshow(); }, [edit, ready]); // (your hands, while you choose how they look)
+  useEffect(() => { const u = room.current?.using; if (!u || edit !== 'room' || as.behind) return undefined; u.show(); return () => u.unshow(); }, [edit, as.behind, ready]); // (your hands, while you choose how they look)
 
   const quiet = useMemo(() => stations.filter((s) => !s.quiet), [stations]);
   const paintKey = useMemo(() => JSON.stringify({ ...design, decor: 0, others: 0, shelf_rows: 0, skin: 0 }), [design]); // moving a chair doesn't repaint the room
@@ -307,14 +307,13 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
             )}
           </div>
           {folk && <button className={btn} style={folk.open ? { ...panel, border: '1px solid #ffd24a' } : panel} aria-expanded={folk.open} onClick={() => { toEdit(null); setMenu(false); folk.toggle(); }} title="Who is in this building, and how the town is getting on"><Users className="h-3.5 w-3.5" /> {folk.count ? `${folk.count} here` : 'Nobody in'}</button>}
-          <WalkAs as={as} home={whose} btn={btn} style={panel} />
           {folds && <button className={btn} style={panel} aria-pressed={clear} onClick={() => { setHint(false); fold(folding.map((s) => s.id), !clear); }} title={clear ? 'Open every screen again' : 'Close every screen and see out of the windows'}>{clear ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />} {clear ? 'Open screens' : 'Clear windows'}</button>}
           <SaveButton className={btn} style={panel} />
           <button className={btn} style={edit ? { ...panel, border: '1px solid #ffd24a' } : panel} aria-expanded={!!edit} onClick={() => toEdit(edit ? null : lastTab())} title={`Furniture, characters, paint${tool ? ', doors and windows' : ''}${plot ? ', more rooms' : ''}, and the room itself`}><SquarePen className="h-3.5 w-3.5" /> Edit room</button>
           <button className={btn} style={panel} onClick={() => { if (!back) onDesign({ view: 'classic' }); setLeaving(true); setTimeout(async () => { if ((await onClassic()) === false) setLeaving(false); }, 200); }} title={back?.title || classicTitle}><LayoutGrid className="h-3.5 w-3.5" /> {back?.label || 'Classic view'}</button>
         </div>
         <EditTabs.Provider value={{ list: tabs, at: edit, moved, go: (id) => { moved.current = true; toEdit(id); } }}>
-        {edit === 'room' && colours(() => toEdit(null), { ...panel, background: 'rgba(8,14,24,0.93)' }, () => brush(), allLamps)}
+        {edit === 'room' && <WalkAsHere.Provider value={{ as, home: whose }}>{colours(() => toEdit(null), { ...panel, background: 'rgba(8,14,24,0.93)' }, () => brush(), allLamps)}</WalkAsHere.Provider>}
         {tooling && ready && room.current && tool?.render(() => toEdit(null), { ...panel, background: 'rgba(8,14,24,0.93)' }, room.current)}
         {edit === 'plot' && ready && plot?.render?.(() => toEdit(null), { ...panel, background: 'rgba(8,14,24,0.93)' }, api)}
         {painting && ready && room.current && <PaintPanel walls={walls} rails={rails} log={paintLog || logs.paint} surfaces={room.current.surfaces} skin={coat ? { ...skin, ...coat.skin } : skin || NO_PAINT} first={first} onSave={saveSkin} onOver={setSurface} onClose={() => toEdit(null)} style={{ ...panel, background: 'rgba(8,14,24,0.93)' }} />}

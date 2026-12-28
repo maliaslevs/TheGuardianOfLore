@@ -34,7 +34,7 @@ function PlaceSelect({ times, value, onChange, label, not }) {
 }
 
 // Ties the time of one place to another's. start: { place, to }
-function TieEditor({ times, start, onSaved, onClose }) {
+export function TieEditor({ times, start, onSaved, onClose }) {
   const first = times.get(start.place)?.tie;
   const [place, setPlace] = useState(start.place || ''), [to, setTo] = useState((first && times.get(first.to)?.id) || start.to || '');
   const [years, setYears] = useState(first?.years ?? 100), [per, setPer] = useState(first?.per ?? 1);

@@ -1,2 +1,7 @@
-- The Multiverse in 3D: a round hall with an open door for every universe and bookcases between them. Through each door you see its cover, or a landscape that suits its theme. Click a door to walk up to it, and again to step through, or walk about as one of your characters. The flat map is still there under Branch map.
-- Share one universe: save a single universe as a file to give to somebody else, with or without its documents and private plans. You find it under Share in a universe’s menu on the first screen.
+- The multiverse hall is now called the Akashic Records. It has spiral stairs to its upper floors, themes and colours of your own under Edit hall, and bookcases that open the Multiversal Library. Every universe’s control room has a door back to it, and it is easier to find on the first screen.
+- Crystal ball: it stands in the middle of the hall, finds any universe, tells what day it is on every world, and ties the time of two worlds together. A magic mirror on the wall is the way out.
+- Your own views through the doors: a picture, or a 3D scene that you look round as you walk past.
+- Furnish the hall: furniture, plants, pictures, your own 3D models and your characters. Furniture there can open a part of the Multiversal Library, one of your maps, a table full of maps, or the Lore Librarian.
+- Walk about as one of your characters: the choice is now in the room settings, and you see them as soon as you enter a room.
+- The Lore Librarian tells what day it is on any of your worlds, and ties their time together, from every planet.
+- Backups now hold how you furnished and coloured the Akashic Records.

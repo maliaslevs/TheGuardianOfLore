@@ -9,6 +9,7 @@ import { LessMovement, RoomSound } from '@/components/SoundSettings';
 import { PLACES } from '@/lib/room/ambience';
 import { WEAR, wearOf } from '@/lib/grain/wear';
 import InsideSettings from '@/components/room/InsideSettings';
+import { WalkAsSetting } from '@/components/room/WalkAs';
 import FontSelect from '@/components/map/FontSelect';
 import { PANES, paneOf } from '@/lib/grain/glass';
 
@@ -57,6 +58,7 @@ export default function RoomColours({ title, what = 'screens', design, onChange,
       <label className="block">Daylight
         <input type="range" min="0.2" max="2" step="0.05" value={design.daylight || 1} onChange={(e) => onChange({ daylight: Number(e.target.value) })} className="mt-1 w-full" />
       </label>
+      <WalkAsSetting />
       <DetailSetting />
       <div className="space-y-3 border-t border-white/15 pt-3"><h3 className="font-bold">Materials up close</h3>
       <label className="block"><span className="flex justify-between"><span>Wood grain, threads and stone</span><span className="opacity-70">{Math.round((design.grain ?? 1) * 100)}%</span></span>

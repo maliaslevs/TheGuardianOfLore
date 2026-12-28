@@ -15,8 +15,8 @@ export default function PieceLink({ item, decor, sections, docs, onChange, class
   const tools = sections.filter((s) => s.role), papers = sections.some((s) => s.role === 'documents');
   const roles = decor.usual(item).map((id) => sections.find((s) => s.id === id)).filter(Boolean), usual = usualLink(item, decor.scope), own = ((item.lo || item.who?.startsWith('e:')) && (item.who ? 'Their lore card' : 'Its lore card')) || (item.go && `The way ${item.to === 'both' ? 'up and down' : item.to === 'down' ? 'down' : 'up'}`) || roles.map((s) => s.title).join(' and ') || sections.find((s) => s.role === usual)?.title || '';
   const map = item.o?.startsWith('m:') ? item.o.slice(2) : '', wantsMap = wantsM || !!map;
-  const doc = item.o?.startsWith('d:') ? item.o.slice(2) : '', wantsDoc = !wantsMap && (wants || !!doc || (usual === 'doc' && item.o === undefined));
-  const value = wantsDoc ? 'doc' : wantsMap ? 'map' : item.o ?? '';
+  const doc = item.o?.startsWith('d:') ? item.o.slice(2) : '', wantsDoc = !wantsMap && (wants || !!doc || (papers && usual === 'doc' && item.o === undefined));
+  const value = wantsDoc ? 'doc' : wantsMap ? 'map' : item.o ?? (usual === 'doc' ? 'none' : '');
   const choose = (v) => { setWants(v === 'doc'); setWantsM(v === 'map'); if (v === 'map') return; if (v === 'doc') { if (usual === 'doc') onChange(undefined); return; } onChange(v === '' ? undefined : v); };
   const s = q.trim().toLowerCase(), found = docs.filter((d) => !s || String(d.title || 'Untitled').toLowerCase().includes(s)), list = found.slice(0, SHOWN);
   return (

@@ -91,6 +91,10 @@
       "type": "string",
       "title": "How fast time passes here compared with another planet or universe (JSON: to, years here per years there, the two dates that fall together, and the pace that follows)"
     },
+    "portal_view": {
+      "type": "string",
+      "title": "What is seen through its door in the Akashic Records (JSON: which picture, and a 3D scene before it)"
+    },
     "taxa_seeded": {
       "type": "boolean",
       "default": false,

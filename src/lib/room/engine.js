@@ -73,7 +73,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
 
   const keep = () => {
     const b = ship.bounds;
-    for (const c of ship.decorBlocks?.length ? [...ship.blocks, ...ship.decorBlocks] : ship.blocks) { const dx = me.x - c.x, dz = me.z - c.z, d = Math.hypot(dx, dz); if (c.w) { const C = Math.cos(c.a), S = Math.sin(c.a), u = dx * C - dz * S, v = dx * S + dz * C, eu = c.w - Math.abs(u), ev = c.d - Math.abs(v); if (eu > 0 && ev > 0) { const [p, q] = eu < ev ? [Math.sign(u || 1) * c.w, v] : [u, Math.sign(v || 1) * c.d]; me.x = c.x + p * C + q * S; me.z = c.z - p * S + q * C; } continue; } if (d < c.r) { const k = c.r / (d || 1); me.x = c.x + (d ? dx * k : c.r); me.z = c.z + dz * k; } }
+    for (const c of ship.decorBlocks?.length && !ship.storey ? [...ship.blocks, ...ship.decorBlocks] : ship.blocks) { const dx = me.x - c.x, dz = me.z - c.z, d = Math.hypot(dx, dz); if (c.w) { const C = Math.cos(c.a), S = Math.sin(c.a), u = dx * C - dz * S, v = dx * S + dz * C, eu = c.w - Math.abs(u), ev = c.d - Math.abs(v); if (eu > 0 && ev > 0) { const [p, q] = eu < ev ? [Math.sign(u || 1) * c.w, v] : [u, Math.sign(v || 1) * c.d]; me.x = c.x + p * C + q * S; me.z = c.z - p * S + q * C; } continue; } if (d < c.r) { const k = c.r / (d || 1); me.x = c.x + (d ? dx * k : c.r); me.z = c.z + dz * k; } }
     me.x = Math.max(-b.x, Math.min(b.x, me.x)); me.z = Math.max(b.z0, Math.min(b.z1, me.z));
     ship.keep?.(me); // rooms that aren't square
   };
@@ -90,8 +90,8 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
   const go = (to, ms = 1100) => new Promise((done) => {
     setHover(null);
     if (trip) trip.done(false);
-    if (still) { Object.assign(me, to); trip = null; done(true); return; }
-    trip = { from: { ...me }, to: { ...to, yaw: turnTo(me.yaw, to.yaw) }, t: 0, ms, done };
+    const { path, even, ...end } = to; if (still) { Object.assign(me, end, path?.(1)); trip = null; done(true); return; } // (path: k → where one is on the way there, when that is not a straight line · even: at the same speed all the way)
+    trip = { from: { ...me }, to: { ...me, ...end, yaw: turnTo(me.yaw, end.yaw ?? me.yaw) }, t: 0, ms, done, path, even };
   });
 
   // pointing
@@ -101,6 +101,13 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
   const bulk = (o) => { o.geometry.boundingBox || o.geometry.computeBoundingBox(); o.geometry.boundingBox.getSize(SIZE); return SIZE.x * SIZE.y * SIZE.z * Math.abs(o.matrixWorld.determinant()); };
   const within = (a, b) => bulk(a) < bulk(b) * 0.7 && b.geometry.boundingBox.containsPoint(b.worldToLocal(a.geometry.boundingBox.getCenter(MID).applyMatrix4(a.matrixWorld)));
   const stationOf = (id) => (id === 'piece' ? room.decor?.station : ship.stations.get(id));
+  let greet = false; // somebody to walk as has just come
+  // from a place with a wall at one's back, where whoever one walks as can't be seen: a few steps on → where, or null
+  const inward = (from) => {
+    const clear = room.decor?.clearWay || ship.clearWay; if (!clear) return null; const was = { ...me }, back = new THREE.Vector3(), eye = new THREE.Vector3(), free = () => { back.set(Math.sin(me.yaw), 0, Math.cos(me.yaw)); eye.set(me.x, eyeAt(me.x, me.z) + floorAt(me.x, me.z), me.z); return clear(eye, back, 2.6); };
+    Object.assign(me, from); let to = null; if (free() < 1.4) { for (let i = 0; i < 26 && free() < 2.5; i++) { const x = me.x, z = me.z; step(0.1, 0); if (Math.hypot(me.x - x, me.z - z) < 0.02) break; } if (Math.hypot(me.x - from.x, me.z - from.z) > 0.2) to = { ...from, x: me.x, z: me.z }; }
+    Object.assign(me, was); return to;
+  };
   let walker = null, following = true, steps = 0; // who you walk about as, seen from behind (see character/walker.js)
   let tool = null, gripped = null; // decorating: the tool takes the pointer whenever it is on a piece
   // The reach of something big and open, like a staircase, may be all round you or stand before a door: it is only meant when it is truly pointed at
@@ -175,11 +182,12 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     if (((seat?.k === 1 && seat.to === 1 && seat.rested > 3) || (resting && !seat && !trip && ++resting > 4)) && canvas.clientWidth === w && canvas.clientHeight === h) { last = now; return; } // nothing moves behind a screen in use, or an open book
     const raw = Math.max(0, now - last), dt = Math.min(0.06, raw / 1000); last = now;
     resize();
-    if (trip) { const j = trip; j.t += Math.min(250, raw); const k = ease(Math.min(1, j.t / j.ms)); for (const p of ['x', 'z', 'yaw', 'pitch']) me[p] = j.from[p] + (j.to[p] - j.from[p]) * k; if (j.t >= j.ms) { trip = null; j.done(true); } }
+    if (trip) { const j = trip; j.t += Math.min(250, raw); const n = Math.min(1, j.t / j.ms), k = j.even ? n : ease(n); for (const p of ['x', 'z', 'yaw', 'pitch']) me[p] = j.from[p] + (j.to[p] - j.from[p]) * k; if (j.path) Object.assign(me, j.path(k)); if (j.t >= j.ms) { trip = null; j.done(true); } }
     held.forEach((k) => { const [f, s, t] = KEYS[k]; me.yaw += t * dt * 1.5; const k2 = fast ? RUN : 1; step(f * dt * 2.6 * k2, s * dt * 2.2 * k2); });
     ship.update(dt, still); room.decor?.update(dt, still); room.surfaces?.update(dt); room.folk?.update(dt, still); if (!still && space.update(dt, camera, (h * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360))) === true) sunny(room.daylight || 1);
     const sway = still || rays?.on ? 0 : Math.sin(now * 0.0006) * 0.006;
     const up = floorAt(me.x, me.z); rise = still || Math.abs(up - rise) < 0.002 ? up : rise + (up - rise) * (1 - Math.exp(-dt * 9)); camera.position.set(me.x, eyeAt(me.x, me.z) + rise + sway, me.z); camera.rotation.set(me.pitch, me.yaw, 0);
+    if (greet && walker?.there && !trip) { greet = false; const to = following && !held.size && !seat && !tool && !room.using?.active() && inward({ ...me }); if (to) go(to, 900); }
     walker?.frame(dt, camera, { x: me.x, z: me.z, floor: rise, yaw: me.yaw, pitch: me.pitch, on: following && !seat && !tool && !room.using?.active(), still, clear: room.decor?.clearWay || ship.clearWay }) && ++steps % 2 && (renderer.shadowMap.needsUpdate = true);
     if (seat) {
       seat.k = still ? seat.to : Math.max(0, Math.min(1, seat.k + (seat.to ? 1 : -1) * Math.min(250, raw) / 750));
@@ -212,7 +220,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     // less movement: nothing sways, falls or flashes, and you are at once where you are going
     setStill(v) { if (v === still) return; still = v; space.calm?.(v); if (room.space.setColours && !dead) sunny(room.daylight || 1); renderer.shadowMap.needsUpdate = true; }, get still() { return still; },
     goTo: (id, ms) => { const s = stationOf(id); return s && !s.gone ? go(stood(s), ms) : Promise.resolve(false); },
-    home: () => go(HOME, 1300),
+    home: () => go((walker?.there && following && inward(HOME)) || HOME, 1300),
     // sit down at a screen (resolves once there), where it is on the page, and stand up again
     sit: (id) => new Promise((done) => { const s = stationOf(id); if (!s?.holder || s.gone) { done(false); return; } room.using?.stop(); cancel(); setHover(null); seat = { s, k: seat?.k || 0, to: 1, done }; }),
     seatRect: () => (seat ? seatRect() : null),
@@ -221,7 +229,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     // something new may need painting · own: it doesn't ('sun': only the light has moved)
     shadows: (own) => { shine.stale(own !== 'sun'); if (own !== 'sun') rays?.stale(); if (own !== 'sun' || !rays?.on) renderer.shadowMap.needsUpdate = true; if (!own) room.surfaces?.fresh(); },
     // who you walk as: made with createWalker's settings, or null for your own eyes · seen: from behind, not through their eyes
-    walkAs(make) { walker?.drop(); walker = make ? make(scene) : null; renderer.shadowMap.needsUpdate = true; }, follow(seen) { following = seen; }, get walker() { return walker; },
+    walkAs(make) { walker?.drop(); walker = make ? make(scene) : null; greet = !!make; renderer.shadowMap.needsUpdate = true; }, follow(seen) { following = seen; }, get walker() { return walker; },
     // the people of the town who are in here (see indoorFolk.js), or null
     scene, folk: null, setFolk(f) { room.folk?.drop(); room.folk = f; renderer.shadowMap.needsUpdate = true; },
     stirred() { renderer.shadowMap.needsUpdate = true; }, // someone moves
