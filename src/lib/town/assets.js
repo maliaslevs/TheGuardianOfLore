@@ -123,6 +123,7 @@ export function initialRotation(asset, r = Math.random) {
 // Each stamp is rendered once into a crisp sprite and reused.
 const SPRITE_SCALE = 2;
 const cache = new Map();
+export const spriteOf = (stamp) => sprite(stamp); // → { canvas, box: how wide it is in map units, key }
 function sprite(stamp) {
   const key = `${stamp.stampId}|${stamp.seed}|${Math.round(stamp.size)}|${stamp.variant}|${stamp.tint || ''}|${stamp.tintAmt ?? ''}`;
   if (cache.has(key)) return cache.get(key);
@@ -136,7 +137,7 @@ function sprite(stamp) {
   PAINT[asset.draw || asset.id]?.(ctx, stamp.size, rng(stamp.seed), stamp.variant || 0);
   if (stamp.tint) tintCanvas(c, stamp.tint, stamp.tintAmt ?? 0.8);
   if (cache.size > 600) cache.clear();
-  const out = { canvas: c, box };
+  const out = { canvas: c, box, key };
   cache.set(key, out);
   return out;
 }

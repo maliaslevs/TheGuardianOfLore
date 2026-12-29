@@ -12,12 +12,14 @@ import { readPoints } from '@/lib/landscape/tableMap';
 import { KIND_INFO, mapKind } from '@/lib/mapKinds';
 import { renderTownSnapshot } from '@/lib/town/townScene';
 import { shoreOf } from '@/lib/shoreLines';
+import { landInk, planInk, townInk } from '@/lib/room/lineMap';
 
 // Any map drawn as a sheet that can lie on a table: a landmass or a kingdom in
 // ink on parchment, a town as it was painted, a building's floorplan. It knows
 // what is where on it, so a spot someone points at can be travelled to.
-export const PAPERS = [['old', 'Old parchment'], ['colour', 'Hand-coloured'], ['blue', 'Blueprint'], ['light', 'Glowing display']];
+export const PAPERS = [['old', 'Old parchment'], ['line', 'Line drawing'], ['colour', 'Hand-coloured'], ['blue', 'Blueprint'], ['light', 'Glowing display']];
 const PALETTE = {
+  line: { paper: '#efe5cd', edge: '#94764a', ink: '#2f2418', sea: '#e0dcc8', land: '#f3ebd6', far: 1, accent: '#96351f' },
   old: { paper: '#dcc291', edge: '#7a5326', ink: '#3a2412', sea: '#cdb283', land: '#e2ca9a', far: 0.8, accent: '#8c2f1c' },
   colour: { paper: '#e9dcbc', edge: '#94764a', ink: '#33261a', sea: '#b9cbc4', land: '#dfd3a8', far: 0.22, accent: '#a2371f' },
   blue: { paper: '#1d3f6b', edge: '#122a4a', ink: '#e4eefb', sea: '#1a3861', land: '#28527f', far: 1, accent: '#ffd27a' },
@@ -77,11 +79,20 @@ function writer(x, box, pal, font, k) {
 }
 const AROUND = [[1, 0], [-1, 0], [0, -1.05], [0, 1.05], [1, -0.9], [-1, 0.9]];
 // the roofs of the buildings that stand on a town's map
-async function drawHouses(x, pins, to, k) {
-  const [{ drawBuilding, readyFor }, { standsOn, placeKind }, { TOWN_M }] = await Promise.all([import('@/lib/landscape/buildingArt'), import('@/lib/landscape/places3d'), import('@/lib/landscape/settlement')]), ids = [...new Set(pins.map((p) => p.linked_map_id).filter(Boolean))];
+// → [{ m: the building's map, p: its pin }]
+async function housesOf(pins) {
+  const [{ readyFor }, { standsOn, placeKind }] = await Promise.all([import('@/lib/landscape/buildingArt'), import('@/lib/landscape/places3d')]), ids = [...new Set(pins.map((p) => p.linked_map_id).filter(Boolean))];
   const byId = new Map((ids.length ? await safe(base44.entities.WorldMap.filter({ id: { $in: ids } })) : []).map((m) => [m.id, m]));
   await readyFor(pins.map((p) => standsOn(p, byId)));
-  for (const p of pins) { const m = standsOn(p, byId); if (m && placeKind(m) === 'floorplan') drawBuilding(x, m, p.building_look, ...to(p.x, p.y), k / TOWN_M); }
+  return pins.map((p) => ({ p, m: standsOn(p, byId) })).filter(({ m }) => m && placeKind(m) === 'floorplan');
+}
+async function drawHouses(x, pins, to, k) {
+  const [{ drawBuilding }, { TOWN_M }, list] = await Promise.all([import('@/lib/landscape/buildingArt'), import('@/lib/landscape/settlement'), housesOf(pins)]); for (const { p, m } of list) drawBuilding(x, m, p.building_look, ...to(p.x, p.y), k / TOWN_M);
+}
+// how much of the ground each covers, for a line drawing
+async function roofsOf(pins) {
+  const [{ footprint }, { parseLook }, { TOWN_M }, list] = await Promise.all([import('@/lib/landscape/buildingArt'), import('@/lib/landscape/planBuilding'), import('@/lib/landscape/settlement'), housesOf(pins)]);
+  return list.map(({ p, m }) => { const { width, depth } = footprint(m, p.building_look); return { x: p.x, y: p.y, turn: (parseLook(p.building_look).turn * Math.PI) / 180, w: width / TOWN_M, d: depth / TOWN_M }; });
 }
 function pinsOn(x, w, places, to, pal, k) {
   const pts = places.map((p) => ({ p, at: to(p.x, p.y) })); pts.forEach(({ at: [a, b] }) => w.block({ x: a - 7 * k, y: b - 7 * k, w: 14 * k, h: 14 * k }));
@@ -94,11 +105,17 @@ function pinsOn(x, w, places, to, pal, k) {
 }
 
 // ── the kinds of map ──
-async function drawLand(x, map, box, pal, k, { pins, places, w, look }) {
+const dryOn = (land) => (a, b) => land.up(...land.cell(a, b)) > 0 && !land.lakeDepth(...land.cell(a, b));
+// what a map of land shows, as it is now
+async function readLand(map) {
   const e = base44.entities, [rivers, roads, terr, labels, world] = await Promise.all([safe(e.River.filter({ continent_id: map.id })), safe(e.Road.filter({ map_id: map.id })), safe(e.Territory.filter({ map_id: map.id })), safe(e.MapLabel.filter({ map_id: map.id })), e.World.get(map.world_id).catch(() => null)]);
   const customs = world?.universe_id ? await safe(e.Biome.filter({ universe_id: world.universe_id })) : [];
   const now = (r) => !r.until_era_id && !r.hidden, over = [map]; for (let m = map; m?.parent_map_id && over.length < 9;) { m = await e.WorldMap.get(m.parent_map_id).catch(() => null); if (m) over.push(m); } // (the landmass it lies on decides its beaches)
-  const land = await loadLand(map, { biomeLookup: makeBiomeLookup(allBiomes(customs)), rivers: rivers.filter(now), beach: beachOf(map, over), kmPerUnit: kmPerMapUnit(map, over, world?.planet_radius_km) }), { cols, rows } = land; await breathe();
+  const land = await loadLand(map, { biomeLookup: makeBiomeLookup(allBiomes(customs)), rivers: rivers.filter(now), beach: beachOf(map, over), kmPerUnit: kmPerMapUnit(map, over, world?.planet_radius_km) }); await breathe();
+  return { land, roads: roads.filter(now), realms: terr.filter((t) => !t.era_id), labels: labels.filter(now) };
+}
+async function drawLand(x, map, box, pal, k, { pins, places, w, look }) {
+  const { land, roads, realms: terr, labels } = await readLand(map), { cols, rows } = land;
   const W = map.width || 800, H = map.height || 600, gx = (c) => box.x + (c / (cols - 1)) * box.w, gy = (c) => box.y + (c / (rows - 1)) * box.h, to = (a, b) => [box.x + (a / W) * box.w, box.y + (b / H) * box.h];
   x.save(); x.beginPath(); x.rect(box.x, box.y, box.w, box.h); x.clip(); x.fillStyle = pal.sea; x.globalAlpha = 0.75; x.fillRect(box.x, box.y, box.w, box.h); x.globalAlpha = 1;
   const shore = new Path2D(); for (const line of shoreOf(land.up, cols, rows, Math.max(1, cols / 420))) { line.forEach(([a, b], i) => (i ? shore.lineTo(gx(a), gy(b)) : shore.moveTo(gx(a), gy(b)))); shore.closePath(); } x.lineJoin = 'round';
@@ -118,22 +135,23 @@ async function drawLand(x, map, box, pal, k, { pins, places, w, look }) {
   x.globalAlpha = 1; x.fillStyle = pal.sea; x.fill(ponds); x.strokeStyle = pal.ink; x.lineWidth = 1.6 * k; x.stroke(ponds); x.lineWidth = 2.5 * k; x.stroke(shore);
   const path = (pts) => { x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); };
   x.globalAlpha = 0.75; x.lineWidth = 2 * k; for (const r of land.rivers) { path(r.points.map((q) => [gx(q.x), gy(q.y)])); x.stroke(); }
-  for (const r of roads.filter(now)) { path(roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight).map((q) => to(...q))); x.setLineDash([9 * k, 6 * k]); x.lineWidth = 2.2 * k * Math.min(2, r.width || 1); x.stroke(); x.setLineDash([]); }
-  const realms = terr.filter((t) => !t.era_id).map((t) => ({ t, pts: readPoints(t.points).map((q) => to(...q)) })).filter((q) => q.pts.length > 2);
+  for (const r of roads) { path(roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight).map((q) => to(...q))); x.setLineDash([9 * k, 6 * k]); x.lineWidth = 2.2 * k * Math.min(2, r.width || 1); x.stroke(); x.setLineDash([]); }
+  const realms = terr.map((t) => ({ t, pts: readPoints(t.points).map((q) => to(...q)) })).filter((q) => q.pts.length > 2);
   for (const { t, pts } of realms) { path(pts); x.closePath(); x.globalAlpha = 0.9; x.strokeStyle = look === 'colour' ? t.color || pal.accent : pal.accent; x.setLineDash([12 * k, 5 * k, 2 * k, 5 * k]); x.lineWidth = 2.6 * k; x.stroke(); x.setLineDash([]); }
   const edge = outlineOf(map.focus_outline); if (edge) { x.beginPath(); x.rect(box.x, box.y, box.w, box.h); edge.forEach((q, i) => (i ? x.lineTo(...to(...q)) : x.moveTo(...to(...q)))); x.closePath(); x.globalAlpha = 0.5; x.fillStyle = pal.paper; x.fill('evenodd'); path(edge.map((q) => to(...q))); x.closePath(); x.globalAlpha = 0.9; x.strokeStyle = pal.accent; x.lineWidth = 3 * k; x.stroke(); }
   x.globalAlpha = 0.16; x.strokeStyle = pal.ink; x.lineWidth = 1.2 * k; const n = 6; for (let i = 1; i < n; i++) { path([[box.x + (box.w * i) / n, box.y], [box.x + (box.w * i) / n, box.y + box.h]]); x.stroke(); } const m = Math.max(2, Math.round((n * box.h) / box.w)); for (let i = 1; i < m; i++) { path([[box.x, box.y + (box.h * i) / m], [box.x + box.w, box.y + (box.h * i) / m]]); x.stroke(); } x.globalAlpha = 1; x.restore();
   pinsOn(x, w, places, to, pal, k);
   for (const { t, pts } of realms) if (t.name) { const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]); w.put(t.name.toUpperCase(), (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, 25 * k, { wide: 0.18, colour: pal.accent, spots: [[0, 0], [0, -1.6], [0, 1.6], [0, 3], [0, -3]] }); }
-  for (const l of labels.filter(now)) if (l.text) w.put(l.text, ...to(l.x, l.y), 21 * k, { italic: true, wide: 0.06, spots: [[0, 0], [0, 1.4], [0, -1.4]] });
-  return { dry: (a, b) => land.up(...land.cell(a, b)) > 0 && !land.lakeDepth(...land.cell(a, b)), region: { x: 0, y: 0, w: W, h: H }, pins };
+  for (const l of labels) if (l.text) w.put(l.text, ...to(l.x, l.y), 21 * k, { italic: true, wide: 0.06, spots: [[0, 0], [0, 1.4], [0, -1.4]] });
+  return { dry: dryOn(land), region: { x: 0, y: 0, w: W, h: H }, pins };
 }
 
 const drawnMaps = new Map(); let line = Promise.resolve();
 // → { canvas, ar, box (the map itself on the sheet, 0–1), map, kind, floor, floors, places: [{ id, x, y, name, kind, map }], rooms, dry(x, y), at(u, v) → [x, y], on(x, y) → [u, v] }
+//   lines: as a line drawing, whatever the paper; then also paint(canvas, { scale, left, top, zoom }): any part of it, at any size, always sharp (zoom: how much closer than usual; lines and names grow more slowly than that)
 //   x, y are in the map's own units (squares, for a floorplan); null when there is no such map any more
-export function chartOf(id, { look = 'old', size = 1024, floor = '', font = 'Georgia, serif', fresh = false, keep = true } = {}) { // keep: false for a picture too big to hold on to
-  const key = [id, look, size, floor, font].join('|'), had = drawnMaps.get(key); if (had && !fresh && performance.now() - had.at < 20000) return had.job;
+export function chartOf(id, { look = 'old', size = 1024, floor = '', font = 'Georgia, serif', lines = look === 'line', fresh = false, keep = true } = {}) { // keep: false for a picture too big to hold on to
+  const key = [id, look, size, floor, font, lines ? 1 : 0].join('|'), had = drawnMaps.get(key); if (had && !fresh && performance.now() - had.at < 20000) return had.job;
   const job = (line = line.catch(() => {}).then(async () => { // one at a time, so the room keeps moving
     let map = null; try { map = await base44.entities.WorldMap.get(id); } catch { return null; } if (!map) return null; const sig = `${map.updated_date}|${(map.canvas_data || '').length}|${map.name}|${map.heightmap_url || ''}`;
     if (had?.sig === sig) { const was = await had.job; if (was) return was; } const kind = mapKind(map), plan = kind === 'floorplan' ? parsePlan(map.canvas_data, map.building_type) : null, pal = paperOf(look); let region = { x: 0, y: 0, w: map.width || 800, h: map.height || 600 }, fl = null;
@@ -141,17 +159,27 @@ export function chartOf(id, { look = 'old', size = 1024, floor = '', font = 'Geo
     // the map keeps its shape; very long ones get a wider sheet round them
     const m = 0.062, top = 0.115, shape = Math.max(0.5, Math.min(2, region.w / region.h)), iw = shape >= 1 ? 1 : shape, ih = shape >= 1 ? 1 / shape : 1, full = Math.max(iw + m * 2, ih + m + top), W = Math.round((size * (iw + m * 2)) / full), H = Math.round((size * (ih + m + top)) / full), k = size / 1024, hole = { x: (size * m) / full, y: (size * top) / full, w: (size * iw) / full, h: (size * ih) / full };
     const fit = Math.min(hole.w / region.w, hole.h / region.h), box = { w: region.w * fit, h: region.h * fit }; box.x = hole.x + (hole.w - box.w) / 2; box.y = hole.y + (hole.h - box.h) / 2;
-    const canvas = sheetOf(W, H), x = canvas.getContext('2d', { willReadFrequently: true }), seed = [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7); paper(x, W, H, pal, seed);
+    const canvas = sheetOf(W, H), x = canvas.getContext('2d', { willReadFrequently: !lines }), seed = [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7); if (!lines) paper(x, W, H, pal, seed);
     const e = base44.entities, pins = plan ? [] : (await safe(e.MapPin.filter({ map_id: map.id }))).filter((p) => !p.until_era_id), links = [...new Set(pins.map((p) => p.linked_map_id).filter(Boolean))], near = new Map((links.length ? await safe(e.WorldMap.filter({ world_id: map.world_id }, 'name', 2000, 0, ['id', 'name', 'map_kind', 'scale_type'])) : []).map((q) => [q.id, q]));
-    const places = pins.filter((p) => !isHousePin(p)).map((p) => { const to = near.get(p.linked_map_id); return { id: p.id, x: p.x, y: p.y, name: p.label || to?.name || '', kind: to ? mapKind(to) : '', map: to?.id || '' }; }), w = writer(x, box, pal, font, k); let dry = () => true;
-    if (plan) {
+    const places = pins.filter((p) => !isHousePin(p)).map((p) => { const to = near.get(p.linked_map_id); return { id: p.id, x: p.x, y: p.y, name: p.label || to?.name || '', kind: to ? mapKind(to) : '', map: to?.id || '' }; }), w = writer(x, box, pal, font, k); let dry = () => true, paint = null; const title = plan && plan.floors.length > 1 ? `${map.name || 'Untitled'}: ${fl.name}` : map.name || 'Untitled';
+    if (lines) {
+      const to = (a, b) => [box.x + ((a - region.x) / region.w) * box.w, box.y + ((b - region.y) / region.h) * box.h], town = kind === 'city' || kind === 'town' || kind === 'hamlet'; let ink;
+      if (plan) ink = planInk(plan, fl, region, box, pal); else if (town) ink = await townInk(map, await roofsOf(pins), box, pal);
+      else { const d = await readLand(map), { land } = d; dry = dryOn(land); ink = await landInk({ ...d, edge: outlineOf(map.focus_outline), realms: d.realms.map((t) => ({ t, pts: readPoints(t.points).map((q) => to(...q)) })).filter((q) => q.pts.length > 2) }, box, to, pal, look === 'colour'); }
+      paint = (c, { scale = 1, left = 0, top: above = 0, zoom = 1 } = {}) => {
+        const p = c.getContext('2d'), f = k / Math.max(1, zoom) ** 0.62, R = 44 * k, spot = [box.x + box.w - R * 1.7, box.y + box.h - R * 1.6], wr = writer(p, box, pal, font, f); p.setTransform(1, 0, 0, 1, 0, 0); p.fillStyle = pal.paper; p.fillRect(0, 0, c.width, c.height); p.setTransform(scale, 0, 0, scale, -left * scale, -above * scale);
+        p.save(); p.beginPath(); p.rect(box.x, box.y, box.w, box.h); p.clip(); if (!plan) { p.fillStyle = pal.sea; p.fillRect(box.x, box.y, box.w, box.h); } const names = ink(p, wr, f, scale); p.restore();
+        if (!plan) { if (!town) wr.block({ x: spot[0] - R * 1.1, y: spot[1] - R * 1.4, w: R * 2.2, h: R * 2.6 }); pinsOn(p, wr, places, to, pal, f); names?.(); if (!town) compass(p, ...spot, R, pal, font); } frame(p, W, H, hole, pal, title, font, k); p.setTransform(1, 0, 0, 1, 0, 0);
+      };
+      paint(canvas);
+    } else if (plan) {
       const c = Math.max(Math.min(4, 6000 / Math.max(region.w, region.h)), Math.min(90, fit)), pic = sheetOf(region.w * c, region.h * c), px = pic.getContext('2d'); plan.style = 'parchment'; px.translate(-region.x * c, -region.y * c); drawPlan(px, plan, fl, c, { grid: true }); x.drawImage(pic, box.x, box.y, box.w, box.h); if (look !== 'colour') dye(x, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }, pal, look === 'old' ? 0.6 : 1);
     } else if (kind === 'city' || kind === 'town' || kind === 'hamlet') {
       const pic = await renderTownSnapshot(map, 2); x.drawImage(pic, box.x, box.y, box.w, box.h); await drawHouses(x, pins, (a, b) => [box.x + (a / region.w) * box.w, box.y + (b / region.h) * box.h], box.w / region.w); if (look !== 'colour') dye(x, { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.w), h: Math.round(box.h) }, pal, look === 'old' ? 0.72 : 1); pinsOn(x, w, places, (a, b) => [box.x + (a / region.w) * box.w, box.y + (b / region.h) * box.h], pal, k);
     } else { const R = 44 * k, spot = [box.x + box.w - R * 1.7, box.y + box.h - R * 1.6]; w.block({ x: spot[0] - R * 1.1, y: spot[1] - R * 1.4, w: R * 2.2, h: R * 2.6 }); ({ dry } = await drawLand(x, map, box, pal, k, { pins, places, w, look })); compass(x, ...spot, R, pal, font); }
-    frame(x, W, H, hole, pal, plan && plan.floors.length > 1 ? `${map.name || 'Untitled'}: ${fl.name}` : map.name || 'Untitled', font, k); if (look === 'old' || look === 'colour') wear(x, W, H, seed);
+    if (!lines) frame(x, W, H, hole, pal, title, font, k); if (!lines && (look === 'old' || look === 'colour')) wear(x, W, H, seed);
     const rooms = plan ? (fl._faces?.rooms || []).filter((q) => q.roomId).map((q) => ({ id: q.roomId, name: fl.rooms.find((r) => r.id === q.roomId)?.name || 'Room', poly: q.poly, holes: q.holes || [], label: q.label })) : [];
-    drawnMaps.get(key).sig = sig; return { canvas, ar: W / H, map, kind, label: KIND_INFO[kind]?.label || 'Map', places, rooms, dry, floor: fl && { id: fl.id, name: fl.name }, floors: plan ? floorsTopDown(plan).filter((f) => f.rooms.length).map((f) => ({ id: f.id, name: f.name })) : [], box: { x: box.x / W, y: box.y / H, w: box.w / W, h: box.h / H },
+    drawnMaps.get(key).sig = sig; return { canvas, paint, ar: W / H, map, kind, label: KIND_INFO[kind]?.label || 'Map', places, rooms, dry, floor: fl && { id: fl.id, name: fl.name }, floors: plan ? floorsTopDown(plan).filter((f) => f.rooms.length).map((f) => ({ id: f.id, name: f.name })) : [], box: { x: box.x / W, y: box.y / H, w: box.w / W, h: box.h / H },
       at: (u, v) => [region.x + ((u * W - box.x) / box.w) * region.w, region.y + ((v * H - box.y) / box.h) * region.h], on: (a, b) => [(box.x + ((a - region.x) / region.w) * box.w) / W, (box.y + ((b - region.y) / region.h) * box.h) / H] };
   }));
   drawnMaps.set(key, { job, at: performance.now(), sig: had?.sig }); while (drawnMaps.size > 24) drawnMaps.delete(drawnMaps.keys().next().value); job.then(() => keep || drawnMaps.delete(key), () => drawnMaps.delete(key)); return job;

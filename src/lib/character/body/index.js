@@ -6,20 +6,21 @@ import { BONES } from '../rig/skeleton';
 import { bodyShape, clamp } from './shape';
 import { sewnTop, clothesFor, told } from './clothes';
 import { gridOf } from './net';
+import { ends, wristOf } from './wrist';
 
 // The built-in body in what it wears: smooth nets over the bones, cut up by body part, so that each part can still be
 // clicked, coloured, or left out for a part file. The nets are kept a while: another colour or pose needs no new ones.
 export const curveOf = (a) => clamp(a.body.curve ?? 1 - (a.features ?? 0.5) * 1.15 + 0.05);
-const nets = new Map(), done = new Map(); atNewDetail(() => { nets.clear(); done.forEach((l) => l.forEach((x) => x.geo.dispose())); done.clear(); });
+const nets = new Map(), done = new Map(), wrists = new Map(); atNewDetail(() => { nets.clear(); wrists.forEach((g) => g.dispose()); wrists.clear(); done.forEach((l) => l.forEach((x) => x.geo.dispose())); done.clear(); });
 const keep = (map, key, make, most, drop) => { let v = map.get(key); if (v) { map.delete(key); map.set(key, v); return v; } v = make(); map.set(key, v); if (map.size > most) { const [k, old] = map.entries().next().value; map.delete(k); drop?.(old); } return v; };
 const HOME = { head: 'neck', hand_L: 'lowerArm_L', hand_R: 'lowerArm_R' }, INDEX = Object.fromEntries(BONES.map((b, i) => [b.id, i]));
 
 const mirrored = (id) => id.replace(/_[LR]$/, (q) => (q === '_L' ? '_R' : '_L')), OTHER = BONES.map((b) => INDEX[mirrored(b.id)]);
 const smooth = (t) => { const k = clamp(t); return k * k * (3 - 2 * k); };
-function netsOf(a, dims, rest, neckTop, rough) {
+function netsOf(a, dims, rest, neckTop, rough, hands) {
   const S = bodyShape(dims, rest, curveOf(a), neckTop), worn = clothesFor(a, S), s = rough ? 0.0135 : byDetail(0.0105, 0.0068, 0.0054), [lo, hi] = S.box, bare = a.feet === 'bare';
-  const half = ['upperArm', 'lowerArm', 'hand', 'upperLeg', 'lowerLeg', 'foot'].every((p) => ['len', 'width', 'depth', 'muscle', 'fat'].every((k) => Math.abs(dims[`${p}_L`][k] - dims[`${p}_R`][k]) < 1e-6));
-  const net = gridOf({ measure: S.measure, each: S.each, lo, hi, s, half }), jaw = new THREE.Vector3().setFromMatrixPosition(S.J.head.matrixWorld).y, skin = { key: 'skin', away: () => { told.fold = 0; told.two = told.three = -1; return S.info.leg < S.info.trunk && S.info.legAt > 1.5 ? Math.max(S.info.d, (S.info.legAt - 1.985) * 0.41) : S.info.d; } };
+  const half = !hands.L === !hands.R && ['upperArm', 'lowerArm', 'hand', 'upperLeg', 'lowerLeg', 'foot'].every((p) => ['len', 'width', 'depth', 'muscle', 'fat'].every((k) => Math.abs(dims[`${p}_L`][k] - dims[`${p}_R`][k]) < 1e-6));
+  const net = gridOf({ measure: S.measure, each: S.each, lo, hi, s, half }), jaw = new THREE.Vector3().setFromMatrixPosition(S.J.head.matrixWorld).y, skin = { key: 'skin', away: () => { told.fold = 0; told.two = told.three = -1; return S.info.leg < S.info.trunk && S.info.legAt > 1.5 ? Math.max(S.info.d, (S.info.legAt - 1.985) * 0.41) : S.info.arm < S.info.trunk && S.info.armAt > 1.5 && hands[S.info.s] ? Math.max(S.info.d, ends(S, S.info.s)) : S.info.d; } };
   const layers = [skin, ...worn].map((o, n) => {
     const { pos, nor, idx } = net((x, y, z, data, at) => { S.read(x, data, at); return o.away(x, y, z); }), N = pos.length / 3, all = half ? N * 2 : N, gone = new Uint8Array(all), si = new Uint8Array(all * 4), sw = new Float32Array(all * 4), part = new Uint8Array(all), tone = new Float32Array(all), trim = new Float32Array(all * 2), above = worn.slice(n), P = new Float32Array(all * 3), M = new Float32Array(all * 3); P.set(pos); M.set(nor);
     for (let i = 0; i < N; i++) {
@@ -64,14 +65,19 @@ ${look.metal ? '' : '{ float rimmed = pow( 1. - saturate( dot( normalize( vNorma
 };
 
 // joints: the figure's own bones, standing at rest. → { boneId: group of what is drawn there }, and the shape it was made from
-export function dressBody(a, dims, rest, joints, { neckTop, look, skip = {}, rough = false }) {
-  const own = Object.fromEntries(BONES.map((b) => [b.id, a.shape.parts[b.id]?.color]).filter(([, c]) => c)), size = (d) => BONES.map((b) => ['len', 'width', 'depth', 'muscle', 'fat'].map((k) => +d[b.id][k].toFixed(4))), wear = [a.torso + (sewnTop(a) ? '+' : ''), a.legs, a.feet, dims.chest.ribs, dims.chest.bust, dims.pelvis.seat, curveOf(a).toFixed(3), neckTop.toFixed(4), rough], key = JSON.stringify([size(dims), wear]);
-  const { layers, J, S } = keep(nets, key, () => netsOf(a, dims, rest, neckTop, rough), 5);
+export function dressBody(a, dims, rest, joints, { neckTop, look, skip = {}, rough = false, hands = {} }) {
+  const own = Object.fromEntries(BONES.map((b) => [b.id, a.shape.parts[b.id]?.color]).filter(([, c]) => c)), size = (d) => BONES.map((b) => ['len', 'width', 'depth', 'muscle', 'fat'].map((k) => +d[b.id][k].toFixed(4))), wear = [a.torso + (sewnTop(a) ? '+' : ''), a.legs, a.feet, dims.chest.ribs, dims.chest.bust, dims.pelvis.seat, curveOf(a).toFixed(3), neckTop.toFixed(4), rough, !!hands.L, !!hands.R], key = JSON.stringify([size(dims), wear]);
+  const { layers, J, S } = keep(nets, key, () => netsOf(a, dims, rest, neckTop, rough, hands), 5);
   const paint = JSON.stringify([key, a.primary, a.secondary, a.metal, own]), all = keep(done, paint, () => { const list = Object.fromEntries(clothesFor(a, S).map((o) => [o.key, o.paint])); return layers.flatMap((l) => cut(l, l.key === 'skin' ? () => null : (id) => shades(list[l.key], l.key === 'belt' ? null : own[id]))); }, 10, (l) => l.forEach((x) => x.geo.dispose()));
   const skeleton = new THREE.Skeleton(BONES.map((b) => joints[b.id]), BONES.map((b) => J[b.id].matrixWorld.clone().invert())), parts = {}, mats = {}, same = new THREE.Matrix4(), bent = [];
   for (const { id, key: k, look: l, geo } of all) {
     if (skip[id]) continue; const g = (parts[id] ||= new THREE.Group()), mat = k === 'skin' ? (mats[`skin${own[id] || ''}`] ||= skinMaterial(own[id] || a.skin, { tints: true, look, thin: 0.02 })) : (mats[k] ||= wornMaterial(l));
     const m = new THREE.SkinnedMesh(geo, mat); m.bind(skeleton, same); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.proc = true; m.userData.layer = k; g.add(m); bent.push(m);
+  }
+  for (const s of ['L', 'R']) { // the wrists
+    const h = hands[s]; if (!h) continue; const id = `hand_${s}`, place = J[id].matrixWorld.clone().multiply(h.made), arm = own[`lowerArm_${s}`] || a.skin, one = !!h.look && new THREE.Color(h.color).equals(new THREE.Color(arm)); h.mat.userData.place?.copy(place);
+    const geo = keep(wrists, JSON.stringify([key, s, one]), () => { const w = wristOf(S, s, place, one ? 0.0002 : 0.0014, one ? 0.02 : 0.003), g = new THREE.BufferGeometry(), n = w.on.length, ji = new Uint16Array(n * 4), jw = new Float32Array(n * 4); for (let i = 0; i < n; i++) { ji[i * 4] = INDEX[id]; ji[i * 4 + 1] = INDEX[`lowerArm_${s}`]; jw[i * 4] = 1 - w.on[i]; jw[i * 4 + 1] = w.on[i]; } for (const [k, arr, c] of [['position', w.pos, 3], ['normal', w.nor, 3], ['color', w.tint, 3], ['thin', w.thin, 1], ['skinIndex', ji, 4], ['skinWeight', jw, 4]]) g.setAttribute(k, new THREE.BufferAttribute(arr, c)); g.setIndex(w.idx); g.userData.kept = true; return g; }, 16, (g) => g.dispose());
+    const m = new THREE.SkinnedMesh(geo, h.look ? skinMaterial(h.color, { tints: true, look: h.look, thins: true, thin: 0.02 }) : h.mat.clone()); m.bind(skeleton, same); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.userData.proc = true; m.userData.layer = 'skin'; (parts[id] ||= new THREE.Group()).add(m); bent.push(m);
   }
   hold(skeleton, bent);
   return { parts, shape: S };

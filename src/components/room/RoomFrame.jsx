@@ -97,7 +97,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
   const [first, setFirst] = useState(null); // the piece to begin decorating or painting with
   const logs = useRef(was?.logs || { decor: { past: { current: [] }, future: { current: [] }, items: null }, paint: { past: [], future: [] } }).current; // steps to undo, kept while another tab is open
   const [fitted, setFitted] = useState(null); // decor moved to fit a room that changed size
-  const [viewing, setViewing] = useState(null); // { id, src } a map a piece of furniture shows; from a map table also { travel, look, font, floor, spot }
+  const [viewing, setViewing] = useState(null); // { id, src } a map a piece of furniture shows; from a map table also { look, font, floor, spot }
   const [use, setUse] = useState(null), [hands, setHands] = useState(false), dark = useRef(null), nightRef = useRef(null); nightRef.current = { night: night && wakes, onNight }; // a piece of furniture being used, and whether your hands are being changed
   const [home] = useState(() => wayBack(spot.id)); // the map table you travelled from
   const [shelved, setShelved] = useState(null); // { id: place } books just moved on the shelf, shown before they're saved
@@ -240,7 +240,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
   // walk up to it first
   const approach = async (id, x) => { if (busy.current) return; busy.current = true; room.current.using.stop(); try { room.current.decor.use(id); if (await room.current.goTo('piece', 700)) x.run(api); } finally { busy.current = false; } };
   // a map lying on a map table, to look at closely and travel by; an empty table: choose one
-  const lookAt = (id, sheet) => { const it = room.current?.decor.item(id); if (!it || !sheet) { decorate(id); return; } setViewing({ id: sheet.m, floor: sheet.fl || '', spot: sheet.spot || null, travel: true, look: tableOpt(it, 'pp'), font: it.ft || design.font_title }); };
+  const lookAt = (id, sheet) => { const it = room.current?.decor.item(id); if (!it || !sheet) { decorate(id); return; } setViewing({ id: sheet.m, floor: sheet.fl || '', spot: sheet.spot || null, look: tableOpt(it, 'pp'), font: it.ft || design.font_title }); };
   // lamps, candles and fires: one of them, or all of the room's
   const flick = (id) => { const list = room.current?.decor.flick(id); if (list) saveDecor(list); };
   act.flick = flick; act.seated = !!seat || !!opened;

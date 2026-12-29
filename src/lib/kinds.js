@@ -24,8 +24,8 @@ export const TYPES = [
     ['small', 'Bunks, hammocks and cradles', 'bunk hammock net_hammock cradle shell_cradle bedrolls capsule_bunks sleeppod cryo_tube'],
   ]),
   T('storage', 'Storage', 'Archive', FURNISH, [
-    ['shelves', 'Bookcases and shelves', 'bookshelf library_wall shelves shop_shelves spell_books potion_wall potion_corner bakery_shelves neon_shelf coral_shelves boat_shelf .shelfunit .wallshelf'],
-    ['cupboards', 'Cupboards and drawers', 'wardrobe shell_wardrobe larder map_chest potion_cabinet apothecary glass_case suit_locker .dresser'],
+    ['shelves', 'Bookcases and shelves', 'bookshelf library_wall shelves shop_shelves spell_books potion_wall potion_corner bakery_shelves neon_shelf coral_shelves boat_shelf .shelfunit .wallshelf .farmalmanacs .scilore'],
+    ['cupboards', 'Cupboards and drawers', 'wardrobe shell_wardrobe larder map_chest potion_cabinet apothecary glass_case suit_locker .dresser .farmseeds'],
     ['chests', 'Chests and trunks', 'chest sea_chest_big wreck_chest luggage .chest'],
     ['barrels', 'Barrels, crates and sacks', 'barrel crate sack cargo wreck_cargo crate_stack barrel_cradle ale_rack goods_barrels cargo_pods cargo_net grain_bin grain_sacks apple_crates toxic_drums fish_barrels .crate .barrel .basket .bucket .tapbarrel .grainsacks .supplycrate .shopbasket'],
     ['racks', 'Racks and rails', 'broom_rack herb_rack robe_rail clothes_rail towel_rail oar_rack .scrollrack .teatowels'],
@@ -46,19 +46,19 @@ export const TYPES = [
     ['bits', 'Soap, towels and small things', '.looroll .loorolls .loobrush .rubberduck .soapdish .towelring .bathmat .mopbucket'],
   ]),
   T('ornaments', 'Ornaments', 'Frame', DECOR, [
-    ['statues', 'Statues and figures', 'statue gargoyle angel_statue sea_king_statue mermaid_statue wreck_figurehead dolphin_statue seahorse_statue .bust .statue .genie .dragon .dragonegg .hatchling .robot .figurehead .seahorsefigure .dolphinfigure'],
+    ['statues', 'Statues and figures', 'statue gargoyle angel_statue sea_king_statue mermaid_statue wreck_figurehead dolphin_statue seahorse_statue .bust .statue .genie .dragon .dragonegg .hatchling .robot .figurehead .seahorsefigure .dolphinfigure .farmscarecrow'],
     ['vases', 'Vases, jars and glass', 'amphora_stand amphora_heap .vase .cloche .claypots .crocks .brasspot .amphora .decglobe .decsquare .dectall .bottleship .glassfloats .perfumes'],
-    ['clocks', 'Clocks', 'long_clock .hourglass .mantelclock .wallclock .digiclock .shipclock'],
-    ['globes', 'Globes and instruments', 'great_globe .globe .orrery .telescope .armillary .bigcompass .spyglass .sextant .tidechart .planetmobile'],
-    ['models', 'Models and holograms', 'holo_city dolls_house .hologram .shipmodel .starshipmodel .rocketmodel .satellitemodel .atlantismodel .holoplanet .holodna .holoperson .holokoi .holowords'],
-    ['treasure', 'Treasure and jewels', 'dragon_hoard .treasure .cointree .crowncushion .goblet .skull .cutgem .gems .amulet .coinpurse .jewelbust .ringtray .gifts .datacrystals .powercube .opencase .pearldish .seacrown .nautiluscup .goldeneggs'],
+    ['clocks', 'Clocks', 'long_clock .hourglass .mantelclock .wallclock .digiclock .shipclock .farmclock .sciclock'],
+    ['globes', 'Globes and instruments', 'great_globe .globe .orrery .telescope .armillary .bigcompass .spyglass .sextant .tidechart .planetmobile .farmfields .farmvane .scimap .scigate'],
+    ['models', 'Models and holograms', 'holo_city dolls_house .hologram .shipmodel .starshipmodel .rocketmodel .satellitemodel .atlantismodel .holoplanet .holodna .holoperson .holokoi .holowords .scimind .scispecimen'],
+    ['treasure', 'Treasure and jewels', 'dragon_hoard .treasure .cointree .crowncushion .goblet .skull .cutgem .gems .amulet .coinpurse .jewelbust .ringtray .gifts .datacrystals .powercube .opencase .pearldish .seacrown .nautiluscup .goldeneggs .farmchurn .scivault'],
     ['shells', 'Shells, stones and curios', 'crystal_table crystal_basket giant_clam bones dragon_skull dino_skeleton fossil_slab .crystalcluster .runestones .conch .shellpile .bottlenote .coralred .seafan .reefrock .urchins .seaorb .tidetablet .tideshards .moonrock .alienegg .shellchimes .bubblestrings .combandmirror .magiclamp'],
   ]),
   T('wall', 'On the walls', 'Image', DECOR, [
-    ['words', 'Signs and notes', '.label .note .sign .countersign .pricetag .asign .shopsign .opensign .wallscreen'],
+    ['words', 'Signs and notes', '.label .note .sign .countersign .pricetag .asign .shopsign .opensign .wallscreen .farmboard .sciboard'],
     ['banners', 'Banners and tapestries', 'banner .banner .kilimhanging .swag .stagtapestry .heraldbanner'],
     ['mirrors', 'Mirrors', '.mirror .wallmirror .smartmirror .shellmirror'],
-    ['trophies', 'Shields, trophies and masks', '.shield .swords .mask .antlers .dragonhead .fishplaque .wallstrident .horseshoe .oxyoke'],
+    ['trophies', 'Shields, trophies and masks', '.shield .swords .mask .antlers .dragonhead .fishplaque .wallstrident .horseshoe .oxyoke .farmhands .scicrew'],
     ['hangings', 'Wreaths and things to hang', '.wreath .compass .rosewindow .fairydoor .walltools .wallhelm .wallanchor .walloars .wallnet .starfishwall .shellgarland .dolphinmosaic .scythewall .crossedtools .strawhat .cowbell .harvestwreath'],
     ['screens', 'Screens and panels', 'media_wall pipe_wall .controlpanel .wallpipes .airvent .securitycam'],
   ]),
@@ -67,9 +67,9 @@ export const TYPES = [
     ['screens', 'Curtains and folding screens', 'folding_screen kelp_screen bubble_wall .carvedscreen .beadcurtain .kelphanging'],
   ]),
   T('books', 'Books and papers', 'BookOpen', DECOR, [
-    ['books', 'Books', '.docbook .docopen .books .openbook .spelltome .jewelbook .mossbook .tomes'],
-    ['papers', 'Scrolls, papers and easels', '.docscroll .docpage .spellscroll .easel .glasstablet .datapads'],
-    ['stands', 'Lecterns', 'spell_lectern .doclectern'],
+    ['books', 'Books', '.docbook .docopen .farmledger .books .openbook .spelltome .jewelbook .mossbook .tomes'],
+    ['papers', 'Scrolls, papers and easels', '.docscroll .docpage .spellscroll .easel .farmpainting .scipicture .farmpapers .scipapers .glasstablet .datapads'],
+    ['stands', 'Lecterns', 'spell_lectern .doclectern .farmslate .scivoice .scilog'],
   ]),
   T('food', 'Kitchen and food', 'UtensilsCrossed', DECOR, [
     ['cook', 'Ovens and cooking fires', 'oven smart_kitchen food_maker vent_stove .range .breadoven .firecauldron .spit .hangcauldron .kettlehook'],
@@ -139,6 +139,8 @@ export const TYPES = [
 
 // ── what other rooms lend, by its name: the first that fits ──
 const LENT = [
+  // (the way into space, the book of languages and the picture stand, as each kind of room has them: see room/universeArt.js)
+  [/^(great astrolabe|star stone with an eye|spyglass on the rail|star-finder with a crescent|telescope in a creeper|golden rings of the sky|nautilus spyglass|hollow-branch spyglass|geared telescope|lens of ice|scrying bowl of stars|basin of the heavens|caravan astrolabe|rose window of the heavens|dewdrop full of stars|crystal eye in a claw|observation-car telescope|honeycomb lens)$/i, 'ornaments/globes'], [/^(scribe’s lectern of tongues|stone of signs|signal book on a barrel|folding stand of many tongues|lectern of pressed flowers|lectern of golden leaves|clam of many tongues|lectern grown from a stump|translating machine|tablet of ice|lectern of ciphers|tablet of the tongues|merchant’s book of tongues|choir book of tongues|toadstool lectern|slab of dragon runes|traveller’s phrasebook|wax tablet of tongues)$/i, 'books/stands'], [/^(tapestry on a frame|painted hide on poles|picture on crossed oars|mirror of pictures|trellis for pictures|picture among golden boughs|coral easel|easel of twigs|winding easel|picture in frost|picture in copper coils|fresco between columns|tiled arch of pictures|altarpiece|picture in spider silk|stolen painting on gold|travel poster on luggage|picture in the comb)$/i, 'books/papers'],
   [/genie of|great trunk/i, 'ornaments/statues'], [/clockwork librarian/i, 'ornaments/statues'], [/lectern/i, 'books/stands'], [/giant toadstool/i, 'plants/bushes'], [/marble bench/i, 'seats/benches'], [/glowing globe/i, 'lights/lamps'], [/bookcase|shelves|documents rack/i, 'storage/shelves'], [/cabinet|drawers/i, 'storage/cupboards'], [/scales and coins|offering bowl|jar of coins|cup of coins|hollow of coins|reliquary|lead turned|golden coins|clam of pearls|heap of treasure|crown and cups/i, 'ornaments/treasure'], [/chest|trunk\b(?!.*owl)|strongbox|suitcase|briefcase|cash box/i, 'storage/chests'], [/barrel|keg|crate|baskets(?! of)|luggage rack/i, 'storage/barrels'], [/coat, /i, 'storage/racks'],
   [/throne/i, 'seats/thrones'], [/bed steps/i, 'building/stairs'], [/velvet seats|sofa/i, 'seats/sofas'], [/stool|pouf|cushions$|six-sided cushion|stump seat|toadstool seat/i, 'seats/stools'], [/marble bench|bench by|settee|window seat|stalls|garden bench|buttoned bench|curved bench|cushioned bench|log seat|^bench$|bench with books|divan/i, 'seats/benches'], [/chair|pilot seat/i, 'seats/chairs'],
   [/watchmaker|potting bench|long worktable|still on a bench|bench of/i, 'tables/work'], [/writing slope/i, 'tables/desks'], [/^desk$|laptop/i, 'tables/desks'], [/table$|log table/i, 'tables/tables'], [/hammock/i, 'beds/small'], [/flower bed/i, 'plants/flowers'], [/daybed|raised bed/i, 'beds/beds'], [/wooden tub/i, 'bath/baths'],
@@ -158,7 +160,7 @@ const LENT = [
 export const STYLES = [['home', 'Everyday home'], ['medieval', 'Castle and medieval'], ['magic', 'Magic and fairy tales'], ['farm', 'Farm and country'], ['garden', 'Garden and woodland'], ['ancient', 'Caves and prehistoric'], ['temple', 'Old temples and monuments'], ['east', 'Desert and genie'], ['sea', 'Ships and harbour'], ['undersea', 'Mermaids and Atlantis'], ['steam', 'Clockwork, steam and trains'], ['scifi', 'Future and space']];
 const GROUP_STYLE = {
   Furniture: 'home', 'Kitchen & hearth': 'home medieval', 'Tavern & storage': 'medieval home farm', 'Temple & hall': 'medieval temple', 'Castle & dungeon': 'medieval', Ship: 'sea', Spaceship: 'scifi', Vehicles: 'steam', 'Nature & cave': 'ancient garden', 'Garden & landscape': 'garden', 'Stairs & levels': 'home', 'Columns of the world': 'temple', 'Monuments of the world': 'temple', 'Dwellings of the world': 'temple ancient', 'Trees & bushes': 'garden', 'Crops & orchards': 'farm', 'Spell & potion shop': 'magic', 'Shops & market': 'home medieval', 'Future home & city': 'scifi', 'Laboratory & machines': 'scifi', 'Castle & manor': 'medieval', 'Elves, dragons & fairies': 'magic', 'Toilets & washing': 'home', 'Farm & harvest': 'farm', 'Farm animals': 'farm', 'Boats & ships': 'sea', Harbour: 'sea', 'Living room & library': 'home', 'Music & games': 'home', 'Camp, training & siege': 'medieval', 'Graveyard & museum': 'medieval', 'Mermaids & Atlantis': 'undersea', Shipwrecks: 'sea undersea', 'Sea bed': 'undersea',
-  '.docs': 'home', '.tools': 'home', '.plants': 'garden home', '.lights': 'home', '.seats': 'home', '.storage': 'home medieval', '.kitchen': 'medieval home farm', '.feast': 'medieval', '.farm': 'farm', '.sea': 'sea', '.mermaid': 'undersea', '.wash': 'home', '.spells': 'magic', '.shop': 'home', '.scifi': 'scifi', '.ornaments': 'home', '.wall': 'home medieval', '.rugs': 'home', '.figures': 'home',
+  '.docs': 'home', '.tools': 'home', '.plants': 'garden home', '.lights': 'home', '.seats': 'home', '.storage': 'home medieval', '.kitchen': 'medieval home farm', '.feast': 'medieval', '.farm': 'farm', '.sea': 'sea', '.mermaid': 'undersea', '.wash': 'home', '.spells': 'magic', '.shop': 'home', '.scifi': 'scifi', '.farmtools': 'farm', '.scitools': 'scifi', '.ornaments': 'home', '.wall': 'home medieval', '.rugs': 'home', '.figures': 'home',
 };
 // those that go with something else than, or (+) something besides, what the rest of their group does
 const OTHER = {

@@ -92,7 +92,7 @@ export default function MultiverseHall({ universes, onBranch, onChanged, onClass
   // what a piece of furniture opens: a part of the Multiversal Library, a map, or somebody's lore card
   const opens = (id) => { const D = room.current?.decor, l = D?.linkOf(id), it = l && D.item(id); if (!l) return null; if (l.role) return { tool: tools.find((x) => x.role === l.role) }; if (l.map) return { map: { id: l.map, src: it.k === 'picture' ? it.src : '' } }; if (l.table) return { table: l.table, it }; if (l.person || (l.special && it.lo)) return { card: l.person || it.lo }; return null; };
   const openPiece = async (t, o) => {
-    if (o.table) { const s = t.sheet || o.table[0]; if (!s) { toEdit('decorate', t.piece); return; } setMap({ id: s.m, floor: s.fl || '', spot: s.spot || null, travel: true, look: tableOpt(o.it, 'pp'), font: o.it.ft }); return; }
+    if (o.table) { const s = t.sheet || o.table[0]; if (!s) { toEdit('decorate', t.piece); return; } setMap({ id: s.m, floor: s.fl || '', spot: s.spot || null, look: tableOpt(o.it, 'pp'), font: o.it.ft }); return; }
     if (o.map) { setMap(o.map); return; } if (o.tool?.act === 'librarian') { setAsking(order[0].id); return; } if (o.tool) { openPage(o.tool.to); return; }
     const e = typeof o.card === 'string' ? await base44.entities.LoreEntry.get(o.card).catch(() => null) : o.card; if (e?.world_id) openPage(`/world/${e.world_id}/lore/${e.id}`); else toast({ title: 'This lore card is no longer there' });
   };

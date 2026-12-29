@@ -11,6 +11,7 @@ import { SEA_GOODS } from './seaGoods';
 import { DEEP_GOODS } from './deepGoods';
 import { FEAST_PIECES } from './feastPieces';
 import { GADGET_PIECES } from './gadgetPieces';
+import { TOOL_PIECES } from './toolPieces';
 
 // Every ready-made piece of decor, built from code. Metres. Pieces stand with
 // their feet at y = 0; wall pieces have their back at z = 0 and face +z;
@@ -43,11 +44,14 @@ const gem = (b, mat, x, z, h, r, tilt, turn) => { const g = lathe([[0.001, 0], [
 const book = (b, mat, w, h, d, m) => { const o = b.base.clone(); b.base.multiply(m); b.box(mat, w, 0.006, d, { p: [0, 0.003, 0] }, 0.002); b.box(mat, w, 0.006, d, { p: [0, h - 0.003, 0] }, 0.002); b.box(mat, 0.008, h, d, { p: [-w / 2 + 0.004, h / 2, 0] }, 0.003); b.box('paper', w - 0.014, h - 0.012, d - 0.012, { p: [0.002, h / 2, 0] }, 0); b.base.copy(o); };
 const at = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
 
-export const GROUPS = [['docs', 'For your documents'], ['tools', 'Tools'], ['plants', 'Plants'], ['lights', 'Lights'], ['seats', 'Seats and tables'], ['storage', 'Chests and shelves'], ['kitchen', 'Kitchen supplies'], ['feast', 'Feasts and sweet things'], ['farm', 'Farm and harvest'], ['sea', 'Sea and shore'], ['mermaid', 'Mermaids and Atlantis'], ['wash', 'Bathroom'], ['spells', 'Spells and potions'], ['shop', 'Shop goods and signs'], ['scifi', 'Sci-fi and future'], ['ornaments', 'Ornaments'], ['wall', 'For the walls'], ['rugs', 'Rugs'], ['figures', 'Statues and creatures']];
+export const GROUPS = [['docs', 'For your documents'], ['tools', 'Tools'], ['farmtools', 'Farm'], ['scitools', 'Sci-fi and future'], ['plants', 'Plants'], ['lights', 'Lights'], ['seats', 'Seats and tables'], ['storage', 'Chests and shelves'], ['kitchen', 'Kitchen supplies'], ['feast', 'Feasts and sweet things'], ['farm', 'Farm and harvest'], ['sea', 'Sea and shore'], ['mermaid', 'Mermaids and Atlantis'], ['wash', 'Bathroom'], ['spells', 'Spells and potions'], ['shop', 'Shop goods and signs'], ['scifi', 'Sci-fi and future'], ['ornaments', 'Ornaments'], ['wall', 'For the walls'], ['rugs', 'Rugs'], ['figures', 'Statues and creatures']];
 
 export const PIECES = {
   // ── documents: a scroll, books, a lectern and a pinned page ──
   ...DOC_PIECES,
+
+  // ── what opens the library on a farm and in the future ──
+  ...TOOL_PIECES,
 
   // ── plants ──
   palm: { name: 'Leafy plant', group: 'plants', main: 'clay', make(b) { const r = seeded(4); pot(b); for (let i = 0; i < 24; i++) leaf(b, 0.13, 0.55 + r() * 0.75, 0.28 + (i % 3) * 0.2, { p: [0, 0.26, 0], r: [0, i * 2.4, 0] }); } },

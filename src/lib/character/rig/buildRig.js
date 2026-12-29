@@ -45,7 +45,7 @@ export function buildRig(a, colorOf, kits = {}, { plain = false, rough = false }
     } else if (whole && !['head', 'hand'].includes(baseOf(bone.id)) && !(baseOf(bone.id) === 'foot' && a.feet === 'bare')) {
       part = new THREE.Group(); // (filled below)
     } else {
-      part = procPart(bone.id, dims[bone.id], color, { plain, person: a, skin: !plain && colorOf.bare?.(bone.id) ? lookOf(a) : null });
+      part = procPart(bone.id, dims[bone.id], color, { plain, person: a, skin: !plain && colorOf.bare?.(bone.id) ? lookOf(a) : null, joined: whole && baseOf(bone.id) === 'hand' && !pieces[bone.parent] });
     }
     part.name = bone.id;
     part.traverse((o) => { o.userData.part = bone.id; o.userData.bodyPart = true; });
@@ -55,7 +55,7 @@ export function buildRig(a, colorOf, kits = {}, { plain = false, rough = false }
 
   let shape = null;
   if (whole) {
-    const strong = a.features ?? 0.5, made = dressBody(a, dims, rest, joints, { neckTop: neckOf(strong) * 1.1 * (dims.head.width / 0.22) * (dims.neck.width / (BONE.neck.width * (a.body.build ?? 1) * Math.sqrt(a.body.height ?? 1))) ** 0.8, look: lookOf(a), skip: fromFile, rough }); shape = made.shape;
+    const strong = a.features ?? 0.5, made = dressBody(a, dims, rest, joints, { neckTop: neckOf(strong) * 1.1 * (dims.head.width / 0.22) * (dims.neck.width / (BONE.neck.width * (a.body.build ?? 1) * Math.sqrt(a.body.height ?? 1))) ** 0.8, look: lookOf(a), skip: fromFile, rough, hands: Object.fromEntries(['L', 'R'].map((s) => [s, parts[`hand_${s}`].userData.joined])) }); shape = made.shape;
     for (const [id, g] of Object.entries(made.parts)) { g.traverse((o) => { o.userData.part = id; o.userData.bodyPart = true; }); (parts[id] || joints[id]).add(g); }
   }
 

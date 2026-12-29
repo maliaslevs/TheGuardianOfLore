@@ -2,18 +2,22 @@ import * as THREE from 'three';
 import { hasBold } from '@/lib/fonts';
 import { Builder } from './builder';
 import { buildPiece, createPaints, tonesOf } from './decor';
+import { readable } from './inside/skins';
 import { sheet } from './officeArt';
+import { UNIVERSE_ART, universeHues } from './universeArt';
 
 // A universe has things a planet hasn't, so its room gets three more objects:
 // a telescope (out into space), a lectern (languages) and an easel (images).
+// Each kind of room has them in its own way (universeArt.js); an office has these here.
 //   addUniverse(room, theme): they stand at room.spots = [[x, z], [x, z], [x, z]]
 const face = (f, px) => `${hasBold(f) ? 700 : 400} ${px}px ${f}`;
 const fit = (x, s, w) => { let t = String(s || 'Untitled'); if (x.measureText(t).width <= w) return t; while (t.length > 1 && x.measureText(`${t}…`).width > w) t = t.slice(0, -1); return `${t}…`; };
 
 // An open book: the languages' names on the right, strange letters on the left.
-function drawLanguages({ c, tex }, s, d, paper, ink) {
+// slab: written across one sheet, without the shadows of a book's pages
+function drawLanguages({ c, tex }, s, d, paper, ink, slab) {
   const x = c.getContext('2d'), W = c.width, H = c.height, m = W / 2, k = d.font_size || 1; x.fillStyle = paper; x.fillRect(0, 0, W, H);
-  const g = x.createLinearGradient(0, 0, W, 0); [[0, 0.22], [0.05, 0], [0.45, 0], [0.5, 0.45], [0.55, 0], [0.95, 0], [1, 0.22]].forEach(([a, v]) => g.addColorStop(a, `rgba(50,34,14,${v})`)); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const g = x.createLinearGradient(0, 0, W, 0); (slab ? [[0, 0], [1, 0]] : [[0, 0.22], [0.05, 0], [0.45, 0], [0.5, 0.45], [0.55, 0], [0.95, 0], [1, 0.22]]).forEach(([a, v]) => g.addColorStop(a, `rgba(50,34,14,${v})`)); x.fillStyle = g; x.fillRect(0, 0, W, H);
   x.strokeStyle = x.fillStyle = ink; x.lineCap = 'round'; x.lineWidth = 5; let n = 7; const r = () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
   for (let j = 0; j < 7; j++) for (let i = 0; i < 6; i++) { const px = W * 0.075 + i * W * 0.064, py = H * 0.16 + j * H * 0.115, q = W * 0.02; x.beginPath(); x.moveTo(px + r() * q, py - q); for (let t = 0; t < 2 + Math.floor(r() * 2); t++) x.quadraticCurveTo(px + r() * q * 2, py + (r() - 0.5) * q * 2, px + r() * q * 1.6, py + (r() - 0.3) * q); x.stroke(); if (r() < 0.4) { x.beginPath(); x.arc(px + q * 0.8, py + q * 1.3, 4, 0, 7); x.fill(); } }
   x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.font = face(d.font_title, 62 * k); x.fillText(fit(x, s?.title || 'Languages', m * 0.84), m * 1.5, H * 0.17); x.fillRect(m * 1.22, H * 0.205, m * 0.56, 3);
@@ -34,6 +38,9 @@ function drawCanvas({ c, tex }, d, paper, picture) {
 export function addUniverse(room, theme) {
   const kit = room.furniture, paints = createPaints(), body = new Map(), box = new THREE.MeshBasicMaterial({ visible: false }), home = room.home || { x: 0, z: 5.2 }, glow = room.stations.get('lore')?.halo || room.stations.get('door')?.halo;
   const book = sheet(0.56, 0.38, 1024), art = sheet(0.78, 0.6, 1024), bookSkin = new THREE.MeshStandardMaterial({ map: book.tex, roughness: 0.9 }), artSkin = new THREE.MeshStandardMaterial({ map: art.tex, roughness: 0.75 });
+  const art3 = UNIVERSE_ART[theme], nameOf = (k, usual) => art3?.[k][0] || usual; let hues = {};
+  // this style's own shapes in its own paints, or null for the usual ones
+  const own = (k, t) => { if (!art3) return null; const q = new Builder(), all = { ...t }; art3[k][1](q); for (const [n, [, c]] of Object.entries(hues)) all[n] = c; return q.build(Object.fromEntries(Object.keys(q.parts).map((n) => [n, paints.get(hues[n]?.[0] || n, all[n] || '#b8aa98')])), { wood: 0.8, fabric: 0.35 }); };
   const put = (id, piece, name, [X, Z], tall, wide, back, make) => {
     const g = new THREE.Group(); g.position.set(X, 0, Z); g.rotation.y = Math.atan2(home.x - X, home.z - Z); const shapes = new THREE.Group(); g.add(shapes); body.set(id, { g: shapes, make });
     const hit = new THREE.Mesh(new THREE.BoxGeometry(wide, tall, wide), box), halo = glow ? new THREE.Sprite(glow.material.clone()) : null; hit.position.set(X, tall / 2, Z); hit.rotation.y = g.rotation.y; hit.userData.station = id; if (halo) { halo.position.set(X, tall * 0.8, Z); halo.scale.setScalar(1.3); halo.material.opacity = 0; halo.userData.halo = true; }
@@ -44,25 +51,27 @@ export function addUniverse(room, theme) {
   // the page each one opens is shown on it, so it needs a place in the room
   const page = (id, piece, { X, Z, g, at }, y, z, tilt, w) => { const holder = new THREE.Object3D(); holder.position.set(X + Math.sin(g.rotation.y) * z, y, Z + Math.cos(g.rotation.y) * z); holder.rotation.set(tilt, g.rotation.y, 0, 'YXZ'); Object.assign(at, { holder, w, h: w / 1.68 }); kit.on(piece, () => room.group.add(holder)); room.stations.set(id, { ...at, at, places: [at] }); };
   const [a, b, c] = room.spots;
-  const S = put('hatch', 'telescope', 'Telescope', a, 1.7, 0.7, 1.3, (t) => { const q = buildPiece('telescope', {}, t, paints); q.rotation.y = Math.PI; q.scale.setScalar(1.12); q.userData.shared = true; return [q]; });
-  const L = put('languages', 'lectern', 'Languages lectern', b, 1.35, 0.6, 1.15, (t) => {
+  const S = put('hatch', 'telescope', nameOf('sky', 'Telescope'), a, 1.7, 0.7, 1.3, (t) => { const mine = own('sky', t); if (mine) return [mine]; const q = buildPiece('telescope', {}, t, paints); q.rotation.y = Math.PI; q.scale.setScalar(1.12); q.userData.shared = true; return [q]; });
+  const L = put('languages', 'lectern', nameOf('book', 'Languages lectern'), b, 1.35, 0.6, 1.15, (t) => {
+    const face2 = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.37), bookSkin); face2.position.set(0, 1.128, 0.008); face2.rotation.x = 0.5 - Math.PI / 2; const mine = own('book', t); if (mine) return [mine, face2];
     const q = new Builder(), V2 = (x, y) => new THREE.Vector2(x, y); q.add('wood', new THREE.LatheGeometry([V2(0.001, 0), V2(0.2, 0), V2(0.2, 0.05), V2(0.13, 0.08), V2(0.05, 0.16), V2(0.042, 0.5), V2(0.062, 0.56), V2(0.042, 0.62), V2(0.04, 0.95), V2(0.09, 1.02), V2(0.001, 1.02)], 24), {});
     q.box('wood', 0.62, 0.03, 0.46, { p: [0, 1.08, 0], r: [0.5, 0, 0] }, 0.01).box('wood', 0.62, 0.05, 0.03, { p: [0, 1.0, 0.215], r: [0.5, 0, 0] }, 0.008); for (const s of [-1, 1]) q.box('paper', 0.27, 0.02, 0.38, { p: [s * 0.137, 1.106, 0], r: [0.5, 0, s * 0.05] }, 0.006); q.box('fabric', 0.58, 0.008, 0.4, { p: [0, 1.094, 0], r: [0.5, 0, 0] }, 0.003);
-    const face2 = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.37), bookSkin); face2.position.set(0, 1.128, 0.008); face2.rotation.x = 0.5 - Math.PI / 2; return [q.build({ wood: paints.get('wood', t.wood), paper: paints.get('paper', t.paper), fabric: paints.get('fabric', t.fabric) }, { wood: 0.8, fabric: 0.35 }), face2];
+    return [q.build({ wood: paints.get('wood', t.wood), paper: paints.get('paper', t.paper), fabric: paints.get('fabric', t.fabric) }, { wood: 0.8, fabric: 0.35 }), face2];
   });
-  const E = put('images', 'easel', 'Easel', c, 1.7, 0.9, 1.5, (t) => {
+  const E = put('images', 'easel', nameOf('art', 'Easel'), c, 1.7, 0.9, 1.5, (t) => {
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.6), artSkin); pic.position.set(0, 1.132, 0.0155); pic.rotation.x = -0.13; const mine = own('art', t); if (mine) return [mine, pic];
     const q = new Builder(), wood = 'wood', leg = (x0, z0, x1, z1, y1) => { const A = new THREE.Vector3(x0, 0, z0), B = new THREE.Vector3(x1, y1, z1), D = B.clone().sub(A); q.add(wood, new THREE.CylinderGeometry(0.016, 0.02, D.length(), 8), new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), D.normalize()), new THREE.Vector3(1, 1, 1))); };
     leg(-0.36, 0.12, -0.05, -0.12, 1.68); leg(0.36, 0.12, 0.05, -0.12, 1.68); leg(0, -0.5, 0, -0.14, 1.6); q.box(wood, 0.74, 0.03, 0.06, { p: [0, 0.8, 0.04] }, 0.006).box(wood, 0.34, 0.025, 0.03, { p: [0, 0.4, 0.05] }, 0.005).box('paper', 0.8, 0.62, 0.025, { p: [0, 1.13, 0.0], r: [-0.13, 0, 0] }, 0.004);
-    const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.6), artSkin); pic.position.set(0, 1.132, 0.0155); pic.rotation.x = -0.13; return [q.build({ wood: paints.get('wood', t.wood), paper: paints.get('paper', '#e9e0cc') }, { wood: 0.8 }), pic];
+    return [q.build({ wood: paints.get('wood', t.wood), paper: paints.get('paper', '#e9e0cc') }, { wood: 0.8 }), pic];
   });
   page('languages', 'lectern', L, 1.13, 0.02, 0.5 - Math.PI / 2 + 0.25, 0.6); page('images', 'easel', E, 1.14, 0.03, -0.13, 0.9);
   room.stations.set('hatch', { ...S.at, at: S.at, places: [S.at] }); kit.finish(room);
 
   let tones = '', content = {}, design = null, picture = null, src = '', dead = false; const { setDesign, setContent, dispose } = room;
   const clear = (g) => { for (const o of [...g.children]) { g.remove(o); if (!o.userData.shared) o.traverse((m) => m.geometry?.dispose()); } };
-  const write = () => { if (!design) return; const t = tonesOf(design, theme); drawLanguages(book, content.languages, design, t.paper, t.ink); drawCanvas(art, design, t.paper, picture); };
+  const write = () => { if (!design) return; const t = tonesOf(design, theme); const slab = art3?.slab && hues[art3.slab]?.[1], sheetOf = slab || t.paper; drawLanguages(book, content.languages, design, sheetOf, slab ? readable(t.ink, slab, t.ink, 5) : t.ink, !!slab); drawCanvas(art, design, t.paper, picture); };
   room.setDesign = (d) => {
-    design = d; setDesign(d); const t = tonesOf(d, theme), key = JSON.stringify(t);
+    design = d; setDesign(d); const t = tonesOf(d, theme); hues = universeHues(theme, d); const key = JSON.stringify([t, hues]);
     if (key !== tones) { tones = key; body.forEach(({ g, make }) => { clear(g); g.add(...make(t)); g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); }); } write();
   };
   room.setContent = (next) => {

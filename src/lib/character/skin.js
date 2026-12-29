@@ -53,19 +53,22 @@ vec3 faceMarks( vec3 skin, vec3 p ) {
 const lipOf = (hex) => { const c = new THREE.Color(hex || '#000000'); return new THREE.Vector4(c.r, c.g, c.b, hex ? 0.86 : 0); };
 const LAMBERT = 'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
 
+// o.placed: its marks are laid out as on the body it belongs to (userData.place: a matrix to there) · o.thins: its corners say how thin it is
 // o.zones: its corners say what each place is like (a head, an ear) · o.look: { freckles, blemishes, shine, pores } from 0 to 1 · o.tints: its corners have a colour of their own
-export function skinMaterial(color, { zones = false, tints = zones, look = {}, thin = 0 } = {}) {
+export function skinMaterial(color, { zones = false, tints = zones, look = {}, thin = 0, placed = false, thins = false } = {}) {
   const l = { ...SKIN, ...look }, plain = isPlain(), mat = new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0, vertexColors: tints });
   const U = { skinTile: { value: plain ? null : skinTile() }, skinLook: { value: new THREE.Vector4(l.freckles, l.blemishes, l.shine, l.pores) }, skinBase: { value: thin }, skinSeed: { value: l.seed || 0 }, skinBlush: { value: (l.blush ?? 0.5) * 1.8 }, skinLip: { value: lipOf(l.lip) }, skinLid: { value: lipOf(l.shade || '#8a4a78').setW((l.makeup || 0) * 0.8) },
     faceOn: { value: new THREE.Vector4(...new THREE.Color(l.on?.color || '#ffffff').toArray(), l.on?.paint || 0) }, faceMark: { value: l.on?.mark || 0 }, faceAt: { value: new THREE.Vector4(...(l.on?.at || [0, 0, 0, 0])) } };
-  mat.userData.skin = true; mat.customProgramCacheKey = () => `skin${zones ? 1 : 0}${plain ? 1 : 0}`;
+  if (placed) { U.skinTo = { value: new THREE.Matrix4() }; mat.userData.place = U.skinTo.value; }
+  mat.userData.skin = true; mat.customProgramCacheKey = () => `skin${zones ? 1 : 0}${plain ? 1 : 0}${placed ? 'p' : ''}${thins ? 't' : ''}`;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-${zones ? 'attribute vec4 zone; varying vec4 vZone; varying vec3 vFaceP;' : ''} varying vec3 vSkinP, vSkinN;`).replace('#include <begin_vertex>', `#include <begin_vertex>
-vec3 skinSize = vec3( length( modelMatrix[0].xyz ), length( modelMatrix[1].xyz ), length( modelMatrix[2].xyz ) ); vSkinP = position * skinSize; vSkinN = normal / skinSize; ${zones ? 'vZone = zone; vFaceP = position;' : ''}`);
+${zones ? 'attribute vec4 zone; varying vec4 vZone; varying vec3 vFaceP;' : ''} varying vec3 vSkinP, vSkinN; ${placed ? 'uniform mat4 skinTo;' : ''} ${thins ? 'attribute float thin; varying float vThin;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>
+vec3 skinSize = vec3( length( modelMatrix[0].xyz ), length( modelMatrix[1].xyz ), length( modelMatrix[2].xyz ) ); vSkinP = position * skinSize; vSkinN = normal / skinSize; ${zones ? 'vZone = zone; vFaceP = position;' : ''} ${thins ? 'vThin = thin;' : ''}
+${placed ? 'vSkinP = ( skinTo * vec4( position, 1. ) ).xyz * skinSize.x / length( skinTo[0].xyz ); vSkinN = vec3( dot( skinTo[0].xyz, skinTo[0].xyz ), dot( skinTo[1].xyz, skinTo[1].xyz ), dot( skinTo[2].xyz, skinTo[2].xyz ) ); vSkinN = mat3( skinTo ) * ( normal / vSkinN );' : ''}`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D skinTile; uniform vec4 skinLook; uniform float skinBase, skinBlush; uniform vec4 skinLip, skinLid; uniform mat3 normalMatrix; varying vec3 vSkinP, vSkinN; ${zones ? 'varying vec4 vZone; varying vec3 vFaceP; uniform vec4 faceOn, faceAt; uniform float faceMark;' : ''}
+uniform sampler2D skinTile; uniform vec4 skinLook; uniform float skinBase, skinBlush; uniform vec4 skinLip, skinLid; uniform mat3 normalMatrix; varying vec3 vSkinP, vSkinN; ${thins ? 'varying float vThin;' : ''} ${zones ? 'varying vec4 vZone; varying vec3 vFaceP; uniform vec4 faceOn, faceAt; uniform float faceMark;' : ''}
 vec3 skinSoft, skinDeep = vec3( .5, .34, .28 ); float skinRich = 0.; float skinThin = 0., skinDown = .5, skinPore = 0.;
 vec3 skinDice( vec3 p ) { p = fract( p * vec3( .1031, .1030, .0973 ) ); p += dot( p, p.yxz + 33.33 ); return fract( ( p.xxy + p.yxx ) * p.zyx ); }
 // a spot in some of the cells of a net: how much of it is here
@@ -75,7 +78,7 @@ ${zones ? FACE_PAINT : ''}
 vec4 skinAt( vec3 p, vec3 w ) { return texture2D( skinTile, p.zy ) * w.x + texture2D( skinTile, p.xz ) * w.y + texture2D( skinTile, p.xy ) * w.z; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 skinRich = 1. - smoothstep( .035, .3, dot( diffuseColor.rgb, vec3( .3, .59, .11 ) ) ); skinDeep = mix( skinDeep, vec3( .42, .37, .35 ), skinRich );
-vec4 sz = ${zones ? 'vZone' : 'vec4( 0. )'}; skinThin = sz.w + skinBase; vec3 sn = normalize( vSkinN ), sw = pow( abs( sn ), vec3( 6. ) ); sw /= sw.x + sw.y + sw.z;
+vec4 sz = ${zones ? 'vZone' : 'vec4( 0. )'}; skinThin = sz.w + ${thins ? 'vThin' : 'skinBase'}; vec3 sn = normalize( vSkinN ), sw = pow( abs( sn ), vec3( 6. ) ); sw /= sw.x + sw.y + sw.z;
 float lip = sz.z; ${zones ? 'diffuseColor.rgb = mix( faceMarks( diffuseColor.rgb, vFaceP ), diffuseColor.rgb, lip * .85 );' : ''} ${zones ? `{ float front = smoothstep( .02, .05, vFaceP.z ) * ( 1. - lip ), side = abs( vFaceP.x ); // the forehead a little more golden, the jaw cooler, thin skin below the eyes, warmth on nose and cheeks
 	float brow = smoothstep( .025, .05, vFaceP.y ), jaw = smoothstep( faceAt.w + .004, faceAt.w - .02, vFaceP.y ); vec2 u = ( vec2( side, vFaceP.y ) - faceAt.xy + vec2( .003, .0165 ) ) / vec2( .017, .0062 );
 	diffuseColor.rgb *= mix( vec3( 1. ), vec3( 1.012, 1.004, .94 ), front * brow ) * mix( vec3( 1. ), vec3( .965, .985, .99 ), front * jaw ) * mix( vec3( 1. ), vec3( .93, .885, .92 ), front * exp( - dot( u, u ) ) * .8 ) * mix( vec3( 1. ), vec3( 1.02, .93, .915 ), saturate( sz.x ) ); }` : ''}

@@ -36,10 +36,10 @@ export function groundStrokes(doc) {
 }
 
 // Their names, written along them on the flat map.
-export function drawStreetNames(ctx, doc) {
+export function drawStreetNames(ctx, doc, { ink = '#3a2a1a', halo = 'rgba(255,246,226,0.85)' } = {}) {
   for (const s of streetsOf(doc)) {
     if (!s.name) continue; const line = streetLine(s), lens = line.map((q, i) => (i ? Math.hypot(q[0] - line[i - 1][0], q[1] - line[i - 1][1]) : 0)), half = lens.reduce((a, b) => a + b, 0) / 2; let at = 0, i = 1; while (i < line.length - 1 && at + lens[i] < half) at += lens[i++];
     const a = line[i - 1], b = line[i], k = lens[i] ? (half - at) / lens[i] : 0; let turn = Math.atan2(b[1] - a[1], b[0] - a[0]); if (Math.abs(turn) > Math.PI / 2) turn += Math.PI;
-    ctx.save(); ctx.translate(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); ctx.rotate(turn); ctx.font = `italic 600 ${Math.max(9, Math.min(16, s.w * 0.62))}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(255,246,226,0.85)'; ctx.strokeText(s.name, 0, 0); ctx.fillStyle = '#3a2a1a'; ctx.fillText(s.name, 0, 0); ctx.restore();
+    ctx.save(); ctx.translate(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); ctx.rotate(turn); ctx.font = `italic 600 ${Math.max(9, Math.min(16, s.w * 0.62))}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeStyle = halo; ctx.strokeText(s.name, 0, 0); ctx.fillStyle = ink; ctx.fillText(s.name, 0, 0); ctx.restore();
   }
 }
