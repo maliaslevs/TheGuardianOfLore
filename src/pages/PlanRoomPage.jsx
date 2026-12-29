@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Hammer, LayoutGrid } from 'lucide-react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
+import { RECORDS_ROLE, recordsSection, rememberDoor } from '@/lib/multiverse/records';
 import PlanRoom from '@/components/room/PlanRoom';
 import { SCREEN_ART } from '@/components/room/roomKinds';
 import usePlanSaver, { newestPlan } from '@/hooks/usePlanSaver';
@@ -92,8 +93,9 @@ function Building({ world, map, maps, moons, cards, docs, sky = null }) {
   // ── the planet's library, for furniture that opens it ──
   const counts = usePlanetCounts(world.id, { on: home }), aiEnabled = useAIEnabled(), [asking, setAsking] = useState(false), [building, setBuilding] = useState(false);
   const shelves = useUniverseCounts(world.universe_id, { on: !!sky }), space = useMemo(() => { if (!sky) return null; const d = parseDesign(newestDesign('Universe', world.universe)); return { bodies: bodiesOutside(sky.worlds, d.window_world), mapsOf: sky.mapsOf, worlds: groupShown(systemGroups(sky.systems, sky.worlds), d.table_system)?.worlds || [] }; }, [sky, world]);
-  const library = useMemo(() => (sky ? universeSections({ universe: world.universe, worlds: sky.worlds, counts: shelves }).filter((s) => s.to) : planetSections({ world, counts: counts || (home ? null : NOTHING), maps, can: (k) => world[`enable_${k}`] !== false, home: world.name || 'The planet' }))
-    .map((s) => ({ ...s, id: s.key, role: s.key, lines: s.lines || [], kind: SCREEN_ART[s.key] || 'grid', quiet: !home, ...(home ? {} : { stat: 'Click to open' }), ...(s.docs && !counts ? { docs: [...docs].sort(byShelf) } : {}), ...(sky && s.docs ? { docs: s.docs } : {}) })), [world, docs, maps, counts, home, sky, shelves]);
+  const library = useMemo(() => [...(sky ? universeSections({ universe: world.universe, worlds: sky.worlds, counts: shelves }).filter((s) => s.to) : planetSections({ world, counts: counts || (home ? null : NOTHING), maps, can: (k) => world[`enable_${k}`] !== false, home: world.name || 'The planet' }))
+    .map((s) => ({ ...s, id: s.key, role: s.key, lines: s.lines || [], kind: SCREEN_ART[s.key] || 'grid', quiet: !home, ...(home ? {} : { stat: 'Click to open' }), ...(s.docs && !counts ? { docs: [...docs].sort(byShelf) } : {}), ...(sky && s.docs ? { docs: s.docs } : {}) })), { ...recordsSection, id: RECORDS_ROLE, role: RECORDS_ROLE, kind: 'grid', lines: [], quiet: !home }], [world, docs, maps, counts, home, sky, shelves]);
+  const toRecords = async () => { if (!(await flush())) return; rememberDoor(world.universe_id); navigate('/multiverse', { state: { hall: true } }); };
   const undo = async () => { const { plan: _p, door: _d, ...ref } = parseRef(office_room), next = JSON.stringify(ref); setBuilding(false); try { const back = await base44.entities.World.update(world.id, { office_room: next }); if (back && 'id' in back && back.office_room !== next) throw new Error('office_room not kept (Publish needed?)'); if (await flush()) navigate(`/world/${world.id}?view=office`); } catch (err) { console.error(err); toast({ title: 'That wasn’t saved', description: 'Please try again in a moment.', variant: 'destructive' }); } };
   const classic = async () => { if (!(await flush())) return; try { await base44.entities.World.update(world.id, { room_design: JSON.stringify({ ...parseOffice(newestDesign('World', world)), view: 'classic' }) }); } catch (err) { console.error(err); } navigate(`/world/${world.id}`); };
   const office = useMemo(() => (!home ? null : {
@@ -113,5 +115,5 @@ function Building({ world, map, maps, moons, cards, docs, sky = null }) {
   if (flat && flat.room !== `${floor?.id}:${room?.id}`) setFlat(false);
   if (flat) return <Sorry id={world.id} mapId={map.id}>{canDraw3D() ? <>This room couldn’t be built in 3D: {flat.message || String(flat)}. <button className="underline" onClick={() => setFlat(false)}>Try again</button></> : 'This browser can’t show 3D rooms. Turning on hardware acceleration in its settings usually helps.'}</Sorry>;
   if (!room || !floor._faces?.rooms.some((f) => f.roomId === room.id)) return <Sorry id={world.id} mapId={map.id}>This floorplan has no rooms to go into yet. Draw walls that close a loop, and they become a room.</Sorry>;
-  return <PlanRoom key={`${floor.id}:${room.id}`} {...{ world, maps, moons, map, plan, floor, room, from, library, cards, go, leave, stepOut, cross, office: dress, plot: drawn, sky: space, sunk: !!outside?.deep, pin: outside?.pin || '' }} onPlan={(text) => { steps.current = [[], []]; save(text || serializePlan(plan)); }} onNoGraphics={(err) => setFlat({ message: err?.message || String(err || 'unknown error'), room: `${floor.id}:${room.id}` })} />;
+  return <PlanRoom key={`${floor.id}:${room.id}`} {...{ toRecords, world, maps, moons, map, plan, floor, room, from, library, cards, go, leave, stepOut, cross, office: dress, plot: drawn, sky: space, sunk: !!outside?.deep, pin: outside?.pin || '' }} onPlan={(text) => { steps.current = [[], []]; save(text || serializePlan(plan)); }} onNoGraphics={(err) => setFlat({ message: err?.message || String(err || 'unknown error'), room: `${floor.id}:${room.id}` })} />;
 }

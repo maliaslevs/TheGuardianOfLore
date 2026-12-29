@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen, Check, Search } from 'lucide-react';
 import { usualLink } from '@/lib/room/decor';
+import { RECORDS_NAME, RECORDS_ROLE } from '@/lib/multiverse/records';
 import MapLinkList from '@/components/room/MapLinkList';
 
 const SHOWN = 40;
@@ -12,7 +13,7 @@ export default function PieceLink({ item, decor, sections, docs, onChange, class
   const [wants, setWants] = useState(false); // choosing a document
   const [wantsM, setWantsM] = useState(false); // choosing a map
   const [q, setQ] = useState('');
-  const tools = sections.filter((s) => s.role), papers = sections.some((s) => s.role === 'documents');
+  const tools = sections.filter((s) => s.role && s.role !== RECORDS_ROLE), back = sections.some((s) => s.role === RECORDS_ROLE), papers = sections.some((s) => s.role === 'documents');
   const roles = decor.usual(item).map((id) => sections.find((s) => s.id === id)).filter(Boolean), usual = usualLink(item, decor.scope), own = ((item.lo || item.who?.startsWith('e:')) && (item.who ? 'Their lore card' : 'Its lore card')) || (item.go && `The way ${item.to === 'both' ? 'up and down' : item.to === 'down' ? 'down' : 'up'}`) || roles.map((s) => s.title).join(' and ') || sections.find((s) => s.role === usual)?.title || '';
   const map = item.o?.startsWith('m:') ? item.o.slice(2) : '', wantsMap = wantsM || !!map;
   const doc = item.o?.startsWith('d:') ? item.o.slice(2) : '', wantsDoc = !wantsMap && (wants || !!doc || (papers && usual === 'doc' && item.o === undefined));
@@ -27,6 +28,7 @@ export default function PieceLink({ item, decor, sections, docs, onChange, class
           {(own || usual === 'doc') && <option value="none">Nothing</option>}
           {papers && <option value="doc">One of your documents</option>}
           <option value="map">One of your maps</option>
+          {back && <option value={RECORDS_ROLE}>The way back to the {RECORDS_NAME}</option>}
           <optgroup label="A part of the library">{tools.map((t) => <option key={t.role} value={t.role}>{t.title}</option>)}</optgroup>
         </select></label>
       {wantsMap && <MapLinkList value={map} onPick={(id) => onChange(`m:${id}`)} className={className} />}

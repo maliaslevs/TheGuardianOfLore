@@ -2,7 +2,7 @@ import LoadingTale from '@/components/LoadingTale';
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
-import { Plus, Globe2, Sparkles, Settings as SettingsIcon, MoreVertical, Trash2, Layers, Copy, Archive, Share2 } from 'lucide-react';
+import { Plus, Globe2, Sparkles, MoreVertical, Trash2, Layers, Copy, Archive, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -20,6 +20,7 @@ import RecordsBanner from '@/components/multiverse/RecordsBanner';
 import UserMenu from '@/components/UserMenu';
 import DeleteUniverseDialog from '@/components/DeleteUniverseDialog';
 import { initStardateFields } from '@/lib/universalStardate';
+import { rememberDoor } from '@/lib/multiverse/records';
 import { usePageLabel } from '@/lib/navHistory';
 import { alertDialog, promptDialog } from '@/lib/dialogs';
 
@@ -27,6 +28,7 @@ export default function Home() {
   const [universes, setUniverses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [params, setParams] = useSearchParams(); // ?new=1: begin with creating a universe (from the hall of the multiverse)
+  const navigate = useNavigate(), [fromHall] = useState(params.get('new') === '1'); // a universe made then is entered at once, to set up its control room
   const [showCreate, setShowCreate] = useState(params.get('new') === '1'); // or 'ours': beginning from the real universe
   const [showWelcome, setShowWelcome] = useState(false);
   const starting = useStarterWords(); // Universe A being made, in words
@@ -70,7 +72,8 @@ export default function Home() {
     let made = null;
     try {
       made = await base44.entities.Universe.create(data);
-      if (ours) { await fillOurUniverse(made.id, onProgress); await giveUniverseA(); window.location.href = `/universe/${made.id}/home`; return; }
+      if (ours) { await fillOurUniverse(made.id, onProgress); await giveUniverseA(); if (!fromHall) { window.location.href = `/universe/${made.id}/home`; return; } }
+      if (fromHall) { rememberDoor(made.id); navigate(`/universe/${made.id}`, { state: { hall: true } }); return; }
       setShowCreate(false);
       loadUniverses();
     } catch (err) {

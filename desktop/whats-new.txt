@@ -1,6 +1,5 @@
-- Maps that unroll in a room are now line drawings: coasts, heights, lakes, rivers, roads, borders and names, or a town's streets, walls and roofs. They are drawn again as you zoom in, so they stay sharp.
-- Every kind of control room for a universe has its own way out into space, its own languages lectern and its own picture easel, from a dragon's claw to a phrasebook on suitcases.
-- Farm: 13 new pieces that open your tools, among them a ledger on a barrel, a cockerel clock and a wise scarecrow for the Lore Librarian.
-- Space: 13 new pieces that open your tools, among them memory crystals, a star chart projector and a universal translator.
-- Decorate finds furniture by what it opens: search for timeline, languages or maps.
-- Characters have smooth wrists, without a ridge between arm and hand.
+- Akashic Records: choose one of eleven scenes for each door, from a galaxy to a neon city, and change its version, light, colours and what drifts in the air.
+- What lies behind a door has real depth. It moves as a real place would while you walk past, opens up as you come nearer, and 3D models you put there stand on its ground.
+- Every door leads straight into its universe's control room. The first time, you choose what kind of room that is, also for a universe you have just made at a shut door.
+- Any piece of furniture can be the way back to the Akashic Records: Edit room, Decorate, Opens.
+- Each shut door in the hall can have a colour of its own.

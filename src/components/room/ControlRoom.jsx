@@ -27,8 +27,9 @@ const NONE = [];
 //   sections: [{ key, title, to | act, stat, lines … }], placed on whatever this kind of room has for them
 //   globe: the planet on the globe · bodies: planets outside, when that is space · system: { worlds, centre } above the ship's table
 //   size: { width, depth } · showLand(space, high, on, out): draws the land or sea outside, if it is somewhere real
+//   fresh: nobody has set it up yet, so it begins with choosing what kind it is; onFresh: that is done
 //   annex: the rooms added to it (see hooks/useAnnex), plot: their tab of Edit room · fit(room): puts in more, once all that is there · onAct(section, frame): anything that isn't a page · extra: more settings, for what is outside
-export default function ControlRoom({ frame, scope, owner, design, change, sections, subtitle, label, spot, size = {}, world = null, moons = NONE, globe, mapsOf, bodies = NONE, system, annex = null, fit, plot, showLand, facing, onAct, onUsed, onWorld, canBack, onBackTo, onClassic, classicTitle, onNoGraphics, links, extra, children }) {
+export default function ControlRoom({ frame, fresh = false, onFresh, scope, owner, design, change, sections, subtitle, label, spot, size = {}, world = null, moons = NONE, globe, mapsOf, bodies = NONE, system, annex = null, fit, plot, showLand, facing, onAct, onUsed, onWorld, canBack, onBackTo, onClassic, classicTitle, onNoGraphics, links, extra, children }) {
   useMarkSpot(scope === 'world' ? 'control' : ''); const own = useRef(null), at = frame || own, stay = useRef(false); // stay: Settings stays open while the room is rebuilt
   const kind = themeOf(design), K = KINDS[kind], out = outsideOf(design, scope);
   const [live, setLive] = useState(null); // the running room
@@ -67,13 +68,16 @@ export default function ControlRoom({ frame, scope, owner, design, change, secti
 
   return (
     <RoomFrame key={`${kind}:${design.look}:${fits}:${out}:${annex?.key || ''}`} ref={at} name={owner.name} subtitle={subtitle} label={label} spot={spot} owner={scope === 'universe' ? { universe: owner.id } : { world: owner.id, universe: owner.universe_id }} place={{ theme: kind, look: design.look, size: fits, scope, looks: K.looks }}
-      make={make} settingsOpen={stay.current} onRoom={(r) => { if (r) stay.current = false; setLive(r); annex?.onRoom(r); }} folds={kind === 'ship'} plot={plot}
+      make={make} settingsOpen={stay.current || fresh} onRoom={(r) => { if (r) stay.current = false; setLive(r); annex?.onRoom(r); }} folds={kind === 'ship'} plot={plot}
       stations={stations} design={seen} look={look} onDesign={change} onAct={act} onUsed={onUsed} onWorld={onWorld} menuExtra={kind === 'ship' ? undefined : out === 'land' && facing ? `The window (looking ${facing})` : 'The window'}
       canBack={canBack} onBackTo={onBackTo} onNoGraphics={onNoGraphics} onClassic={onClassic} classicTitle={classicTitle}
       air={{ out }} links={links} night={night} onNight={flip} clock={time.chip} timed={time.follows} wakes={time.wakes}
       colours={(close, style, onPaint, onLamps) => (
         <RoomColours title="Control room settings" onPaint={onPaint} onLamps={onLamps} what={K.what} design={design} onChange={change} onClose={close} style={style} defaults={K.defaults} colours={out === 'space' && kind !== 'ship' ? [...K.colours, ['sky1', 'Space'], ['sky2', 'Nebula']] : K.colours} presets={K.presets} swatches={K.swatches} palette={K.colours} first={(
           <div className="space-y-3">
+            {fresh && <div className="space-y-2 rounded-md border border-amber-300/60 bg-amber-200/10 p-2.5"><h3 className="text-sm font-bold">Set up the control room of {owner.name || 'this universe'}</h3>
+              <p>Choose what kind of room it is. It is built around you at once, and you can change it again whenever you like under Edit room.</p>
+              <button type="button" className="w-full rounded-md bg-amber-300 p-1.5 font-bold text-black hover:brightness-110" onClick={() => { onFresh(); close(); }}>Use this control room</button></div>}
             <div role="group" aria-label="Type of control room"><h3 className="mb-1.5 font-bold">Type of control room</h3>
               <div className="grid max-h-72 grid-cols-3 gap-1.5 overflow-y-auto pr-1">{ROOM_TYPES.map(([k, words]) => { const Icon = KINDS[k].icon; return <button key={k} aria-pressed={k === kind} onClick={() => { if (k !== kind) rebuild(switchTheme(design, k), true); }} className={`flex flex-col items-center gap-1.5 rounded-md border p-2 text-center leading-tight ${k === kind ? 'border-white bg-white/15 font-bold' : 'border-white/15 hover:border-white/50'}`}><Icon className="h-5 w-5" />{words}</button>; })}</div></div>
             {K.looks.length > 1 && <label className="block">{K.style}

@@ -10,6 +10,7 @@ import { panel } from '@/components/room/RoomFrame';
 import BuildOut from '@/components/room/BuildOut';
 import { planetSections, usePlanetCounts } from '@/components/room/planetSections';
 import RoomPicker from '@/components/room/RoomPicker';
+import { recordsSection, rememberDoor } from '@/lib/multiverse/records';
 import RoomsPanel from '@/components/room/RoomsPanel';
 import { KINDS } from '@/components/room/roomKinds';
 import useAnnex from '@/hooks/useAnnex';
@@ -57,7 +58,7 @@ export default function PlanetRoom({ world, worlds, maps: given, level = 0, aiEn
       ship && { key: 'table', title: 'Hologram Table', act: 'table', stat: `${world.name} and its moons` },
       ship && { key: 'hatch', title: 'Space Hatch', act: 'hatch', stat: 'Step outside and fly through the universe' },
       (!ship || out === 'land') && { key: 'room', title: `Where the ${noun} is`, act: 'room', stat: where, plate: [place?.room?.name || 'Control Room', place?.building?.name || world.name] },
-      ...annex.sections,
+      ...annex.sections, recordsSection,
       { key: annex.main ? 'leave' : 'door', title: `Leave the ${ship ? 'ship' : noun} for the universe`, act: 'door', stat: 'Back to the universe' },
     ].filter(Boolean);
   }, [annex.sections, annex.main, counts, world, maps, level, aiEnabled, where, place, id, K, ship, out]);
@@ -86,6 +87,7 @@ export default function PlanetRoom({ world, worlds, maps: given, level = 0, aiEn
     else if (s.act === 'hatch') { if (await f.room()?.leaveBy('hatch')) f.leave('hatch', () => navigate(`/universe/${world.universe_id}?view=space`)); }
     else if (s.act === 'door') f.leave(null, () => navigate(`/universe/${world.universe_id}`));
     else if (s.act === 'librarian') setAsking(true);
+    else if (s.act === 'records') { rememberDoor(world.universe_id); f.leave(null, () => navigate('/multiverse', { state: { hall: true } })); }
   };
   const plot = annex.panel && { ...annex.tab, render: (close, style, f) => <RoomsPanel {...annex.panel} here={annex.panel.home} connect={annex.connect} go={annex.panel.go && ((fl, r) => annex.panel.go(fl, r, f))} open2d={annex.map && (() => f.leave(null, () => navigate(`/world/${id}/map?map=${annex.map.id}`)))} onClose={close} style={style} /> };
   if (!place || !annex.ready) return <div className="h-screen bg-black" />;

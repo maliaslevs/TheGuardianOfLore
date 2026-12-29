@@ -52,8 +52,8 @@ const nextFloor = (plan, floor, to) => plan.floors.filter((f) => (to === 'down' 
 // plan stands here, and everything changed here changes on the plan.
 //   sunk: it stands at the bottom of the sea · pin: the pin on the map it was entered by
 //   plan: as parsed, edited in place · onPlan(): it changed → false when it won't fit · go(floorId, roomId, from): to another room
-//   plot: the building's floorplan, a tab of Edit room (see RoomFrame) · library: the planet's sections, for furniture that opens them · cards: lore cards by id · sky: { bodies, worlds, mapsOf } the planets outside and on the tables, for a universe's own rooms · office: when the planet's control room is in this building, { stations, onAct(station, frame), links, panels } · leave(): back to the floorplan · stepOut(map, door): onto the 3D map it stands on
-export default function PlanRoom({ world, maps, moons, map, plan, floor, room, from, library, cards, onPlan, go, leave, stepOut, cross, onNoGraphics, office = null, plot, sky = null, sunk = false, pin = '' }) {
+//   plot: the building's floorplan, a tab of Edit room (see RoomFrame) · library: the planet's sections, for furniture that opens them · cards: lore cards by id · sky: { bodies, worlds, mapsOf } the planets outside and on the tables, for a universe's own rooms · office: when the planet's control room is in this building, { stations, onAct(station, frame), links, panels } · leave(): back to the floorplan · toRecords(): to the Akashic Records · stepOut(map, door): onto the 3D map it stands on
+export default function PlanRoom({ world, maps, moons, map, plan, floor, room, from, library, cards, onPlan, go, leave, stepOut, cross, onNoGraphics, office = null, toRecords, plot, sky = null, sunk = false, pin = '' }) {
   const navigate = useNavigate(), type = buildingType(map.building_type).key, kind = isCaveRoom(floor, room, type) ? 'cave' : type, frame = useRef(null), stay = useRef(false), brush = useRef(false), stood = useRef(null), cover = useRef('');
   const [design, setDesign] = useState(() => lookOver(floor, room, type)), current = useRef(design); current.current = design;
   const [shape, setShape] = useState(0); // the room is built again when this changes
@@ -218,7 +218,7 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
       ...library, ...(office?.stations || NONE),
     ];
   }, [S, plan, floor, room, library, tick, place, list, office?.stations]);
-  const onAct = (s, f) => { if (s.act === 'way') through(s.way, f); else if (s.act === 'room') f.leave(null, () => go(...s.at, '')); else if (s.act === 'plan') f.leave(null, leave); else if (s.act === 'outdoors') f.leave(null, () => stepOut(place.land.id)); else if (s.act === 'daynight') flip(); else office?.onAct(s, f); };
+  const onAct = (s, f) => { if (s.act === 'way') through(s.way, f); else if (s.act === 'room') f.leave(null, () => go(...s.at, '')); else if (s.act === 'plan') f.leave(null, leave); else if (s.act === 'outdoors') f.leave(null, () => stepOut(place.land.id)); else if (s.act === 'daynight') flip(); else if (s.act === 'records') f.leave(null, toRecords); else office?.onAct(s, f); };
 
   const skyward = !!room.open || design.ceil === 'sky'; // rain and snow come in, and the wind is all round
   const berth = type === 'starship' && !design.out; // in space, or on the land it was put down on

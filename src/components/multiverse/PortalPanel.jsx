@@ -8,14 +8,15 @@ import { MODEL_ACCEPT, MODEL_MOST, uploadCharacterModel } from '@/lib/character/
 import { loadCharacterMesh } from '@/lib/character/loadCharacterMesh';
 import { modelId } from '@/lib/models/shelf';
 import { parseView, SCENE, viewText } from '@/lib/multiverse/portalView';
+import PlaceChooser from './PlaceChooser';
 import { useSaver } from '@/lib/saveHub';
 
 const WHY = 'This can’t be kept yet. It needs the new version of the app, which is there once it is published in Base44.';
 const choice = (on) => ({ borderColor: on ? '#ffd24a' : 'rgba(255,255,255,.2)' });
 
 // What is seen through the door of a universe: a picture, and a 3D scene of the person's own before it.
-//   u: the universe · onView(text): show it in the door at once · onSaved(id, patch): it is kept with the universe now
-export default function PortalPanel({ u, bad, onView, onSaved, onClose, style }) {
+//   u: the universe · usual: the painted scene its theme gives it · onView(text): show it in the door at once · onSaved(id, patch): it is kept with the universe now
+export default function PortalPanel({ u, usual, bad, onView, onSaved, onClose, style }) {
   const [view, setView] = useState(() => parseView(u.portal_view)), [busy, setBusy] = useState(''), [say, setSay] = useState(''), [picking, setPicking] = useState(false), [all, setAll] = useState(false);
   const [assets, , , setAssets] = useCharacterAssets(), file = useRef(null), wait = useRef(null), was = useRef(u.portal_view || ''), saved = useRef(onSaved); saved.current = onSaved;
   const keep = async () => { // saved shortly after it was last changed
@@ -38,11 +39,13 @@ export default function PortalPanel({ u, bad, onView, onSaved, onClose, style })
     <section role="dialog" aria-label={`The view through the door of ${u.name || 'this universe'}`} className="absolute bottom-4 right-4 top-16 z-30 flex w-80 flex-col rounded-xl p-3 text-xs shadow-2xl backdrop-blur-md max-sm:left-2 max-sm:right-2 max-sm:top-auto max-sm:h-[46vh] max-sm:w-auto" style={style}>
       <div className="mb-2 flex items-start gap-2"><div className="min-w-0 flex-1"><h2 className="text-sm font-bold">The view through this door</h2><p className="truncate opacity-70">{u.name || 'Unnamed universe'}</p></div><button type="button" className="rounded p-1 hover:bg-white/15" aria-label="Close" onClick={onClose}><X className="h-4 w-4" /></button></div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-        <div role="group" aria-label="Picture" className="space-y-1.5"><h3 className="font-bold">Picture</h3>
-          {[['place', 'The landscape of its theme'], ...(u.cover_image ? [['cover', 'Its cover picture', u.cover_image]] : []), ...(view.src ? [['own', 'Your picture', view.src]] : [])].map(([k, label, src]) => <button key={k} type="button" aria-pressed={pic === k} onClick={() => change({ pic: k })} className="flex w-full items-center gap-2 rounded-md border p-1.5 text-left hover:bg-white/10" style={choice(pic === k)}>{src ? <img src={src} alt="" className="h-10 w-7 rounded object-cover" /> : <span className="flex h-10 w-7 items-center justify-center rounded bg-white/10"><ImageIcon className="h-3.5 w-3.5 opacity-70" /></span>}<span className="flex-1">{label}</span>{pic === k && <Check className="h-3.5 w-3.5" />}</button>)}
+        <div role="group" aria-label="Scene or picture" className="space-y-1.5"><h3 className="font-bold">Scene</h3>
+          <PlaceChooser on={pic === 'place'} place={view.place} usual={usual} onChange={(place) => change({ pic: 'place', place })} />
+          <h3 className="pt-2 font-bold">Or a picture</h3>
+          {[...(u.cover_image ? [['cover', 'Its cover picture', u.cover_image]] : []), ...(view.src ? [['own', 'Your picture', view.src]] : [])].map(([k, label, src]) => <button key={k} type="button" aria-pressed={pic === k} onClick={() => change({ pic: k })} className="flex w-full items-center gap-2 rounded-md border p-1.5 text-left hover:bg-white/10" style={choice(pic === k)}>{src ? <img src={src} alt="" className="h-10 w-7 rounded object-cover" /> : <span className="flex h-10 w-7 items-center justify-center rounded bg-white/10"><ImageIcon className="h-3.5 w-3.5 opacity-70" /></span>}<span className="flex-1">{label}</span>{pic === k && <Check className="h-3.5 w-3.5" />}</button>)}
           <button type="button" className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-white/35 p-2 hover:bg-white/10" onClick={() => setPicking(true)}><Upload className="h-3.5 w-3.5" /> {view.src ? 'Another picture of your own' : 'A picture of your own'}</button><p className="opacity-60">Tall pictures fit best.</p>
         </div>
-        <div className="space-y-1.5 border-t border-white/15 pt-3"><h3 className="font-bold">3D scene</h3><p className="opacity-70">Something real behind the door, in front of the picture: an island, a street, a castle. You see round it as you walk past.</p>
+        <div className="space-y-1.5 border-t border-white/15 pt-3"><h3 className="font-bold">A 3D model of your own</h3><p className="opacity-70">Something real behind the door, in front of the scene or picture: an island, a street, a castle. You see round it as you walk past.</p>
           {scene && <><div className="flex items-center gap-2 rounded-md border border-white/20 p-2"><Box className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{scene.n || '3D scene'}</span><button type="button" className="rounded p-1 hover:bg-white/15" aria-label="Take the 3D scene away" title="Take it away. The file stays in your 3D Models." onClick={() => change({ scene: undefined })}><Trash2 className="h-3.5 w-3.5" /></button></div>{bad && <p role="alert">This scene could not be opened. Is its file still in your 3D Models?</p>}
             {slider('w', 'Size', m)}{slider('t', 'Turned', (v) => `${Math.round(v)}°`, 1)}{slider('z', 'How far behind the door', m)}{slider('y', 'Up and down', m, 0.05)}{slider('x', 'Left and right', m, 0.05)}</>}
           <input ref={file} type="file" accept={MODEL_ACCEPT} className="hidden" aria-label="Upload a 3D scene" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; upload(f); }} />

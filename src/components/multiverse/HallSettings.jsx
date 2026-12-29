@@ -8,7 +8,7 @@ import { LessMovement } from '@/components/SoundSettings';
 
 // The settings of the hall, a tab of "Edit the hall": a theme to start from, any part of it in a colour of your own, who you walk as, and the flat map. Seen at once, kept on the account.
 export default function HallSettings({ look, onChange, onClose, onClassic, style }) {
-  const now = lookOf(look), own = look?.own || {}, changed = PARTS.some(([k]) => own[k]) || now.bright !== 1;
+  const now = lookOf(look), own = look?.own || {}, changed = PARTS.some(([k]) => own[k]) || now.bright !== 1 || Object.keys(now.each).length > 0, single = Object.keys(now.each).length;
   const set = (k, v) => onChange((was) => { const next = { ...(was?.own || {}) }; if (v) next[k] = v; else delete next[k]; return { ...(was || {}), theme: lookOf(was).theme, own: next }; });
   return (
     <section aria-label="Settings of the Akashic Records" className={EDIT_DOCK} style={style}>
@@ -16,7 +16,7 @@ export default function HallSettings({ look, onChange, onClose, onClassic, style
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-3">
         <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Themes">
           {Object.entries(HALL_THEMES).map(([id, t]) => (
-            <button key={id} type="button" aria-pressed={now.theme === id} onClick={() => onChange((was) => ({ theme: id, own: {}, bright: was?.bright || 1 }))} className="overflow-hidden rounded-lg border text-left hover:brightness-125" style={{ borderColor: now.theme === id ? '#ffd24a' : 'rgba(255,255,255,.2)' }}>
+            <button key={id} type="button" aria-pressed={now.theme === id} onClick={() => onChange((was) => ({ theme: id, own: {}, bright: was?.bright || 1, ...(was?.each ? { each: was.each } : {}) }))} className="overflow-hidden rounded-lg border text-left hover:brightness-125" style={{ borderColor: now.theme === id ? '#ffd24a' : 'rgba(255,255,255,.2)' }}>
               <span className="flex h-6" aria-hidden="true">{[t.sky, t.walls, t.wood, t.carpet, t.metal, t.light].map((c, i) => <span key={i} className="flex-1" style={{ background: c }} />)}</span>
               <span className="flex items-center justify-between px-2 py-1"><span className="truncate">{t.name}</span>{now.theme === id && <Check className="h-3 w-3 shrink-0" />}</span>
             </button>
@@ -34,6 +34,7 @@ export default function HallSettings({ look, onChange, onClose, onClassic, style
               </div>
             );
           })}
+          <p className="mt-1 opacity-70">{single ? `${single} closed ${single === 1 ? 'door has a colour' : 'doors have colours'} of ${single === 1 ? 'its' : 'their'} own.` : 'Go up to a closed door to give that one a colour of its own.'}{single > 0 && <button type="button" className="ml-1.5 underline" onClick={() => onChange((was) => { const next = { ...was }; delete next.each; return next; })}>Make them like the others</button>}</p>
           <label className="mt-2 block">Brightness of the lamps<input type="range" min="0.5" max="1.6" step="0.05" value={now.bright} onChange={(e) => { const v = Number(e.target.value); onChange((was) => ({ ...(was || {}), theme: lookOf(was).theme, bright: v })); }} className="mt-1 w-full" /></label>
           {changed && <button type="button" className="mt-2 w-full rounded-md border border-white/30 px-2 py-1.5 hover:bg-white/10" onClick={() => onChange((was) => ({ theme: lookOf(was).theme, own: {}, bright: 1 }))}>Undo my changes to this theme</button>}
         </div>

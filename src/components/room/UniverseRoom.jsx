@@ -7,13 +7,13 @@ import ControlRoom from '@/components/room/ControlRoom';
 import BuildOut from '@/components/room/BuildOut';
 import { BodyPanel, SystemPanel } from '@/components/room/PlanetPanels';
 import { panel } from '@/components/room/RoomFrame';
-import useRoomDesign from '@/hooks/useRoomDesign';
+import useRoomDesign, { newestDesign } from '@/hooks/useRoomDesign';
 import { outsideOf, parseDesign, themeOf } from '@/lib/room/design';
 import RoomsPanel from '@/components/room/RoomsPanel';
 import { bodiesOutside, groupShown, systemGroups, universeSections, useUniverseCounts } from '@/components/room/universeSections';
 import useAnnex from '@/hooks/useAnnex';
 import useMapSettings from '@/hooks/useMapSettings';
-import { RECORDS_NAME, rememberDoor } from '@/lib/multiverse/records';
+import { RECORDS_NAME, recordsSection, rememberDoor } from '@/lib/multiverse/records';
 import { ownerOf, roomPath } from '@/lib/room/officeRef';
 
 const HERE = 'gol-ship-station'; // where you were, so Back puts you there again
@@ -21,11 +21,13 @@ const SIZE = { width: 9.5, depth: 9.5 };
 
 // The universe's control room, a spaceship unless another kind is chosen: what
 // stands in it opens a part of the library, and the planets are its own.
-export default function UniverseRoom({ universe, worlds, systems, worldMaps, aiEnabled, onUniverse, onRefresh, onClassic, onHatch, onNoGraphics }) {
+//   byDoor: one came through its door in the Akashic Records; the first time, the kind of control room is chosen
+export default function UniverseRoom({ byDoor = false, universe, worlds, systems, worldMaps, aiEnabled, onUniverse, onRefresh, onClassic, onHatch, onNoGraphics }) {
   const id = universe.id;
   const navigate = useNavigate();
   const frame = useRef(null), [asking, setAsking] = useState(false);
-  const [design, change] = useRoomDesign('Universe', universe, parseDesign, onUniverse);
+  const [fresh, setFresh] = useState(() => byDoor && !newestDesign('Universe', universe)), [design, change] = useRoomDesign('Universe', universe, parseDesign, onUniverse);
+  useEffect(() => { if (fresh) change({ view: 'ship' }); }, []); // (asked once: from now on it has settings of its own)
   const kind = themeOf(design), ship = kind === 'ship', out = outsideOf(design, 'universe'), landed = ship && out !== 'space'; // landed: the ship's windows look onto land, sea or sky
   const [table, setTable] = useState(false), [building, setBuilding] = useState(false);
   const [body, setBody] = useState(null);
@@ -46,7 +48,7 @@ export default function UniverseRoom({ universe, worlds, systems, worldMaps, aiE
 
   // ── what's in the library, for the screens ──
   const counts = useUniverseCounts(id, { turn });
-  const sections = useMemo(() => [...annex.sections, ...universeSections({ universe, worlds, counts, ship, aiEnabled }).map((x) => (x.key === 'door' && annex.main ? { ...x, key: 'leave' } : x)), { key: 'way-records', act: 'records', title: `Door to the ${RECORDS_NAME}`, stat: 'The hall with a door for every universe' }], [annex.sections, annex.main, counts, worlds, universe, aiEnabled, ship]);
+  const sections = useMemo(() => [...annex.sections, ...universeSections({ universe, worlds, counts, ship, aiEnabled }).map((x) => (x.key === 'door' && annex.main ? { ...x, key: 'leave' } : x)), recordsSection], [annex.sections, annex.main, counts, worlds, universe, aiEnabled, ship]);
 
   // ── planets: on the table, outside the windows and on the globe ──
   const groups = useMemo(() => systemGroups(systems, worlds), [systems, worlds]);
@@ -71,7 +73,7 @@ export default function UniverseRoom({ universe, worlds, systems, worldMaps, aiE
   const pick = (w) => { setBody(w); setTable(false); };
   if (!plans || !annex.ready || !doors) return <div className="h-screen bg-black" />;
   return (
-    <ControlRoom frame={frame} scope="universe" owner={universe} design={design} change={change} sections={sections} label={`The control room of ${universe.name}. Use the Go to menu to open each part of the library.`} spot={{ key: HERE, id }}
+    <ControlRoom frame={frame} fresh={fresh} onFresh={() => setFresh(false)} scope="universe" owner={universe} design={design} change={change} sections={sections} label={`The control room of ${universe.name}. Use the Go to menu to open each part of the library.`} spot={{ key: HERE, id }}
       size={SIZE} annex={annex} fit={fit} plot={plot} globe={outside[0]} mapsOf={mapsOf} bodies={outside} system={system} onAct={onAct} onWorld={pick} onUsed={refresh}
       canBack={(m) => m.place === 'universe' && m.id === id} onBackTo={(m, f) => { if (m.place === 'universe') f.leave(null, () => navigate(`/universe/${m.id}`)); }}
       onNoGraphics={onNoGraphics} onClassic={onClassic} classicTitle="The original universe view with its side panel. The app remembers your choice."

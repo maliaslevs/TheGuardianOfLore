@@ -1,6 +1,6 @@
 import LoadingTale from '@/components/LoadingTale';
 import React, { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
-import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useLocation, useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import { newestDesign } from '@/hooks/useRoomDesign';
 import { parseDesign } from '@/lib/room/design';
@@ -51,7 +51,8 @@ export default function UniverseView() {
   const backAboard = () => { if (fromShip.current) { fromShip.current = false; navigate(-1); } else chooseView('ship'); };
   const [universe, setUniverse] = useState(null);
   // Ship or Classic is remembered with the universe, so it is the same on every device.
-  const [picked, setView] = useState(null);
+  const byDoor = !!useLocation().state?.hall; // through its door in the Akashic Records, which leads into the control room
+  const [picked, setView] = useState(byDoor ? 'ship' : null);
   const view = picked || parseDesign(universe?.room_design).view || chosenView();
   useEffect(() => { tellRoom('universe', id); }, [id]);
   const chooseView = (v) => {
@@ -303,7 +304,7 @@ export default function UniverseView() {
   if (universe && view === 'ship' && !outside) {
     return (
       <Suspense fallback={<div className="flex h-screen items-center justify-center bg-black text-white"><LoadingTale /></div>}>
-        <UniverseRoom key={id} universe={universe} worlds={worlds} systems={solarSystems} worldMaps={worldMaps}
+        <UniverseRoom key={id} byDoor={byDoor} universe={universe} worlds={worlds} systems={solarSystems} worldMaps={worldMaps}
           aiEnabled={aiEnabled && universe.enable_lore_oracle !== false}
           onRefresh={loadData} onUniverse={(patch) => setUniverse((u) => ({ ...u, ...patch }))}
           onClassic={() => { try { localStorage.setItem(VIEW_KEY, 'classic'); } catch { /* storage unavailable */ } setView('classic'); setParams({}, { replace: true }); }} onHatch={goOutside} onNoGraphics={() => setView('classic')} />

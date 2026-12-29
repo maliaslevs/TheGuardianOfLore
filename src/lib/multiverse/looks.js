@@ -1,5 +1,6 @@
 // The colours of the hall. A look is kept as { theme, own: { walls: '#…', … }, bright }: a theme, and what was changed about it.
 // doors, books: null is a mixture of many colours
+// each: { '0:3': '#…' }, closed doors with a colour of their own, by floor and place in the ring (doorKey)
 export const PARTS = [['walls', 'Walls and columns'], ['wood', 'Wood'], ['metal', 'Gilding and railings'], ['floor', 'Floor'], ['carpet', 'Carpets'], ['doors', 'Closed doors'], ['books', 'Books'], ['light', 'Lamplight'], ['sky', 'Night sky']];
 const T = (name, walls, wood, metal, floor, carpet, doors, books, light, sky) => ({ name, walls, wood, metal, floor, carpet, doors, books, light, sky });
 export const HALL_THEMES = {
@@ -14,9 +15,11 @@ export const HALL_THEMES = {
   frost: T('Winter court', '#c4d4e0', '#7d8a98', '#e4eef6', '#8ca4b8', '#5a86ac', '#6c94b4', '#7ea0be', '#d4e8ff', '#143a66'),
   neon: T('Neon arcade', '#33305a', '#221e40', '#4ae0ee', '#26244c', '#c02a8c', '#5a2a9c', '#8a3aa8', '#ff5ac8', '#160a48'),
 };
+export const doorKey = (id) => { const m = /^new:(\d{1,2})(?::(\d{1,2}))?$/.exec(id || ''); return m ? `${m[2] || 0}:${m[1]}` : ''; };
 const hex = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined);
 /** A kept look, made whole: every colour there is, and how bright (0.5 … 1.6). Whatever is not understood is left out. */
 export function lookOf(kept) {
   const theme = Object.hasOwn(HALL_THEMES, kept?.theme || '') ? kept.theme : 'candle', out = { ...HALL_THEMES[theme], theme }; for (const [k] of PARTS) { const c = hex(kept?.own?.[k]); if (c) out[k] = c; else if (kept?.own?.[k] === 'mixed' && (k === 'doors' || k === 'books')) out[k] = null; }
+  out.each = Object.fromEntries(Object.entries(kept?.each || {}).filter(([k, v]) => /^\d{1,2}:\d{1,2}$/.test(k) && hex(v)).map(([k, v]) => [k, hex(v)]));
   const b = Number(kept?.bright); out.bright = Number.isFinite(b) && b > 0 ? Math.max(0.5, Math.min(1.6, b)) : 1; return out;
 }

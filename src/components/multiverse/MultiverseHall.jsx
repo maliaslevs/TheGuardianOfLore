@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Armchair, ArrowDown, ArrowUp, DoorOpen, Eye, GitBranch, LibraryBig, Paintbrush, Palette, PersonStanding, Plus, Settings, Sparkles } from 'lucide-react';
+import { Armchair, ArrowDown, ArrowUp, DoorOpen, Eye, GitBranch, LibraryBig, Paintbrush, Palette, PersonStanding, Plus, RotateCcw, Settings, Sparkles } from 'lucide-react';
 import BackLink from '@/components/BackLink';
 import LoadingTale from '@/components/LoadingTale';
 import LoreLibrarian from '@/components/LoreLibrarian';
@@ -34,6 +34,7 @@ import { createUsing, sayUse } from '@/lib/room/use';
 import { HANDS } from '@/lib/room/use/hands';
 import { createHall, nowhere } from '@/lib/multiverse/hall';
 import { designOf, HALL_KEY, openFurniture, packFurniture } from '@/lib/multiverse/furnish';
+import { doorKey, lookOf } from '@/lib/multiverse/looks';
 import { RECORDS_NAME, recallDoor, rememberDoor } from '@/lib/multiverse/records';
 import { familyOrder } from '@/lib/multiverse/slots';
 import { formatUniversalStardate } from '@/lib/universalStardate';
@@ -86,7 +87,7 @@ export default function MultiverseHall({ universes, onBranch, onChanged, onClass
   };
   const enter = async (id) => {
     const r = room.current; if (!r || leaving) return; if (id.startsWith('stairs:')) { climb(id); return; } if (id === 'ball') { consult(); return; } if (id === 'library') { openPage('/multiversal'); return; } const to = id === 'exit' ? '/' : id.startsWith('new:') ? '/?new=1' : `/universe/${id.slice(2)}`; const spot = r.ship.spot(id); if (r.ship.storey !== spot?.s && !(await visit(id))) return;
-    turn.current++; setLeaving(true); if (id.startsWith('u:')) rememberDoor(id.slice(2)); if (id.startsWith('u:') || id === 'exit') r.go(r.ship.through(id), 1000); setTimeout(() => navigate(to), still() ? 150 : id.startsWith('new:') ? 350 : 850);
+    turn.current++; setLeaving(true); if (id.startsWith('u:')) rememberDoor(id.slice(2)); if (id.startsWith('u:') || id === 'exit') r.go(r.ship.through(id), 1000); setTimeout(() => navigate(to, { state: { hall: true } }), still() ? 150 : id.startsWith('new:') ? 350 : 850); // (hall: into the control room, whatever was looked at last)
   };
   const go = async (s) => { const mine = ++turn.current, r = room.current; setHint(false); setGazing(false); if (await ride(s, mine)) r.go(r.ship.round(r.me, { x: 0, z: s ? 1.05 : r.ship.home.z, yaw: 0, pitch: s ? 0.03 : 0.14 }), 900); };
   // what a piece of furniture opens: a part of the Multiversal Library, a map, or somebody's lore card
@@ -96,6 +97,8 @@ export default function MultiverseHall({ universes, onBranch, onChanged, onClass
     if (o.map) { setMap(o.map); return; } if (o.tool?.act === 'librarian') { setAsking(order[0].id); return; } if (o.tool) { openPage(o.tool.to); return; }
     const e = typeof o.card === 'string' ? await base44.entities.LoreEntry.get(o.card).catch(() => null) : o.card; if (e?.world_id) openPage(`/world/${e.world_id}/lore/${e.id}`); else toast({ title: 'This lore card is no longer there' });
   };
+  // a colour for one closed door, or none: the same as the others again
+  const dyeDoor = (id, hue) => setLook((was) => { const each = { ...(was?.each || {}) }; if (hue) each[doorKey(id)] = hue; else delete each[doorKey(id)]; return { ...(was || {}), theme: lookOf(was).theme, each }; });
   const flick = (id) => { const list = room.current?.decor.flick(id); if (list) furnish(list); }; act.flick = flick;
   act.current = { enter, pick: (t) => { if (t?.piece && !leaving) { const D = room.current?.decor, o = opens(t.piece); setHint(false); setGazing(false); if (o) { room.current.using.stop(); openPiece(t, o); return; } if (D?.purpose(t.piece)) room.current.using.pick(t.piece, { at: t.at, name: nameOf(D.item(t.piece)) }); else flick(t.piece); return; } const id = t?.station; if (!id || leaving) return; room.current?.using.stop(); if (near === id || id === 'library') enter(id); else visit(id); } };
 
@@ -154,8 +157,8 @@ export default function MultiverseHall({ universes, onBranch, onChanged, onClass
         {edit === 'paint' && ready && <PaintPanel log={logs.paint} surfaces={room.current.surfaces} skin={skin} first={first} onSave={(all) => furnish(items, all)} onOver={setSurface} onClose={() => toEdit(null)} style={dockStyle} />}
         {decorating && ready && <DecorPanel key={edit} cast={casting} decor={room.current.decor} items={items} skin={skin} design={design} theme="tower" sections={tools} docs={NONE} people={people} home={whose} first={first} onPaint={(id) => toEdit('paint', id)} onBanner={() => {}} others={NONE} onSave={furnish} onOver={setPiece} log={logs.decor} onClose={() => toEdit(null)} style={dockStyle} />}
       </EditTabs.Provider>
-      {gazing && ready && !leaving && <BallPanel order={order} depth={depth} floors={floors} storey={storey} onGaze={(id) => room.current?.ship.gaze(id)} onVisit={(id) => visit(`u:${id}`)} onOpen={(id) => { setLeaving(true); rememberDoor(id); navigate(`/universe/${id}`); }} onFloor={go} onAsk={ai ? setAsking : null} onClose={() => { setGazing(false); room.current?.ship.highlight(null); }} style={dockStyle} />}
-      {viewing && byId.get(viewing) && !leaving && <PortalPanel key={viewing} u={byId.get(viewing)} bad={bad === viewing} onView={(text) => { setBad(null); room.current?.ship.setView(viewing, text); }} onSaved={onChanged} onClose={() => setViewing(null)} style={dockStyle} />}
+      {gazing && ready && !leaving && <BallPanel order={order} depth={depth} floors={floors} storey={storey} onGaze={(id) => room.current?.ship.gaze(id)} onVisit={(id) => visit(`u:${id}`)} onOpen={(id) => { setLeaving(true); rememberDoor(id); navigate(`/universe/${id}`, { state: { hall: true } }); }} onFloor={go} onAsk={ai ? setAsking : null} onClose={() => { setGazing(false); room.current?.ship.highlight(null); }} style={dockStyle} />}
+      {viewing && byId.get(viewing) && !leaving && <PortalPanel key={viewing} u={byId.get(viewing)} usual={room.current?.ship.usualView(viewing)} bad={bad === viewing} onView={(text) => { setBad(null); room.current?.ship.setView(viewing, text); }} onSaved={onChanged} onClose={() => setViewing(null)} style={dockStyle} />}
       {ai && asking && <LoreLibrarian key={asking} universeId={asking} worldName="" shown onClose={() => setAsking(null)} />}
       {map && !leaving && <RoomMapViewer key={map.id} {...map} mapId={map.id} design={design} onClose={() => setMap(null)} onOpen={(to) => { setMap(null); openPage(to); }} onTravel={(to) => { setMap(null); openPage(to); }} />}
       {use && hands && !edit && <section aria-label="Your hands" className="absolute left-3 top-28 max-h-[calc(100%-10rem)] w-72 overflow-y-auto rounded-xl p-3 text-left text-xs shadow-2xl" style={dockStyle}><MyHands /></section>}
@@ -169,7 +172,9 @@ export default function MultiverseHall({ universes, onBranch, onChanged, onClass
           <section aria-label={shown.title} className="pointer-events-auto max-w-md rounded-xl px-5 py-3 backdrop-blur-md" style={panel}>
             <h2 className="text-base font-bold">{shown.title}</h2>
             {shown.text && <p className="mt-0.5 line-clamp-2 text-xs opacity-85">{shown.text}</p>}{shown.from && <p className="mt-1 text-xs text-amber-200">{shown.from}</p>}{shown.kids && <p className="mt-0.5 text-xs text-amber-200">{shown.kids}</p>}
-            <div className="mt-2 flex flex-wrap justify-center gap-2"><button type="button" className={`${plain} flex items-center gap-1.5`} style={{ borderColor: '#ffd24a' }} onClick={() => enter(near)}><Icon className="h-3.5 w-3.5" /> {shown.go}</button>{shown.u && <button type="button" className={`${plain} flex items-center gap-1.5`} onClick={() => { rememberDoor(shown.u.id); onBranch(shown.u); }} title="Begin another universe from this one, which goes its own way"><GitBranch className="h-3.5 w-3.5" /> Branch</button>}{shown.u && <button type="button" className={`${plain} flex items-center gap-1.5`} aria-expanded={viewing === shown.u.id} onClick={() => setViewing(viewing === shown.u.id ? null : shown.u.id)} title="A picture or a 3D scene of your own behind this door"><Eye className="h-3.5 w-3.5" /> View</button>}</div>
+            <div className="mt-2 flex flex-wrap justify-center gap-2"><button type="button" className={`${plain} flex items-center gap-1.5`} style={{ borderColor: '#ffd24a' }} onClick={() => enter(near)}><Icon className="h-3.5 w-3.5" /> {shown.go}</button>{shown.u && <button type="button" className={`${plain} flex items-center gap-1.5`} onClick={() => { rememberDoor(shown.u.id); onBranch(shown.u); }} title="Begin another universe from this one, which goes its own way"><GitBranch className="h-3.5 w-3.5" /> Branch</button>}{shown.u && <button type="button" className={`${plain} flex items-center gap-1.5`} aria-expanded={viewing === shown.u.id} onClick={() => setViewing(viewing === shown.u.id ? null : shown.u.id)} title="Choose the scene behind this door and change it, or use a picture or 3D model of your own"><Eye className="h-3.5 w-3.5" /> View</button>}
+              {doorKey(near) && <label className={`${plain} relative flex cursor-pointer items-center gap-1.5 focus-within:outline focus-within:outline-2`} title="A colour of its own for this closed door"><span className="h-3.5 w-3.5 rounded-full border border-white/60" style={{ background: room.current?.ship.doorHue(near, look) }} aria-hidden="true" /> Door colour<input type="color" aria-label="Colour of this door" value={room.current?.ship.doorHue(near, look) || '#7a4a26'} onChange={(e) => dyeDoor(near, e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" /></label>}
+              {look?.each?.[doorKey(near)] && <button type="button" className={`${plain} flex items-center gap-1.5`} onClick={() => dyeDoor(near, null)} title="Like the other closed doors again"><RotateCcw className="h-3.5 w-3.5" /> Undo colour</button>}</div>
           </section>
         )}
         {hint && ready && !shown && !over && !dock && <p className="rounded-full px-4 py-2 text-xs backdrop-blur-md" style={panel}>{touch ? 'Drag to look · tap a door to go to it, and again to step through · tap the crystal ball to find a universe' : 'Drag to look around · click a door to go to it, and again to step through · ask the crystal ball for any universe · W A S D to walk'}</p>}
