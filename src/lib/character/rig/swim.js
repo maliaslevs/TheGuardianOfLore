@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { anglesOf, handFor } from './pose';
 import { make } from './poseLibrary';
+import { tailWave } from '../merfolk';
 
 // How a body swims, for everybody: it treads water, does the breaststroke, and in a hurry the front crawl (or, below the
 // surface, kicks along with its arms stretched out ahead). Strokes are made of a few moments in the words of the pose
@@ -25,13 +26,16 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Q = new TH
 const FLAT = { R: handFor({ hands: { R: 'flat' } }, 'R'), L: handFor({ hands: { L: 'flat' } }, 'L') };
 const HIP = 0.62; // from the hips up to the eyes, in metres of the usual body: it turns about the eyes, which are where one looks from
 
-export function swimming({ way, u, tilt = 0, idle, tall = 1, low = 0 }) { // low: how much deeper it lies, in metres: at the surface only the head and the back are out of the water
-  let o, tip = 0, roll = 0;
-  if (way === 'breast') { const [t, waist, head] = along(BREAST.body, u); tip = t; o = { waist: [waist * 0.5], chest: [waist * 0.5], neck: [head * 0.5 - tilt * 14], head: [head * 0.5 - tilt * 16], arms: along(BREAST.arms, u), legs: along(BREAST.legs, u) }; }
+export function swimming({ way, u, tilt = 0, idle, tall = 1, low = 0, fish = false }) { // low: how much deeper it lies, in metres: at the surface only the head and the back are out of the water
+  let o, tip = 0, roll = 0; const wave = fish && tailWave(way, u);
+  if (fish) { // with a tail: a wave down the whole body, the arms beside it, or out ahead when it goes fast
+    const q = sin(TAU * u), l = along(TREAD.arms, u), r = along(TREAD.arms, u + 0.3); tip = wave.pelvis + (way === 'tread' ? 3 : 0); roll = way === 'tread' ? 0 : sin(TAU * u * 0.5 + 0.6) * 0;
+    o = { waist: [wave.waist], chest: [wave.chest], neck: [-tilt * 14 - wave.chest * 0.6], head: [-tilt * 18 - wave.waist * 0.5], ...(way === 'tread' ? { L: l, R: r } : way === 'breast' ? { arms: [-14 - 5 * q, 15 + 4 * q, 0, 12, -70, 0] } : { arms: [172 + 3 * q, 4, 0, 5, -50, 0] }), legs: [0, 0, 0, 0, 0, 0] };
+  } else if (way === 'breast') { const [t, waist, head] = along(BREAST.body, u); tip = t; o = { waist: [waist * 0.5], chest: [waist * 0.5], neck: [head * 0.5 - tilt * 14], head: [head * 0.5 - tilt * 16], arms: along(BREAST.arms, u), legs: along(BREAST.legs, u) }; }
   else if (way === 'crawl' || way === 'kick') {
     const f = way === 'crawl' ? 3 : 1, a = TAU * f * u, k = way === 'crawl' ? 9 : 13, kick = (s) => [k * s * cos(a) + 5, 3, 4, max(2, 12 - 12 * s * sin(a)), 58, 0]; roll = way === 'crawl' ? -sin(TAU * (u + 0.02)) * 30 : sin(a) * 4; const face = way === 'crawl' ? -8 : -22;
     o = { waist: [-3, -roll * 0.25], chest: [-3], neck: [face - tilt * 8, -roll * 0.4], head: [face - tilt * 10, -roll * 0.4], ...(way === 'crawl' ? { L: along(CRAWL, u), R: along(CRAWL, u + 0.5) } : { arms: [174, 3, 0, 3, -50, 0] }), rr: kick(1), ll: kick(-1) };
   } else { tip = 9 + 2 * sin(TAU * u); const l = along(TREAD.arms, u), r = along(TREAD.arms, u + 0.12); o = { waist: [-5], neck: [-2], head: [-3], L: l, R: r, ll: along(TREAD.legs, u), rr: along(TREAD.legs, u + 0.5) }; }
-  const p = make(o), full = tilt + tip * D; Q.setFromAxisAngle(X, full).multiply(P.setFromAxisAngle(Y, roll * D)); last = anglesOf('pelvis', Q, last, true); p.joints.pelvis = last;
+  const p = make(o), full = tilt + tip * D; Q.setFromAxisAngle(X, full).multiply(P.setFromAxisAngle(Y, roll * D)); last = anglesOf('pelvis', Q, last, true); p.joints.pelvis = last; if (fish) for (const s of ['L', 'R']) { p.joints[`upperLeg_${s}`] = [-wave.up * D, 0, 0]; p.joints[`lowerLeg_${s}`] = [wave.low * D, 0, 0]; p.joints[`foot_${s}`] = [wave.end * D, 0, 0]; }
   const h = HIP * tall; return { ...idle, joints: p.joints, hands: FLAT, stand: { ground: false, lift: h * (1 - cos(full)) - low, x: 0, z: -h * sin(full) } };
 }

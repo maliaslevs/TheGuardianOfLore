@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, RotateCcw, Shuffle, X, Volume2, Check, Minus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RotateCcw, Shuffle, X, Check, Minus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const SWAP_MODES = [

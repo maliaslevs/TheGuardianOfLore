@@ -24,10 +24,11 @@ const turnTo = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to 
 //   room: what makes one (see ship.js, office.js) · outside: what the windows look onto
 //   onHeavy(): it is slow here even without that; nothing is changed, unless plain is chosen already
 //   onSlow(): ray tracing was more than this computer can do, and has been turned off
-//   onHover({ station, at?, doc? } | { piece, doc? } | { world } | { toggle } | null), onPick(same), onMove()
+//   onHover({ station, at?, doc? } | { piece, doc? } | { world } | { toggle } | { afar } | null), onPick(same), onMove()
 //   at: which of the places it can be used from · piece: decor or furniture that opens something
 const spotName = (s) => (s?.place ? s.place.id : s?.room ? s.room.id : s ? (s.dry ? 'land' : 'sea') : '');
-export function startRoom(canvas, { room: ship, outside: space, onHover, onPick, onMove, onSlow, onHeavy, still = false, start = null }) {
+//   onMenu(what was pointed at, { x, y }): a right click, or a finger held still on it (without this a right click is like any other)
+export function startRoom(canvas, { room: ship, outside: space, onHover, onPick, onMenu, onMove, onSlow, onHeavy, still = false, start = null }) {
   const HOME = { x: 0, z: 5.2, yaw: 0, pitch: -0.045, ...ship.home }, FRONT = { x: 0, z: -6.4, yaw: 0, pitch: 0.03, ...ship.front };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
@@ -126,11 +127,13 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     if (page && (!hit || u.decor === page.object.userData.decor)) return { piece: page.object.userData.decor, sheet: page.object.userData.sheet(page) }; // a map lying on a table
     // furniture that opens nothing can still be sat on, picked up and so on: only where it is truly pointed at
     const near = room.decor?.touched?.(ray); if (near && (!hit || near.d < hit.distance || boxOf(hit.object).containsPoint(hit.object.worldToLocal(MID.copy(near.p))))) { const own = u.decor && room.decor.feel(u.decor, ray.ray.origin, ray.ray.direction); if (!own || near.d < own.d + 0.004) return { piece: near.id, at: near.p, n: near.n, use: true }; }
-    return !hit ? null : u.decor ? { piece: u.decor } : u.toggle ? { toggle: u.toggle } : { station: u.station, at: u.at };
+    if (!hit) { const far = room.afar?.(ray.ray); return far ? { afar: far } : null; } // something in the room beyond
+    return u.decor ? { piece: u.decor } : u.toggle ? { toggle: u.toggle } : { station: u.station, at: u.at };
   };
-  const setHover = (t) => { const s = t?.at && !t.piece && ship.stations.get(t.station), k = t ? (t.person ? `f:${t.person}` : t.doc ? `d:${t.doc}` : t.piece ? `p:${t.piece}${t.sheet ? `:${t.sheet.m}${t.sheet.fl}:${spotName(t.sheet.spot)}` : ''}` : t.station && `${t.station}${s ? placesOf(s).indexOf(t.at) : ''}`) || (t.toggle ? `t:${t.toggle}` : `w:${t.world.id}`) : ''; if (k === hover) return; hover = k; if (s) takePlace(s, t.at); ship.highlight(t?.piece && !t.doc ? null : t?.station, t?.world?.id, t?.toggle, t?.doc); room.decor?.glow(t?.piece && !t.doc && !t.sheet ? t.piece : null); canvas.style.cursor = t ? 'pointer' : 'grab'; onHover(t); };
+  const setHover = (t) => { const s = t?.at && !t.piece && ship.stations.get(t.station), k = t ? (t.person ? `f:${t.person}` : t.doc ? `d:${t.doc}` : t.afar ? `a:${t.afar}` : t.piece ? `p:${t.piece}${t.sheet ? `:${t.sheet.m}${t.sheet.fl}:${spotName(t.sheet.spot)}` : ''}` : t.station && `${t.station}${s ? placesOf(s).indexOf(t.at) : ''}`) || (t.toggle ? `t:${t.toggle}` : `w:${t.world.id}`) : ''; if (k === hover) return; hover = k; if (s) takePlace(s, t.at); ship.highlight(t?.piece && !t.doc ? null : t?.station, t?.world?.id, t?.toggle, t?.doc); room.decor?.glow(t?.piece && !t.doc && !t.sheet ? t.piece : null); canvas.style.cursor = t ? 'pointer' : 'grab'; onHover(t); };
   let drag = null; const fingers = new Map(); let pinch = 0;
-  const down = (e) => { if (seat) return; canvas.setPointerCapture?.(e.pointerId); fingers.set(e.pointerId, e); if (tool && fingers.size === 1 && e.button === 0 && tool.down(aim(e), at)) { gripped = e.pointerId; cancel(); canvas.style.cursor = 'grabbing'; return; } drag = { x: e.clientX, y: e.clientY, moved: 0 }; pinch = 0; };
+  let pressing = 0; const down = (e) => { if (seat) return; canvas.setPointerCapture?.(e.pointerId); fingers.set(e.pointerId, e); if (tool && fingers.size === 1 && e.button === 0 && tool.down(aim(e), at)) { gripped = e.pointerId; cancel(); canvas.style.cursor = 'grabbing'; return; } drag = { x: e.clientX, y: e.clientY, moved: 0 }; pinch = 0; clearTimeout(pressing); if (onMenu && !tool && e.pointerType === 'touch' && fingers.size === 1) { const mine = drag; pressing = setTimeout(() => { if (drag !== mine || mine.moved >= 7 || fingers.size !== 1) return; const t = point(e); if (t && !t.afar) { drag = null; onMenu(t, { x: e.clientX, y: e.clientY }); } }, 520); } };
+  const noMenu = (e) => { if (onMenu) e.preventDefault(); };
   const move = (e) => {
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, e);
     if (gripped !== null) { if (gripped === e.pointerId) tool?.move(aim(e), at); return; }
@@ -144,7 +147,8 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
   const up = (e) => {
     fingers.delete(e.pointerId); if (gripped === e.pointerId) { gripped = null; tool?.up(); canvas.style.cursor = 'grab'; return; }
     const d = drag; drag = null;
-    if (!d || d.moved >= 7 || e.type === 'pointercancel') return;
+    clearTimeout(pressing); if (!d || d.moved >= 7 || e.type === 'pointercancel') return;
+    if (onMenu && !tool && (e.button === 2 || (e.button === 0 && e.ctrlKey))) { const t = point(e); if (t && !t.afar) onMenu(t, { x: e.clientX, y: e.clientY }); return; } // (Control and a click is a right click on a Mac)
     if (tool?.click(aim(e))) return;
     const t = point(e); if (t) { onPick(t); return; } if (room.using?.stir()) return;
     const low = ray.intersectObject(ship.floor, false)[0], deck = room.decor?.deckAt?.(ray.ray), f = deck && (!low || deck.d < low.distance) ? { point: deck.p } : low; // walk to where the floor was clicked
@@ -161,7 +165,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
   const keyup = (e) => { fast = e.shiftKey; held.delete(e.key.toLowerCase()); };
   const letGo = () => { held.clear(); fast = false; };
   const leave = () => { if (!drag) setHover(null); };
-  canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', leave);
+  canvas.addEventListener('contextmenu', noMenu); canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', leave);
   canvas.addEventListener('wheel', wheel, { passive: false }); window.addEventListener('keydown', keydown); window.addEventListener('keyup', keyup); window.addEventListener('blur', letGo);
 
   // The computer took the graphics away for a moment (sleep, another heavy program): the reflections and shadows were drawn once, so draw them again.
@@ -215,7 +219,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
       const f = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), v = new THREE.Vector3(); let best = null; for (const it of room.decor?.all() || []) { const P = room.decor.part(it.i); if (!P || !room.decor.purpose(it.i)) continue; P.box.getCenter(v).applyMatrix4(P.node.matrixWorld).sub(MID.set(me.x, 0, me.z)).setY(0); const d = v.length(), near = d - Math.max(P.size.x, P.size.z) / 2, c = d < 0.05 ? 1 : v.dot(f) / d; if (near > 1.7 || (c < 0.8 && near > 0.25)) continue; const k = near + (1 - c) * 2; if (!best || k < best.k) best = { k, piece: it.i, use: true }; } return best;
     },
     // what the planet's clock says: the sky and the season outside (null: the time of day the room has for itself)
-    setMoment(r) { if (!space.setMoment) return; space.setMoment(r); ship.setMoment?.(r); sunny(room.daylight || 1); if (ship.setSeason?.(r?.look.on ? r.look : null, space.climate)) room.surfaces?.fresh(); },
+    setMoment(r) { if (!space.setMoment) return; space.setMoment(r); ship.setMoment?.(r); sunny(room.daylight || 1); if (ship.setSeason?.(r?.look.on ? r.look : null, space.climate)) room.surfaces?.fresh(); if (ship.fell) { room.decor?.thinned(); room.shadows(true); } }, // (fell: the trees have lost some leaves, or have them back)
     setDesign(d) { room.daylight = Number(d.daylight) || 1; ship.setDesign(d); space.setColours(d); const k = Number(d.daylight) || 1; sunny(k); airK = 0.5 + k * 0.5; renderer.toneMappingExposure = 1; setPanes(d); setGrime(d); room.surfaces?.set(d); grain?.set(d); room.decor?.switchAll(); rays?.stale(); shine.stale(); },
     // less movement: nothing sways, falls or flashes, and you are at once where you are going
     setStill(v) { if (v === still) return; still = v; space.calm?.(v); if (room.space.setColours && !dead) sunny(room.daylight || 1); renderer.shadowMap.needsUpdate = true; }, get still() { return still; },
@@ -243,7 +247,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     setQuality, draw, state: () => ({ ...me, y: floorAt(me.x, me.z), eye: eyeAt(me.x, me.z), quality, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
     stop() {
       dead = true; rays?.dispose(); grain?.dispose(); shine.dispose(); eyes?.dispose(); room.using?.dispose(); room.folk?.drop(); canvas.removeEventListener('webglcontextrestored', back); cancelAnimationFrame(raf); cancel(); room.surfaces?.dispose(); room.decor?.dispose();
-      canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up); canvas.removeEventListener('pointerleave', leave);
+      clearTimeout(pressing); canvas.removeEventListener('contextmenu', noMenu); canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up); canvas.removeEventListener('pointerleave', leave);
       canvas.removeEventListener('wheel', wheel); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', letGo);
       space.dispose(); space.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); ship.dispose(); env.dispose(); envScene.dispose?.(); bloom.dispose(); composer.dispose(); renderer.dispose(); setTimeout(() => { if (!canvas.isConnected) renderer.forceContextLoss(); }, 0); // (browsers only allow a few at once)
     },

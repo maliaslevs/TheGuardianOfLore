@@ -18,6 +18,30 @@
       "type": "string",
       "title": "Usual colour of its roof (hex)"
     },
+    "wood": {
+      "type": "string",
+      "title": "Usual colour of its woodwork (hex; empty: as it comes)"
+    },
+    "trim": {
+      "type": "string",
+      "title": "Usual colour of its stone or metal trim (hex; empty: as it comes)"
+    },
+    "stone": {
+      "type": "string",
+      "title": "Usual colour of its stonework (hex; empty: as it comes)"
+    },
+    "glass": {
+      "type": "string",
+      "title": "Usual colour of its windows (hex; empty: as they come)"
+    },
+    "sail": {
+      "type": "string",
+      "title": "Usual colour of its sails (hex; empty: as they come)"
+    },
+    "boats": {
+      "type": "string",
+      "title": "Usual colours of the boats moored there (JSON, by boat; empty: as they come)"
+    },
     "wall_made": {
       "type": "string",
       "title": "What its walls are made of (empty: as suits it)"

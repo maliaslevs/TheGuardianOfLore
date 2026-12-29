@@ -1,12 +1,12 @@
 // What was archived and which category things were given, for the 3D models that come with the app and the
 // characters on lore cards. (An uploaded model keeps this on its own record, see useCharacterAssets.) Kept on the account as
 //   { off: [ids], put: { decor: { category: [ids] }, characters: {…} }, own: { decor: [names], characters: [names] } }
-// Ids: a floorplan object's or small decor's as in lib/catalogue.js · 'open:' doors and windows · 'tree:' · 'house:' · 'sea:' ·
+// Ids: a floorplan object's or small decor's as in lib/catalogue.js · 'open:' doors and windows · 'tree:' · 'house:' · 'sea:' · 'beast:' ·
 // 'look:part:kind' and 'race:kind' for the character creator · 'person:' a lore card · 'model:' an upload
 export const EMPTY_SHELF = {};
 export const AREAS = ['characters', 'decor'];
 export const areaOfId = (id) => (/^(look|race|person):/.test(id) ? 'characters' : 'decor');
-export const openId = (kind) => `open:${kind}`, treeId = (kind) => `tree:${kind}`, houseId = (key) => `house:${key}`, lookId = (part, kind) => `look:${part}:${kind}`, raceId = (kind) => `race:${kind}`, personId = (id) => `person:${id}`, modelId = (id) => `model:${id}`, seaId = (id) => `sea:${id}`;
+export const openId = (kind) => `open:${kind}`, treeId = (kind) => `tree:${kind}`, houseId = (key) => `house:${key}`, lookId = (part, kind) => `look:${part}:${kind}`, raceId = (kind) => `race:${kind}`, personId = (id) => `person:${id}`, beastId = (id) => `beast:${id}`, modelId = (id) => `model:${id}`, seaId = (id) => `sea:${id}`;
 const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 
 // → { off: Set, at: Map(id → category), own: { decor, characters } }

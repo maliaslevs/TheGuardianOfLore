@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { as } from './parts';
 
 // What a vehicle has outside its walls: wheels and rails, an engine or horses in
 // front, a balloon or a sail above. Everything is placed from the rooms as they
@@ -6,7 +7,7 @@ import * as THREE from 'three';
 //   v: the vehicle (lib/vehicles.js) · k: { shape, block, quad, tri, gored } of planBuilding (gored: when it is drawn finely: gored(m) → what smooths the cloth laid since)
 //   cars: [{ x0, x1, z0, z1, open }] rooms of the lowest floor · top: height of the roof · lift: floor above the ground
 //   → how far it reaches: { x0, x1, z, top }
-const PI = Math.PI, DARK = '#24272b', IRON = '#3b3f45', STEEL = '#8d959c', WOOD = '#6b4c2e', GOLD = '#c9a24a', LAMP = '#fff0c0', ROPE = '#b89a68';
+const PI = Math.PI, DARK = '#24272b', IRON = '#3b3f45', STEEL = '#8d959c', WOOD = as('wood', '#6b4c2e'), GOLD = '#c9a24a', LAMP = '#fff0c0', ROPE = '#b89a68';
 const cyl = (r, l, n = 20, r2 = r) => new THREE.CylinderGeometry(r2, r, l, n), ball = (r, a = 18, b = 12) => new THREE.SphereGeometry(r, a, b), ring = (r, t, n = 28) => new THREE.TorusGeometry(r, t, 6, n), lathe = (pts, n = 28) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(Math.max(0.001, x), y)), n);
 
 export function dressVehicle(v, k, { cars, top, lift, roofed }) {

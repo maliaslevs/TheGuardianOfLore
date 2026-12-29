@@ -146,8 +146,7 @@ export default function useEraMap(worldId, eraId, eras = []) {
       Object.assign(merged, parse(layoutFor(e)?.positions));
     }
     return merged;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layouts, lookup, key]);
+  }, [layouts, lookup, key]); // (layoutFor reads only layouts)
 
   const savePosition = async (mapId, updates) => {
     const next = { ...ownPositions, [mapId]: { ...positions[mapId], ...updates } };

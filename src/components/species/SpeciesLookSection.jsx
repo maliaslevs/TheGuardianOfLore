@@ -15,7 +15,7 @@ export default function SpeciesLookSection({ entry, planet, onSaved }) {
         <h2 className="flex items-center gap-2 text-sm font-bold text-foreground"><Fish className="h-4 w-4" />3D look</h2>
         <Button size="sm" onClick={() => setOpen(true)} className="gap-1"><Sparkles className="h-3.5 w-3.5" />{look?.look ? 'Customize' : 'Give it a 3D look'}</Button>
       </div>
-      {look?.look ? <SpeciesView look={shownLook(look)} assets={ready ? assets : null} label={entry.title} className="relative h-72 bg-gradient-to-b from-sky-700 to-slate-900" /> : <p className="p-6 text-center text-sm text-muted-foreground">Upload a 3D model of this species, or start from one of the built-in sea creatures, and change its colours and size.</p>}
+      {look?.look ? <SpeciesView look={shownLook(look)} assets={ready ? assets : null} label={entry.title} className="relative h-72 bg-gradient-to-b from-sky-700 to-slate-900" /> : <p className="p-6 text-center text-sm text-muted-foreground">Make a creature of your own, start from one of the built-in sea creatures, or upload a 3D model.</p>}
       {open && <SpeciesLookEditor entry={entry} planet={planet} onClose={() => setOpen(false)} onSaved={(kept) => { reload(); onSaved(kept); }} />}
     </div>
   );

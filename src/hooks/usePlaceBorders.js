@@ -7,7 +7,9 @@ import { borderPlan, unborderMoves } from '@/lib/placeBorders';
 import { KIND_WORD, placeKind } from '@/lib/landscape/places3d';
 import { houseShell, shellOn, shellPlan } from '@/lib/landscape/houseShells';
 import { parseLook } from '@/lib/landscape/planBuilding';
+import { HUE_KEYS, joinBoats } from '@/lib/landscape/parts';
 import { serializePlan } from '@/lib/floorplan';
+import { boatLabel, carryAboard, insideName, lookAboard, makeInside } from '@/lib/boats';
 import { ownPlan } from '@/lib/savedHouses';
 import { askSaveHouse } from '@/lib/saveHouseDialog';
 import { parseTownDoc, serializeTownDoc, townEdge } from '@/lib/town/townDoc';
@@ -52,11 +54,21 @@ export default function usePlaceBorders({ worldId, map, setMaps, setPins, setWor
     const key = shellOn(pin), s = houseShell(key); if (!s) return null; let made = null;
     try {
       const { plan, building_type } = s.own ? ownPlan(key, universeId) : shellPlan(key, metric, furnish), { shell, ...look } = parseLook(pin.building_look); // eslint-disable-line no-unused-vars
-      for (const k of Object.keys(look)) if (!look[k]) delete look[k]; for (const k of ['wall', 'roof']) if (!look[k] && s[k]) look[k] = s[k];
+      for (const k of Object.keys(look)) if (!look[k]) delete look[k]; for (const k of HUE_KEYS) if (!look[k] && s[k]) look[k] = s[k]; const boats = joinBoats(s.boats, look.boats); if (boats) look.boats = boats; const aboard = carryAboard(look.aboard, plan); if (aboard) look.aboard = aboard; else delete look.aboard;
       made = await base44.entities.WorldMap.create({ world_id: worldId, name: name || s.label, scale_type: 'interior', map_kind: 'floorplan', building_type, parent_map_id: pin.map_id, width: 800, height: 600, on_globe: false, canvas_data: serializePlan(plan) });
       const patch = { linked_map_id: made.id, label: made.name, building_look: JSON.stringify(look) }; await base44.entities.MapPin.update(pin.id, patch);
       setMaps((l) => [...l, made]); both((l) => l.map((p) => (p.id === pin.id ? { ...p, ...patch } : p))); return made;
     } catch (err) { if (made) base44.entities.WorldMap.delete(made.id).catch(() => {}); wrong('The floorplan was not made', err); return null; }
+  };
+
+  // What is inside a boat (see lib/boats.js). choice: { map: a floorplan there is already } or { key, size } of a new one → that floorplan, or null
+  const boatInside = async (pin, boat, choice, maps, called = boatLabel('boat')) => {
+    let made = null;
+    try {
+      const to = choice.map || (made = await makeInside({ worldId, on: pin.map_id, choice: choice.key, size: choice.size, metric, name: insideName(called, maps) }));
+      const building_look = lookAboard(pin.building_look, boat, to.id), back = await base44.entities.MapPin.update(pin.id, { building_look }); if (back && 'id' in back && back.building_look !== building_look) throw new Error('building_look not kept');
+      if (made) setMaps((l) => [...l, made]); both((l) => l.map((p) => (p.id === pin.id ? { ...p, building_look } : p))); return to;
+    } catch (err) { if (made) base44.entities.WorldMap.delete(made.id).catch(() => {}); wrong('You could not go aboard', err); return null; }
   };
 
   // ring: the border on the open map · inside: the pins of the buildings in it
@@ -97,7 +109,7 @@ export default function usePlaceBorders({ worldId, map, setMaps, setPins, setWor
     } catch (err) { wrong('It was not moved', err); return false; }
   };
   // the colours and materials a whole town was given where it stands: its houses keep them when they become real
-  const huesOf = async (mapId) => { const l = (await base44.entities.MapPin.filter({ linked_map_id: mapId })).map((p) => parseLook(p.building_look)).find((q) => q.wall || q.roof || q.wm || q.rm); return l ? Object.fromEntries(['wall', 'roof', 'wm', 'rm'].filter((k) => l[k]).map((k) => [k, l[k]])) : null; };
+  const huesOf = async (mapId) => { const l = (await base44.entities.MapPin.filter({ linked_map_id: mapId })).map((p) => parseLook(p.building_look)).find((q) => [...HUE_KEYS, 'wm', 'rm'].some((k) => q[k])); return l ? Object.fromEntries([...HUE_KEYS, 'wm', 'rm'].filter((k) => l[k]).map((k) => [k, l[k]])) : null; };
   // The houses that are only drawn on a town's map become real ones, while it stands on the open map.
   // sea: how it is built where it lies under the sea; there they stay part of the drawing, drawn as they are down there
   const makeReal = async (town, kind, maps, sea = null) => {
@@ -129,5 +141,5 @@ export default function usePlaceBorders({ worldId, map, setMaps, setPins, setWor
       setWorldPins((l) => [...l.filter((p) => p.id !== pin.id && !by.has(p.id)), ...now]); setPins((l) => [...l.filter((p) => p.id !== pin.id && !by.has(p.id)), ...now]); return true;
     } catch (err) { let safe = !!back; if (back) await back().catch((e2) => { safe = false; console.error(e2); }); wrong('The border was not taken away', err, safe ? 'Everything is where it was. Please try again.' : 'Please reload the page and look before trying again.'); return false; }
   };
-  return { add: addHouse, addMany, remove: removeHouses, toPlan: houseToPlan, border: makePlace, unborder: dissolvePlace, join: joinPlace, leave: leavePlace, real: makeReal, huesOf, save: (m, look) => askSaveHouse({ map: m, look, universeId }) };
+  return { add: addHouse, addMany, remove: removeHouses, toPlan: houseToPlan, inside: boatInside, border: makePlace, unborder: dissolvePlace, join: joinPlace, leave: leavePlace, real: makeReal, huesOf, save: (m, look) => askSaveHouse({ map: m, look, universeId }) };
 }

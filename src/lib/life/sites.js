@@ -6,7 +6,7 @@ const DRAWN = {
 };
 const KIND = Object.fromEntries(Object.entries(DRAWN).flatMap(([k, l]) => l.split(' ').map((id) => [id, k])));
 const WORDS = [['tavern', /inn\b|tavern|pub\b|alehouse|bar\b/i], ['temple', /temple|church|chapel|shrine|abbey|cathedral|mosque/i], ['castle', /castle|palace|keep\b|citadel/i], ['workshop', /smith|forge|mill\b|workshop|barn|stable/i], ['shop', /shop|store\b|bakery|apothecary|market/i]];
-const TITLE = { home: 'House', tavern: 'Tavern', market: 'Market stall', square: 'Square', temple: 'Temple', castle: 'Castle', workshop: 'Mill', shop: 'Shop', harbour: 'Harbour' };
+const TITLE = { home: 'House', tavern: 'Tavern', market: 'Market stall', square: 'Square', temple: 'Temple', castle: 'Castle', workshop: 'Mill', shop: 'Shop', barn: 'Barn', harbour: 'Harbour' };
 const NAMED = { longhouse: 'Longhouse', manor: 'Manor', tower: 'Tower', tent: 'Tent', well: 'Well', campfire: 'Campfire', windmill: 'Windmill' };
 // what is no obstacle, and what is only as thick as a trunk
 const FLAT = new Set(['flowers', 'field', 'bridge', 'fence', 'seagrass', 'bubblespring']), TRUNK = new Set(['tree', 'pine', 'bush', 'kelp', 'coralfan', 'seawhips', 'redweed']);
@@ -21,7 +21,7 @@ export function sitesOf({ stamps = [], houses = [], streets = [], port = null })
   const title = (kind, what) => { const t = NAMED[what] || TITLE[kind]; count[t] = (count[t] || 0) + 1; return ['Square', 'Castle', 'Well', 'Mill', 'Windmill'].includes(t) && count[t] === 1 ? t : `${t} ${count[t]}`; };
   for (const h of houses) {
     const c = Math.cos(h.turn), n = Math.sin(h.turn), out = (x, y) => [h.x + x * c - y * n, h.y + x * n + y * c], d = h.doors?.[0] || [0, h.d / 2, 0, 1], [x, y] = out(d[0] + d[2] * 1.1, d[1] + d[3] * 1.1);
-    const text = `${h.name || ''} ${h.type || ''}`, kind = WORDS.find(([, re]) => re.test(text))?.[0] || (/ship|dock|cave|dungeon|starship/.test(h.type || '') ? null : 'home'); reach(h.x, h.y, Math.hypot(h.w, h.d) / 2); solid.push({ x: h.x, y: h.y, w: h.w, d: h.d, turn: h.turn });
+    const text = `${h.name || ''} ${h.type || ''}`, kind = h.kind || WORDS.find(([, re]) => re.test(text))?.[0] || (/ship|dock|cave|dungeon|starship/.test(h.type || '') ? null : 'home'); reach(h.x, h.y, Math.hypot(h.w, h.d) / 2); solid.push({ x: h.x, y: h.y, w: h.w, d: h.d, turn: h.turn });
     if (kind) sites.push({ id: `h${h.id}`, kind, name: h.plain ? title(kind) : h.name || title(kind), x, y, r: 1, door: true, turn: Math.atan2(out(d[0], d[1])[0] - x, out(d[0], d[1])[1] - y) });
   }
   for (const s of stamps) {

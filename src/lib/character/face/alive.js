@@ -39,5 +39,5 @@ const weights = (M, o, c = clamp(o.shut + (1 - o.shut) * -o.lid, -0.14, 1)) => (
 // movers: [[mesh, its movements in order], …]
 export function alive(face, movers, balls, M, seed, eye) {
   const turn = (l) => balls.forEach((b) => { b.rotation.set(-(M.look[1] * 0.24 + l[1]), M.look[0] * 0.34 + l[0], 0); });
-  enliven(face, { eye, fixed: abs(M.look[0]) + abs(M.look[1]) > 0.1, seed, set(o) { const w = weights(M, o); for (const [m, axes] of movers) { if (!m.morphTargetInfluences) m.updateMorphTargets(); if (m.morphTargetInfluences) axes.forEach((k, i) => { m.morphTargetInfluences[i] = w[k]; }); } turn(o.look); } });
+  enliven(face, { eye, fixed: abs(M.look[0]) + abs(M.look[1]) > 0.1, seed, set(o) { const w = weights(M, o); for (const [m, axes] of movers) { if (!m.morphTargetInfluences) m.updateMorphTargets(); if (m.morphTargetInfluences) axes.forEach((k, i) => { m.morphTargetInfluences[i] = w[k]; }); } turn(o.look); const t = w.shut, back = -0.0034 * 4 * t * (1 - t); balls.forEach((b) => { b.position.z = back; }); /* (lids between half and shut go straight, not round the ball: it makes way) */ } });
 }

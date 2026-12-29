@@ -1,4 +1,4 @@
-import { M4, PI, Q, TAU, UP, at, ball, band, buttons, cable, cell, corners, cyl, disc, display, greeble, hinge, lathe, plate, profile, quad, ring, rod, slab, smooth, spin, strip, stripes, tilt, tube, tubeGlass, vent, within } from './sciParts';
+import { M4, PI, Q, TAU, UP, at, ball, band, buttons, cable, corners, cyl, disc, display, greeble, hinge, lathe, plate, profile, quad, ring, rod, slab, smooth, spin, strip, stripes, tilt, tube, tubeGlass, vent, within } from './sciParts';
 
 // More of the future: cargo holds, armouries, docks and galleys, as listed in lib/sciItems.js. See sciPieces.js.
 const M = (main, fit, make, more = {}) => ({ main, fit: Array.isArray(fit) ? fit : [fit, fit], make, ...more });

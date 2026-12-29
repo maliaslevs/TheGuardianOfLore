@@ -46,11 +46,12 @@ export function partDims(bone, body, shape) {
   };
 }
 
+const LEGGY = 1.03, SHORT = 0.93, HEAD = 1.19;
 // The built-in figure is drawn with story-game proportions: a soft face goes with narrower shoulders, a strong one with broad ones.
 export function allPartDims(a) {
   const k = 0.76 + 0.24 * (a.features ?? 0.5), d = Object.fromEntries(BONES.map((b) => [b.id, partDims(b, a.body, a.shape)]));
   const q = { ...REGIONS, ...a.body }, wider = (id, w, deep = w, long = 1) => { d[id].width *= w; d[id].depth *= deep; d[id].len *= long; };
-  if ((a.shape.kit || 'builtin') === 'builtin') { d.chest.width *= k; d.neck.len *= 0.8; }
+  if ((a.shape.kit || 'builtin') === 'builtin') { d.chest.width *= k; d.neck.len *= 0.7; for (const k of ['len', 'width', 'depth']) d.head[k] *= HEAD; for (const b of BONES) if (b.limb === 'leg' && b.axis === 'y-') d[b.id].len *= LEGGY; else if (['pelvis', 'stomach', 'chest'].includes(b.id)) d[b.id].len *= SHORT; } // (long legs under a short trunk, as tall together as they were)
   wider('chest', q.shoulders, 1); wider('stomach', q.waist); wider('pelvis', q.hips, 0.5 + 0.5 * q.hips); wider('neck', q.neck);
   for (const s of ['L', 'R']) { wider(`upperArm_${s}`, q.arm); wider(`lowerArm_${s}`, q.arm); wider(`hand_${s}`, q.hands, q.hands, q.hands); wider(`upperLeg_${s}`, q.thighs); wider(`lowerLeg_${s}`, q.calves); wider(`foot_${s}`, q.feet, 1, q.feet); }
   Object.assign(d.chest, { ribs: q.shoulders ** -0.55, bust: q.bust }); d.pelvis.seat = q.glutes; // (the ribs widen less than the shoulders do)

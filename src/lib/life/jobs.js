@@ -8,6 +8,7 @@ export const JOBS = {
   merchant: { name: 'Merchant', icon: '🧺', at: ['market', 'shop', 'square'], hours: [8.5, 17.5], words: 'merchant trade shop sell market peddler grocer' },
   innkeeper: { name: 'Innkeeper', icon: '🍺', at: ['tavern', 'home'], hours: [11, 22], words: 'inn tavern bar brew cook host' },
   baker: { name: 'Baker', icon: '🍞', at: ['shop', 'workshop', 'home'], hours: [5.5, 14], words: 'baker bakes pastry miller' },
+  cheesemaker: { name: 'Cheesemaker', icon: '🧀', at: ['workshop', 'home'], hours: [6, 14.5], words: 'cheese creamery' },
   woodcutter: { name: 'Woodcutter', icon: '🪓', at: ['wild'], pose: 'hoe', hours: [7, 16], words: 'woodcutter lumberjack logger forester woodsman' },
   miner: { name: 'Miner', icon: '⛏️', at: ['wild'], pose: 'hoe', hours: [7, 16], words: 'miner quarry stonecutter' },
   fisher: { name: 'Fisher', icon: '🎣', at: ['harbour', 'market', 'square', 'home'], pose: 'fish', hours: [5.5, 16.5], words: 'fisher angler whaler trawler oyster crabber' },

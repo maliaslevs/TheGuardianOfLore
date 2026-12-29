@@ -79,21 +79,24 @@ function collar(to, C, u, high, part, size, deep = size) {
 const folds = (C, coarse = false) => across(C, C.kind === 'gable' ? 2 : coarse === 'some' ? 24 : coarse ? 8 : 36); // (coarse: for seeing from far away; 'some': from not so far)
 // How far along the line from A to B it folds, 0 to 1
 export function foldsAlong(C, A, B, coarse = false) { if (!C?.barrel) return []; const a = C.uv(...A)[1], b = C.uv(...B)[1]; return Math.abs(b - a) < 1e-6 ? [] : folds(C, coarse).map((v) => (v - a) / (b - a)).filter((t) => t > 1e-6 && t < 1 - 1e-6).sort((p, q) => p - q); }
+// The outline divided no wider than this, through every point it has: evenly from corner to corner would cut across a round wall, and the sky shows between them
+const rimOf = (ring, gap) => ring.flatMap((p, i) => { const q = ring[(i + 1) % ring.length], k = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / gap - 0.01)); return Array.from({ length: k }, (_, j) => [lerp(p[0], q[0], j / k), lerp(p[1], q[1], j / k)]); });
 // Their surface. to: (part, a, b, c, normal, na, nb, nc) · side: 1 seen from above, −1 from below · less(triangles): what is left of them round the rooms that stand inside this one
 export function buildShell(to, part, C, high, { less = null, side = -1, coarse = false } = {}) {
   const n3 = (x, y, z) => { const l = Math.hypot(x, y, z) || 1; return [(x / l) * side, (y / l) * side, (z / l) * side]; };
   if (C.kind === 'dome') {
-    const rim = stretches(C.ring, coarse === 'some' ? 0.7 : coarse ? 1.6 : 0.4).flatMap((s) => s.slice(0, -1)), n = rim.length, m = coarse === 'some' ? 11 : coarse ? 5 : 16, P = Array.from({ length: m + 1 }, (_, j) => { const t = Math.sin((j / m) * PI * 0.5); return rim.map((p) => [lerp(C.c[0], p[0], t), high + C.rise * Math.sqrt(Math.max(0, 1 - t * t)), lerp(C.c[1], p[1], t)]); });
+    const rim = coarse ? stretches(C.ring, coarse === 'some' ? 0.7 : 1.6).flatMap((s) => s.slice(0, -1)) : rimOf(C.ring, 0.4), n = rim.length, m = coarse === 'some' ? 11 : coarse ? 5 : 16, P = Array.from({ length: m + 1 }, (_, j) => { const t = Math.sin((j / m) * PI * 0.5); return rim.map((p) => [lerp(C.c[0], p[0], t), high + C.rise * Math.sqrt(Math.max(0, 1 - t * t)), lerp(C.c[1], p[1], t)]); });
     const N = P.map((row, j) => row.map((p, i) => { if (!j) return n3(0, 1, 0); const down = minus(P[Math.min(m, j + 1)][i], P[j - 1][i]), round = minus(row[(i + 1) % n], row[(i + n - 1) % n]), q = cross(down, round); return q[1] < 0 ? n3(-q[0], -q[1], -q[2]) : n3(...q); }));
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n, f = N[j + 1][i]; to(part, P[j][i], P[j + 1][i], P[j + 1][k], f, N[j][i], N[j + 1][i], N[j + 1][k]); if (j) to(part, P[j][i], P[j + 1][k], P[j][k], f, N[j][i], N[j + 1][k], N[j][k]); }
     return;
   }
   const V = folds(C, coarse), m = V.length - 1, poly = C.ring.map((p) => C.uv(...p));
   const slope = (v, by) => { const w = (v - C.vm) / C.half, k = C.kind === 'gable' ? (by < C.vm ? 1 : -1) * (C.rise / C.half) : (-C.rise * w) / (C.half * Math.sqrt(Math.max(0.002, 1 - w * w))); return n3(-k * C.side[0], 1, -k * C.side[1]); };
+  const over = side < 0 ? 0.001 : 0; // seen from below each strip runs on a hair past the fold, straight on and so above the next one: no hairline of sky opens between them
   for (let j = 0; j < m; j++) {
-    const mid = (V[j] + V[j + 1]) / 2, list = clip(poly, C.u0 - 0.01, C.u1 + 0.01, j ? V[j] : V[j] - 0.01, j === m - 1 ? V[j + 1] + 0.01 : V[j + 1]); if (list.length < 3) continue; const flat = ShapeUtils.triangulateShape(list.map((q) => new Vector2(...q)), []);
+    const mid = (V[j] + V[j + 1]) / 2, list = clip(poly, C.u0 - 0.01, C.u1 + 0.01, j ? V[j] - over : V[j] - 0.01, j === m - 1 ? V[j + 1] + 0.01 : V[j + 1] + over), tall = (v) => (v < V[0] || v > V[m] ? C.barrel(v) : lerp(C.barrel(V[j]), C.barrel(V[j + 1]), (v - V[j]) / (V[j + 1] - V[j]))); if (list.length < 3) continue; const flat = ShapeUtils.triangulateShape(list.map((q) => new Vector2(...q)), []);
     if (less) { const y0 = C.barrel(V[j]), y1 = C.barrel(V[j + 1]), f = slope(mid, mid); for (const t of less(flat.map((t) => t.map((i) => { const [x, z] = C.at(...list[i]); return [x, 0, z]; })))) { const cx = (t[0][0] + t[1][0] + t[2][0]) / 3, cz = (t[0][2] + t[1][2] + t[2][2]) / 3, q3 = t.map(([x, , z]) => { const l = Math.hypot(x - cx, z - cz) || 1; return [x + ((x - cx) / l) * 0.002, 0, z + ((z - cz) / l) * 0.002]; }); /* (each a hair over the next, or specks show between them) */ const v = q3.map(([x, , z]) => C.uv(x, z)[1]), [a, b, c] = q3.map(([x, , z], i) => [x, high + lerp(y0, y1, (v[i] - V[j]) / (V[j + 1] - V[j])), z]); to(part, a, b, c, f, ...v.map((q) => slope(q, mid))); } continue; }
-    const P = list.map((q) => { const [x, z] = C.at(...q); return [x, high + C.barrel(q[1]), z]; }), N = list.map((q) => slope(q[1], mid)), f = slope(mid, mid);
+    const P = list.map((q) => { const [x, z] = C.at(...q); return [x, high + tall(q[1]), z]; }), N = list.map((q) => slope(q[1], mid)), f = slope(mid, mid);
     for (const [x, y, z] of flat) to(part, P[x], P[y], P[z], f, N[x], N[y], N[z]);
   }
 }
@@ -115,7 +118,7 @@ export function buildRibs(to, part, C, high, { holes = [], arches = 1.2, along: 
 // The walls carried on up to the ceiling. edges: [{ A, B, … }] · to: (edge, a, b, c, d) for each piece, with its corners · coarse: as the surface was made · foot(edge): for each where it comes right down to the wall
 export function buildEnds(to, C, edges, high, { coarse = false, foot = null } = {}) {
   for (const e of edges) {
-    const { A, B } = e, L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L < 0.005) continue; const ts = [0, ...foldsAlong(C, A, B, coarse), 1];
+    const { A, B } = e, L = Math.hypot(B[0] - A[0], B[1] - A[1]); if (L < 0.0005) continue; const ts = [0, ...foldsAlong(C, A, B, coarse), 1];
     const pts = ts.map((t) => { const x = lerp(A[0], B[0], t), z = lerp(A[1], B[1], t); return [x, z, C.barrel ? C.barrel(C.uv(x, z)[1]) : 0]; }); if (!pts.some((p) => p[2] > 0.015)) { foot?.(e); continue; } for (const p of pts) p[2] += 0.03; // (a little into the ceiling, so no daylight shows between them)
     for (let i = 1; i < pts.length; i++) { const p = pts[i - 1], q = pts[i]; if (Math.hypot(q[0] - p[0], q[1] - p[1]) > 1e-4) to(e, [p[0], high, p[1]], [q[0], high, q[1]], [q[0], high + q[2], q[1]], [p[0], high + p[2], p[1]]); }
   }

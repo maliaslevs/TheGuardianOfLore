@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { seeded } from '../builder';
 import { PI, Q, TAU, V, at, ball, cyl, lathe, lumpy, ring, rod, shape, slab, spin, tube, within } from './shopParts';
-import { BOAT_PIECES, anchorOf, cask, dragonProw, fish, helmWheel, hull, net, oar, strip } from './boatPieces';
+import { BOAT_PIECES, anchorOf, cask, dragonProw, fish, helmWheel, hull, oar, strip } from './boatPieces';
 
 // The furniture of a harbour (lib/harbourItems.js): what stands on a quay or a jetty. Backs are at −z.
 const round = (n, f, off = 0) => spin(n, (a) => f(Math.cos(a), Math.sin(a)), off); // (f is told where on a circle of radius 1)

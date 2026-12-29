@@ -1,17 +1,20 @@
 import React, { useEffect, useReducer, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Clock, LocateFixed, MapPin, Move, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { ArrowLeft, Clock, LocateFixed, MapPin, Move, Pause, Play, Plus, Trash2, UserPlus, X } from 'lucide-react';
 import { dockStyle } from '@/components/map/MapDock';
 import { toast } from '@/components/ui/use-toast';
 import { CROPS } from '@/lib/landscape/crops';
-import { FARMING } from '@/lib/farming';
+import { FARMING, familyOf } from '@/lib/farming';
+import useOwnCrops from '@/components/food/useOwnCrops';
+import { planField } from '@/lib/food/ownCrops';
 import { ACTS, ASKED, WHENS } from '@/lib/life/acts';
 import { isNews, lineOf } from '@/lib/life/diary';
-import { TASKS, amount, canSow, fieldWords } from '@/lib/life/farm';
-import { CARE, KINDS, MOST_BEASTS, isGrown, roomIn, wordOf } from '@/lib/life/herd';
+import { REST, SIZES, TASKS, NAMES, amount, canSow, choresOf, daysLeft, fieldWords, harvestOf, sowNext, tired } from '@/lib/life/farm';
+import { CARE, KINDS, MOST_BEASTS, PEN_SIZES, isGrown, roomIn, wordOf } from '@/lib/life/herd';
 import { JOBS } from '@/lib/life/jobs';
 import { BUILDS, CAPS, bedsIn, capOf, isMade, lacking, tearDown } from '@/lib/life/grow';
-import { priceOf } from '@/lib/life/goods';
+import { barnIn, keepsShort, priceOf } from '@/lib/life/goods';
+import { envOf } from '@/lib/life/settlers';
 import { knownFor } from '@/lib/life/trade';
 import { HANDS, boatWords, findHand, havens, seaOf, shipWords } from '@/lib/life/harbour';
 import { PACES, doingOf, freshId, iconOf } from '@/lib/life/life';
@@ -145,17 +148,31 @@ function Town({ t, life, town }) {
   );
 }
 
-function Fields({ t, life, season }) {
-  const set = (id, f) => t.change((l) => { const q = l.fields.find((o) => o.id === id); if (q) f(q); }), hands = life.people.filter((p) => ['farmer', 'herder', 'none'].includes(p.job)).length;
+const sizeOf = (list, f) => Math.max(0, list.findIndex(([, w, d]) => w === f.w && d === f.d)), Sizes = ({ list, value, onChange }) => <Pick label="Size" value={value} onChange={(v) => onChange(...list[+v].slice(1))}>{list.map(([n, w, d], i) => <option key={n} value={i}>{n}, {w} × {d} m</option>)}</Pick>;
+const cap = (w) => w && w[0].toUpperCase() + w.slice(1);
+// what is known about how it is coming on: when it is ripe, how much there will be, and what stood there before
+function Outlook({ f, life, env }) {
+  const next = f.state !== 'sown' ? sowNext(f, life.fields, life.store, env.season) : '', left = daysLeft(f, env, life.pace), chores = f.state === 'sown' ? choresOf(f, life, env.season) : [], F = FARMING[f.crop], lines = [];
+  if (f.state === 'sown' && F) { lines.push(f.grown >= 1 ? `Ready now: about ${amount(F.gives[0], harvestOf(f, life))}` : Number.isFinite(left) && left < 9999 ? `Ripe in about ${left < 1.5 ? 'a day' : `${Math.round(left)} days`}, for about ${amount(F.gives[0], harvestOf(f, life))}` : 'It waits for a warmer season'); if (chores.length) lines.push(`To do: ${chores.map((k) => TASKS[k].name.toLowerCase()).join(', ')}`); }
+  else if (f.plan !== REST) lines.push(next ? `Next: ${NAMES[next]}` : 'Nothing can be sown in this season'); const over = f.plan || next;
+  if (over && over !== REST && tired(f, over)) lines.push(`${cap(NAMES[f.was[0]])} grew here last. The same kind again gives a quarter less and tires the soil`); else if (f.was?.length) lines.push(`Before: ${f.was.map((c) => NAMES[c]).filter(Boolean).join(', ')}`);
+  if (FARMING[f.crop]?.again && f.state === 'sown' && f.plan && f.plan !== f.crop) lines.push(f.plan === REST ? 'It will be cleared, and then rest' : canSow(f.plan, env.season) ? `It will be cleared for ${NAMES[f.plan]}` : `It will be cleared once ${NAMES[f.plan]} can be sown`); return lines.map((l) => <p key={l} style={muted}>{l}.</p>);
+}
+function Fields({ t, life, env }) {
+  const own = useOwnCrops(t.keeper);
+  const { season } = env, [size, setSize] = useState(1), all = Object.keys(FARMING).filter((k) => CROPS[k]), may = all.filter((k) => canSow(k, season)), not = all.filter((k) => !canSow(k, season)), one = (k) => <option key={k} value={k}>{CROPS[k].name}{familyOf(k) === 'pulse' || familyOf(k) === 'meadow' ? ' (good for the soil)' : ''}</option>;
+  const set = (id, f) => t.change((l) => { const q = l.fields.find((o) => o.id === id); if (q) f(q, l); }), hands = life.people.filter((p) => ['farmer', 'herder', 'none'].includes(p.job)).length;
   return (
     <div className="space-y-2">
-      <button onClick={t.addField} disabled={life.fields.length >= 12} className={`${btn} w-full`} style={main}><Plus className="h-3.5 w-3.5" /> New field</button>
+      <Sizes list={SIZES} value={size} onChange={(w, d) => setSize(sizeOf(SIZES, { w, d }))} />
+      <button onClick={() => t.addField(...SIZES[size].slice(1))} disabled={life.fields.length >= 12} className={`${btn} w-full`} style={main}><Plus className="h-3.5 w-3.5" /> New field</button>
       {!!life.fields.length && !hands && <p className="rounded-lg border p-2" style={line}>Nobody here works the land. Make someone a farmer under People.</p>}
       {life.fields.map((f, i) => <div key={f.id} className="space-y-1.5 rounded-lg border p-2" style={line}>
         <div className="flex items-baseline justify-between gap-2"><b>Field {i + 1}</b><span style={muted}>{fieldWords(f)}</span></div>
         {f.job && <p style={muted}>{TASKS[f.job]?.icon} {TASKS[f.job]?.name}, {Math.round(f.done * 100)}% done</p>}
-        {f.state === 'sown' && <><Bar label="Water" value={f.water} /><Bar label="Weeded" value={1 - f.weeds} /></>}<Bar label="Soil" value={f.soil} />
-        <Pick label="Sow next" value={f.plan} onChange={(k) => set(f.id, (q) => { q.plan = k; })}><option value="">Whatever the farmers think best</option>{Object.keys(FARMING).filter((k) => CROPS[k]).map((k) => <option key={k} value={k}>{CROPS[k].name}{canSow(k, season) ? '' : ' (not in this season)'}</option>)}</Pick>
+        {f.state === 'sown' && <><Bar label="Water" value={f.water} /><Bar label="Weeded" value={1 - f.weeds} /></>}<Bar label="Soil" value={f.soil} /><Outlook f={f} life={life} env={env} />
+        <Pick label="Sow next" value={f.plan} onChange={(k) => set(f.id, (q, l) => planField(l, q, k))}><option value="">Whatever the farmers think best</option><option value={REST}>Nothing. Let it rest</option><optgroup label="Can be sown now">{may.map(one)}</optgroup>{!!not.length && <optgroup label="In another season">{not.map(one)}</optgroup>}{own.length > 0 && <optgroup label="Your own plants">{own.map(([k, n]) => <option key={k} value={k}>{n}{canSow(k, season) ? '' : ' (not in this season)'}</option>)}</optgroup>}</Pick>
+        <Sizes list={SIZES} value={sizeOf(SIZES, f)} onChange={(w, d) => t.resize(f, w, d)} />
         <div className="flex gap-1.5"><button onClick={() => t.goTo(f.id)} className={btn} style={line} aria-label="Go to this field" title="Go to it"><LocateFixed className="h-3.5 w-3.5" /></button><button onClick={() => t.spot({ kind: 'move', id: f.id })} className={`${btn} flex-1`} style={line}><Move className="h-3.5 w-3.5" /> Move</button><button onClick={() => t.change((l) => { l.fields = l.fields.filter((q) => q.id !== f.id); l.people.forEach((p) => { if (p.act?.task?.id === f.id) p.act = null; }); })} className={btn} style={{ ...line, color: 'hsl(var(--destructive))' }} aria-label="Give up this field" title="Give up this field"><Trash2 className="h-3.5 w-3.5" /></button></div>
       </div>)}
       {(!!life.fields.length || !!life.pens.length) && <Pick label="How fast crops and animals grow" value={life.pace} onChange={(v) => t.change((l) => { l.pace = +v; })}>{PACES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Pick>}
@@ -164,18 +181,19 @@ function Fields({ t, life, season }) {
 }
 
 function Beasts({ t, life }) {
-  const [kind, setKind] = useState('hen'), set = (id, f) => t.change((l) => { const q = l.pens.find((o) => o.id === id); if (q) f(q, l); });
+  const [kind, setKind] = useState('hen'), [size, setSize] = useState(1), set = (id, f) => t.change((l) => { const q = l.pens.find((o) => o.id === id); if (q) f(q, l); });
   const add = (p, k) => t.change((l) => { const same = l.beasts.filter((b) => b.pen === p.id && b.k === k); l.beasts.push({ id: freshId(), k, pen: p.id, n: '', s: same.some((b) => b.s === 'm') || !same.length ? 'f' : 'm', age: KINDS[k].grown * 1.2, well: 0.8, ready: 0, due: null }); });
   return (
     <div className="space-y-2">
-      <button onClick={t.addPen} disabled={life.pens.length >= 8} className={`${btn} w-full`} style={main}><Plus className="h-3.5 w-3.5" /> New paddock</button>
+      <Sizes list={PEN_SIZES} value={size} onChange={(w, d) => setSize(sizeOf(PEN_SIZES, { w, d }))} />
+      <button onClick={() => t.addPen(...PEN_SIZES[size].slice(1))} disabled={life.pens.length >= 8} className={`${btn} w-full`} style={main}><Plus className="h-3.5 w-3.5" /> New paddock</button>
       {!!life.beasts.length && !life.people.some((p) => ['herder', 'farmer', 'none'].includes(p.job)) && <p className="rounded-lg border p-2" style={line}>Nobody here looks after the animals. Make someone a herder under People.</p>}
       {life.pens.map((p, i) => { const mine = life.beasts.filter((b) => b.pen === p.id), room = roomIn(life, p); return <div key={p.id} className="space-y-1.5 rounded-lg border p-2" style={line}>
         <div className="flex items-baseline justify-between gap-2"><b>Paddock {i + 1}</b><span style={muted}>{mine.length ? Object.entries(mine.reduce((n, b) => ({ ...n, [b.k]: (n[b.k] || 0) + 1 }), {})).map(([k, n]) => `${n} ${(n === 1 ? KINDS[k].name : KINDS[k].many).toLowerCase()}`).join(', ') : 'empty'}</span></div>
-        {p.job && <p style={muted}>{CARE[p.job]?.icon} {CARE[p.job]?.name}</p>}<Bar label="Feed" value={p.feed} /><Bar label="Clean" value={p.clean} />
+        {p.job && <p style={muted}>{CARE[p.job]?.icon} {CARE[p.job]?.name}</p>}{mine.every((b) => !KINDS[b.k].eats) && mine.length ? <p style={muted}>Bees look after themselves. They give honey while something is in flower.</p> : <><Bar label="Feed" value={p.feed} /><Bar label="Clean" value={p.clean} /></>}<Sizes list={PEN_SIZES} value={sizeOf(PEN_SIZES, p)} onChange={(w, d) => t.resize(p, w, d)} />
         <div className="flex gap-1.5"><select aria-label="Kind of animal" value={kind} onChange={(e) => setKind(e.target.value)} className={sel} style={field}>{Object.entries(KINDS).map(([k, q]) => <option key={k} value={k}>{q.icon} {q.name}</option>)}</select><button onClick={() => add(p, kind)} disabled={room < KINDS[kind].room || life.beasts.length >= MOST_BEASTS} title={room < KINDS[kind].room ? 'This paddock is full' : undefined} className={btn} style={line}><Plus className="h-3.5 w-3.5" /> Add</button></div>
         <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={!!p.young} onChange={(e) => set(p.id, (q) => { q.young = e.target.checked; })} /> They may have young</label>
-        {!!mine.length && <details><summary className="cursor-pointer" style={muted}>Each animal</summary><ul className="mt-1 space-y-1">{mine.map((b) => <li key={b.id} className="flex items-center gap-1.5"><span aria-hidden="true">{KINDS[b.k].icon}</span><input value={b.n || ''} placeholder={wordOf(b)} aria-label={`Name of this ${wordOf(b).toLowerCase()}`} maxLength={30} onChange={(e) => { const n = e.target.value; t.change((l) => { const q = l.beasts.find((o) => o.id === b.id); if (q) q.n = n; }); }} className="h-7 min-w-0 flex-1 rounded-md border bg-transparent px-1.5" style={line} /><span className="shrink-0" style={muted}>{b.s === 'f' ? '♀' : '♂'} {b.due !== null ? 'expecting' : !isGrown(b) ? 'young' : b.well > 0.6 ? 'well' : b.well > 0.35 ? 'thin' : 'poorly'}</span><button onClick={() => t.change((l) => { l.beasts = l.beasts.filter((o) => o.id !== b.id); })} aria-label={`Give away ${b.n || `this ${wordOf(b).toLowerCase()}`}`} title="Give away" className="rounded p-1 hover:bg-[hsl(var(--muted))]"><X className="h-3.5 w-3.5" /></button></li>)}</ul></details>}
+        {!!mine.length && <details><summary className="cursor-pointer" style={muted}>Each animal</summary><ul className="mt-1 space-y-1">{mine.map((b) => <li key={b.id} className="flex items-center gap-1.5"><span aria-hidden="true">{KINDS[b.k].icon}</span><input value={b.n || ''} placeholder={wordOf(b)} aria-label={`Name of this ${wordOf(b).toLowerCase()}`} maxLength={30} onChange={(e) => { const n = e.target.value; t.change((l) => { const q = l.beasts.find((o) => o.id === b.id); if (q) q.n = n; }); }} className="h-7 min-w-0 flex-1 rounded-md border bg-transparent px-1.5" style={line} /><span className="shrink-0" style={muted}>{KINDS[b.k].still ? '' : b.s === 'f' ? '♀' : '♂'} {b.due !== null ? 'expecting' : !isGrown(b) ? 'young' : b.well > 0.6 ? 'well' : b.well > 0.35 ? 'thin' : 'poorly'}</span><button onClick={() => t.change((l) => { l.beasts = l.beasts.filter((o) => o.id !== b.id); })} aria-label={`Give away ${b.n || `this ${wordOf(b).toLowerCase()}`}`} title="Give away" className="rounded p-1 hover:bg-[hsl(var(--muted))]"><X className="h-3.5 w-3.5" /></button></li>)}</ul></details>}
         <div className="flex gap-1.5"><button onClick={() => t.goTo(p.id)} className={btn} style={line} aria-label="Go to this paddock" title="Go to it"><LocateFixed className="h-3.5 w-3.5" /></button><button onClick={() => t.spot({ kind: 'move', id: p.id })} className={`${btn} flex-1`} style={line}><Move className="h-3.5 w-3.5" /> Move</button><button disabled={!!mine.length} title={mine.length ? 'Give its animals away first' : 'Take this paddock away'} aria-label="Take this paddock away" onClick={() => t.change((l) => { l.pens = l.pens.filter((q) => q.id !== p.id); })} className={btn} style={{ ...line, color: 'hsl(var(--destructive))' }}><Trash2 className="h-3.5 w-3.5" /></button></div>
       </div>; })}
     </div>
@@ -190,12 +208,15 @@ export default function TownLifePanel({ t, name, clock, worldId }) {
   return (
     <div role="dialog" aria-label={`Life in ${name}`} className="absolute inset-x-2 bottom-24 z-20 max-h-[46vh] space-y-3 overflow-y-auto rounded-xl p-3 text-xs md:inset-x-auto md:bottom-auto md:left-4 md:top-16 md:max-h-[calc(100%-11rem)] md:w-80" style={dockStyle}>
       <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h2 className="truncate text-sm font-bold">Life in {name}</h2><p style={muted}>{now ? `${now.time}, ${now.when}` : 'The planet’s clock is off'}</p></div><button onClick={t.close} aria-label="Close" className="rounded p-1 hover:bg-[hsl(var(--muted))]"><X className="h-4 w-4" /></button></div>
-      {stopped && clock && <button onClick={() => { if (!clock.on) clock.start(); else clock.set({ held: false }); }} className={`${btn} w-full`} style={main}><Clock className="h-3.5 w-3.5" /> {clock.on ? 'Time stands still. Let it run' : 'Start the planet’s clock, so life can go on'}</button>}
+      {keeper && (!!life.people.length || !!life.fields.length || !!life.beasts.length || life.halt) && (life.halt
+        ? <button onClick={() => keeper.pause(false)} className={`${btn} h-auto min-h-8 w-full py-1`} style={main}><Play className="h-3.5 w-3.5 shrink-0" /> {name} is paused. Let time go on</button>
+        : !stopped && <button onClick={() => keeper.pause(true)} className={`${btn} w-full`} style={line} title="Time stands still in this town only. The rest of the planet goes on"><Pause className="h-3.5 w-3.5" /> Pause time in this town</button>)}
+      {stopped && !life.halt && clock && <button onClick={() => { if (!clock.on) clock.start(); else clock.set({ held: false }); }} className={`${btn} w-full`} style={main}><Clock className="h-3.5 w-3.5" /> {clock.on ? 'Time stands still. Let it run' : 'Start the planet’s clock, so life can go on'}</button>}
       {keeper?.catching > 0 && <p role="status">Living through {keeper.catching > 48 ? `${Math.round(keeper.catching / 24)} days` : `${Math.round(keeper.catching)} hours`}…</p>}
       {keeper && !keeper.kept && <p className="rounded-lg border p-2" style={line}>For now this is kept on this device only. It is saved online once the app’s latest version is published.</p>}
       {t.spotting ? <div className="space-y-2"><p>{t.spotting.kind === 'send' ? `Click where ${t.nameOf(t.spotting.id)} should go.` : 'Click where its middle should be.'}</p><button onClick={() => t.spot(null)} className={`${btn} w-full`} style={line}>Cancel</button></div> : p ? <Person t={t} p={p} life={life} town={town} worldId={worldId} /> : <>
         <div role="tablist" aria-label="Town life" className="grid grid-cols-3 gap-0.5 rounded-lg p-1" style={{ background: 'hsl(var(--muted))' }}>{TABS.filter(([k]) => !t.inside || !OUTDOORS.has(k)).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="rounded-md px-1 py-1 font-medium" style={tab === k ? { background: 'hsl(var(--background))', color: 'hsl(var(--foreground))' } : muted}>{l}</button>)}</div>
-        {!town ? <p style={muted}>Looking at the town…</p> : tab === 'people' ? <People t={t} life={life} town={town} /> : tab === 'town' ? <Town t={t} life={life} town={town} /> : tab === 'fields' ? <Fields t={t} life={life} season={now?.season?.look && now.season.look !== 'none' ? now.season.look : null} /> : tab === 'beasts' ? <Beasts t={t} life={life} /> : tab === 'store' ? (store.length ? <ul className="space-y-1">{store.map(([k, v]) => <li key={k} className="flex justify-between gap-2"><span>{amount(k, Math.floor(v))}{k === 'fish' && Object.keys(life.catch || {}).length > 0 && <span className="block text-[11px]" style={muted}>{Object.entries(life.catch).sort((a, b) => b[1] - a[1]).map(([q, n]) => `${n} ${q}`).join(', ')}</span>}</span><span style={muted}>{Math.max(1, Math.round(v * priceOf(k)))} coins</span></li>)}</ul> : <p style={muted}>Nothing yet. What people make, and what the fields and animals give, is kept here. People eat from it and build with it.</p>) : <>
+        {!town ? <p style={muted}>Looking at the town…</p> : tab === 'people' ? <People t={t} life={life} town={town} /> : tab === 'town' ? <Town t={t} life={life} town={town} /> : tab === 'fields' ? <Fields t={t} life={life} env={clock ? envOf(clock, clock.on ? life.at ?? 0 : 0) : { season: null, year: 365 }} /> : tab === 'beasts' ? <Beasts t={t} life={life} /> : tab === 'store' ? (store.length ? <><p style={muted}>{barnIn(life, town) ? 'The barn keeps food fresh much longer.' : 'What is more than the town needs goes off after a while. A barn keeps it much longer.'}</p><ul className="space-y-1">{store.map(([k, v]) => <li key={k} className="flex justify-between gap-2"><span>{amount(k, Math.floor(v))}{k === 'fish' && Object.keys(life.catch || {}).length > 0 && <span className="block text-[11px]" style={muted}>{Object.entries(life.catch).sort((a, b) => b[1] - a[1]).map(([q, n]) => `${n} ${q}`).join(', ')}</span>}{keepsShort(k) && <span style={muted}> · doesn’t keep</span>}</span><span style={muted}>{Math.max(1, Math.round(v * priceOf(k)))} coins</span></li>)}</ul></> : <p style={muted}>Nothing yet. What people make, and what the fields and animals give, is kept here. People eat from it and build with it.</p>) : <>
           <label className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Everyday farm work too</label>
           {log.length ? <ul className="space-y-1.5">{log.map((l, i) => <li key={`${l.at}${i}`}>{lineOf(l, t.nameOf)}<span className="block" style={muted}>{dateOf(l.at)}</span></li>)}</ul> : <p style={muted}>Nothing to tell yet.</p>}</>}
       </>}

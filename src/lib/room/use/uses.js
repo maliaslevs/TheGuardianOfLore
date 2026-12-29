@@ -57,8 +57,8 @@ export const thingName = (k) => THINGS[k] || 'it';
 export const sayUse = (u) => (u.do === 'light' ? SAY.light() : SAY[u.do]?.(u.how) || 'Use it');
 
 // → { do, how, and } or null · it: the piece · P: what is known about it (its place, its main part) · name · size: [across, up, deep] in metres · lamp: it can be put out
-export function useOf(it, P, name, size, lamp) {
-  if (it.k === 'picture' || it.k === 'label') return { do: 'near' }; if (it.k === 'case' || it.k === 'person') return null;
+export function purposeOf(it, P, name, size, lamp) {
+  if (it.k === 'picture' || it.k === 'label') return { do: 'near' }; if (it.k === 'case' || it.k === 'person' || it.k === 'creature') return null;
   if (it.k === 'plan') { if (UNDERFOOT.test(it.q)) return null; const u = BIG.get(it.q); if (u) return { do: u[0], how: u[1] || '', and: u[2] || '' }; if (lamp) return { do: 'light' }; const g = itemDef(it.q)?.group || ''; if (/^Trees/.test(g) || /^(tree|bush|hedge|topiary|pine|willow|palm|arbor|plant)/.test(it.q) || /^Crops/.test(g)) return { do: 'touch', how: 'leaves', and: 'leaf' }; return { do: 'touch', how: madeOf(P?.main) }; }
   if (it.k !== 'own' && it.k !== 'room' && it.k !== 'model' && !/^own/.test(it.i || '')) { const u = LITTLE.get(it.k); if (u) return { do: u[0], how: u[1] || '', and: u[2] || '' }; if (lamp) return { do: 'light' }; if (P?.put === 'flat') return null; }
   else { if ((P?.put || it.put) === 'flat' || (RUG.test(name || '') && size[1] < 0.2)) return null; const n = NAMED.find(([r]) => r.test(name || '')); if (n && !(n[1] === 'sit' && size[1] > 2.4)) return { do: n[1], how: n[2] || '', and: n[3] || '' }; if (lamp) return { do: 'light' }; }

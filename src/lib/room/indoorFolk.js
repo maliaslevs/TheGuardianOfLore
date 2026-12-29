@@ -98,6 +98,7 @@ export function createIndoorFolk({ room, parent, area, assets = () => [] }) {
   };
   // whom they look at, and what shows on their faces. Who reads, writes, eats or prays keeps their eyes on that
   const BUSY = new Set(['read', 'work', 'pray', 'sleep']), eyesOf = (f) => (f.man.stiff ? null : f.man.rig.at('head', V()).multiplyScalar(f.size).applyAxisAngle(UP, f.yaw).add(V(f.x, f.y + 0.1 * f.size, f.z)));
+  let held = false;
   const attend = (all, dt, still) => {
     const heads = new Map(all.map((f) => [f.id, eyesOf(f)]).filter((o) => o[1])), me = room.me; heads.set('you', V(me.x, ground(me.x, me.z) + 1.55, me.z));
     for (const f of all) {
@@ -138,8 +139,9 @@ export function createIndoorFolk({ room, parent, area, assets = () => [] }) {
     },
     // the furniture, or the room, has changed: everybody finds their place again
     refit() { ways = null; for (const f of folk.values()) if (f.man && !f.going) { settleOn(f); sitDown(f); } },
+    hold(on) { held = !!on; }, // the town is paused: everybody stays as they are
     update(dt, still) {
-      if (dead) return; clockT += still ? 0 : dt; rest -= dt; const me = room.me;
+      if (dead) return; rest -= dt; if (held) dt = 0; clockT += still ? 0 : dt; const me = room.me;
       if (!making && rest <= 0 && room.decor && room.using) { let next = null, far = Infinity, n = 0; for (const f of folk.values()) { if (f.man) n++; else if (!f.failed) { const P = D().item?.(f.want.piece), d = P ? hypot(P.p[0] - me.x, P.p[2] - me.z) : 5; if (d < far) { far = d; next = f; } } } if (next && n < mostHere()) make(next); }
       const all = [...folk.values()].filter((f) => f.man); let stir = false; attend(all, dt, still);
       for (const f of all) {

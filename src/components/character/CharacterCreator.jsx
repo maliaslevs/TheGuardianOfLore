@@ -7,6 +7,7 @@ import useCharacterAssets from '@/hooks/useCharacterAssets';
 import useUndo from '@/hooks/useUndo';
 import { wearGear } from '@/lib/character/gear';
 import { holdsAny, withHold } from '@/lib/character/heldThings';
+import { onLand } from '@/lib/character/merfolk';
 import CharacterViewport from './CharacterViewport';
 import GearFinder from './GearFinder';
 import { PictureDesk } from '@/hooks/usePictureDesk';
@@ -76,6 +77,7 @@ function Studio({ entry, kind, species, onClose, onSaved }) {
   const whole = a.customs.find((c) => c.slot === 'body'), model = whole && assets.find((x) => x.id === whole.asset_id);
   const { Panel } = TABS.find((t) => t.id === tab);
   if (import.meta.env.DEV) Object.assign(window, { __pickJoint: setPart, __picked: part });
+  const ashore = useMemo(() => onLand(a), [a]); // (with a tail and legs for the shore, one dresses them with their legs)
   const changed = a !== first.current && JSON.stringify(a) !== JSON.stringify(first.current);
 
   const save = async () => {
@@ -102,7 +104,7 @@ function Studio({ entry, kind, species, onClose, onSaved }) {
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-background md:flex-row">
       <div className="relative h-[45vh] shrink-0 bg-muted md:h-auto md:flex-1">
-        <CharacterViewport appearance={a} assets={assets} className="absolute inset-0" figureRef={figureRef} close={tab === 'face' || tab === 'hair'}
+        <CharacterViewport appearance={tab === 'outfit' ? ashore : a} assets={assets} className="absolute inset-0" figureRef={figureRef} close={tab === 'face' || tab === 'hair'}
           selected={tab === 'body' && part ? editTargets(part, a.shape) : []}
           holding={grip ? { ...grip, onHold } : null} posing={tab === 'pose' && !grip && !body?.stiff ? { joint: part, onPose } : null} onRig={setBody}
           onPickPart={grip ? null : (id) => { setPart(id); if (id && tab !== 'pose') setTab(body?.rig?.kind === 'model' ? 'pose' : 'body'); }} />

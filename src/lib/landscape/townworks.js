@@ -11,8 +11,23 @@ const WOOD = '#9a7449', DARK = '#6f5133', STONE = '#9c958a';
 
 // a house as the town maps draw it, all by itself, its middle over 0
 const shapes = new Map(); atNewDetail(() => { shapes.forEach((g) => g.dispose()); shapes.clear(); });
+// a barn: boarded walls, a roof that breaks half way up, and a great door with its white cross, looking towards +z
+const PAINT = ['#8f3b2c', '#7d5a3c', '#6f3a30', '#8a7a62'];
+export function barn({ w: W, d: D, v = 0 }) {
+  const red = PAINT[v % 4], white = '#ece5d6', roof = '#57504a', list = [], H = 3.1, up = [[-D / 2, H], [-D * 0.33, H + 1.75], [0, H + 2.7], [D * 0.33, H + 1.75], [D / 2, H]];
+  list.push(box(W + 0.3, 0.5, D + 0.3, 0, 0.1, 0, STONE), box(W, H, D, 0, H / 2 + 0.2, 0, red)); const gable = new THREE.Shape(); up.forEach(([z, y], i) => (i ? gable.lineTo(z, y + 0.15) : gable.moveTo(z, y + 0.15))); gable.closePath();
+  const end = (x) => tone(new THREE.ExtrudeGeometry(gable, { depth: 0.12, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(x, 0, 0), red); list.push(end(W / 2), end(-W / 2 + 0.12));
+  for (let i = 1; i < up.length; i++) { const [az, ay] = up[i - 1], [bz, by] = up[i], l = Math.hypot(bz - az, by - ay) + 0.24, g = new THREE.BoxGeometry(W + 0.9, 0.13, l); g.rotateX(-Math.atan2(by - ay, bz - az)); g.translate(0, (ay + by) / 2 + 0.24, (az + bz) / 2 + (i === 1 ? -0.07 : i === 4 ? 0.07 : 0)); list.push(tone(g, i % 3 === 1 ? roof : '#625a53')); }
+  for (let i = 0; i <= Math.round(W / 0.55); i++) { const x = -W / 2 + (i * W) / Math.round(W / 0.55); for (const s of [-1, 1]) list.push(box(0.05, H, 0.05, x, H / 2 + 0.2, s * D / 2, '#5f2a21')); }
+  for (const x of [-W / 2, W / 2]) for (const s of [-1, 1]) list.push(box(0.2, H, 0.2, x, H / 2 + 0.2, s * D / 2, white));
+  for (const s of [-1, 1]) { const x = s * 0.88; list.push(box(1.7, 2.6, 0.1, x, 1.55, D / 2 + 0.07, '#7a3325')); for (const [a, b2, c, d2] of [[1.7, 0.13, 0, 1.22], [1.7, 0.13, 0, -1.22], [0.13, 2.6, 0.78, 0], [0.13, 2.6, -0.78, 0]]) list.push(box(a, b2, 0.06, x + c, 1.55 + d2, D / 2 + 0.14, white)); for (const t of [1, -1]) list.push(tone(new THREE.BoxGeometry(0.11, 2.8, 0.05).rotateZ(t * 0.57).translate(x, 1.55, D / 2 + 0.13), white)); }
+  for (const s of [-1, 1]) { const x = s * (W / 2 + 0.03); list.push(box(0.08, 1.2, 1.3, x, H + 1.1, 0, '#2f2722')); for (const [y, z, h, d2] of [[0.62, 0, 0.12, 1.5], [-0.62, 0, 0.12, 1.5], [0, 0.7, 1.3, 0.12], [0, -0.7, 1.3, 0.12]]) list.push(box(0.12, h, d2, x, H + 1.1 + y, z, white)); list.push(box(0.12, 0.16, 0.16, x + s * 0.6, H + 2.35, 0, DARK), box(1.3, 0.14, 0.14, x + s * 0.2, H + 2.5, 0, DARK)); for (const z of [-2.1, 2.1]) list.push(box(0.08, 0.9, 0.8, x, 1.9, z, '#cfd9da'), box(0.1, 0.08, 1, x, 2.38, z, white), box(0.1, 0.08, 1, x, 1.42, z, white)); }
+  for (const x of [-W * 0.34, W * 0.34]) list.push(box(0.9, 0.9, 0.08, x, 1.95, D / 2 + 0.03, '#cfd9da'), box(1.1, 0.09, 0.1, x, 2.44, D / 2 + 0.05, white), box(1.1, 0.09, 0.1, x, 1.46, D / 2 + 0.05, white));
+  for (const [x, z, q] of [[W / 2 + 1.1, D * 0.2, 0.1], [W / 2 + 1.1, D * 0.42, 1.5]]) list.push(tone(new THREE.CylinderGeometry(0.55, 0.55, 1, 18).rotateX(Math.PI / 2).rotateY(q).translate(x, 0.55, z), '#d2b15c')); return one(list);
+}
 function shapeOf(w) {
-  const key = `${w.s}|${w.v}|${w.size}`; if (shapes.has(key)) return shapes.get(key); const doc = { v: 2, base: 'grass', seed: key, strokes: [], stamps: [{ id: 1, stampId: w.s, x: 400, y: 300, size: w.size * 4, rot: 0, seed: key, variant: w.v }] };
+  const key = `${w.s}|${w.v}|${w.size}`; if (shapes.has(key)) return shapes.get(key); if (w.s === 'barn') { const g = barn(w); g.computeBoundingBox(); shapes.set(key, g); return g; }
+  const doc = { v: 2, base: 'grass', seed: key, strokes: [], stamps: [{ id: 1, stampId: w.s, x: 400, y: 300, size: w.size * 4, rot: 0, seed: key, variant: w.v }] };
   const { geo } = settlementModel({ id: key, seed: key, width: 800, height: 600, canvas_data: JSON.stringify(doc) }, 'town', [], null, true), list = Object.values(geo).filter((g) => g?.attributes?.position?.count).map((g) => { const q = new THREE.BufferGeometry(), src = g.index ? g.toNonIndexed() : g; for (const k of ['position', 'normal', 'color']) q.setAttribute(k, src.attributes[k].clone()); return q; });
   const made = one(list); Object.values(geo).forEach((g) => g?.dispose?.()); made.computeBoundingBox(); shapes.set(key, made); return made;
 }

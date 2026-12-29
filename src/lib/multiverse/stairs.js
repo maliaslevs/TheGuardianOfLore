@@ -7,6 +7,7 @@ import { ball, cyl, lathe, rod, slab, tube } from '@/lib/room/roomKit';
 //   to the bookcase, and φ grows the way the stairs go up (`hand` 1: to the right). They always end at φ = −90°,
 //   where one steps outwards onto the gallery; θ is how far one has turned since the first step.
 const TAU = Math.PI * 2, { sin, cos, max, min, abs, hypot, atan2 } = Math, RAD = Math.PI / 180;
+const BALL = 0.72; // how near the crystal ball in the middle of the ground floor anything may come
 export const WIDE = 1.15; // from the axis to the outside of the steps
 const LINE = 0.76, POST = 0.3, IN = 0.24, OPEN = 100 * RAD; // where one walks · how near to the post, and to the outside · how far round before the first step it is free
 const wrap = (a) => a - TAU * Math.round(a / TAU), ease = (k) => k * k * (3 - 2 * k);
@@ -35,7 +36,7 @@ export function roundBall(from, to, clear = 0.95) {
 
 /** Somebody on foot. where: the floor `s` they are on, or the staircase `st` and how far up it, `th`.
  *  edge(s): where the gallery of a floor ends · outside(me, s): keeps them off the walls, and lets them through the doors */
-export function createFeet({ stairs, base, edge, reach, outside }) {
+export function createFeet({ stairs, base, edge, reach, outside, firm = [] }) {
   let s = 0, st = null, th = 0;
   const feet = {
     get s() { return st ? (th > st.turn / 2 ? st.s + 1 : st.s) : s; }, get st() { return st; }, get th() { return th; },
@@ -63,6 +64,12 @@ export function createFeet({ stairs, base, edge, reach, outside }) {
       }
       if (s && !free) { const r = hypot(me.x, me.z) || 1, m = edge(s) + 0.3; if (r < m) { me.x *= m / r; me.z *= m / r; } }
       outside(me, s);
+    },
+    /** May something so wide (r) be at a place on the floor at height y? · how high that floor is, or null where there is none near */
+    levelOf(y) { for (let f = 0; f < 60 && base(f) < y + 1; f++) if (abs(base(f) - y) < 0.7) return base(f); return null; },
+    free(x, z, y, r) {
+      let f = 0; while (f < 60 && base(f) < y - 0.7) f += 1; if (abs(base(f) - y) > 0.7) return false; const d = hypot(x, z), e = f ? min(r, 0.16) : r; if (d > reach - 0.42 - e || (f ? d < edge(f) + 0.3 + e : d < BALL + e)) return false; if (!f && firm.some((q) => hypot(q.x - x, q.z - z) < q.r + r)) return false;
+      return !stairs.some((c) => { if (c.s !== f && c.s + 1 !== f) return false; const { u, v } = local(c, x, z); return hypot(u, v) < WIDE + 0.12 + e; });
     },
     /** The way to a place on the same floor: k (0…1) → { x, z }, and how long it is */
     way(me, to) {

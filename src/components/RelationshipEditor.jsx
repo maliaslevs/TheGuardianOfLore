@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
-import { Plus, Trash2, Search, X, ChevronDown } from 'lucide-react';
+import { Plus, Trash2, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getTypesForCategory, getTypeInfo } from '@/lib/relationshipTypes';

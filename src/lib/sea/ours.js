@@ -9,21 +9,21 @@ import { cardFor, isBuiltIn, kindsFrom, missingCards } from './cards';
 
 // gives those with an uploaded body their body; one that cannot be read is left out, or stays the built-in one it is
 export async function dressed(kinds) {
-  if (!kinds.some((k) => k.asset)) return kinds; const [assets, { bodyOf }] = await Promise.all([fetchAll(base44.entities.CharacterAsset, null, '-created_date'), import('./looks')]), by = new Map(assets.map((a) => [a.id, a]));
-  return (await Promise.all(kinds.map(async (k) => { if (!k.asset) return k; const a = by.get(k.asset); try { if (!a) throw new Error('it is gone'); const made = await bodyOf(a, { turn: k.turn, paint: k.paint, move: k.move }); return { ...k, made, heavy: made.heavy, thick: 1, bulk: Math.max(0.15, Math.min(3, made.tall / 0.64)) }; } catch (err) { console.warn('The 3D model of a creature could not be used:', k.name, err); return creatureOf(k.id) ? { ...creatureOf(k.id), name: k.name, card: k.card } : null; } }))).filter(Boolean);
+  if (!kinds.some((k) => k.asset || k.beast)) return kinds; const [assets, { bodyOf }, { swimmerOf }] = await Promise.all([kinds.some((k) => k.asset) ? fetchAll(base44.entities.CharacterAsset, null, '-created_date') : [], import('./looks'), import('@/lib/beasts/swimmer')]), by = new Map(assets.map((a) => [a.id, a]));
+  return (await Promise.all(kinds.map(async (k) => { if (!k.asset && !k.beast) return k; const a = by.get(k.asset); try { if (!a && !k.beast) throw new Error('it is gone'); const made = k.beast ? await swimmerOf(k.beast) : await bodyOf(a, { turn: k.turn, paint: k.paint, move: k.move }); return { ...k, made, heavy: made.heavy, thick: 1, bulk: Math.max(0.15, Math.min(3, made.tall / 0.64)) }; } catch (err) { console.warn('The 3D model of a creature could not be used:', k.name, err); return creatureOf(k.id) ? { ...creatureOf(k.id), name: k.name, card: k.card } : null; } }))).filter(Boolean);
 }
 
 // ── a planet's waters, read once and kept until its cards change ──
 const planets = new Map(), ears = new Set(), GOOD = 5 * 60e3;
 export const onWaters = (fn) => { ears.add(fn); return () => ears.delete(fn); };
 const speciesOf = (worldId) => fetchAll(base44.entities.LoreEntry, { world_id: worldId, category: 'species' }, 'title');
-export function watersOf(worldId) { // → a promise of { sea, kinds }
-  if (!worldId) return Promise.resolve({ sea: readSea(null), kinds: CREATURES }); let p = planets.get(worldId); if (p && Date.now() - p.at < GOOD) return p.is;
-  const is = Promise.all([base44.entities.World.get(worldId).catch(() => null), speciesOf(worldId).catch(() => [])]).then(async ([w, cards]) => ({ sea: readSea(w?.sea_life), kinds: await dressed(kindsFrom(cards)).catch(() => CREATURES) })); p = { at: Date.now(), is }; planets.set(worldId, p); is.catch(() => planets.delete(worldId)); return is;
+export function watersOf(worldId) { // → a promise of { sea, kinds, cards: all its species cards }
+  if (!worldId) return Promise.resolve({ sea: readSea(null), kinds: CREATURES, cards: [] }); let p = planets.get(worldId); if (p && Date.now() - p.at < GOOD) return p.is;
+  const is = Promise.all([base44.entities.World.get(worldId).catch(() => null), speciesOf(worldId).catch(() => [])]).then(async ([w, cards]) => ({ sea: readSea(w?.sea_life), kinds: await dressed(kindsFrom(cards)).catch(() => CREATURES), cards })); p = { at: Date.now(), is }; planets.set(worldId, p); is.catch(() => planets.delete(worldId)); return is;
 }
 export const watersChanged = (worldId) => { if (worldId) planets.delete(worldId); else planets.clear(); ears.forEach((fn) => fn(worldId)); };
-// keeps something that shows water up to date · live(sea, kinds) → a function that stops it
-export function followWaters(worldId, live) { let on = true, n = 0; const ask = () => { const mine = ++n; watersOf(worldId).then((w) => { if (on && mine === n) live(w.sea, w.kinds); }).catch((err) => console.warn('This planet’s own sea creatures did not load', err)); }; ask(); const off = onWaters((id) => { if (!id || id === worldId) ask(); }); return () => { on = false; off(); }; }
+// keeps something that shows water up to date · live(sea, kinds, cards) → a function that stops it
+export function followWaters(worldId, live) { let on = true, n = 0; const ask = () => { const mine = ++n; watersOf(worldId).then((w) => { if (on && mine === n) live(w.sea, w.kinds, w.cards); }).catch((err) => console.warn('This planet’s own sea creatures did not load', err)); }; ask(); const off = onWaters((id) => { if (!id || id === worldId) ask(); }); return () => { on = false; off(); }; }
 export async function saveSea(world, sea) { const v = packSea(sea), kept = await base44.entities.World.update(world.id, { sea_life: v ? JSON.stringify(v) : '' }); watersChanged(world.id); return kept; }
 
 // ── the built-in species cards ──

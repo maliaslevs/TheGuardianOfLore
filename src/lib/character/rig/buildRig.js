@@ -20,7 +20,7 @@ import { quatOf } from './pose';
 export function buildRig(a, colorOf, kits = {}, { plain = false, rough = false } = {}) {
   const dims = allPartDims(a); dims.stomach.bare = a.torso === 'none';
   // the parts that come from files, and the shoulders and hips of a trunk that has its own
-  const pieces = {}, held = {}; for (const bone of BONES) { const p = a.shape.parts[bone.id] || {}, kitId = p.model || a.shape.kit, one = kitId && kitId !== 'builtin' ? pieceFor(kits[kitId], bone.id) : null; if (one) pieces[bone.id] = adjusted(one, p.fit, bone.id); }
+  const pieces = {}, held = {}, fish = a.tail === 'fish'; for (const bone of BONES) { const p = a.shape.parts[bone.id] || {}, kitId = p.model || a.shape.kit, one = kitId && kitId !== 'builtin' ? pieceFor(kits[kitId], bone.id) : null; if (one) pieces[bone.id] = adjusted(one, p.fit, bone.id); }
   for (const [up, base] of [['chest', 'upperArm'], ['pelvis', 'upperLeg']]) { const holds = pieces[up]?.userData.holds; if (!holds) continue; const b = BONE[up], d = dims[up]; for (const s of ['L', 'R']) { const id = `${base}_${s}`, v = holds[id], usual = jointOffset(BONE[id], d, dims[id]); if (v) held[id] = [(v[0] * d.width) / b.width, base === 'upperLeg' ? usual[1] : (v[1] * d.len) / b.len, base === 'upperLeg' ? usual[2] : (v[2] * d.depth) / b.depth]; } }
   const rest = restJoints((b) => dims[b.id], held);
   const root = new THREE.Group();
@@ -42,7 +42,7 @@ export function buildRig(a, colorOf, kits = {}, { plain = false, rough = false }
       part = fitPiece(piece, bone, dims[bone.id]);
       if (p.color) part.traverse((m) => { if (m.isMesh) { m.material = new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.6 }); m.userData.ownMat = true; } });
       fromFile[bone.id] = true;
-    } else if (whole && !['head', 'hand'].includes(baseOf(bone.id)) && !(baseOf(bone.id) === 'foot' && a.feet === 'bare')) {
+    } else if (whole && !['head', 'hand'].includes(baseOf(bone.id)) && !(baseOf(bone.id) === 'foot' && a.feet === 'bare' && !fish)) {
       part = new THREE.Group(); // (filled below)
     } else {
       part = procPart(bone.id, dims[bone.id], color, { plain, person: a, skin: !plain && colorOf.bare?.(bone.id) ? lookOf(a) : null, joined: whole && baseOf(bone.id) === 'hand' && !pieces[bone.parent] });
@@ -98,7 +98,7 @@ export function buildRig(a, colorOf, kits = {}, { plain = false, rough = false }
     const ul = d[`upperLeg_${s}`], ll = d[`lowerLeg_${s}`], ft = d[`foot_${s}`], ha = d[`hand_${s}`], k = s === 'L' ? 1 : -1;
     bar(`upperLeg_${s}`, [0, 0, 0], [0, -ul.len, 0], ul.width * 0.5, ul.width * 0.36); bar(`lowerLeg_${s}`, [0, 0, 0], [0, -ll.len, 0], ll.width * 0.45, ll.width * 0.3); bar(`foot_${s}`, [0, -ft.depth * 0.5, 0], [0, -ft.depth * 0.6, ft.len * 0.8], ft.depth * 0.5);
     for (const id of ['stomach', 'chest']) bar(id, [k * Math.max(0, d[id].width - d[id].depth) * 0.45, d[id].len * 0.1, 0], [k * Math.max(0, d[id].width - d[id].depth) * 0.45, d[id].len * 0.86, 0], d[id].depth * 0.48);
-    for (const x of [-0.4, 0.4]) { pt(`foot_${s}`, ft.width * x, -ft.depth, 0); pt(`foot_${s}`, ft.width * x, -ft.depth * 0.98, ft.len * 0.78); } pt(`foot_${s}`, 0, -ft.depth * 0.6, ft.len * 0.86, ft.depth * 0.36);
+    if (fish) pt(`foot_${s}`, 0, 0, 0, ft.depth * 0.45); else { for (const x of [-0.4, 0.4]) { pt(`foot_${s}`, ft.width * x, -ft.depth, 0); pt(`foot_${s}`, ft.width * x, -ft.depth * 0.98, ft.len * 0.78); } pt(`foot_${s}`, 0, -ft.depth * 0.6, ft.len * 0.86, ft.depth * 0.36); }
     pt(`lowerLeg_${s}`, 0, 0, 0, ll.width * 0.42); pt(`upperLeg_${s}`, 0, 0, 0, ul.width * 0.45); pt(`upperArm_${s}`, 0, 0, 0, d[`upperArm_${s}`].width * 0.5); pt(`lowerArm_${s}`, 0, 0, 0, d[`lowerArm_${s}`].width * 0.45);
     pt(`hand_${s}`, 0, 0, 0, ha.depth * 0.6); pt(`hand_${s}`, 0, -ha.len * 0.5, 0, ha.depth * 0.42); pt(`hand_${s}`, 0, -ha.len * 0.93, 0, ha.depth * 0.22);
     pt('chest', k * chest.width * 0.22, chest.len * 0.72, 0, chest.depth * 0.5); pt('pelvis', k * d.pelvis.width * 0.2, d.pelvis.len * 0.35, 0, d.pelvis.depth * 0.5);
@@ -106,7 +106,7 @@ export function buildRig(a, colorOf, kits = {}, { plain = false, rough = false }
   const w = Math.max(0, d.pelvis.width - d.pelvis.depth) * 0.5; bar('pelvis', [-w, d.pelvis.len * 0.35, 0], [w, d.pelvis.len * 0.35, 0], d.pelvis.depth * 0.5);
   pt('stomach', 0, d.stomach.len * 0.5, 0, d.stomach.depth * 0.42); pt('head', 0, head.len * 0.5, 0, head.len * 0.5);
   return posable({
-    kind: 'figure', group: root, joints, parts, sockets, dims: measure, partDims: dims, fromFile, shape, rest, points, bars, handLen: { R: dims.hand_R.len, L: dims.hand_L.len },
+    kind: 'figure', fish, group: root, joints, parts, sockets, dims: measure, partDims: dims, fromFile, shape, rest, points, bars, handLen: { R: dims.hand_R.len, L: dims.hand_L.len },
     hips(x, y, z) { joints.pelvis.position.set(rest.pelvis[0] + x, y, rest.pelvis[2] + z); },
     turn(pose) { for (const b of BONES) quatOf(b.id, pose.joints[b.id], joints[b.id].quaternion); },
     fingers(pose) { for (const s of ['R', 'L']) parts[`hand_${s}`].userData.hold?.(pose.hands[s], joints[`hand_${s}`].quaternion); },

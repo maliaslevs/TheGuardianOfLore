@@ -28,11 +28,12 @@
         },
         "extras": {
           "type": "object",
-          "description": "Extra AI helpers switched on: librarian_acts, character_chat, continuity",
+          "description": "Extra AI helpers switched on: librarian_acts, character_chat, continuity, misleads",
           "properties": {
             "librarian_acts": { "type": "boolean", "default": false },
             "character_chat": { "type": "boolean", "default": false },
-            "continuity": { "type": "boolean", "default": false }
+            "continuity": { "type": "boolean", "default": false },
+            "misleads": { "type": "boolean", "default": false }
           }
         }
       }

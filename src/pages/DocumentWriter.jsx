@@ -17,7 +17,7 @@ import SaveButton from '@/components/SaveButton';
 import { PAGE_SIZES, parsePage, writtenToPdf, uploadPdf, deleteDocument, linkDocument, DocLink } from '@/lib/pdfDocs';
 import { saveDoc } from '@/lib/longText';
 import { useAIExtra } from '@/lib/aiSettings';
-import EditorLibrarian, { LibrarianButton, useEditorLibrarian } from '@/components/ai/EditorLibrarian';
+import EditorLibrarian, { LibrarianButton } from '@/components/ai/EditorLibrarian';
 import { stripHtml } from '@/lib/loreKnowledge';
 import ContinuityChecker from '@/components/ai/ContinuityChecker';
 import MisleadsPanel from '@/components/series/MisleadsPanel';
@@ -74,7 +74,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
   const quillRef = useRef(null);
   const paperRef = useRef(null);
   const scrollRef = useRef(null);
-  const [asking, setAsking] = useEditorLibrarian(doc.id), [passage, setPassage] = useState(''), wasZoom = useRef(null);
+  const [asking, setAsking] = useState(false), [passage, setPassage] = useState(''), wasZoom = useRef(null);
   const canCheck = useAIExtra('continuity');
   const savedBody = useRef(initialDoc.body || '');
   const savedPs = useRef(initialDoc.page_settings || '');
@@ -397,7 +397,8 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
               <button onClick={() => setExporting(true)} className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 hover:bg-[hsl(var(--muted))]" style={{ borderColor: 'hsl(var(--border))' }}><Download className="h-3.5 w-3.5" /> Download as PDF</button>
             </>
           )}
-          <LibrarianButton open={asking} onToggle={setAsking} className="ml-auto" />
+          <span className="ml-auto" aria-hidden="true" />
+          <LibrarianButton open={asking} onToggle={setAsking} />
           <div className="flex items-center gap-1 rounded-lg border px-1 py-0.5" style={{ borderColor: 'hsl(var(--border))' }}>
             <button title="Zoom out" onClick={() => zoomTo((z) => Math.max(0.3, +(z - 0.1).toFixed(2)))} className="rounded p-1 hover:bg-[hsl(var(--muted))]"><ZoomOut className="h-4 w-4" /></button>
             <button title="Actual size" onClick={() => zoomTo(1)} className="w-11 text-xs tabular-nums">{Math.round(zoom * 100)}%</button>

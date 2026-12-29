@@ -70,6 +70,11 @@
       "type": "string",
       "title": "Design",
       "description": "For clothes made in the fashion studio: what they are cut and coloured like (JSON). They have no file."
+    },
+    "grows": {
+      "type": "string",
+      "title": "What it grows",
+      "description": "For plants and food: what they give, how it is gathered, how long it takes and what it is eaten as (JSON)."
     }
   },
   "required": [

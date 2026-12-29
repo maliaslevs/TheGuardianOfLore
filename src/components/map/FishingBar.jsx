@@ -12,8 +12,8 @@ const Picture = ({ c, className }) => { const url = pictureOf(c); return <span c
 const an = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`, soft = { color: 'hsl(var(--muted-foreground))' }, strong = { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' };
 const LINE = { cast: 'The line goes out…', wait: 'Waiting for a bite…', reel: 'Pulling it in…', got: '' };
 
-export default function FishingBar({ f, onUse, metric, style }) {
-  const { now, got, said } = f, hand = now?.hand, q = now?.line, big = 'flex min-h-10 items-center gap-2 rounded-xl px-4 py-1.5 text-sm font-semibold', key = <kbd className="hidden rounded border px-1.5 text-xs font-semibold md:inline" style={{ borderColor: 'currentColor', opacity: 0.75 }}>E</kbd>, c = got && f.kindOf(got.id);
+export default function FishingBar({ f, onUse, metric, style, keyed = true }) {
+  const { now, got, said } = f, hand = now?.hand, q = now?.line, big = 'flex min-h-10 items-center gap-2 rounded-xl px-4 py-1.5 text-sm font-semibold', key = keyed && <kbd className="hidden rounded border px-1.5 text-xs font-semibold md:inline" style={{ borderColor: 'currentColor', opacity: 0.75 }}>E</kbd>, c = got && f.kindOf(got.id);
   const use = (e) => { e.currentTarget.blur(); onUse(); }, box = useRef(null); useEffect(() => { if (got) box.current?.scrollIntoView?.({ block: 'nearest' }); }, [got]);
   return (
     <>

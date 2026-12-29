@@ -1,3 +1,4 @@
+import { wearable } from './merfolk';
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { steady } from './steady';
@@ -58,7 +59,7 @@ const otherSide = (object) => { const g = new THREE.Group(); g.scale.x = -1; g.a
 export async function wearCustoms(fig, a, assets, alive = () => true, { soon = false, quick = false } = {}) {
   const failed = []; let rig = fig, stiff = null;
   const load = async (item) => { const asset = assets.find((x) => x.id === item.asset_id); if (!asset) return null; try { return { item, asset, ...(await attachCustom(item, asset)) }; } catch (e) { console.warn('Could not load model', asset.name, e); failed.push(asset.name); return null; } };
-  const all = (await Promise.all(a.customs.map(load))).filter(Boolean); if (!alive()) return { rig, failed, stiff, found: null };
+  const all = (await Promise.all(wearable(a).map(load))).filter(Boolean); if (!alive()) return { rig, failed, stiff, found: null };
   const body = all.find((x) => x.item.slot === 'body' && x.rig) || all.find((x) => x.item.slot === 'body');
   if (body?.rig) { rig = body.rig; rig.asset = body.asset; ownFace(rig, [...`${body.asset?.id}`].reduce((q, c) => (q * 31 + c.charCodeAt(0)) % 997, 7) / 97); holdThings(rig, a, rig.dims); if (a.back !== 'none') buildBack(rig, a, rig.dims); } else if (body) stiff = body.asset;
   if (a.customs.some((x) => x.slot === 'body')) fig.group.traverse((o) => { if (o.userData.proc || o.userData.bodyPart) o.visible = false; });

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
-import { Plus, PenTool, Type, Eye, Download, ExternalLink, ChevronRight, Brush } from 'lucide-react';
+import { Plus, PenTool, Type, Eye, Download, ExternalLink, Brush } from 'lucide-react';
 import FontCreator from './FontCreator';
 import { Button } from '@/components/ui/button';
 import WritingSystemEditor from './WritingSystemEditor';

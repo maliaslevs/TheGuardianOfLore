@@ -3,6 +3,7 @@ import { OUTSIDE } from './stuff';
 import { stuffPicture } from './layers';
 import { OUTER_WALLS } from '@/lib/fences';
 import { GLASS_DARK, MAP_SKY } from './glass';
+import { TOLD } from '@/lib/landscape/parts';
 
 // What the buildings on a map are made of, seen from close by: stone in its courses, boards, bricks, tiles and thatch.
 // A whole building is a few shapes joined together (walls, trim, roof), so every corner carries where it lies on its own
@@ -84,12 +85,12 @@ const CLEAN = { value: 0 }, asLight = (hex) => new THREE.Color(hex).toArray().ma
 export function wearsMade(m, u, foul = CLEAN) {
   const first = m.onBeforeCompile, was = m.customProgramCacheKey;
   m.onBeforeCompile = (s, r) => {
-    first?.call(m, s, r); Object.assign(s.uniforms, u, MAP_SKY, { madeFoul: foul }); const snowy = s.fragmentShader.includes('float yrUp');
+    first?.call(m, s, r); Object.assign(s.uniforms, u, MAP_SKY, { madeFoul: foul }); TOLD(s); const snowy = s.fragmentShader.includes('float yrUp');
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 made; varying vec4 vMade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMade = made;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 #ifdef USE_COLOR
-if ( madeOn > 0. && distance( vColor.rgb, vec3( ${PANE} ) ) < .006 ) { madePane = 1.; diffuseColor.rgb = vec3( ${DARK} ); }
+if ( madeOn > 0. && ( vToldPane > .5 || distance( vColor.rgb, vec3( ${PANE} ) ) < .006 ) ) { madePane = 1.; if ( vToldPane < .5 ) diffuseColor.rgb = vec3( ${DARK} ); }
 #endif
 { vec2 gx = dFdx( vMade.xy ), gy = dFdy( vMade.xy ); if ( madeOn > 0. && vMade.z > .5 && madePane < .5 ) { madeOf = ( textureGrad( madeMap, vec3( vMade.xy, floor( vMade.z - .5 ) ), gx, gy ) - .5 ) * madeOn; if ( abs( vMade.z - 4. ) < .5 ) madeOf *= .5; float broad = textureGrad( madeMap, vec3( vMade.yx * .19 + .3, 0. ), gx.yx * .19, gy.yx * .19 ).a - .5; diffuseColor.rgb *= max( .2, 1. + madeOf.a * 1.15 + broad * .9 * madeOn ); madeOf.b += broad * .55 * madeOn;
   if ( madeFoul > 0. && vMade.w < 50. ) { // (in metres again: across the wall and up it)

@@ -13,7 +13,7 @@ export function named(life, town, n, rnd, water = waterBy(life)) {
   for (let i = 0; i < n; i++) { const k = kinds[floor(rnd() * kinds.length)]; got[k] = (got[k] || 0) + 1; } const l = (life.catch ||= {}); for (const [k, v] of Object.entries(got)) if (l[k] || Object.keys(l).length < MOST_KINDS) l[k] = (l[k] || 0) + v; squareUp(life); return Object.entries(got).sort((a, b) => b[1] - a[1]);
 }
 // somebody is about to eat one of the fish: which → its name, or 'fish'
-export function dish(life, rnd) { const l = squareUp(life), n = all(life); if (!n || rnd() * max(n, has(life, 'fish')) > n) return 'fish'; let v = rnd() * n; for (const [k, q] of Object.entries(l)) { v -= q; if (v <= 0) { if (q > 1) l[k] = q - 1; else delete l[k]; return k; } } return 'fish'; }
+export function dish(life, rnd) { const l = squareUp(life), n = all(life); if (!n || rnd() * max(n, floor(has(life, 'fish'))) > n) return 'fish'; let v = rnd() * n; for (const [k, q] of Object.entries(l)) { v -= q; if (v <= 0) { if (q > 1) l[k] = q - 1; else delete l[k]; return k; } } return 'fish'; }
 // somebody brings the town fish of theirs
 export function giveFish(life, name, n = 1) { put(life, 'fish', n); const l = (life.catch ||= {}); if (l[name] || Object.keys(l).length < MOST_KINDS) l[name] = (l[name] || 0) + n; }
 

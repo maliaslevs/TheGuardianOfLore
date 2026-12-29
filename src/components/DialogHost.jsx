@@ -38,6 +38,7 @@ export default function DialogHost() {
   if (!current) return null;
   const danger = !!current.danger;
   const Icon = danger ? AlertTriangle : current.kind === 'alert' ? Info : HelpCircle;
+  const many = current.kind === 'choose' && (current.choices || []).length > 4;
   const title = current.title || (current.kind === 'alert' ? 'Heads up' : current.kind === 'prompt' ? 'Enter a value' : 'Are you sure?');
 
   return (
@@ -63,11 +64,16 @@ export default function DialogHost() {
           <Input ref={inputRef} value={value} placeholder={current.placeholder || ''} onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } }} />
         )}
+        {many && ( // more than fit in a row: a list of its own, the first one the usual choice
+          <div className="grid max-h-[50vh] grid-cols-2 gap-2 overflow-y-auto p-1">
+            {current.choices.map((c, i) => <Button key={c.value} autoFocus={i === 0} variant={i === 0 ? 'default' : 'outline'} className={i === 0 ? 'col-span-2' : ''} onClick={() => finish(c.value)}>{c.label}</Button>)}
+          </div>
+        )}
         <AlertDialogFooter>
           {current.kind !== 'alert' && (
             <Button variant="outline" onClick={cancel}>{current.cancelLabel || 'Cancel'}</Button>
           )}
-          {current.kind === 'choose' ? (current.choices || []).map((c, i) => (
+          {many ? null : current.kind === 'choose' ? (current.choices || []).map((c, i) => (
             <Button key={c.value} autoFocus={i === 0} onClick={() => finish(c.value)}>{c.label}</Button>
           )) : (
             <Button autoFocus={current.kind !== 'prompt'} onClick={ok}

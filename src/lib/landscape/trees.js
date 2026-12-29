@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { atNewDetail } from '@/lib/detailSetting';
 import { CROPS } from './crops';
 import { DREAM, REAL } from './morePlants';
-import { LEAF, UP, UPSIDE, WOOD, clump, cone, detail, firs, frond, limb, making, piece, round, spray, trunk } from './plantKit';
+import { LEAF, UP, WOOD, clump, cone, detail, firs, frond, limb, making, piece, round, spray, trunk } from './plantKit';
 import { PLANTS, plantMaterial } from './plants';
 
 // The trees and bushes of the 3D map's tree brushes. Like the ones in `plants`

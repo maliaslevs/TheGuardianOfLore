@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Box, Castle, Layers, Loader2, PencilLine, Plus, Scissors, Search, Trash2, Upload, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Box, Castle, Download, Layers, Loader2, PencilLine, Plus, Scissors, Search, Trash2, Upload, X } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import CharacterCreator from '@/components/character/CharacterCreator';
 import LoadingTale from '@/components/LoadingTale';
@@ -17,12 +17,13 @@ import useMultiSelect, { isSelectClick } from '@/hooks/useMultiSelect';
 import { useOwnVersion } from '@/hooks/useOwnHouses';
 import { findIn } from '@/lib/catalogue';
 import { WEAR_KINDS, kindOf, pieceNamed } from '@/lib/character/wearKinds';
-import { MODEL_ACCEPT, MODEL_MOST as BIGGEST, downloadCharacterModel, uploadCharacterModel } from '@/lib/character/characterModelFiles';
+import { MODEL_ACCEPT, MODEL_MOST as BIGGEST, uploadCharacterModel } from '@/lib/character/characterModelFiles';
 import { fresh, gearFrom } from '@/lib/character/gear';
 import { hasLook, personTitle } from '@/lib/character/species';
 import { confirmDialog, promptDialog } from '@/lib/dialogs';
 import { ownHouses, retiredHouses } from '@/lib/landscape/ownHouses';
 import { APP_SECTIONS, CHARACTER_SECTIONS } from '@/lib/models/list';
+import { removeHouses, removeLooks, removeModels, wearersOf } from '@/lib/models/remove';
 import { houseId, modelId, personId, shelve } from '@/lib/models/shelf';
 import { readOwnHouses, renameHouse, retireHouse } from '@/lib/savedHouses';
 import FacadeDialog from '@/components/map/FacadeDialog';
@@ -33,6 +34,7 @@ import ModelDetails from './ModelDetails';
 const FashionStudio = lazy(() => import('@/components/fashion/FashionStudio'));
 
 const muted = { color: 'hsl(var(--muted-foreground))' }, line = { borderColor: 'hsl(var(--border))' };
+const mark = 'flex h-6 w-6 items-center justify-center rounded-md border transition-opacity', markOn = { borderColor: 'hsl(var(--border))', background: 'hsl(var(--card) / 0.9)', color: 'hsl(var(--card-foreground))' };
 const ROOM = 18000; // letters: how big a small picture may be on its record
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const oops = (title, err) => { console.error(err); toast({ title, description: 'Please check your connection and try again.', variant: 'destructive' }); };
@@ -94,14 +96,28 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
     for (const x of list) await put(x.asset.id, { area: characters ? 'decor' : 'character', category: '' });
     toast({ title: `${list.length === 1 ? `“${list[0].label}” is` : `${list.length} models are`} under ${characters ? 'Decor' : 'Characters'} now` });
   }, 'That could not be moved');
-  const wearers = (list) => entries.filter((e) => !e.source_record_id && list.some((x) => uses(e, x.asset.id)));
+  const wearers = (list) => wearersOf(entries, list.map((x) => x.asset));
   const remove = async (list) => {
-    const on = wearers(list), n = list.length, who = on.slice(0, 5).map((e) => `“${e.title}”`).join(', ');
-    const message = `${on.length ? `${who}${on.length > 5 ? ` and ${on.length - 5} more` : ''} ${on.length === 1 ? 'wears' : 'wear'} ${n === 1 ? 'it' : 'some of them'} and will lose ${n === 1 ? 'it' : 'them'}. ` : ''}Rooms where you placed ${n === 1 ? 'it keep it' : 'them keep them'}, and so do buildings made of ${n === 1 ? 'it' : 'them'}. 3D scenes on boards keep their picture, but ${n === 1 ? 'it' : 'they'} can’t be posed there any more. This cannot be undone; archiving only takes ${n === 1 ? 'it' : 'them'} off your lists.`;
-    if (!(await confirmDialog({ title: n === 1 ? `Delete “${list[0].label}”?` : `Delete ${n} models?`, message, confirmLabel: 'Delete', danger: true }))) return false;
-    const gone = new Set();
-    try { for (const x of list) { await base44.entities.CharacterAsset.delete(x.asset.id); gone.add(x.asset.id); } } catch (err) { oops(n === 1 ? 'It was not deleted' : 'Not all of them were deleted', err); }
-    setAssets((l) => l.filter((a) => !gone.has(a.id))); sel.drop(list.filter((x) => gone.has(x.asset.id)).map((x) => x.id)); return gone.size === n;
+    const gone = await removeModels(list.map((x) => ({ ...x.asset, area: characters ? 'character' : 'decor' })), entries); if (!gone) return false;
+    setAssets((l) => l.filter((a) => !gone.has(a.id))); sel.drop(list.filter((x) => gone.has(x.asset.id)).map((x) => x.id)); return gone.size === list.length;
+  };
+  // your own things can be deleted: an upload, the look of a character (their card stays), a saved building
+  const mayGo = (x) => x.kind === 'model' || x.kind === 'person' || (x.kind === 'house' && !!x.mine);
+  const removeAny = async (list) => {
+    const of = (kind) => list.filter((x) => x.kind === kind), [ups, looks, own] = [of('model'), of('person'), of('house')], gone = new Set();
+    if (ups.length && await remove(ups)) ups.forEach((x) => gone.add(x.id));
+    if (looks.length) { const l = await removeLooks(looks.map((x) => x.entry), onEntry); looks.filter((x) => l?.has(x.entry.id)).forEach((x) => gone.add(x.id)); }
+    if (own.length) { const l = await removeHouses(own.map((x) => ({ id: x.id, key: x.house, label: x.label }))); own.filter((x) => l?.has(x.id)).forEach((x) => gone.add(x.id)); }
+    if (gone.size) sel.drop([...gone]); return gone.size === list.length;
+  };
+  const download = async (list) => {
+    if (busy) return; setBusy(list.length > 1 ? `Getting 1 of ${list.length}…` : 'Getting it…');
+    try {
+      const { MOST, downloadModels } = await import('@/lib/models/export'); if (list.length > MOST) { toast({ title: `Up to ${MOST} models can be downloaded at once`, description: `You have selected ${list.length.toLocaleString()}. Please choose fewer.` }); return; }
+      const { n, failed, zips } = await downloadModels(list, { assets, onStep: (i) => { if (list.length > 1) setBusy(`Getting ${i + 1} of ${list.length}…`); } });
+      if (failed.length) toast({ title: n ? `${many(n, 'model')} downloaded, ${failed.length} left out` : list.length === 1 ? 'It could not be downloaded' : 'Nothing could be downloaded', description: `${failed.slice(0, 5).map((f) => `“${f}”`).join(', ')}${failed.length > 5 ? ` and ${failed.length - 5} more` : ''} could not be read. Please check your connection and try again.`, variant: 'destructive' });
+      else toast({ title: n === 1 ? `“${list[0].label}” is downloaded` : `${many(n, 'model')} downloaded`, description: n > 1 ? zips > 1 ? `They are in ${zips} .zip files.` : 'They are together in one .zip file.' : undefined });
+    } catch (err) { oops('That could not be downloaded', err); } finally { setBusy(''); }
   };
   const upload = async (e) => {
     const files = [...(e.target.files || [])]; e.target.value = ''; if (!files.length) return;
@@ -125,11 +141,11 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
   const groups = [['Your categories', names], ['Kinds', kinds]];
   const act = open && {
     rename: (name) => change(null, () => (open.mine ? renameHouse(open.house, name) : put(open.asset.id, { name })), 'The name was not saved'), place: (c) => place([open], c), addCategory: (n) => keeper.addCategory(area, n), archive: (on) => archive([open], on),
-    remove: async () => { if (await remove([open])) setOpenId(null); }, move: async () => { setOpenId(null); await move([open]); }, customize: () => { setOpenId(null); setCreating(open.entry); },
+    remove: async () => { if (await removeAny([open])) setOpenId(null); }, move: async () => { setOpenId(null); await move([open]); }, customize: () => { setOpenId(null); setCreating(open.entry); },
     studio: () => { setDesigning({ asset: open.asset }); setOpenId(null); },
     building: () => { setFacing({ asset: open.asset }); setOpenId(null); },
-    reload, joints: (joints) => put(open.asset.id, { joints }),
-    download: async () => { setBusy('download'); try { await downloadCharacterModel(open.asset); } catch (err) { oops('It could not be downloaded', err); } setBusy(''); },
+    reload, joints: (joints) => put(open.asset.id, { joints }), grows: (grows) => put(open.asset.id, { grows }),
+    download: () => download([open]),
   };
 
   const link = (key, label, Icon, n) => { const on = !looked && at === key; return (
@@ -144,6 +160,10 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
         <span className="flex aspect-square w-full items-center justify-center p-1.5" style={{ background: 'hsl(var(--muted))' }}>{url ? <img src={url} alt="" className="h-full w-full object-contain transition-transform group-hover:scale-105" /> : <I className={`h-8 w-8 opacity-25 ${url === undefined ? 'animate-pulse' : ''}`} style={{ color: 'hsl(var(--foreground))' }} />}</span>
         <span className="block w-full p-2"><span className="block truncate text-xs font-medium" style={{ color: 'hsl(var(--card-foreground))' }}>{x.label}</span><span className="block truncate text-[10px]" style={muted}>{where || (x.kind === 'model' ? (x.asset.design ? 'Your design' : 'Your upload') : x.kind === 'person' ? 'Your character' : 'Your building')}</span></span>
       </button>
+      {sel.count === 0 && <span className="absolute right-1.5 top-1.5 z-10 flex gap-1">
+        <button type="button" onClick={() => setOpenId(x.id)} aria-label={`Edit ${x.label}`} title="Edit" className={`${mark} ${x.kind === 'model' ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'}`} style={markOn}><PencilLine className="h-3.5 w-3.5" /></button>
+        <button type="button" disabled={!!busy} onClick={() => download([x])} aria-label={`Download ${x.label}`} title="Download" className={`${mark} disabled:opacity-50 ${x.kind === 'model' ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'}`} style={markOn}><Download className="h-3.5 w-3.5" /></button>
+        {mayGo(x) && <button type="button" onClick={() => removeAny([x])} aria-label={`Delete ${x.label}`} title={x.kind === 'person' ? 'Delete this 3D look' : 'Delete'} className={`${mark} hover:text-red-500 ${x.kind === 'model' ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'}`} style={markOn}><Trash2 className="h-3.5 w-3.5" /></button>}</span>}
     </div>); };
   const parts = []; for (const { x, head } of long.shown) { if (!parts.length || parts[parts.length - 1][0] !== head) parts.push([head, []]); parts[parts.length - 1][1].push(x); }
   const nothing = looked ? `Nothing like “${looked}”. Try another word.` : away ? 'Nothing is archived. What you archive is kept here, and can be brought back.' : here?.own ? 'Nothing in this category yet. Open a model, or select several, and choose it as their category.' : here?.key === 'mine' ? `No uploads yet. Add your own models with “Upload models”. A single .glb file works best.` : here?.key === 'people' ? 'No characters in 3D yet. Open a character’s lore card and choose “Create appearance”.' : here?.key === 'built' ? 'No buildings of your own yet. Upload one with “A building of your own”, or open a floorplan and choose “Save as ready-made”.' : 'Everything here is archived or has another category.';
@@ -171,7 +191,9 @@ export default function ModelsLibrary({ area, entries, onEntry }) {
           <SelectionBar count={sel.count} total={ids.length} noun="model" onSelectAll={() => sel.selectAll(ids)} onClear={sel.clear}>
             <CategorySelect placeholder="Set category…" groups={groups} usual="Usual place" onChange={async (c) => { await place(chosen, c); sel.clear(); }} onNew={(n) => keeper.addCategory(area, n)} />
             <Button size="sm" variant="outline" className="gap-1.5" onClick={async () => { await archive(chosen, !away); sel.clear(); }}>{away ? <><ArchiveRestore className="h-3.5 w-3.5" /> Bring back</> : <><Archive className="h-3.5 w-3.5" /> Archive</>}</Button>
-            {ups.length > 0 && ups.length === chosen.length && <>{!ups.some((x) => x.asset.design) && <Button size="sm" variant="outline" onClick={async () => { await move(ups); sel.clear(); }}>Move to {characters ? 'Decor' : 'Characters'}</Button>}<Button size="sm" variant="destructive" className="gap-1.5" onClick={() => remove(ups)}><Trash2 className="h-3.5 w-3.5" /> Delete</Button></>}
+            <Button size="sm" variant="outline" className="gap-1.5" disabled={!!busy} onClick={() => download(chosen)}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} {busy || 'Download'}</Button>
+            {ups.length > 0 && ups.length === chosen.length && !ups.some((x) => x.asset.design) && <Button size="sm" variant="outline" onClick={async () => { await move(ups); sel.clear(); }}>Move to {characters ? 'Decor' : 'Characters'}</Button>}
+            {chosen.length > 0 && chosen.every(mayGo) && <Button size="sm" variant="destructive" className="gap-1.5" onClick={() => removeAny(chosen)}><Trash2 className="h-3.5 w-3.5" /> Delete</Button>}
           </SelectionBar>
           <div className="mb-3 flex min-h-8 flex-wrap items-center gap-2"><h2 className="text-lg font-bold" style={{ color: 'hsl(var(--foreground))' }}>{looked ? `“${looked}”` : away ? 'Archived' : here?.group || here?.label || 'Everything'}</h2><span className="text-sm" style={muted}>{many(list.length, 'model')}</span>
             {here?.own && !looked && <><Button size="sm" variant="ghost" className="gap-1.5" onClick={() => renameCategory(here.label)}><PencilLine className="h-3.5 w-3.5" /> Rename</Button><Button size="sm" variant="ghost" className="gap-1.5" onClick={() => dropCategory(here.label)}><X className="h-3.5 w-3.5" /> Remove category</Button></>}</div>

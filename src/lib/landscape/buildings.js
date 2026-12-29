@@ -3,6 +3,7 @@ import { DECK } from '@/lib/docks';
 import { shapesReady } from './realShapes';
 import { mapColours, parseLook, planBuilding, usualColours } from './planBuilding';
 import { TOWN_COLOURS, TOWN_M, settlementModel } from './settlement';
+import { as, bare, chosenParts, createMarks, glassOver, partsIn, partsNamed, recoloured } from './parts';
 import { clothOf } from '@/lib/room/decor/bannerCloth';
 import { insideOf, isSettlement, placeKind } from './places3d';
 import { shellModel } from './biggerInside';
@@ -24,9 +25,9 @@ const FLAG = '#a83240';
 // A kingdom's seat: a castle flying its banner, or the banner alone where its own towns already stand.
 function kingdomModel(castle, fine = false) {
   const m = castle ? planBuilding(null, 'castle', null, fine) : { geo: {}, width: 7, depth: 7, extent: 7, height: 0, colours: usualColours('castle') };
-  const high = castle ? 17 : 11, part = (list) => { const pos = [], col = []; for (const [g, c] of list) { const q = g.index ? g.toNonIndexed() : g, k = new THREE.Color(c); pos.push(...q.attributes.position.array); for (let i = 0; i < q.attributes.position.count; i++) col.push(k.r, k.g, k.b); } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); if (fine) creased(o); else o.computeVertexNormals(); return o; };
+  const high = castle ? 17 : 11, part = (list) => { const pos = [], col = [], marks = createMarks(); for (const [g, c] of list) { const q = g.index ? g.toNonIndexed() : g, k = new THREE.Color(bare(c)), first = pos.length / 3; pos.push(...q.attributes.position.array); if (c.part) marks.note('it', c, pos, first); for (let i = 0; i < q.attributes.position.count; i++) col.push(k.r, k.g, k.b); } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); if (marks.of('it')) o.userData.parts = marks.of('it'); if (fine) creased(o); else o.computeVertexNormals(); return o; };
   const cloth = new THREE.PlaneGeometry(6.2, 3.6, fine ? 40 : 10, 1), round = (n) => (fine ? n * 3 : n), p = cloth.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 3.1; p.setXYZ(i, x + 0.12, p.getY(i) * (1 - x * 0.03) + high - 2.1 - x * 0.05, Math.sin(x * 1.5) * 0.28 * Math.min(1, x)); }
-  const geo = { ...m.geo, flag: part([[cloth, '#ffffff']]), pole: part([[new THREE.CylinderGeometry(0.13, 0.17, high, round(7)).translate(0, high / 2, 0), '#6d4d31'], [new THREE.SphereGeometry(0.32, round(8), round(6)).translate(0, high + 0.2, 0), '#d9b24a'], ...(castle ? [] : [[new THREE.CylinderGeometry(1.7, 2.2, 0.9, round(9)).translate(0, 0.1, 0), '#98907f'], [new THREE.CylinderGeometry(1, 1.3, 0.8, round(9)).translate(0, 0.9, 0), '#a8a091']])]) };
+  const geo = { ...m.geo, flag: part([[cloth, '#ffffff']]), pole: part([[new THREE.CylinderGeometry(0.13, 0.17, high, round(7)).translate(0, high / 2, 0), '#6d4d31'], [new THREE.SphereGeometry(0.32, round(8), round(6)).translate(0, high + 0.2, 0), '#d9b24a'], ...(castle ? [] : [[new THREE.CylinderGeometry(1.7, 2.2, 0.9, round(9)).translate(0, 0.1, 0), as('stone', '#98907f')], [new THREE.CylinderGeometry(1, 1.3, 0.8, round(9)).translate(0, 0.9, 0), as('stone', '#a8a091')]])]) };
   geo.flag.setAttribute('uv', cloth.toNonIndexed().attributes.uv);
   return { ...m, near: fine ? null : () => kingdomModel(castle, true), geo, storeys: [], height: high, sink: 0, colours: { ...m.colours, flag: FLAG }, drawn: true, kingdom: true };
 }
@@ -46,6 +47,9 @@ const modelOf = (map, look = {}, inside = { kids: [] }, wet = false) => { // wet
 export const plainModel = (map, look = {}) => modelOf(map, { ...look, outer: null }); // a building as drawn, without a shape of its own outside
 plainModel.town = (map, inside) => modelOf(map, {}, inside); // a town by itself, with what stands in it (see insideOf)
 export const seenModel = (map, look = {}) => (map?.shell && outerOn(look, map.canvas_data) ? modelOf(map, look) : plainModel(map, look)); // …but a ready-made one just as it stands there
+// what of a building has a colour to choose: { walls, roof: whether it has any, parts: the usual colours of its woodwork, windows … } (see parts.js)
+const hasParts = (map, m) => ({ walls: !!m.geo.walls, roof: !!m.geo.roof, parts: { ...partsIn(m.geo, glassOver(map.building_type, m.sea)) } });
+export const partsOf = (map, look = {}) => { const q = hasParts(map, seenModel(map, look)); for (const [k, v] of Object.entries(partsNamed(map.hues))) if (q.parts[k]) q.parts[k] = v; return q; };
 export const coloursOf = (map) => (isSettlement(map) ? TOWN_COLOURS : placeKind(map) === 'kingdom' ? { ...usualColours('castle'), flag: FLAG } : map?.shell ? { ...mapColours(map), ...map.hues } : mapColours(map));
 
 // `metre`: table units in a metre; `unit`: table units in one of the map's
@@ -70,7 +74,7 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
     for (const id of deep.set(b.id, { x: b.x, z: b.z, s: b.s, flatR, depth: Math.max(16, high + 9), vents: b.model.vents, pads }, fresh)) anew(all.get(id));
   };
   const anew = (b) => { if (!b) return; if (b.model.settlement) settle(b); b.kids.forEach((k) => place(k)); if (!b.model.settlement) place(b); }; // the bed under it has changed
-  const bedY = (b, dx = 0, dz = 0) => -(deep.bed(b.x + dx, b.z + dz)?.deep || 0); // in its own metres
+  const bedY = (b, dx = 0, dz = 0) => { const q = deep.bed(b.x + dx, b.z + dz); return q ? -(q.deep * q.s) / b.s : 0; }; // in its own metres
   const place = (b, again = false) => {
     if (b.owner) { const o = b.owner, k = b.kid, [dx, dz] = o.model.settlement ? turned(o, (k.x - o.model.middle[0]) * TOWN_M * o.s, (k.y - o.model.middle[1]) * TOWN_M * o.s) : turned(o, k.d[0] * unit * o.look.size, k.d[1] * unit * o.look.size); b.x = o.x + dx; b.z = o.z + dz; }
     const s = scaleOf(b), r = b.model.extent * 0.3 * s; let y = -9, least = 9; for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const h = heightHere(b.x + i * r, b.z + j * r); y = Math.max(y, h); least = Math.min(least, h); if (b.model.settlement) { y = h; break; } }
@@ -79,7 +83,7 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
       let wet = null; for (let i = 0; i < 24 && wet === null; i++) { const a = i * 2.4, q = Math.sqrt((i + 0.5) / 24) * 0.5, [dx, dz] = turned(b, Math.cos(a) * q * b.model.width * s, Math.sin(a) * q * b.model.depth * s); wet = heightHere(b.x + dx, b.z + dz) <= sea + 0.0002 ? sea : waterAt(b.x + dx, b.z + dz); } y = wet !== null ? wet : y - ((DECK - 0.4) * s) / flat;
     }
     b.s = s; b.y = Math.max(sea, y); if (b.sunk && (again || !b.dug || b.dug[0] !== b.x || b.dug[1] !== b.z || b.dug[2] !== s)) { b.dug = [b.x, b.z, s]; sink(b, again); }
-    if (!b.model.settlement && sunk(b)) { const h = Math.min(...[[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([i, j]) => bedY(b, i * r * 0.8, j * r * 0.8))); b.y = sea + (h * (deep.bed(b.x, b.z)?.s || s)) / flat; b.base.value = h; }
+    if (!b.model.settlement && sunk(b)) { const h = Math.min(...[[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([i, j]) => bedY(b, i * r * 0.8, j * r * 0.8))); b.y = sea + (h * s) / flat; b.base.value = h; }
     b.group.position.set(b.x, b.y - (b.model.sink * s) / flat, b.z); b.group.scale.set(s, s / flat, s); const turn = b.look.turn + (b.owner?.look.turn || 0); b.group.rotation.y = (-turn * Math.PI) / 180;
     if ((b.model.settlement || b.edge) && stale(b, again)) { if (b.model.settlement) settle(b); if (b.edge) border(b); } b.kids.forEach((k) => place(k, again));
   };
@@ -88,7 +92,7 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
   // each house of a settlement on its own bit of ground; none in the water
   const settle = (b) => {
     const { spots } = b.model, up = b.s / flat, lift = new Float32Array(spots.length), dry = new Uint8Array(spots.length);
-    const under = (dx, dz) => { const q = deep.bed(b.x + dx, b.z + dz); return q && q.k < 0.93 ? -q.deep : null; };
+    const under = (dx, dz) => { const q = deep.bed(b.x + dx, b.z + dz); return q && q.k < 0.93 ? -(q.deep * q.s) / b.s : null; };
     if (b.sunk) spots.forEach(([x, z, r], i) => { let low = 0, any = true; for (const [p, q] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) { const h = under(...turned(b, (x + p * 0.7) * b.s, (z + q * 0.7) * b.s)); if (h === null) any = false; else low = Math.min(low, h); } dry[i] = any && low < -4 ? 1 : 0; lift[i] = low - 0.16; });
     else spots.forEach(([x, z, r], i) => { const [dx, dz] = turned(b, x * b.s, z * b.s), h = heightHere(b.x + dx, b.z + dz); let low = h; const e = r * 0.7 * b.s; for (const [p, q] of [[e, 0], [-e, 0], [0, e], [0, -e]]) low = Math.min(low, heightHere(b.x + dx + p, b.z + dz + q)); dry[i] = h > sea + 0.0004 && low > sea - 0.0001 && waterAt(b.x + dx, b.z + dz) === null ? 1 : 0; lift[i] = (h - b.y) / up; });
     for (const m of b.group.children) { if (!m.userData.own) continue; const { own, from } = m.userData, p = m.geometry.attributes.position, a = p.array; for (let i = 0; i < own.length; i++) { const k = own[i], o = i * 3; if (dry[k]) { a[o] = from[o]; a[o + 1] = from[o + 1] + lift[k]; a[o + 2] = from[o + 2]; } else { a[o] = spots[k][0]; a[o + 1] = -40; a[o + 2] = spots[k][1]; } } p.needsUpdate = true; m.geometry.boundingSphere = null; }
@@ -122,8 +126,14 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
     }
     if (on && !town) for (const [k, usual] of [['walls', 0.9], ['roof', 0.8]]) { const metal = of[k] === 'metal'; b.mats[k].roughness = metal ? 0.5 : usual; b.mats[k].metalness = metal ? 0.3 : 0; }
   };
+  // its woodwork, trim, windows and sails in the colours chosen for them (see parts.js)
+  const paintParts = (b) => {
+    const { mats, model: m, map: { building_type: type } } = b, want = chosenParts(b.look, b.map.hues), sea = !!(b.sunk && m.sea), over = glassOver(type, sea), usual = want && partsIn(m.geo, over);
+    for (const q of b.group.children) { const g = q.name && b.worn[q.name]; if (g?.userData?.parts) q.geometry.setAttribute('color', recoloured(g, want, usual, { over: over[q.name], dim: q.name === 'glass' && type !== 'ship' && !sea ? 0.7 : 1, told: m.settlement })); }
+    if (type !== 'ship' && !sea) mats.glass.emissive.set(want?.glass || (type === 'starship' ? '#2f8fd0' : '#ffab4e')); // (what shines out of them at night)
+  };
   const paint = (b) => {
-    const c = b.map.shell ? coloursOf(b.map) : b.model.colours, { mats } = b; if (b.clad) clad(b);
+    const c = b.map.shell ? coloursOf(b.map) : b.model.colours, { mats } = b; if (b.clad) clad(b); paintParts(b);
     if (b.model.settlement) { for (const k of ['walls', 'roof']) { const hue = k === 'walls' ? b.look.wall : b.look.roof, m = b.group.children.find((q) => q.name === k); mats[k].color.set(hue || '#ffffff'); if (m) m.geometry.setAttribute('color', hue ? b.worn[k].userData.plain : b.worn[k].attributes.color); } mats.walls.emissive.set(b.look.wall || c.wall).multiplyScalar(0.1); mats.roof.emissive.set(b.look.roof || c.roof).multiplyScalar(0.05); if (b.model.wallHue) mats.trim.emissive.set(b.model.wallHue).multiplyScalar(0.3); /* (its wall, also where the sun is behind it) */ tone(b); return; }
     mats.walls.color.set(b.look.wall || c.wall); mats.roof.color.set(b.look.roof || c.roof); for (const [k, v] of [['walls', 0.13], ['roof', 0.06]]) mats[k].emissive.copy(mats[k].color).multiplyScalar(v); // (walls in the shade keep their colour)
     if (b.model.kingdom) { const hue = b.look.flag || c.flag; mats.flag.color.set(hue); mats.flag.emissive.set(hue).multiplyScalar(0.22); b.band.forEach((m) => m.material.color.set(hue)); arms(b, hue); }
@@ -148,7 +158,7 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
     const list = b.moored || b.model.boats || []; b.boats = {}; b.boatsAt = (b.boatsAt || 0) + 1;
     for (const m of b.group.children) {
       const g = m.name && b.worn[m.name]; if (!g || !list.some((o) => o.to[m.name] > o.from[m.name])) continue; const src = g.attributes, all = src.position.array.slice();
-      for (const i of b.away) { const o = list[i], a = o?.from[m.name], z = o?.to[m.name]; if (!(z > a)) continue; const part = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) part.setAttribute(k, new THREE.BufferAttribute(src[k].array.slice(a * 3, z * 3), 3)); part.applyMatrix4(new THREE.Matrix4().makeRotationY(o.turn).multiply(new THREE.Matrix4().makeTranslation(-o.x, b.model.sink * -1, -o.z))); if (b.clad) part.setAttribute('made', madeAt(part, null, false)); (b.boats[i] ||= []).push({ part: m.name, geo: part }); all.fill(0, a * 3, z * 3); for (let q = a * 3 + 1; q < z * 3; q += 3) all[q] = -40; }
+      for (const i of b.away) { const o = list[i], a = o?.from[m.name], z = o?.to[m.name]; if (!(z > a)) continue; const part = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) part.setAttribute(k, new THREE.BufferAttribute((k === 'color' ? m.geometry.attributes.color : src[k]).array.slice(a * 3, z * 3), 3)); part.applyMatrix4(new THREE.Matrix4().makeRotationY(o.turn).multiply(new THREE.Matrix4().makeTranslation(-o.x, b.model.sink * -1, -o.z))); if (b.clad) part.setAttribute('made', madeAt(part, null, false)); (b.boats[i] ||= []).push({ part: m.name, geo: part }); all.fill(0, a * 3, z * 3); for (let q = a * 3 + 1; q < z * 3; q += 3) all[q] = -40; }
       m.geometry.setAttribute('position', new THREE.BufferAttribute(all, 3)); m.geometry.boundingSphere = null;
     }
   };
@@ -188,7 +198,7 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
     },
     remove(id) { const b = all.get(id); if (!b) return; b.kids.forEach((k) => this.remove(k.id)); layer.remove(b.group); b.group.children.forEach((m) => m.geometry.dispose()); b.band.forEach((m) => { layer.remove(m); m.geometry.dispose(); m.material.dispose(); }); mats(b); all.delete(id); if (b.sunk) for (const o of deep.remove(id)) anew(all.get(o)); circle(); },
     set(id, { x, z, look, storey }) {
-      const b = all.get(id); if (!b) return; if (x !== undefined) { b.x = x; b.z = z; } if (!b.owner && again(b, look ? parseLook(look) : b.look, storey)) return; if (look) { const next = parseLook(look); if ((b.model.kingdom && withCastle(next, b.inside.kids) !== withCastle(b.look, b.inside.kids)) || next.inner !== b.look.inner || (next.sea !== b.look.sea && b.sunk) || JSON.stringify(next.outer) !== JSON.stringify(b.look.outer)) { this.add(id, b.map, b.x, b.z, next, { ghost: b.ghost, inside: b.inside }); const now = all.get(id); now.storey = storey === undefined ? b.storey : storey; lift(now); circle(); return; } b.look = next; paint(b); } if (storey !== undefined) { b.storey = storey; lift(b); } place(b); circle();
+      const b = all.get(id); if (!b) return; if (x !== undefined) { b.x = x; b.z = z; } if (!b.owner && again(b, look ? parseLook(look) : b.look, storey)) return; if (look) { const next = parseLook(look); if ((b.model.kingdom && withCastle(next, b.inside.kids) !== withCastle(b.look, b.inside.kids)) || next.inner !== b.look.inner || (next.sea !== b.look.sea && b.sunk) || JSON.stringify(next.outer) !== JSON.stringify(b.look.outer)) { this.add(id, b.map, b.x, b.z, next, { ghost: b.ghost, inside: b.inside }); const now = all.get(id); now.storey = storey === undefined ? b.storey : storey; lift(now); circle(); return; } b.look = next; paint(b); if (b.away) moor(b); } if (storey !== undefined) { b.storey = storey; lift(b); } place(b); circle();
     },
     mark(ids) { marked = (Array.isArray(ids) ? ids : [ids]).filter(Boolean); circle(); all.forEach((b) => { if (b.edge && b.model.settlement) tone(b); }); },
     // `again`: the ground itself has changed
@@ -207,7 +217,7 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
     height(id) { const b = all.get(id); return b ? Math.max(b.model.height, b.model.extent) * b.s : 0; },
     // how near to stand for it to fill a good part of the view
     standOff(id, closest, from) { const b = all.get(id); if (!b) return closest; let d = from; for (; d > closest; d *= 0.94) if ((Math.max(b.model.height, b.model.extent * (b.model.settlement ? 0.7 : 1)) * scaleOf(b)) / d > 0.34) break; return Math.max(closest, d); },
-    trueSize(id) { const b = all.get(id); if (!b) return b; const { model: m, look: { size } } = b; const under = !!sunk(b), wetHere = !b.owner && canSink(b.map, { ...b.look, deep: true }) && wetAt(b.map, { ...b.look, deep: true }, b.x, b.z, 14 * metre * size); if (m.kingdom) { const e = b.inside.edge || [], k = (i) => (Math.max(...e.map((q) => q[i])) - Math.min(...e.map((q) => q[i]))) * size; return { across: [k(0), k(1)], storeys: [], drawn: true, castle: withCastle(b.look, b.inside.kids), kids: b.kids.length }; } return { width: m.width * size, depth: m.depth * size, height: m.height * size, storeys: m.storeys, drawn: m.drawn, under, wet: wetHere, bare: !!m.settlement && !m.geo.walls && !m.geo.roof, kids: b.kids.length }; },
+    trueSize(id) { const b = all.get(id); if (!b) return b; const { model: m, look: { size } } = b; const under = !!sunk(b), wetHere = !b.owner && canSink(b.map, { ...b.look, deep: true }) && wetAt(b.map, { ...b.look, deep: true }, b.x, b.z, 14 * metre * size); if (m.kingdom) { const e = b.inside.edge || [], k = (i) => (Math.max(...e.map((q) => q[i])) - Math.min(...e.map((q) => q[i]))) * size; return { across: [k(0), k(1)], storeys: [], drawn: true, castle: withCastle(b.look, b.inside.kids), kids: b.kids.length, seen: hasParts(b.map, m) }; } return { width: m.width * size, depth: m.depth * size, height: m.height * size, storeys: m.storeys, drawn: m.drawn, under, wet: wetHere, bare: !!m.settlement && !m.geo.walls && !m.geo.roof, seen: hasParts(b.map, m), kids: b.kids.length }; },
     sea: deep, sunkAt: (id) => { const b = all.get(id); return !!b && !!sunk(b); }, canSink, // (what lies in open water where nothing may stand)
     meshes: () => [...all.values()].filter((b) => !b.ghost).flatMap((b) => b.group.children),
     dispose() { deaf(); rings.forEach((c) => { layer.remove(c); c.geometry.dispose(); }); ring.geometry.dispose(); ring.material.dispose(); [...all.values()].filter((b) => !b.owner).forEach((b) => this.remove(b.id)); deep?.dispose(); outside.dispose(); },

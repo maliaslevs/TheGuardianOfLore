@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { isSettlement } from './places3d';
 import { TOWN_M } from './settlement';
 import { realHue, realShape } from './realShapes';
+import { craftAt } from './craft';
 import { inside, layQuay } from '@/lib/life/quay';
 import { boatsNow } from '@/lib/life/harbour';
 
@@ -41,7 +42,7 @@ export function createHarbourLife({ near, at, turn, scale }) {
   const boards = (geos, len, high) => { const ray = new THREE.Raycaster(), set = new THREE.Group(); geos.forEach((g) => { g.computeBoundingSphere(); set.add(new THREE.Mesh(g, own)); }); let best = null; for (const u of [-0.28, -0.2, -0.12, -0.34, -0.05, 0.05, 0.15]) for (const v of [0.25, 0, -0.25, 0.5]) { ray.set(new THREE.Vector3(u * len, high, v), new THREE.Vector3(0, -1, 0)); const y = ray.intersectObject(set)[0]?.point.y; if (y > -0.25 && y < high - 0.5 && (!best || y < best[1] - 0.12)) best = [u * len, y, v]; } return best || [-0.2 * len, 0.3, 0]; };
   const fit = (k) => {
     const v = q?.port[k]; if (!v) { drop(k); return; } const b = q.dock, sig = `${b.id}|${v.made ? `${v.kind}|${v.len}` : `${v.i}|${b.boatsAt}`}`; if (craft[k]?.sig === sig) return; const list = v.made ? made(v.kind, v.len, v.beam) : b.boats?.[v.i]; if (!list) return; drop(k); const set = new THREE.Group(), geos = list.map((o) => o.geo);
-    for (const o of list) { const m = new THREE.Mesh(o.geo, v.made ? own : b.mats[o.part] || own); m.frustumCulled = false; m.receiveShadow = true; set.add(m); } const trail = new THREE.Mesh(sheet, wake.clone()); trail.renderOrder = 3; trail.frustumCulled = false; trail.visible = false; group.add(set); set.add(trail); const size = v.made ? 1 : b.s / near.metre / scale(); craft[k] = { sig, set, geos: v.made ? geos : [], trail, v, size, stand: boards(geos, v.len / size, k === 'ship' ? 3.4 : 2.2), roll: 0 };
+    for (const o of list) { const m = new THREE.Mesh(o.geo, v.made ? own : b.mats[o.part] || own); m.frustumCulled = false; m.receiveShadow = true; set.add(m); } const trail = new THREE.Mesh(sheet, wake.clone()); trail.renderOrder = 3; trail.frustumCulled = false; trail.visible = false; trail.raycast = () => {}; group.add(set); set.add(trail); const size = v.made ? 1 : b.s / near.metre / scale(); craft[k] = { sig, set, geos: v.made ? geos : [], trail, v, size, stand: boards(geos, v.len / size, k === 'ship' ? 3.4 : 2.2), roll: 0 };
   };
   const api = {
     group, get floor() { return floor; }, get port() { return q?.port || null; },
@@ -62,6 +63,8 @@ export function createHarbourLife({ near, at, turn, scale }) {
     // where somebody aboard stands → { x, y, z (metres), face } or null while it is out of sight
     aboard(k) { const o = craft[k]; if (!o?.set.visible || !o.now) return null; const p = new THREE.Vector3(...o.stand).applyMatrix4(o.set.matrix); return { x: p.x, y: p.y, z: p.z, face: o.now.h - turn(), size: o.set.scale.x }; },
     where: (k) => craft[k]?.now || null,
+    // the ones in sight, to go aboard
+    boats: () => (q && group.visible ? ['ship', 'boat'] : []).filter((k) => craft[k]?.set.visible && craft[k].now).map((k) => { const o = craft[k], own = o.v.made ? null : (q.dock.model.boats || [])[o.v.i]; return craftAt({ set: o.set, b: q.dock, key: own ? (q.dock.map.shell ? own.name : own.id) : `visiting_${k}`, kind: o.v.kind, len: o.v.len / o.size, beam: o.v.beam / o.size, high: own?.high || (k === 'ship' ? 15 : 5) }); }),
     dispose() { if (q) near.buildings.sails(q.dock.id, null); drop('ship'); drop('boat'); own.dispose(); wake.map.dispose(); wake.dispose(); sheet.dispose(); },
   };
   return api;

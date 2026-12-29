@@ -1,5 +1,6 @@
 import { immediateFamily } from '@/lib/immediateFamily';
 import { parseAppearance } from '@/lib/character/catalog';
+import { onLand, seaBound } from '@/lib/character/merfolk';
 import { guessJob } from './jobs';
 import { jobWanted, madeUp } from './grow';
 import { MOST_PEOPLE, newPerson, settleIn } from './life';
@@ -12,7 +13,9 @@ const everyday = (id) => { const h = hashOf(id), pick = (l, k) => l[Math.floor(h
 const jobOf = (e) => { const f = json(e.structured_fields), age = parseFloat(f.Age); if (age > 0 && age < 13) return 'child'; return guessJob([f.Occupation, f.Career, f.Role, f.Profession, f.Title].flat().filter(Boolean).join(' ')); };
 
 // e: their lore card, or none · p: them, in the town's life → { name, look: an appearance, sig: changes when that does, small }
-export const seenAs = (id, e, p) => ({ name: e?.title || p?.n || '…', look: e?.appearance ? parseAppearance(e.appearance) : everyday(id), sig: `${e?.title || p?.n || ''}|${e?.appearance?.length || 0}|${e?.updated_date || ''}|${p?.job === 'child'}`, small: p?.job === 'child' });
+export const seenAs = (id, e, p) => ({ name: e?.title || p?.n || '…', look: e?.appearance ? onLand(parseAppearance(e.appearance)) : everyday(id), sig: `${e?.title || p?.n || ''}|${e?.appearance?.length || 0}|${e?.updated_date || ''}|${p?.job === 'child'}`, small: p?.job === 'child' });
+// those of these cards who can't leave the water
+export const tailsIn = (cards) => new Set([...cards].filter((e) => e.appearance?.includes('"tail":"fish"') && seaBound(parseAppearance(e.appearance))).map((e) => e.id));
 // some characters come to live here · byId, cards: the lore cards of the planet
 export function bringIn(l, town, ids, byId, cards) {
   for (const id of ids) { if (l.people.length >= MOST_PEOPLE || l.people.some((p) => p.id === id)) continue; const e = byId.get(id); if (!e) continue; let kin = []; try { const f = immediateFamily(e, cards); kin = [...f.parents, ...f.partners, ...f.siblings, ...f.children].map((q) => q.id); } catch (err) { console.warn(err); } settleIn(l, town, newPerson(id, { job: jobOf(e), kin, rise: 6 + (hashOf(id) % 5) * 0.25 })); }

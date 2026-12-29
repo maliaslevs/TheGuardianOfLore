@@ -16,6 +16,9 @@ import { OUTSIDE, SWAYS } from '@/lib/room/design';
 import { viewFrom } from '@/lib/room/landView';
 import useRoomClock, { adrift } from '@/components/room/useRoomClock';
 import { dreamLand } from '@/lib/room/outside';
+import { base44 } from '@/api/base44Client';
+import { meetsBox } from '@/lib/landscape/craft';
+import { INSIDES, aboardOf, insideName, insideOf, isBoat, lookAboard, lower, makeInside, usualInside } from '@/lib/boats';
 import { findPlace, seaMap } from '@/lib/room/place';
 import { vehicleOf } from '@/lib/vehicles';
 import { storeysOf } from '@/lib/room/storeys';
@@ -52,8 +55,8 @@ const nextFloor = (plan, floor, to) => plan.floors.filter((f) => (to === 'down' 
 // plan stands here, and everything changed here changes on the plan.
 //   sunk: it stands at the bottom of the sea · pin: the pin on the map it was entered by
 //   plan: as parsed, edited in place · onPlan(): it changed → false when it won't fit · go(floorId, roomId, from): to another room
-//   plot: the building's floorplan, a tab of Edit room (see RoomFrame) · library: the planet's sections, for furniture that opens them · cards: lore cards by id · sky: { bodies, worlds, mapsOf } the planets outside and on the tables, for a universe's own rooms · office: when the planet's control room is in this building, { stations, onAct(station, frame), links, panels } · leave(): back to the floorplan · toRecords(): to the Akashic Records · stepOut(map, door): onto the 3D map it stands on
-export default function PlanRoom({ world, maps, moons, map, plan, floor, room, from, library, cards, onPlan, go, leave, stepOut, cross, onNoGraphics, office = null, toRecords, plot, sky = null, sunk = false, pin = '' }) {
+//   plot: the building's floorplan, a tab of Edit room (see RoomFrame) · library: the planet's sections, for furniture that opens them · cards: lore cards by id · sky: { bodies, worlds, mapsOf } the planets outside and on the tables, for a universe's own rooms · office: when the planet's control room is in this building, { stations, onAct(station, frame), links, panels } · ask(), librarian: opens the Lore Librarian, and its cloud · leave(): back to the floorplan · toRecords(): to the Akashic Records · stepOut(map, door): onto the 3D map it stands on
+export default function PlanRoom({ world, maps, moons, map, plan, floor, room, from, library, cards, onPlan, go, leave, stepOut, cross, onNoGraphics, office = null, toRecords, ask, librarian = null, plot, sky = null, sunk = false, pin = '', boat = '', goAboard = null }) {
   const navigate = useNavigate(), type = buildingType(map.building_type).key, kind = isCaveRoom(floor, room, type) ? 'cave' : type, frame = useRef(null), stay = useRef(false), brush = useRef(false), stood = useRef(null), cover = useRef('');
   const [design, setDesign] = useState(() => lookOver(floor, room, type)), current = useRef(design); current.current = design;
   const [shape, setShape] = useState(0); // the room is built again when this changes
@@ -168,8 +171,8 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
 
   // ── what is outside ──
   const vehicle = type === 'vehicle' ? vehicleOf(plan) : null;
-  const [place, setPlace] = useState(null), out = design.out || (sunk || place?.sunk ? 'deep' : type === 'ship' || type === 'dock' || vehicle?.on === 'water' ? 'sea' : type === 'starship' && !place?.land ? 'space' : 'land'), seed = useMemo(() => [...map.id].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7), [map.id]);
-  useEffect(() => { let on = true; findPlace({ map_id: map.id, floor_id: floor.id, room_id: room.id }, maps).catch(() => null).then((p) => { if (on) setPlace(p || { status: 'none' }); }); return () => { on = false; }; }, [map.id, floor.id, room.id, maps]);
+  const [place, setPlace] = useState(null), out = design.out || (sunk || place?.sunk ? 'deep' : boat || place?.afloat || type === 'ship' || type === 'dock' || vehicle?.on === 'water' ? 'sea' : type === 'starship' && !place?.land ? 'space' : 'land'), seed = useMemo(() => [...map.id].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) >>> 0, 7), [map.id]);
+  useEffect(() => { let on = true; findPlace({ map_id: map.id, floor_id: floor.id, room_id: room.id, ...(boat ? { boat: pin.split('/').at(-1) } : {}) }, maps).catch(() => null).then((p) => { if (on) setPlace(p || { status: 'none' }); }); return () => { on = false; }; }, [map.id, floor.id, room.id, maps]);
   const latest = useRef(seen); latest.current = seen; const views = useRef(new Map());
   useEffect(() => {
     if (!live?.space.show || !live.ship.outlook || !place) return undefined; let on = true; const sail = out === 'sea', up = type === 'dock' && sail ? DECK + berthUp(type, room) + storeysOf(plan, type).base(Math.max(0, floor.level || 0)) : sail ? 1.6 + Math.max(0, floor.level) * 2.4 : storeysOf(plan, type).base(Math.max(0, floor.level || 0)) + (room.open ? 0.06 : 0.4) + (vehicle ? Math.max(0, vehicle.lift) + (vehicle.on === 'air' && !place.land ? 45 : 0) : 0), heading = place.north || [0, -1], chart = place.land || (sail ? seaMap(maps) : null);
@@ -198,8 +201,32 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
     const next = nextFloor(plan, floor, dir), [x, y] = S.back(it.p[0], it.p[2]); if (!next) return; const far = (q) => Math.hypot(q.x - x, q.y - y), back = (next.items || []).filter((q) => isLink(q) && linkDirs(q).includes(dir === 'up' ? 'down' : 'up')).sort((a, b) => far(a) - far(b))[0], near = back && far(back) < 4 ? back : null;
     const spot = near ? [near.x, near.y] : [x, y], face = roomFaceAt(next._faces, spot) || [...(next._faces?.rooms || [])].filter((q) => q.roomId).sort((a, b) => Math.hypot(a.label[0] - x, a.label[1] - y) - Math.hypot(b.label[0] - x, b.label[1] - y))[0]; if (face?.roomId) f.leave(null, () => go(next.id, face.roomId, near?.id || (isArr(it.i) ? it.i.slice(ARR.length) : `${ARR}${it.i}`)));
   };
+  // a boat at this dock (see lib/boats.js): what is inside it, and the way in
+  const looks = useRef({}), lookNow = () => looks.current[place.pin.id] ?? place.pin.building_look, insideHere = (o) => { const id = aboardOf(lookNow(), o.i); return (id && maps.find((m) => m.id === id)) || null; };
+  useEffect(() => { live?.decor.boats?.(!!(place?.pin && goAboard)); }, [live, place, goAboard]);
+  const board = async (o, name) => {
+    let m = insideHere(o); if (!m) {
+      const usual = insideOf(usualInside(o.q)), rest = INSIDES.flatMap(([, l]) => l).filter(([k]) => k !== usual.key), key = await chooseDialog({ title: `What is inside the ${lower(name)}?`, message: 'It can be far bigger than the boat. You can furnish it and build it out like any floorplan.', choices: [{ value: usual.key, label: usual.label }, ...rest.map(([value, label]) => ({ value, label }))] }); if (!key) return;
+      try { m = await makeInside({ worldId: map.world_id, on: place.pin.map_id, choice: key, metric: plan.unit_label === 'm', name: insideName(name, maps) }); const building_look = lookAboard(lookNow(), o.i, m.id); await base44.entities.MapPin.update(place.pin.id, { building_look }); looks.current[place.pin.id] = building_look; }
+      catch (err) { console.error(err); if (m) base44.entities.WorldMap.delete(m.id).catch(() => {}); toast({ title: 'You could not go aboard', description: 'Please try again in a moment.', variant: 'destructive' }); return; }
+    }
+    frame.current?.leave(null, () => goAboard(m, place.land?.id || place.pin.map_id, pin && pin.split('/').at(-1) === place.pin.id ? pin : place.pin.id, o.i));
+  };
+  const boatHere = (o, name) => { const m = insideHere(o); return { title: name, stat: m ? `Click to go aboard: ${m.name}` : 'Click to go aboard', run: () => board(o, name) }; };
+  // …and those that lie beyond this room, seen from it: a boat in the harbour from the quay
+  const berths = useMemo(() => { const here = new Set(itemsHere(S, floor.items || []).map((it) => it.id)); return (floor.items || []).filter((it) => isBoat(it.kind) && !here.has(it.id)); }, [S, floor]); // eslint-disable-line react-hooks/exhaustive-deps
+  const afar = (id) => { const it = berths.find((b) => b.id === id); return it && boatHere({ i: it.id, q: it.kind }, itemName(it)); };
+  useEffect(() => {
+    if (!live || !place?.pin || !goAboard || !berths.length) return undefined;
+    live.afar = ({ origin: o, direction: d }) => {
+      let best = null; for (const it of berths) { const [x, z] = S.at(it.x, it.y), a = ((it.rot || 0) * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a), at = (X, Z) => [X * c + Z * n, -X * n + Z * c], [u, v] = at(o.x - x, o.z - z), [p, q] = at(d.x, d.z), t = meetsBox([u, o.y, v], [p, d.y, q], [-(it.w * S.M) / 2, -1.2, -(it.h * S.M) / 2], [(it.w * S.M) / 2, 1.3, (it.h * S.M) / 2]); if (t !== null && t < 45 && (!best || t < best.t)) best = { t, id: it.id }; }
+      return best && live.decor.clearWay(o, d, best.t) > best.t - 0.06 ? best.id : null;
+    };
+    return () => { live.afar = null; };
+  }, [live, place, goAboard, berths, S]);
   const special = (o) => {
     if (o.lo) { const c = cards.get(o.lo); return { title: c?.title || 'A lore card', stat: c ? 'Lore card · click to open it' : 'Its lore card may have been deleted', run: (f) => c && f.leave(null, () => navigate(`/world/${world.id}/lore/${o.lo}`)) }; }
+    if (o.k === 'plan' && isBoat(o.q) && place?.pin && goAboard) return boatHere(o, itemName({ kind: o.q, label: o.n }));
     if (o.go) {
       const ways = linkDirs(o).map((dir) => [dir, nextFloor(plan, floor, dir)]).filter(([, f2]) => f2?.rooms.length), name = itemName({ kind: o.q, label: o.n }), them = /^(stairs)/.test(o.q) ? 'them' : 'it';
       if (!ways.length) return null;
@@ -212,13 +239,13 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
     return [
       ...waysOf(S).map((way) => (linkOf(way.o, room.id) ? { id: way.id, way, act: 'way', kind: 'grid', title: `${DOORS[way.kind]} to ${linkOf(way.o, room.id).n}`, stat: 'Click to go through' } : { id: way.id, way, quiet: true, act: 'way', kind: 'grid', title: `${DOORS[way.kind]} to ${way.to ? (way.to.name ? `${/^(the|a|an) /i.test(way.to.name) ? '' : 'the '}${way.to.name}` : 'the next room') : 'the outside'}`, stat: way.to ? 'Click to go through' : place?.land && stepOut ? 'Click to step outside, onto the map' : 'Click to leave the building and go back to the floorplan' })),
       ...floors.flatMap((f) => f.rooms.filter((r) => r !== room && !r.void && f._faces?.rooms.some((q) => q.roomId === r.id)).map((r) => ({ id: `room-${f.id}-${r.id}`, act: 'room', at: [f.id, r.id], kind: 'grid', title: many ? `${roomName(r)} · ${f.name}` : roomName(r), stat: '' }))),
-      ...(place?.land && stepOut ? [{ id: 'outdoors', act: 'outdoors', kind: 'grid', title: `Step outside, onto ${place.land.name || 'the map'}`, stat: '' }] : []),
+      ...(place?.land && stepOut ? [{ id: 'outdoors', act: 'outdoors', kind: 'grid', title: `${boat || place.afloat ? 'Leave the boat' : 'Step outside'}, onto ${place.land.name || 'the map'}`, stat: '' }] : []),
       { id: 'plan', act: 'plan', kind: 'grid', title: 'Back to the floorplan', stat: '' },
       { id: 'daynight', role: 'daynight', act: 'daynight', quiet: true, kind: 'grid', title: 'Day or night', stat: 'The sun and moon dial', lines: [] },
       ...library, ...(office?.stations || NONE),
     ];
   }, [S, plan, floor, room, library, tick, place, list, office?.stations]);
-  const onAct = (s, f) => { if (s.act === 'way') through(s.way, f); else if (s.act === 'room') f.leave(null, () => go(...s.at, '')); else if (s.act === 'plan') f.leave(null, leave); else if (s.act === 'outdoors') f.leave(null, () => stepOut(place.land.id)); else if (s.act === 'daynight') flip(); else if (s.act === 'records') f.leave(null, toRecords); else office?.onAct(s, f); };
+  const onAct = (s, f) => { if (s.act === 'way') through(s.way, f); else if (s.act === 'room') f.leave(null, () => go(...s.at, '')); else if (s.act === 'plan') f.leave(null, leave); else if (s.act === 'outdoors') f.leave(null, () => stepOut(place.land.id)); else if (s.act === 'daynight') flip(); else if (s.act === 'records') f.leave(null, toRecords); else if (s.act === 'librarian') ask(); else office?.onAct(s, f); };
 
   const skyward = !!room.open || design.ceil === 'sky'; // rain and snow come in, and the wind is all round
   const berth = type === 'starship' && !design.out; // in space, or on the land it was put down on
@@ -238,7 +265,7 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
     {linked && <DoorLinkDialog world={world} map={map} plan={plan} at={{ ...linking, o: linked }} apply={relink} onGo={(l) => { setLinking(null); cross(l, linking.id); }} onClose={() => setLinking(null)} />}
     <RoomFrame key={berth ? `${shape}${out}` : `${shape}`} ref={frame} name={roomName(room)} subtitle={[map.name, many && floor.name].filter(Boolean).join(' · ')} label={`${roomName(room)} in ${map.name}. Use the Go to menu to go to other rooms, and Edit room to furnish it.`} spot={{ key: 'gol-plan-spot', id: room.id }}
       owner={{ world: sky ? undefined : world.id, universe: world.universe_id }} place={{ theme: 'plan', look: 'plan', size: SIZE, scope: 'world', looks: NONE }} make={make} settingsOpen={stay.current} paintOpen={brush.current} walls={walls} coat={coat} paintLog={paintLog.current} onRoom={(r) => { if (r) stay.current = brush.current = false; setLive(r); }}
-      stations={stations} design={full2} look={{ glass: design.paper, text: design.ink, main: design.screens, accent: design.accent, titles: design.font_title, words: design.font_text }} onDesign={change} onAct={onAct} special={special} menuExtra={live?.ship.front !== live?.ship.home ? 'The window' : 'Where you came in'}
+      stations={stations} design={full2} look={{ glass: design.paper, text: design.ink, main: design.screens, accent: design.accent, titles: design.font_title, words: design.font_text }} onDesign={change} onAct={onAct} special={special} afar={afar} menuExtra={live?.ship.front !== live?.ship.home ? 'The window' : 'Where you came in'}
       cover={cover.current} plot={plot} tool={{ label: 'Doors', icon: DoorOpen, title: 'Put doors, archways and windows in the walls, or move them. They change on the 2D floorplan too.', hint: 'Click a wall to put one in · drag a door along its wall, or a window anywhere on it · drag anywhere else to look around', open: doorTool, onOpen: (on) => { setDoorTool(on); if (!on) { setPick(null); setDoorCopy(null); setSaid(''); } },
         render: (close, style, r) => <OpeningsPanel room={r} leads={linkOf(opening, room.id)} home={type} kind={doorKind} onKind={(k) => { setDoorCopy(null); setDoorKind(k); }} copy={doorCopy} opening={opening || null} M={S.M} H={S.H} act={doors} steps={[past.current.length, future.current.length]} say={said} onSay={setSaid} onClose={close} style={style} /> }}
       air={{ out, type, floor: room.floor || 'stone', open: skyward }} canBack={() => false} onNoGraphics={onNoGraphics} onClassic={leave} back={{ label: 'Floorplan', title: 'Back to the floorplan. Everything you moved here has moved there too.' }}
@@ -270,6 +297,6 @@ export default function PlanRoom({ world, maps, moons, map, plan, floor, room, f
           <WeatherFields design={design} onChange={change} out={out} clocked={time.follows} className={field} />
           {out === 'sea' && <label className="block">Movement of the sea<select value={design.sway} onChange={(e) => change({ sway: e.target.value })} className={field}>{SWAYS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
         </RoomColours>
-      )} folk={folk.on ? { count: folk.here.length, said: folk.said, pick: folk.pick, open: folk.open, toggle: folk.toggle } : null}>{office?.panels}{folk.on && folk.open && <TownLifePanel t={folk.t} name={folk.town.name} clock={time.clock} worldId={world.id} />}</RoomFrame>
+      )} folk={folk.on ? { town: folk.t.keeper ? { name: folk.town.name, keeper: folk.t.keeper } : null, count: folk.here.length, said: folk.said, pick: folk.pick, open: folk.open, toggle: folk.toggle } : null}>{librarian}{office?.panels}{folk.on && folk.open && <TownLifePanel t={folk.t} name={folk.town.name} clock={time.clock} worldId={world.id} />}</RoomFrame>
   </>);
 }

@@ -1,4 +1,4 @@
-import { catchUp, emptyLife, lifeText, parseLife, step, tidy } from './life';
+import { catchUp, emptyLife, lifeText, parseLife, step, swims, tidy, waitUntil } from './life';
 import { touched } from '@/lib/saveHub';
 
 // The life of each town, kept while the app is open: one for all that show it.
@@ -10,7 +10,7 @@ export const lifeOf = (id) => { if (!all.has(id)) all.set(id, createKeeper(id));
 export const livesOn = (map) => !!map && !!(all.get(map.id)?.life || map.life || lifeOf(map.id).peek());
 
 function createKeeper(id) {
-  let life = null, town = null, send = null, others = null, fed, sent = Date.now(), fishes = null, timer = 0, going = null, failed = false, kept = true, moved = false, gen = null, goal = 0, looked = false; const hearing = new Set(), tell = () => hearing.forEach((f) => f());
+  let tailed = null, life = null, town = null, send = null, others = null, fed, sent = Date.now(), fishes = null, timer = 0, going = null, failed = false, kept = true, moved = false, gen = null, goal = 0, looked = false; const hearing = new Set(), tell = () => hearing.forEach((f) => f());
   const write = () => { life.t = Date.now(); const text = lifeText(life); local.set(id, text); return text; };
   const post = () => {
     clearTimeout(timer); timer = 0; if (!life || !send || gen) { if (gen && life) later(); return going || Promise.resolve(true); } const text = write(); sent = Date.now(); moved = false;
@@ -23,18 +23,22 @@ function createKeeper(id) {
     // the map's own text, as it was just loaded · f(text): writes it there
     feed(stored, f) { if (f) send = f; if (stored === fed) { api.peek(); return; } fed = stored; const there = parseLife(stored), here = api.peek(); if (there && (!here || there.t > here.t)) { life = there; gen = null; if (town) tidy(life, town); tell(); } },
     // what the town looks like now (see sites.js)
-    settle(t) { town = Object.assign(town || {}, t); town.partners = () => others?.() || []; town.fishes = () => fishes; if (life) tidy(life, town); tell(); },
+    settle(t) { town = Object.assign(town || {}, t); town.partners = () => others?.() || []; town.fishes = () => fishes; town.tails = tailed; if (life) tidy(life, town); tell(); },
+    // who has a tail and no legs (their ids), and so lives in the water: see tailsIn in settlers.js
+    tails(set) { if (set) tailed = set; if (town) town.tails = tailed; if (tailed && life) for (const p of life.people) if (tailed.has(p.id) && p.act?.k !== 'swim' && p.act?.k !== 'trek' && !p.act?.sea) swims(p); },
     // f(): the towns it can trade with (see trade.js)
     trades(f) { others = f; },
     // what its fishers bring home, by name (see lib/sea/fishing.js)
     waters(l) { fishes = l; },
     // f(life): changes it; it is begun if nobody lived here yet
     change(f) { if (!api.peek()) life = emptyLife(); const out = f(life); later(); tell(); return out; },
+    // time stands still in this town alone, or goes on again from where it was
+    pause(on) { api.change((l) => { if (on) l.halt = true; else delete l.halt; }); },
     // forgets all of it
     clear() { life = emptyLife(); gen = null; later(200); tell(); },
     // the town lives on until env(now): called for every picture · pace: see step
     run(at, envAt, pace) {
-      if (!life || !town) return; if (gen) { goal = Math.max(goal, at); const end = performance.now() + 5; while (performance.now() < end) if (gen.next().done) { gen = null; moved = true; later(4000); tell(); break; } return; }
+      if (life?.halt) { if (gen) { gen = null; tell(); } waitUntil(life, at); return; } if (!life || !town) return; if (gen) { goal = Math.max(goal, at); const end = performance.now() + 5; while (performance.now() < end) if (gen.next().done) { gen = null; moved = true; later(4000); tell(); break; } return; }
       if (life.at !== null && at - life.at > 0.7) { gen = catchUp(life, town, at, envAt); goal = at; tell(); return; } if (life.at !== at) { step(life, town, envAt(at), { pace }); moved = true; }
       if (moved && !timer && !going && Date.now() - sent > LAZY) post();
     },

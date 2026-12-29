@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PI, Q, TAU, at, ball, cyl, lathe, ring, rod, tube } from '../roomKit';
+import { PI, Q, TAU, at, cyl, lathe, ring, rod, tube } from '../roomKit';
 import { ashlar, flagstones } from '../towerArt';
 import { leafShapes } from '../decor/lushPieces';
 import { doorOf } from './hall';

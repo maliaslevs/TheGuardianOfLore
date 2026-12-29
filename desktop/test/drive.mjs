@@ -1,10 +1,12 @@
 // Starts the app with a library of its own (never the real one) and lets a test press its buttons.
 import { spawn } from 'node:child_process';
 import path from 'node:path';
+// (with the computer's screen locked every window counts as hidden and draws nothing, so the launcher would never make way: these keep them drawing)
+const AWAKE = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'];
 const HERE = path.resolve(import.meta.dirname, '..'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export { wait };
 export async function start(dir, { program, port = 9333, env = {}, args: more = [] } = {}) {
-  const args = [`--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, ...more], child = spawn(program || path.join(HERE, 'node_modules/.bin/electron'), program ? args : ['.', ...args], { cwd: HERE, env: { ...process.env, ...env } }); let log = ''; child.stdout.on('data', (d) => { log += d; }); child.stderr.on('data', (d) => { log += d; });
+  const args = [`--user-data-dir=${dir}`, `--remote-debugging-port=${port}`, ...AWAKE, ...more], child = spawn(program || path.join(HERE, 'node_modules/.bin/electron'), program ? args : ['.', ...args], { cwd: HERE, env: { ...process.env, ...env } }); let log = ''; child.stdout.on('data', (d) => { log += d; }); child.stderr.on('data', (d) => { log += d; });
   const gone = new Promise((r) => child.on('exit', r)), targets = async () => (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === 'page');
   async function win(match, ms = 25000) {
     for (const end = Date.now() + ms; ;) {

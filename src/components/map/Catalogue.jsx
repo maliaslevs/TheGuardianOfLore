@@ -1,5 +1,5 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Anchor, AppWindow, Archive, Armchair, Bath, BedDouble, BookOpen, Box, Castle, ChevronLeft, Crown, DoorClosed, DoorOpen, Ear, Feather, Fish, Folder, Footprints, Frame, Hammer, History, Image, Lamp, Landmark, Layers, Mountain, Music, PawPrint, PersonStanding, Rocket, Scissors, Search, Shell, Shirt, Skull, Sofa, Sparkles, Star, Store, Sword, Swords, Table2, Tent, Tractor, TrainFront, Trees, TrendingUp, UtensilsCrossed, X } from 'lucide-react';
+import { Anchor, AppWindow, Archive, Armchair, Bath, BedDouble, BookOpen, Box, Castle, ChevronLeft, Crown, DoorClosed, DoorOpen, Ear, Feather, Fish, Folder, Footprints, Frame, Hammer, History, Image, Lamp, Landmark, Layers, Mountain, Music, PawPrint, Pencil, PersonStanding, Rocket, Scissors, Search, Shell, Shirt, Skull, Sofa, Sparkles, Star, Store, Sword, Swords, Table2, Tent, Tractor, TrainFront, Trees, TrendingUp, UtensilsCrossed, X } from 'lucide-react';
 import { findIn } from '@/lib/catalogue';
 
 export const ICONS = { Anchor, AppWindow, Archive, Armchair, Bath, BedDouble, BookOpen, Box, Castle, Crown, DoorClosed, DoorOpen, Ear, Feather, Fish, Folder, Footprints, Frame, Hammer, History, Image, Lamp, Landmark, Layers, Mountain, Music, PawPrint, PersonStanding, Rocket, Scissors, Shell, Shirt, Skull, Sofa, Sparkles, Star, Store, Sword, Swords, Table2, Tent, Tractor, TrainFront, Trees, TrendingUp, UtensilsCrossed };
@@ -12,10 +12,11 @@ const fold = (l) => { const had = new Set(), one = [], more = []; for (const x o
 // Things to choose from, in sections, with a search, stars and what was used last.
 //   sections: [{ key, label, icon, team, parts: [[heading, items, key]…], note }] · items: { id, label, words, sub, styles, like } · picks: see hooks/usePicks.js
 //   value: the chosen one · onPick(item) · picture(item) · onShown(ids): what is on show now, for whoever draws the pictures
+//   onEdit(item): opens what can be changed about it, for those with `edit`: they have a pencil
 //   styles: [[key, label]…] things can be narrowed down by, whichever section you are in; with them the parts of a section can be chosen too
 //   side: the sections stand beside the things (where there is space), otherwise they are tiles you go into · dark: on the panels of 3D rooms
 //   rows: things have a line each, with their picture beside their name · cols: how many in a row
-export default function Catalogue({ sections, value, onPick, picture, picks, onShown, placeholder, name, styles = null, side = false, dark = false, cols = 'grid-cols-3', focus = false, onEscape, children }) {
+export default function Catalogue({ sections, value, onPick, picture, picks, onShown, onEdit, placeholder, name, styles = null, side = false, dark = false, cols = 'grid-cols-3', focus = false, onEscape, children }) {
   const C = dark ? DARK : LIGHT, [q, setQ] = useState(''), looked = useDeferredValue(q.trim()), pane = useRef(null), input = useRef(null);
   const all = useMemo(() => { const m = new Map(); for (const s of sections) for (const [, l] of s.parts) for (const x of l) if (!m.has(x.id)) m.set(x.id, x); return m; }, [sections]);
   const starred = picks.stars.map((id) => all.get(id)).filter(Boolean), used = picks.used.map((id) => all.get(id)).filter(Boolean);
@@ -41,6 +42,7 @@ export default function Catalogue({ sections, value, onPick, picture, picks, onS
         className={`flex h-full w-full flex-col items-center gap-1 rounded-md border p-1.5 text-center text-[11px] leading-tight ${value === x.id ? C.on : C.tile}`}>
         {picture(x)}<span className="w-full [overflow-wrap:anywhere]">{x.label}</span>{x.sub && <span className={C.soft}>{x.sub}</span>}
       </button>
+      {onEdit && x.edit && <button type="button" onClick={() => onEdit(x)} aria-label={`Edit ${x.label}`} title="Rename, archive or delete" className={`absolute left-0.5 top-0.5 rounded-full p-1 opacity-70 hover:opacity-100 focus-visible:opacity-100 ${dark ? 'bg-slate-900/80' : 'bg-[hsl(var(--popover))]'}`}><Pencil className="h-3 w-3" /></button>}
       <button type="button" onClick={() => picks.star(x.id)} aria-pressed={star} aria-label={star ? `Take the star off ${x.label}` : `Star ${x.label}`} title={star ? 'Take the star off' : 'Star it, to find it quickly'}
         className={`absolute right-0.5 top-0.5 rounded-full p-1 focus-visible:opacity-100 ${star ? '' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-60'} ${dark ? 'bg-slate-900/80' : 'bg-[hsl(var(--popover))]'}`}>
         <Star className="h-3 w-3" style={star ? { fill: '#f0b429', color: '#f0b429' } : undefined} /></button>

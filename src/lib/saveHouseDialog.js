@@ -5,6 +5,7 @@ import { chooseDialog, confirmDialog, promptDialog } from '@/lib/dialogs';
 import { base44 } from '@/api/base44Client';
 import { parseLook } from '@/lib/landscape/planBuilding';
 import { ownHouse } from '@/lib/landscape/ownHouses';
+import { partHues } from '@/lib/landscape/parts';
 import { readOwnHouses, renameHouse, retireHouse, saveHouse, savedFrom } from '@/lib/savedHouses';
 
 const MOST = 60, failed = (title, err) => { console.error(err); toast({ title, description: 'Please check your connection and try again.', variant: 'destructive' }); };
@@ -21,7 +22,7 @@ export async function saveOwnBuilding({ name, canvas_data }) {
   const h = await saveHouse({ map: { id: '', canvas_data, building_type: 'house' }, name }); toast({ title: `“${name}” is saved`, description: 'It is under Yours wherever you place ready-made houses or fill a town with them, in every world.' }); return h;
 }
 // …fitted another way: every one of them that stands changes
-export const refitHouse = (h, outer) => saveHouse({ map: { ...h.map, id: h.source }, look: { wall: h.wall, roof: h.roof, wm: h.wm, rm: h.rm, outer }, name: h.label, universeId: h.universe, over: h.key });
+export const refitHouse = (h, outer) => saveHouse({ map: { ...h.map, id: h.source }, look: { wall: h.wall, roof: h.roof, ...partHues(h), wm: h.wm, rm: h.rm, outer }, name: h.label, universeId: h.universe, over: h.key });
 export async function askRenameHouse(key) {
   const h = ownHouse(key), name = (await promptDialog({ title: 'Rename this building', defaultValue: h.label, confirmLabel: 'Rename' }))?.trim().slice(0, MOST); if (!name || name === h.label) return;
   try { await renameHouse(key, name); } catch (err) { failed('It was not renamed', err); }

@@ -9,6 +9,8 @@ const heard = new Set(); let run = null, read = 0, turn = 0;
 const load = () => (run ||= Promise.all([fetchAll(base44.entities.LoreEntry, { category: 'character' }, 'title'), fetchAll(base44.entities.CharacterAsset, null, '-created_date')]).then(([cards, assets]) => {
   read = Date.now(); tellPeople({ cards: new Map(cards.map((c) => [c.id, c])), assets, ready: true }); turn += 1; heard.forEach((f) => f(turn)); return true;
 }).finally(() => { run = null; }));
+/** Reads them again now, for something about them was changed here. */
+export const readPeopleAgain = () => (run || Promise.resolve()).catch(() => {}).then(load).catch((err) => console.warn('Your characters were not read again', err));
 export default function usePeople(wanted) {
   const [n, setN] = useState(turn);
   useEffect(() => { heard.add(setN); setN(turn); return () => { heard.delete(setN); }; }, []);

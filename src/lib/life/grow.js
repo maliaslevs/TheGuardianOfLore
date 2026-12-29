@@ -1,6 +1,6 @@
 import { JOBS } from './jobs';
 import { FIELD, newField } from './farm';
-import { foodDays, handy, has, pay, put } from './goods';
+import { barnIn, foodDays, handy, has, pay, put } from './goods';
 import { moodOf } from './needs';
 
 // How a town grows. When there is a bed, enough to eat and people are content, newcomers arrive; when the beds run out, another
@@ -11,6 +11,7 @@ import { moodOf } from './needs';
 export const BUILDS = {
   home: { name: 'House', cost: { wood: 14, stone: 6 }, hours: 26, size: 11, box: [11, 7] },
   market: { name: 'Market', s: 'stall', cost: { wood: 8 }, hours: 8, size: 6, box: [6, 4], from: 5 },
+  barn: { name: 'Barn', s: 'barn', cost: { wood: 18, stone: 4 }, hours: 28, size: 12, box: [12, 8], from: 6, needs: (life) => life.fields.length > 1 },
   workshop: { name: 'Workshop', s: 'house', cost: { wood: 16, stone: 10 }, hours: 30, size: 11, box: [11, 7], from: 7 },
   tavern: { name: 'Tavern', s: 'tavern', cost: { wood: 24, stone: 14 }, hours: 44, size: 14, box: [14, 10], from: 10 },
   temple: { name: 'Temple', s: 'temple', cost: { wood: 20, stone: 50 }, hours: 90, size: 15, box: [15, 10], from: 18 },
@@ -24,9 +25,9 @@ const FIRST = 'Alda Bram Cerys Dorrit Edric Fenna Garrick Hesta Ivo Jorun Kester
 const pick = (l, rnd) => l[Math.floor(rnd() * l.length)];
 export const nameFor = (life, rnd, last = pick(LAST, rnd)) => { for (let i = 0; i < 12; i++) { const n = `${pick(FIRST, rnd)} ${last}`; if (!life.people.some((p) => p.n === n)) return n; } return `${pick(FIRST, rnd)} ${last}`; };
 // how many of each trade a town of this size could do with, the most needed first
-const SHARE = [['farmer', 0.22], ['builder', 0.11], ['woodcutter', 0.1], ['miner', 0.07], ['baker', 0.07], ['merchant', 0.065], ['smith', 0.07], ['weaver', 0.055], ['herder', 0.08], ['innkeeper', 0.05], ['fisher', 0.1], ['docker', 0.07], ['sailor', 0.045], ['healer', 0.045], ['guard', 0.05]];
+const SHARE = [['farmer', 0.22], ['builder', 0.11], ['woodcutter', 0.1], ['miner', 0.07], ['baker', 0.07], ['merchant', 0.065], ['smith', 0.07], ['weaver', 0.055], ['herder', 0.08], ['innkeeper', 0.05], ['cheesemaker', 0.05], ['fisher', 0.1], ['docker', 0.07], ['sailor', 0.045], ['healer', 0.045], ['guard', 0.05]];
 export function jobWanted(life, town) {
-  const n = life.people.length + 1; let best = 'farmer', most = -9; for (const [k, share] of SHARE) { if ((['docker', 'sailor'].includes(k) && !life.port) || (k === 'fisher' && !life.port && !life.shore) || (k === 'herder' && !life.beasts.length) || (k === 'innkeeper' && !town.sites.some((s) => s.kind === 'tavern')) || (k === 'weaver' && !['wool', 'cotton', 'stalks for linen'].some((q) => has(life, q) >= 2))) continue; const want = share * n - life.people.filter((p) => p.job === k).length + (['farmer', 'builder', 'woodcutter'].includes(k) ? 0.25 : 0); if (want > most + 1e-9) { most = want; best = k; } } return best;
+  const n = life.people.length + 1; let best = 'farmer', most = -9; for (const [k, share] of SHARE) { if ((['docker', 'sailor'].includes(k) && !life.port) || (k === 'fisher' && !life.port && !life.shore) || (k === 'herder' && !life.beasts.length) || (k === 'cheesemaker' && has(life, 'milk') < 20) || (k === 'innkeeper' && !town.sites.some((s) => s.kind === 'tavern')) || (k === 'weaver' && !['wool', 'cotton', 'stalks for linen'].some((q) => has(life, q) >= 2))) continue; const want = share * n - life.people.filter((p) => p.job === k).length + (['farmer', 'builder', 'woodcutter'].includes(k) ? 0.25 : 0); if (want > most + 1e-9) { most = want; best = k; } } return best;
 }
 const TRAIT = ['busy', 'easy', 'warm', 'quiet', 'devout', 'curious', 'merry', 'gentle', 'early', 'late'];
 export const madeUp = (life, rnd, more = {}) => ({ id: `n:${Math.floor(rnd() * 36 ** 6).toString(36)}`, n: nameFor(life, rnd), rise: 5.75 + Math.round(rnd() * 6) / 4, traits: [pick(TRAIT, rnd)], coin: 5, ...more });
@@ -53,7 +54,7 @@ export function tearDown(life, id) {
   const w = life.works.find((q) => q.id === id); if (!w) return; life.works = life.works.filter((q) => q !== w); const grow = (life.grow ||= {}); if (w.k === 'home') grow.from = (grow.from || 0) + 6; else grow.not = [...new Set([...(grow.not || []), w.k])];
 }
 // the finished ones, as places of the town (see sitesOf)
-export const asHouses = (life) => (life?.works || []).filter((w) => w.done >= 1 && w.k !== 'market').map((w) => ({ id: w.id, name: w.k === 'home' ? '' : BUILDS[w.k].name, plain: w.k === 'home', type: 'house', x: w.x, y: w.y, w: w.w, d: w.d, turn: w.turn, doors: [[0, w.d / 2, 0, 1]] }));
+export const asHouses = (life) => (life?.works || []).filter((w) => w.done >= 1 && w.k !== 'market').map((w) => ({ id: w.id, name: w.k === 'home' ? '' : BUILDS[w.k].name, plain: w.k === 'home', ...(w.k === 'barn' ? { kind: 'barn' } : {}), type: 'house', x: w.x, y: w.y, w: w.w, d: w.d, turn: w.turn, doors: [[0, w.d / 2, 0, 1]] }));
 export const asStalls = (life) => (life?.works || []).filter((w) => w.done >= 1 && w.k === 'market').map((w) => ({ x: w.x, y: w.y, r: w.size * 0.4, id: w.id, kind: 'stall', rot: w.turn }));
 
 // Once a day (town.place is missing where the land isn't on show: then nothing new is laid out). add(person, from): they move in · tell(kind, facts)
@@ -65,7 +66,7 @@ export function growOn(life, town, env, rnd, { add, tell }) {
   if (life.fields.length < Math.min(MOST_FIELDS, Math.ceil(n / 4)) && food < 14 && town.place && (!grow.dug || env.at - grow.dug > 60)) { const at = town.place?.(FIELD.w, FIELD.d); grow.dug = env.at; if (at) { life.fields.push(newField(`f${Math.floor(rnd() * 36 ** 5).toString(36)}`, ...at)); tell('dug', {}); return; } }
   if (!open.length && life.works.length < MOST_WORKS) {
     // where many houses stand already, every six who come have one built all the same
-    let k = null; const homes = life.works.filter((w) => w.k === 'home').length; if ((n >= beds - 2 && n < cap) || homes < Math.floor((n - grow.from) / 6)) k = 'home'; else for (const [q, B] of Object.entries(BUILDS)) if (B.from && n >= B.from && !grow.not?.includes(q) && !town.sites.some((s) => s.kind === q || (q === 'market' && s.kind === 'shop')) && !life.works.some((w) => w.k === q)) { k = q; break; }
+    let k = null; const homes = life.works.filter((w) => w.k === 'home').length; if ((n >= beds - 2 && n < cap) || homes < Math.floor((n - grow.from) / 6)) k = 'home'; else for (const [q, B] of Object.entries(BUILDS)) if (B.from && n >= B.from && (!B.needs || B.needs(life)) && !(q === 'barn' && barnIn(life, town)) && !grow.not?.includes(q) && !town.sites.some((s) => s.kind === q || (q === 'market' && s.kind === 'shop')) && !life.works.some((w) => w.k === q)) { k = q; break; }
     if (k && town.place && (!grow.full || env.at - grow.full > 240)) { const w = planBuild(life, town, k, rnd); if (w) tell('plan', { h: k }); else grow.full = env.at; } // (no free ground: they look again later)
   }
   if (n < cap && n < beds && mood > 0.42 && (food > 2 || n < 6) && rnd() < 0.4) { const p = madeUp(life, rnd, { job: jobWanted(life, town) }); add(p); }

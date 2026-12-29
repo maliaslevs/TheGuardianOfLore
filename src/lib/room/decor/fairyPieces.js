@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { seeded } from '../builder';
 import { leafShapes } from './lushPieces';
-import { M4, PI, Q, TAU, at, ball, cabochon, cyl, flat, gem, lathe, lumpy, moss, ring, rod, shape, slab, spin, tilt, tube, vine, within } from './shopParts';
+import { M4, PI, Q, TAU, at, ball, cabochon, cyl, gem, lathe, lumpy, moss, ring, rod, shape, slab, spin, tilt, tube, vine, within } from './shopParts';
 import { blossom, branch, dragonHead, eggOf, goblet, leaves, toadstool, wing } from './realmParts';
 
 // Furniture of elves, dragons and fairy folk, as listed in lib/realmItems.js. (planPieces.js says what fit, back, top, light and o are.)

@@ -1,4 +1,4 @@
-import { craftFor, handy, has, pay, put } from './goods';
+import { craftFor, handy, pay, put } from './goods';
 import { deal, lacks, loadUp } from './trade';
 import { comesHome, sailing, speedAt, wayLength } from './quay';
 import { fishingSpot, named } from './seafood';
@@ -55,7 +55,7 @@ export function harbourOn(life, town, env, dt, { pace, rnd, tell }) {
     const t = all.length ? all.reduce((a, b) => { const v = (q) => (q.life ? 0.6 : 0) - q.sail * 0.2 + rnd() * 1.2; return v(b) > v(a) ? b : a; }) : { id: 'overseas', name: 'a harbour far away', sail: 2.5 }, load = loadUp(life, HOLD, 5); if (!Object.keys(load).length && !(lacks(life).length && life.coin > 8)) { S.next = env.at + 24; return; }
     const n = Object.values(load).reduce((q, v) => q + v, 0); Object.assign(S, { q: 'load', to: t.id, w: t.name, days: t.sail, load, todo: Math.max(3, Math.min(12, Math.round(Math.sqrt(n) * 1.1))), done: 0, since: env.at, s: 0, p: null });
   } else if (S.q === 'load') {
-    S.done += dt * 0.6; if (S.done < S.todo || env.hour < 5 || env.hour > 18) return; S.done = S.todo; S.q = 'board'; S.since = env.at; const p = life.people.find((q) => q.job === 'sailor' && !q.held && !q.order && !isAboard(life, q.id) && q.act?.k !== 'sleep' && q.act?.k !== 'trek'); if (p) { S.p = p.id; p.act = { k: 'trek', long: 1, at: V.by, to: V.by, there: false, in: false }; p.path = null; p.chat = null; }
+    S.done += dt * 0.6; if (S.done < S.todo || env.hour < 5 || env.hour > 18) return; S.done = S.todo; S.q = 'board'; S.since = env.at; const p = life.people.find((q) => q.job === 'sailor' && !q.held && !q.order && !isAboard(life, q.id) && q.act?.k !== 'sleep' && q.act?.k !== 'trek' && q.act?.k !== 'swim'); if (p) { S.p = p.id; p.act = { k: 'trek', long: 1, at: V.by, to: V.by, there: false, in: false }; p.path = null; p.chat = null; }
   } else if (S.q === 'board') {
     if (crew && !(crew.act?.k === 'trek' && crew.act.there)) { if (env.at - S.since < 1.5) return; S.p = null; if (crew.act?.k === 'trek') free(crew); } S.q = 'out'; S.s = 0; tell('sail', { ...(S.p ? { p: S.p } : {}), w: S.w, s: Object.entries(S.load) });
   } else if (S.q === 'out') { S.s += go; if (S.s >= L) { S.s = L; S.q = 'away'; const at = env.at + S.days * 24, h = ((at % 24) + 24) % 24; S.back = at + (h < 8 ? 8 - h : h > 14 ? 32 - h : 0); } }
@@ -78,5 +78,5 @@ export const boatWords = (life) => { const B = life.boat; return !B ? 'Tied up a
 export const HANDS = { fisher: 'to fish', docker: 'to carry cargo', sailor: 'to sail with the ship' };
 // somebody of the town takes up work at the harbour: those without work first, then from the trade that has most hands; never somebody with a lore card who has work
 export function findHand(life, job, isMade) {
-  const n = (k) => life.people.filter((p) => p.job === k).length, may = life.people.filter((p) => !p.held && !isAboard(life, p.id) && life.trade?.out?.p !== p.id && p.job !== 'child' && !HANDS[p.job] && (p.job === 'none' || (isMade(p.id) && n(p.job) > 1))).sort((a, b) => (b.job === 'none') - (a.job === 'none') || n(b.job) - n(a.job)); const p = may[0]; if (!p) return null; p.job = job; p.act = null; p.path = null; return p;
+  const n = (k) => life.people.filter((p) => p.job === k).length, may = life.people.filter((p) => !p.held && p.act?.k !== 'swim' && !isAboard(life, p.id) && life.trade?.out?.p !== p.id && p.job !== 'child' && !HANDS[p.job] && (p.job === 'none' || (isMade(p.id) && n(p.job) > 1))).sort((a, b) => (b.job === 'none') - (a.job === 'none') || n(b.job) - n(a.job)); const p = may[0]; if (!p) return null; p.job = job; p.act = null; p.path = null; return p;
 }

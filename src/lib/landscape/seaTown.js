@@ -4,7 +4,8 @@ import { BED_BUILD, BED_SMALL, BED_WILD } from './seaBedTown';
 // What stands in a town under the sea, for mermaids and for the people of Atlantis.
 // Each is drawn by the pen of settlement.js, in parts of its own size: (u, v) across and down, y up.
 const TAU = Math.PI * 2, V = (x, y, z) => new THREE.Vector3(x, y, z);
-const PEARL = '#f3ecf2', MARBLE = '#e9e6dc', WARM = '#d8d0be', GOLD = '#d9b14a', TEAL = '#2f8f8c', DEEP = '#1f5f78', LIGHT = '#bff6ea', AMBER = '#ffe3a1', DARK = '#1d3a47', BRONZE = '#6f9a86', KELP = '#3f7a3c';
+export const AMBER = '#ffe3a1'; // the light in their windows
+const PEARL = '#f3ecf2', MARBLE = '#e9e6dc', WARM = '#d8d0be', GOLD = '#d9b14a', TEAL = '#2f8f8c', DEEP = '#1f5f78', LIGHT = '#bff6ea', DARK = '#1d3a47', BRONZE = '#6f9a86', KELP = '#3f7a3c';
 const SHELLS = [['#f2b8b0', '#fbe3d6'], ['#e9c79a', '#fff1d8'], ['#c9a6dc', '#f1e2f6'], ['#8fd0cf', '#e3f8f2']], CORALS = ['#ef6f61', '#f39a4e', '#d65a92', '#f2c14b', '#9a6bd0', '#4fb7a5'];
 const pickOf = (r, l) => l[Math.floor(r() * l.length)];
 

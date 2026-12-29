@@ -17,6 +17,7 @@ const soft = (q) => isSeat(q) && /sofa|armchair|wing|cushion|egg_chair|settle|ch
 const TRADE = {
   innkeeper: [['stand', named(/^bar$|counter|barrel|ale_rack/)], ['stand', by('drink')], ['stand', food]],
   baker: [['stand', named(/oven|bakery|cake_counter|kneading/)], ['stand', by('work', 'knead')], ['stand', food], ['stand', by('warm')], ['stand', isTable]],
+  cheesemaker: [['stand', named(/dairy|churn|cheese/)], ['stand', by('work', 'churn')], ['stand', food], ['stand', isTable]],
   smith: [['stand', by('work', 'strike')], ['stand', named(/forge|anvil|workbench/)], ['stand', by('take', 'hammer', 'fork')], ['stand', isTable]],
   weaver: [['stand', by('work', 'weave')], ['stand', by('turn', 'x')], ['stand', named(/loom|spinning|cloth/)], ['sit', atTable]],
   healer: [['stand', by('open', 'herbs', 'potions')], ['stand', by('stir')], ['stand', named(/herb|potion|lab/)], ['stand', isTable]],

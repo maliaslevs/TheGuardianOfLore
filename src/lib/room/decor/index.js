@@ -3,7 +3,7 @@ import { createSwitches, isOut, lampIn, lampPatch } from '../lampSwitch';
 import * as THREE from 'three';
 import { SHOP_HUES } from '@/lib/shopItems';
 import { FARM_HUES } from '@/lib/farmItems';
-import { HARBOUR_HUES } from '@/lib/harbourItems';
+import { AFLOAT, HARBOUR_HUES } from '@/lib/harbourItems';
 import { HOME_HUES } from '@/lib/homeItems';
 import { DEEP_HUES } from '@/lib/deepItems';
 import { SEA_HUES } from './seaGoods';
@@ -18,7 +18,7 @@ import { loadCharacterMesh } from '@/lib/character/loadCharacterMesh';
 import { Builder } from '../builder';
 import { FURNITURE, finely } from '../finer';
 import { atNewDetail } from '@/lib/detailSetting';
-import { useOf } from '../use/uses';
+import { purposeOf } from '../use/uses';
 import { createDonors } from '../donors';
 import { glowMaterial } from '../furniture';
 import { buildLabel, fitWords } from './labels';
@@ -34,6 +34,7 @@ import { buildCords, hangingBy } from './cords';
 import { buildCase, caseName } from './bookcase';
 import { MAP_TABLE, buildMapTable, sheetsOf, tableAbout } from './mapTable';
 import { PERSON, SPACE, appearanceOf, cardOf, createPerson, farPerson, isResting, personLook, personName, risen, seated as seatedAt, trimPose } from './person';
+import { CREATURE, CREATURE_SPACE, createBeast, creatureLook, creatureName, farBeast, speciesOf } from './creature';
 import { createPoser } from '@/lib/character/poser';
 import { changesOf } from '@/lib/character/rig/pose';
 import { huesIn } from './hues';
@@ -42,7 +43,8 @@ import { themedPart, usualRail } from '@/lib/stairTheme';
 import { finishOf, patternOf } from '../finishes';
 import { stuffOf } from '@/lib/grain/wear';
 import { leaflit } from '@/lib/landscape/plantKit';
-import { WHAT, growsAs } from '@/lib/landscape/yearLook';
+import { WHAT, growsAs, sheds } from '@/lib/landscape/yearLook';
+import { shedding } from '@/lib/landscape/leafFall';
 import { COLUMN, HEARTHS, PLAN, hasPlan, hearthTop, isLow, makePlan, planHue, planPart, planPiece, planTone, planTones, PLAN_LOOKS } from './planPieces';
 import { ashlar } from '../towerArt';
 import { ground } from '../ancientArt';
@@ -66,7 +68,7 @@ const r3 = (n) => Math.round(n * 1000) / 1000;
 export const isOwn = (it) => it.k === 'own';
 export const about = (it) => (it.k === MAP_TABLE ? tableAbout(it) : it.k === 'room' ? lentPiece(it.from, it.q) : it.k === 'plan' ? planPiece(it) : pieceOf(it.k)) || {};
 export const putOf = (it) => (isOwn(it) ? it.put || 'stand' : it.k === 'picture' ? 'wall' : it.k === 'case' ? (it.st === 'wall' ? 'wall' : 'stand') : it.k === 'model' ? 'stand' : about(it).put || 'stand');
-export const nameOf = (it) => (it.k === PERSON ? personName(it) : it.n) || (it.k === 'case' ? caseName(it) : it.k === 'picture' ? 'Picture' : it.k === 'model' ? '3D model' : about(it).name || 'Piece');
+export const nameOf = (it) => (it.k === PERSON ? personName(it) : it.k === CREATURE ? creatureName(it) : it.n) || (it.k === 'case' ? caseName(it) : it.k === 'picture' ? 'Picture' : it.k === 'model' ? '3D model' : about(it).name || 'Piece');
 // What it opens if nothing else has been chosen: a section's name, 'doc' (one of your documents), or nothing.
 export const usualLink = (it, scope) => (isOwn(it) ? '' : roleHere(scope, about(it).opens || ''));
 const same = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < 0.002;
@@ -160,7 +162,7 @@ const measured = new Map(); atNewDetail(() => { shapes.clear(); measured.clear()
 const madeKey = (it, room) => [it.q, it.w, it.d, it.to || '', isLow(it) ? 1 : 0, it.v ? 1 : 0, Math.round(((room.high || 2.7) / (it.s || 1)) * 50), room.open ? 1 : 0, room.wet ? 1 : 0, COLUMN.test(it.q) ? room.hung || 0 : 0, it.hi || '', it.st || '', it.ra ? 1 : 0, it.tw || '', it.wy || it.cw || '', it.mi ? 1 : 0, it.rl ? JSON.stringify(it.rl) : '', it.src ? 1 : 0, ...(HEARTHS[it.q] ? [it.sy || '', it.tp || ''] : [])].join();
 // Which pieces can be made higher or lower without the rest of them changing, and by how much this one is.
 // (Stairs meet the floor above, and stages, cases and map tables have a height of their own.)
-export const canStretch = (it) => !!it && !['case', 'label', 'picture', PERSON, MAP_TABLE].includes(it.k) && !isStage(it) && putOf(it) !== 'flat' && !(it.k === 'plan' && (!PLAN[it.q] || it.q === WINDING || about(it).link)) && !(it.k === 'room' && it.q === 'documents') && it.i !== 'own:documents';
+export const canStretch = (it) => !!it && !['case', 'label', 'picture', PERSON, CREATURE, MAP_TABLE].includes(it.k) && !isStage(it) && putOf(it) !== 'flat' && !(it.k === 'plan' && (!PLAN[it.q] || it.q === WINDING || about(it).link)) && !(it.k === 'room' && it.q === 'documents') && it.i !== 'own:documents';
 export const stretchOf = (it) => (it.sy && canStretch(it) && !(it.k === 'plan' && HEARTHS[it.q]) ? it.sy : 1);
 // The room's own floor, for stairs made of the same: { mat, size: of its pattern, in metres }
 const floorLook = (ship) => { const f = ship?.floor, own = f && [].concat(f.material)[0], mat = own && (own.visible ? own : [].concat(f.userData.base || own)[0]); return mat?.isMaterial ? { mat, size: /true|pic/.test(f.userData.measured || '') ? 1 : f.userData.tile || 2 } : null; };
@@ -182,18 +184,20 @@ const roomAt = (it, room) => {
   const top = room.top ? Math.max(...at.map(([a, b]) => room.top(a, b))) : room.high || room.over?.(at, y, it.w * s); if (!top) return room;
   return { high: Math.max(1, room.top || !room.high ? Math.ceil((top - y) * 20) / 20 : top - y), open: false };
 };
+// the trees that are bare in winter
+const PLAIN_TREE = /^(tree|fruit_tree|willow)$/, losesLeaves = (q) => PLAIN_TREE.test(q) || (q.startsWith('t_') && sheds(q.slice(2))), barkOf = (q) => (PLAIN_TREE.test(q) ? 'bark' : `${q}_bark`);
 function planParts(it, room, F) {
   const like = it.like, key = madeKey(it, room) + (F ? `|${F.size}` : '') + (like ? `|${like.own ? 'own' : like.tread.f} ${like.lining.f} ${like.frame.f || ''} ${like.side.f || ''} ${like.carving.f || ''} ${like.rail.f || ''}` : '');
-  if (!measured.has(key)) { if (measured.size > 260) measured.clear(); const b = finely(Builder, (x) => makePlan(x, it, room), FURNITURE); const tiles = {}; for (const n of Object.keys(b.parts)) { const as = wallOf(n, it) || themedPart(like, n), size = n === 'fx~rubble' ? 0.9 : F && ofFloor(n, it) ? F.size : as ? (as.f ? finishOf(as.f)[2] : TILE[as.tone]) : TILE[planTone(n, it)]; if (size) tiles[n] = size; } measured.set(key, b.build({}, tiles).children.map((m) => { m.material.dispose(); return { part: m.name, geo: m.geometry }; })); }
+  if (!measured.has(key)) { if (measured.size > 260) measured.clear(); const b = finely(Builder, (x) => makePlan(x, it, room), FURNITURE), falls = room.open && losesLeaves(it.q) && shedding(b, { bark: barkOf(it.q), also: ['fruit'] }); const tiles = {}; for (const n of Object.keys(b.parts)) { const as = wallOf(n, it) || themedPart(like, n), size = n === 'fx~rubble' ? 0.9 : F && ofFloor(n, it) ? F.size : as ? (as.f ? finishOf(as.f)[2] : TILE[as.tone]) : TILE[planTone(n, it)]; if (size) tiles[n] = size; } measured.set(key, b.build({}, tiles).children.map((m) => { m.material.dispose(); if (falls) falls(m.name, m.geometry); return { part: m.name, geo: m.geometry }; })); }
   return measured.get(key);
 }
-const leafy = (tone, q) => (tone === 'treeleaf' ? growsAs(q.slice(2)) : tone === 'foliage' || tone === 'leaf' ? (/^(tree|fruit_tree|willow)$/.test(q) ? WHAT.SHED : WHAT.EVER) : undefined); // what kind of leaves they are, for the seasons
+const leafy = (tone, q, part) => (tone === 'treeleaf' ? growsAs(q.slice(2)) : tone === 'foliage' || tone === 'leaf' ? (PLAIN_TREE.test(q) ? WHAT.SHED : WHAT.EVER) : losesLeaves(q) && part === barkOf(q) ? WHAT.WOOD : undefined); // what kind of leaves they are, for the seasons, or the wood of a tree that will be bare
 export function buildPlan(it, room, tones, paints) {
   const like = room.stairTheme?.(it) || null; if (like) it = { ...it, like, rl: it.rl || usualRail(it.q, like) };
   const g = new THREE.Group(), all = planTones(tones), F = it.fl ? floorLook(room) : null, cave = caveOf(it, room), hung = !room.open && COLUMN.test(it.q) && room.hung; room = roomAt(it, room); if (hung) room = { ...room, hung };
   for (const { part, geo } of planParts(it, room, F)) {
     const as = themedPart(like, part), tone = planTone(part, it), whose = planPart(part, it), own = whose === 'main' ? it.c : it.cs?.[whose], pit = part.startsWith('pit') || part === 'mask', fx = part.startsWith('fx~') && part.slice(3), wall = fx && wallOf(part, it);
-    const m = new THREE.Mesh(geo, fx ? paints.get(wall ? `as:${wall.f}` : FX_TONE[fx] || 'wood', wall?.c || fenceHue(it.rl, fx, { up: true })) : F && ofFloor(part, it) ? F.mat : cave && part === 'main' ? cave : as ? paints.get(as.f ? `as:${as.f}` : as.tone, own || as.c, !!it.ul) : paints.get(tone, own || all[planHue(part, it)] || '#b8aa98', !!it.ul, PLAN[it.q].deep, room.open ? leafy(tone, it.q) : undefined)); m.name = part; if (pit) { m.renderOrder = part === 'mask' ? -2 : -3; m.userData.loose = true; }
+    const m = new THREE.Mesh(geo, fx ? paints.get(wall ? `as:${wall.f}` : FX_TONE[fx] || 'wood', wall?.c || fenceHue(it.rl, fx, { up: true })) : F && ofFloor(part, it) ? F.mat : cave && part === 'main' ? cave : as ? paints.get(as.f ? `as:${as.f}` : as.tone, own || as.c, !!it.ul) : paints.get(tone, own || all[planHue(part, it)] || '#b8aa98', !!it.ul, PLAN[it.q].deep, room.open ? leafy(tone, it.q, part) : undefined)); m.name = part; if (pit) { m.renderOrder = part === 'mask' ? -2 : -3; m.userData.loose = true; }
     m.castShadow = !pit && !PALE.has(tone); m.receiveShadow = !pit && tone !== 'flame'; turning(m, part, PLAN[it.q]); if (tone === 'glass') m.position.y = 0.0012; g.add(m);
   }
   return g;
@@ -210,7 +214,7 @@ export function buildPiece(k, it, tones, paints) {
 }
 
 // what has fields for its colours in the panel already
-const ALL = [], TOLD = { picture: ALL, label: ALL, case: ALL, [PERSON]: ALL, [MAP_TABLE]: ['wood', 'metal', 'glow'] };
+const ALL = [], TOLD = { picture: ALL, label: ALL, case: ALL, [PERSON]: ALL, [CREATURE]: ALL, [MAP_TABLE]: ['wood', 'metal', 'glow'] };
 
 export function createDecor({ room, theme, look = theme, scope = 'world' }) {
   const { ship } = room, kit = ship.furniture, switches = createSwitches(), donors = createDonors({ ship, home: `${theme}/${look}`, scope, switches }), root = new THREE.Group(), paints = createPaints(), nodes = new Map(), extra = new Set(); root.name = 'decor'; ship.group.add(root);
@@ -218,7 +222,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
   let items = [], away = [], stray = [], design = null, tones = {}, lamps = null, chosen = null, over = null, solid = null, dead = false, listener = {}, roles = new Set(), papers = new Map(), linked = [], halo = null, pane = null;
 
   // ── the room's own furniture ──
-  const mine = (it) => kit?.all.get(it.i.slice(4)), good = (it) => it && Array.isArray(it.p) && (it.k === 'picture' || it.k === 'model' || it.k === 'case' || it.k === MAP_TABLE || (it.k === PERSON ? !!it.who : it.k === 'plan' ? hasPlan(it.q) && it.w > 0 && it.d > 0 : it.k === 'room' ? !!lentPiece(it.from, it.q) : !!pieceOf(it.k)));
+  const mine = (it) => kit?.all.get(it.i.slice(4)), good = (it) => it && Array.isArray(it.p) && (it.k === 'picture' || it.k === 'model' || it.k === 'case' || it.k === MAP_TABLE || (it.k === PERSON || it.k === CREATURE ? !!it.who : it.k === 'plan' ? hasPlan(it.q) && it.w > 0 && it.d > 0 : it.k === 'room' ? !!lentPiece(it.from, it.q) : !!pieceOf(it.k)));
   // everything in the room: what was put in, then what it came with, as it is now
   const whole = (list) => { const all = Array.isArray(list) ? list.filter(Boolean) : [], changed = new Map(all.filter(isOwn).map((x) => [x.i, x])); return [...all.filter((x) => !isOwn(x) && good(x)), ...[...(kit?.all.values() || [])].filter((f) => f.ready).map((f) => { const u = kit.usual(f), c = changed.get(u.i); return c ? { ...u, ...c } : u; })]; };
   // only what is different about a piece the room came with; null when nothing is
@@ -294,7 +298,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
   const caseLook = (it) => JSON.stringify(['case', it.st, it.w, it.ht, it.n, it.c, it.d, it.bc, it.fin, it.be, it.lb, (it.bk || []).map((l) => (l || []).map((id) => { const d = papers.get(id); return d ? [id, d.title, d.color, d.kind, d.page_count, (d.body || '').length] : 0; })), tones, design.font_title, document.fonts?.check?.(`20px ${design.font_title}`)]);
   const tableLook = (it) => JSON.stringify([it.k, it.sh, it.st, it.w, it.dp, it.ht, it.c, it.d, it.pp, it.cn, it.lt, it.lc, it.or, sheetsOf(it), it.ft || design.font_title, document.fonts?.check?.(`20px ${it.ft || design.font_title}`), tones]), charts = new Map(); // the pictures of the maps on it
   const floorKey = () => { const F = floorLook(ship); return F ? `${F.mat.uuid} ${F.size}` : ''; }; let floorWas = floorKey();
-  const outNow = (it) => isOut(it, design), lookOf = (it) => (isOwn(it) || it.k === 'room' ? lookIs(it) : `${lookIs(it)}${about(it).light && outNow(it) ? ' out' : ''}`), lookIs = (it) => (isOwn(it) ? 'own' : it.k === PERSON ? personLook(it) : it.k === 'case' ? caseLook(it) : it.k === MAP_TABLE ? tableLook(it) : it.k === 'room' ? `${it.from} ${it.q}${it.src && isBanner(it) ? ` ${it.src} ${it.bf || ''} ${it.c || tones.fabric}` : ''}` : it.k === 'plan' ? JSON.stringify([madeKey(it, roomAt(it, ship)), it.src, it.bf, it.c, it.cs, tones, it.fl ? floorKey() : 0, ship.stairTheme?.(it) || 0]) : JSON.stringify([it.k, it.c, it.d, it.cs, it.k === 'label' ? [it.mt, it.sh, it.w, it.ht, it.ls, it.nb] : 0, it.src, it.bf, it.f, it.m, it.t, it.ar, it.k === 'model' ? '' : [tones, it.t !== undefined || pieceOf(it.k)?.words ? [it.ft || design.font_title, document.fonts?.check?.(`20px ${it.ft || design.font_title}`)] : 0], pieceOf(it.k)?.doc ? [it.o, docOf(it)?.title, docOf(it)?.color, document.fonts?.check?.(`20px ${design.font_title}`)] : 0]));
+  const outNow = (it) => isOut(it, design), lookOf = (it) => (isOwn(it) || it.k === 'room' ? lookIs(it) : `${lookIs(it)}${about(it).light && outNow(it) ? ' out' : ''}`), lookIs = (it) => (isOwn(it) ? 'own' : it.k === PERSON ? personLook(it) : it.k === CREATURE ? creatureLook(it) : it.k === 'case' ? caseLook(it) : it.k === MAP_TABLE ? tableLook(it) : it.k === 'room' ? `${it.from} ${it.q}${it.src && isBanner(it) ? ` ${it.src} ${it.bf || ''} ${it.c || tones.fabric}` : ''}` : it.k === 'plan' ? JSON.stringify([madeKey(it, roomAt(it, ship)), it.src, it.bf, it.c, it.cs, tones, it.fl ? floorKey() : 0, ship.stairTheme?.(it) || 0]) : JSON.stringify([it.k, it.c, it.d, it.cs, it.k === 'label' ? [it.mt, it.sh, it.w, it.ht, it.ls, it.nb] : 0, it.src, it.bf, it.f, it.m, it.t, it.ar, it.k === 'model' ? '' : [tones, it.t !== undefined || pieceOf(it.k)?.words ? [it.ft || design.font_title, document.fonts?.check?.(`20px ${it.ft || design.font_title}`)] : 0], pieceOf(it.k)?.doc ? [it.o, docOf(it)?.title, docOf(it)?.color, document.fonts?.check?.(`20px ${design.font_title}`)] : 0]));
   const make = (as) => {
     const it = about(as).light && !isOwn(as) && as.k !== 'room' ? { ...as, ul: outNow(as) ? 1 : 0 } : as;
     const f = isOwn(it) ? mine(it) : null, node = f ? f.node : new THREE.Group(), body = f ? f.inner : new THREE.Group(), hit = new THREE.Mesh(cube, unseen), lines = new THREE.LineSegments(cubeEdges, edge); node.add(...(f ? [] : [body]), hit, lines); lines.visible = false; lines.renderOrder = 9; if (!f) node.userData.item = it.i; hit.userData.decor = it.i; if (!f) root.add(node);
@@ -304,13 +308,16 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
     else if (it.k === PERSON) {
       n.man = createPerson({ it, body, alive: () => !dead && !n.dropped, onFail: (why) => { body.userData.failed = why; listener.status?.(); }, onReady: (box) => { fit(box); if (nodes.get(it.i) !== n) return; room.shadows(); listener.status?.(); } }); fit(SPACE());
     }
+    else if (it.k === CREATURE) {
+      n.man = createBeast({ it, body, room, ways: { ground: (x, z) => ground(x, z), canStep, blocks: () => ship.decorBlocks || [] }, alive: () => !dead && !n.dropped, onFail: (why) => { body.userData.failed = why; listener.status?.(); }, onReady: (box) => { fit(box); if (nodes.get(it.i) !== n) return; room.shadows(); listener.status?.(); } }); fit(CREATURE_SPACE(it));
+    }
     else if (it.k === 'case') { const c = buildCase(it, { tones, design, theme, paints, own, papers }); body.add(c.group); n.shelf = c.shelf; c.shelf.target.userData.decor = it.i; fit(c.box); }
     else if (it.k === MAP_TABLE) {
       const T = buildMapTable(it, { tones, paints, own, font: it.ft || design.font_title, textures: charts, alive: () => !dead && !n.dropped, onMaps: (sheets, lost) => { n.sheets = sheets; if (lost.length) body.userData.failed = lost.length === 1 ? 'One of its maps no longer exists. Take it off the table.' : 'Some of its maps no longer exist. Take them off the table.'; listener.status?.(); link(); if (charts.size > 12) { const used = new Set(); root.traverse((o) => { if (o.name === 'sheet') used.add(o.material.map); }); charts.forEach((t, k) => { if (!used.has(t)) { t.dispose(); charts.delete(k); } }); } room.shadows(); } });
       body.add(T.group); fit(T.box);
     }
     else if (it.k === 'label') { const l = buildLabel(it, { tones, own, font: it.ft || design.font_title }); body.add(...[...l.group.children]); fit(l.box); }
-    else if (it.k === 'plan') { body.add(...buildPlan(it, ship, tones, paints).children); print(it, body); const box = new THREE.Box3(); body.children.forEach((m) => { if (m.userData.loose) return; m.geometry.boundingBox || m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); }); const put = about(it).put; if (put === 'hang') box.max.y = Math.min(0.02, box.max.y); else if (put !== 'wall') box.min.y = Math.max(0, box.min.y); fit(box); }
+    else if (it.k === 'plan') { body.add(...buildPlan(it, ship, tones, paints).children); print(it, body); const box = new THREE.Box3(); body.children.forEach((m) => { if (m.userData.loose) return; m.geometry.boundingBox || m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); }); const put = about(it).put; if (put === 'hang') box.max.y = Math.min(0.02, box.max.y); else if (put !== 'wall') box.min.y = Math.max(0, box.min.y); fit(box); ship.dress?.(body); }
     else { const P = pieceOf(it.k); for (const m of [...buildPiece(it.k, P.doc && !it.c && P.main === 'accent' ? { ...it, c: docOf(it)?.color } : it, tones, paints).children]) body.add(m); print(it, body); if (P.words) words(it, body, P); if (P.doc) pages(it, body, P); const box = new THREE.Box3(); body.children.forEach((m) => { m.geometry.boundingBox || m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); }); fit(box); }
     n.round = f ? [] : body.children.filter((m) => m.userData.turn || m.userData.spin); return n;
   };
@@ -324,7 +331,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
   const clearFar = () => { far.go++; far.twins.forEach((t) => t.free()); far.twins = []; far.root.clear(); far.bits.forEach((o) => o.dispose()); far.bits.clear(); };
   const fillFar = () => {
     const rest = ship.beyond?.rest; if (!rest?.length || !design || dead) return;
-    const key = JSON.stringify([tones, [...papers.values()].map((p) => [p.id, p.title, p.color, p.kind, p.page_count]), rest.filter((x) => x.it.k === PERSON).map((x) => personLook(x.it))]); if (key === far.key) return; far.key = key; clearFar(); ship.beyond.group.add(far.root);
+    const key = JSON.stringify([tones, [...papers.values()].map((p) => [p.id, p.title, p.color, p.kind, p.page_count]), rest.filter((x) => x.it.k === PERSON || x.it.k === CREATURE).map((x) => (x.it.k === PERSON ? personLook : creatureLook)(x.it))]); if (key === far.key) return; far.key = key; clearFar(); ship.beyond.group.add(far.root);
     const go = far.go, own = (o) => { far.bits.add(o); return o; }, mark = (g) => g.traverse((o) => { o.userData.world = true; }), fresh = () => { room.shadows(); };
     let folk = 0; for (const { it, m4, put, design: d, tones: t, out } of rest.slice(0, 160)) {
       const g = new THREE.Group(), body = seated(new THREE.Group(), put), L = { design: d, tones: t, own }, P = pieceOf(it.k); g.add(body); g.applyMatrix4(m4); far.root.add(g);
@@ -332,6 +339,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
         if (it.k === 'room') { const D = lenderFor(d, t); D.get(it.from).then((e) => { if (dead || go !== far.go) return; const w = e && D.twin(e, it.q, true); if (!w) return; w.out = out && !!lampIn(w.group); far.twins.push(w); body.add(w.group); print(it, body, w.group, L); mark(body); fresh(); }); }
         else if (it.k === 'model') loadCharacterMesh({ id: it.m, file_uri: it.src, format: it.fmt || 'glb' }).then((made) => { if (dead || go !== far.go) return; body.add(sized(made, it, own).o); mark(body); fresh(); }).catch(() => {});
         else if (it.k === PERSON) { if (folk++ < 6) far.twins.push(farPerson(it, body, () => !dead && go === far.go, () => { mark(body); fresh(); })); }
+        else if (it.k === CREATURE) { if (folk++ < 6) far.twins.push(farBeast(it, body, () => !dead && go === far.go, () => { mark(body); fresh(); })); }
         else if (it.k === 'case') { const c = buildCase(it, { tones: t, design: d, theme, paints, own, papers }); body.add(c.group); own(c.shelf); }
         else { if (P?.words) words(it, body, P, L); if (P?.doc) pages(it, body, P, L); }
       } catch (err) { console.error('A piece in another room could not be finished', it.k, it.q, err); }
@@ -340,8 +348,10 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
     fresh();
   };
   const drop1 = (id) => { const n = nodes.get(id); if (!n) return; nodes.delete(id); n.dropped = true; untie(n); if (n.own) { n.node.remove(n.hit, n.lines); return; } n.twin?.free(); n.shelf?.dispose(); n.man?.drop(); root.remove(n.node); n.body.traverse((o) => { if (o.geometry) free(o.geometry); [].concat(o.material || []).forEach((m) => { if (m.map) free(m.map); free(m); }); }); };
-  const stand = (n, it) => { const sy = stretchOf(it); if (sy !== n.sy) { n.sy = sy; if (!n.own) n.body.scale.y = sy; n.fit(n.raw); } if (n.own) kit.set(n.own.id, it); else { n.node.position.set(...it.p); n.node.rotation.y = it.r || 0; n.node.scale.setScalar(it.s || 1); n.node.updateMatrixWorld(true); n.man?.pose(it.ps, stilled); } tether(n, it); };
+  const stand = (n, it) => { const sy = stretchOf(it); if (sy !== n.sy) { n.sy = sy; if (!n.own) n.body.scale.y = sy; n.fit(n.raw); } if (n.own) kit.set(n.own.id, it); else { n.node.position.set(...it.p); n.node.rotation.y = it.r || 0; n.node.scale.setScalar(it.s || 1); n.node.updateMatrixWorld(true); n.man?.pose(it.ps, stilled, it); } tether(n, it); };
   let stilled = false, poser = null; // less movement
+  // what is clicked, and what one walks up to, goes along with a creature that has left its place
+  const follow = (n) => { const { x, y, z } = n.man.inner.position, key = `${x.toFixed(2)} ${y.toFixed(2)} ${z.toFixed(2)} ${n.man.inner.rotation.y.toFixed(1)}`; if (n.at === key) return; n.at = key; n.box = n.man.box(); n.tree = null; const s = n.box.getSize(V(0, 0, 0)); n.box.getCenter(n.hit.position); n.lines.position.copy(n.hit.position); n.hit.scale.copy(s); n.lines.scale.copy(s); };
   // on what they sit or lie, if it is still here
   const satOn = (it) => (it.k === PERSON && it.sat && itemOf(it.sat) ? it.sat : ''), rise = (it) => { const seat = itemOf(it.sat), up = risen(it); if (!seat) return up; const d = sizeOf(seat).z / 2 + 0.45, a = it.r || 0, p = V(it.p[0] + Math.sin(a) * d, it.p[1] + 0.3, it.p[2] + Math.cos(a) * d), g = below(p.x, p.y, p.z, solids(up)); return { ...up, p: [r3(p.x), r3(g ? g.y : it.p[1]), r3(p.z)] }; };
   // what a lowered piece hangs by, up to the ceiling above each place it is held at (which may slope)
@@ -361,7 +371,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
   // furniture where a stage has been put stands on it
   const lifted = (id) => { const t = itemOf(id); if (!isStage(t)) return; const L = deckOf(t), top = t.p[1] + L.H * (t.s || 1), its = new Set([id, ...riders(t).map((x) => x.i)]); for (const { i } of [...items]) { const x = itemOf(i), put = putOf(x); if (its.has(i) || (put !== 'stand' && put !== 'flat') || Math.abs(x.p[1] - lift(x) - t.p[1]) > 0.06 || !onDeck(L, ...under(t, x.p[0], x.p[2])) || (isStage(x) && x.w * x.d * (x.s || 1) ** 2 >= t.w * t.d * (t.s || 1) ** 2)) continue; const up = riders(x), to = { ...x, p: [x.p[0], r3(top + lift(x) + (put === 'flat' ? 0.004 : 0)), x.p[2]] }; its.add(i); up.forEach((q) => its.add(q.i)); live(to); carry(x, to, up); } };
   const blocks = () => { ship.decorBlocks = items.flatMap((it) => {
-    const n = nodes.get(it.i), solid = it.k === 'plan' ? about(it).solid : undefined; if (it.k === PERSON) return !n?.box || satOn(it) || (n.box.max.y - n.box.min.y) * (it.s || 1) < 0.35 ? [] : [{ x: it.p[0], z: it.p[2], r: 0.36 * (it.s || 1) }]; if (it.k === 'plan' && isPathed(it.q)) { const k = it.s || 1, c = Math.cos(it.r || 0), s = Math.sin(it.r || 0); return stairBlocks(it, (ship.high || 2.7) / k).map((q) => ({ x: it.p[0] + (q.x * c + q.z * s) * k, z: it.p[2] + (q.z * c - q.x * s) * k, r: q.r * k })); } if (!n?.box || solid === 0 || putOf(it) !== 'stand' || it.p[1] - (stages().length ? ground(it.p[0], it.p[2], it) : 0) > 0.5 || (n.own && (n.own.blocks.length || !change(it)?.p))) return [];
+    const n = nodes.get(it.i), solid = it.k === 'plan' ? about(it).solid : undefined; if (it.k === CREATURE) return n?.man?.there ? [n.man.block] : []; if (it.k === PERSON) return !n?.box || satOn(it) || (n.box.max.y - n.box.min.y) * (it.s || 1) < 0.35 ? [] : [{ x: it.p[0], z: it.p[2], r: 0.36 * (it.s || 1) }]; if (it.k === 'plan' && isPathed(it.q)) { const k = it.s || 1, c = Math.cos(it.r || 0), s = Math.sin(it.r || 0); return stairBlocks(it, (ship.high || 2.7) / k).map((q) => ({ x: it.p[0] + (q.x * c + q.z * s) * k, z: it.p[2] + (q.z * c - q.x * s) * k, r: q.r * k })); } if (!n?.box || solid === 0 || putOf(it) !== 'stand' || it.p[1] - (stages().length ? ground(it.p[0], it.p[2], it) : 0) > 0.5 || (n.own && (n.own.blocks.length || !change(it)?.p))) return [];
     const k = it.s || 1, s = n.box.getSize(V(0, 0, 0)).multiplyScalar(k); if (solid > 0) return [{ x: it.p[0], z: it.p[2], r: solid * k + 0.2 }]; if (solid !== true && (s.y < 0.35 || Math.max(s.x, s.z) < 0.25)) return [];
     const long = Math.max(s.x, s.z) / Math.max(0.1, Math.min(s.x, s.z)); if ((it.k === 'plan' || it.k === MAP_TABLE) && (long > 1.3 || Math.max(s.x, s.z) > 1.5)) { const c = n.box.getCenter(V(0, 0, 0)).setY(0).multiplyScalar(k).applyAxisAngle(UP, it.r || 0); return [{ x: it.p[0] + c.x, z: it.p[2] + c.z, w: s.x / 2 + 0.2, d: s.z / 2 + 0.2, a: it.r || 0 }]; }
     return [{ x: it.p[0], z: it.p[2], r: Math.min(0.9, Math.max(s.x, s.z) / 2 + 0.12) }]; }); };
@@ -391,9 +401,10 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
 
   // ── what it opens ──
   // → { role } a section of the library, { doc } a document ('' when none has been chosen yet), or null
+  let sails = false; const isBoat = (q) => AFLOAT.has(q) && q !== 'sea_buoy'; // sails: the boats here can be gone aboard
   const linkOf = (it) => {
-    if (it.k === MAP_TABLE) return { table: sheetsOf(it) }; if (it.k === PERSON && it.o === undefined) return cardOf(it)?.world_id ? { person: cardOf(it) } : null;
-    if (it.o === undefined && (it.lo || it.go)) return { special: true }; // its lore card, or where the stairs go
+    if (it.k === MAP_TABLE) return { table: sheetsOf(it) }; if (it.k === PERSON && it.o === undefined) return cardOf(it)?.world_id ? { person: cardOf(it) } : null; if (it.k === CREATURE && it.o === undefined) return speciesOf(it)?.world_id ? { person: speciesOf(it) } : null;
+    if (it.o === undefined && (it.lo || it.go || (sails && it.k === 'plan' && isBoat(it.q)))) return { special: true }; // its lore card, or where the stairs go
     const o = it.o ?? usualLink(it, scope); if (!o || o === 'none' || (isOwn(it) && it.o === undefined)) return null;
     if (o === 'doc') return roles.has('documents') ? { doc: '' } : null; if (o.startsWith('m:')) return { map: o.slice(2) }; if (o.startsWith('d:')) return roles.has('documents') ? { doc: o.slice(2), lost: !papers.has(o.slice(2)) } : null; return roles.has(o) ? { role: o } : null;
   };
@@ -643,7 +654,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
     ground, canStep, deckAt(ray) { let best = null; for (const t of stages()) { const n = nodes.get(t.i), h = n?.box && touch(n, ray.origin, ray.direction, best ? best.d : 60); if (h && h.n.y > 0.55) best = h; } return best; }, // where a line meets a raised floor
     // the parts of a piece that have a colour, for swatchesOf in hues.js; what has no parts of its own is asked of the room's paint
     hues(it) {
-      const n = it && nodes.get(it.i), told = TOLD[it?.k]; if (!n?.box || told === ALL) return []; if (told || (it.k !== 'plan' && !pieceOf(it.k))) return (room.surfaces?.of(it.i, n.body) || []).filter((p) => !told?.includes(p.name)); const doc = pieceOf(it.k)?.doc && pieceOf(it.k).main === 'accent' && docOf(it)?.color;
+      const n = it && nodes.get(it.i), told = TOLD[it?.k]; if (it?.k === CREATURE) return n?.man?.hues || []; if (!n?.box || told === ALL) return []; if (told || (it.k !== 'plan' && !pieceOf(it.k))) return (room.surfaces?.of(it.i, n.body) || []).filter((p) => !told?.includes(p.name)); const doc = pieceOf(it.k)?.doc && pieceOf(it.k).main === 'accent' && docOf(it)?.color;
       return huesIn({ ...it, like: it.k === 'plan' ? ship.stairTheme?.(it) : null }, n.body.children, tones, { doc, set: it.k === 'plan' && caveOf(it, ship) ? 'c' : '' });
     },
     failed: () => Object.fromEntries([...nodes].filter(([, n]) => n.body.userData.failed).map(([id, n]) => [id, n.body.userData.failed])),
@@ -680,14 +691,15 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
       if (best.on) { const H = itemOf(best.on), dx = (H.p[0] - best.p[0]) * Math.cos(best.r) - (H.p[2] - best.p[2]) * Math.sin(best.r), mid = reseat(best, dx, 0); if (mid.on && free(V(...mid.p))) best = mid; } // in the middle of the chimney
       if (put !== 'wall' && !against) best = { ...best, r: r3(Math.atan2(me.x - best.p[0], me.z - best.p[2])) }; best = fit(best, best, list).it; drop1(it.i); return best; // facing you
     },
-    update(dt = 0, still = false) { stilled = still; if (next) step(); for (const n of nodes.values()) { const q = n.man?.step(dt); if (q === 'there') room.shadows(); else if (q) room.stirred(); } poser?.update(); let anew = false; far.kin.forEach((d) => { anew = d.update(dt, still) || anew; }); if (anew) room.shadows(); if (!still) for (const n of nodes.values()) for (const m of n.round) goRound(m, dt); const fl = floorKey(); if (fl !== floorWas) { floorWas = fl; if (items.some((it) => it.fl)) { api.set(items, design); room.surfaces?.fresh(); } } /* the floor was painted: so are the stairs that match it */ if (donors.update(dt, still)) { nodes.forEach((n) => { if (n.twin) { n.tree = null; n.twin.books.forEach((m) => { m.userData.decor = n.hit.userData.decor; }); } }); link(); shine(); room.shadows(); room.surfaces?.fresh(); } },
+    thinned() { nodes.forEach((n) => { if (n.tree && n.body.children.some((m) => m.geometry?.userData.sheds)) n.tree = null; }); }, // trees have lost leaves: what the pointer meets of them is looked at anew
+    update(dt = 0, still = false) { stilled = still; if (next) step(); const eye = [...nodes.values()].some((n) => n.man?.roams) ? { x: room.me.x, z: room.me.z, y: room.state().y } : null, home = !!listener.change; for (const n of nodes.values()) { const q = n.man?.step(dt, { still, home, eye }); if (n.man?.roams && n.man.there) follow(n); if (q === 'there') room.shadows(); else if (q) room.stirred(); } poser?.update(); let anew = false; far.kin.forEach((d) => { anew = d.update(dt, still) || anew; }); if (anew) room.shadows(); if (!still) for (const n of nodes.values()) for (const m of n.round) goRound(m, dt); const fl = floorKey(); if (fl !== floorWas) { floorWas = fl; if (items.some((it) => it.fl)) { api.set(items, design); room.surfaces?.fresh(); } } /* the floor was painted: so are the stairs that match it */ if (donors.update(dt, still)) { nodes.forEach((n) => { if (n.twin) { n.tree = null; n.twin.books.forEach((m) => { m.userData.decor = n.hit.userData.decor; }); } }); link(); shine(); room.shadows(); room.surfaces?.fresh(); } },
     // ── using it ──
     // what it is for, if it opens nothing (see use/uses.js); the piece itself; where a line meets it; the nearest that can be used along a line
-    purpose: (id) => { const it = itemOf(id), n = it && nodes.get(id); if (!n?.box || it.k === 'case' || linkOf(it) || n.own?.places?.length || n.twin?.books.length) return null; const L = lampOf(it), look = `${n.look}${!!L}${it.s || 1}`; if (n.useFor !== look) { n.useFor = look; n.use = useOf(it, about(it), nameOf(it), sizeOf(it).toArray(), !!L); } return n.use; },
+    purpose: (id) => { const it = itemOf(id), n = it && nodes.get(id); if (!n?.box || it.k === 'case' || linkOf(it) || n.own?.places?.length || n.twin?.books.length) return null; const L = lampOf(it), look = `${n.look}${!!L}${it.s || 1}`; if (n.useFor !== look) { n.useFor = look; n.use = purposeOf(it, about(it), nameOf(it), sizeOf(it).toArray(), !!L); } return n.use; },
     part: (id) => { const it = itemOf(id), n = it && nodes.get(id); return n?.box ? { it, node: n.node, body: n.body, box: n.box, size: sizeOf(it), put: putOf(it), about: about(it), seats: it.k === 'plan' ? PLAN[it.q]?.seats : null, acts: it.k === 'plan' ? PLAN[it.q]?.acts : null } : null; },
     // ── the characters ── what one is made with (to pose them by); the seats and beds of the room, nearest first; onto one of them, and up again
     man: (id) => nodes.get(id)?.man || null,
-    canSeat: (id) => { const it = itemOf(id), n = it && nodes.get(id); if (!n?.box || it.k === PERSON) return null; const u = useOf(it, about(it), nameOf(it), sizeOf(it).toArray(), false); return u && (u.do === 'sit' || u.do === 'lie') ? u : null; },
+    canSeat: (id) => { const it = itemOf(id), n = it && nodes.get(id); if (!n?.box || it.k === PERSON || it.k === CREATURE) return null; const u = purposeOf(it, about(it), nameOf(it), sizeOf(it).toArray(), false); return u && (u.do === 'sit' || u.do === 'lie') ? u : null; },
     seats: (id) => { const me = itemOf(id); return !me ? [] : items.map((it) => ({ it, use: api.canSeat(it.i) })).filter((x) => x.use).map((x) => ({ ...x, d: Math.hypot(x.it.p[0] - me.p[0], x.it.p[2] - me.p[2]) })).sort((a, b) => a.d - b.d); },
     sit(id, on, ps) { // → false when they can't
       const it = itemOf(id), n = nodes.get(id), seat = itemOf(on), rig = n?.man?.rig(); if (!seat || !rig) return false; const taken = items.filter((x) => x.i !== id && x.sat === on).map((x) => V(...x.p)), size = sizeOf(seat), all = []; if (ps && !ps.own && !isResting(ps)) { api.edit(id, { ...rise(it), sat: undefined, ps }, `stand:${id}`); return true; }
@@ -708,6 +720,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
     ready: (k, own = {}) => { const g = buildPiece(k, own, tones, paints); g.children.forEach((m) => { m.castShadow = false; }); return g; }, tone: (k) => tones[k] || null,
     // list: the sections of the library as this room has them · docs: every document
     tell(list, docs) { sections = new Map(list.map((x) => [x.role, x])); content = Object.fromEntries(list.map((x) => [x.id, x])); roles = new Set(sections.keys()); papers = new Map(docs.map((d) => [d.id, d])); feed('sections', list); if (design) api.set(toSave(), design); },
+    boats: (on) => { if (sails === on) return; sails = on; link(); }, // whether the boats here can be gone aboard
     feed, lenders: donors, hits: () => linked, meets: (id, rc) => { const n = nodes.get(id); return !n || !!touch(n, rc.ray.origin, rc.ray.direction, 60); }, linkOf: (id) => { const it = itemOf(id); return it ? linkOf(it) : null; }, opener: (role) => items.find((it) => linkOf(it)?.role === role)?.i || null,
     glow(id) {
       const n = id && nodes.get(id); if (!halo) { if (!n) return; halo = new THREE.Sprite(glowMaterial()); halo.renderOrder = 8; root.add(halo); } halo.visible = !!n; if (!n) return;

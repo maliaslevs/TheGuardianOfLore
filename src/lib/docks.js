@@ -5,6 +5,10 @@ export const isDock = (type) => type === 'dock';
 export const isBerth = (type, room) => type === 'dock' && !!room?.open && room?.floor === 'water';
 // Decks of these are carried by posts; anything else is solid, like a quay of stone.
 export const onPiles = (room) => ['wood', 'barn', 'plate', 'tatami', 'carpet', undefined, null, ''].includes(room?.floor);
+// a deck of plain boards, that nobody gave a colour: it goes with the rest of the dock's woodwork
+export const ownBoards = (type, room) => type === 'dock' && !!room?.open && !room.floor_color && ['wood', 'barn', undefined, null, ''].includes(room.floor);
+// …and a quay of plain stone, with the rest of its stonework
+export const ownStone = (type, room) => type === 'dock' && !!room?.open && !room.floor_color && ['stone', 'cobble'].includes(room.floor);
 // The rooms of a dock are measured from its boards; the sea lies this much lower in a berth.
 export const berthUp = (type, room) => (isBerth(type, room) ? -DECK : 0);
 

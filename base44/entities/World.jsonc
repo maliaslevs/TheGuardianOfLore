@@ -317,6 +317,10 @@
       "type": "string",
       "title": "The planet's clock (JSON: the time it shows, how fast its days pass, whether it is held)"
     },
+    "pantry": {
+      "type": "string",
+      "title": "Your pantry on this planet (JSON: food you gathered, dishes you cooked, which plants in rooms were picked)"
+    },
     "time_flow": {
       "type": "string",
       "title": "How fast time passes here compared with another planet or universe (JSON: to, years here per years there, the two dates that fall together, and the pace that follows)"

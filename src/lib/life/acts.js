@@ -19,6 +19,7 @@ export const ACTS = {
   angle: { name: 'Fishing', ask: 'Go fishing', icon: '🎣', at: ['shore'], long: [0.9, 2.2], tags: ['alone', 'roam', 'idle'], gives: { fun: 0.38, rest: 0.01 }, when: (h) => Math.max(between(h, 5.5, 9.5), between(h, 15.5, 20)), open: true, pose: 'fish' },
   work: { name: 'At work', ask: 'Get to work', icon: '⚒️', at: ['work'], long: [1, 2.5], tags: ['work'], gives: { fun: -0.02, rest: -0.006 }, pose: 'craft' },
   trek: { name: 'Away trading', icon: '🛒', at: ['here'], in: true, long: [1, 1], tags: [], gives: {}, open: true, pose: 'stand', hidden: true }, // (until their business is done: see trade.js)
+  swim: { name: 'Swimming', icon: '🧜', at: ['here'], long: [1, 1], tags: [], gives: {}, open: true, pose: 'stand', hidden: true }, // (those with a tail and no legs live in the water: see lib/character/merfolk.js)
   wait: { name: 'Waiting', icon: '⏳', at: ['here'], long: [0.2, 0.4], tags: [], gives: {}, open: true, pose: 'stand', hidden: true },
 };
 export const ASKED = Object.entries(ACTS).filter(([, a]) => a.ask).map(([k, a]) => [k, a.ask]);

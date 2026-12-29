@@ -4,7 +4,7 @@ import { Globe2, Download, FileDown, Trash2, Loader2, ExternalLink } from 'lucid
 import SidebarRailToggle from '@/components/SidebarRailToggle';
 import BackLink from '@/components/BackLink';
 import FontSelect from '@/components/map/FontSelect';
-import EditorLibrarian, { LibrarianButton, useEditorLibrarian } from '@/components/ai/EditorLibrarian';
+import EditorLibrarian, { LibrarianButton } from '@/components/ai/EditorLibrarian';
 import Grid, { linkOf } from '@/components/documents/sheet/Grid';
 import SheetToolbar, { FindBar, MenuItems } from '@/components/documents/sheet/SheetToolbar';
 import SheetTabs from '@/components/documents/sheet/SheetTabs';
@@ -59,7 +59,7 @@ export default function SpreadsheetEditor({ initialDoc, world, worldId }) {
 
 function Editor({ initialDoc, initialWb, world, worldId }) {
   const navigate = useNavigate();
-  const [asking, setAsking] = useEditorLibrarian(initialDoc.id);
+  const [asking, setAsking] = useState(false);
   const [doc, setDoc] = useState(initialDoc);
   const [look, setLook] = useState(() => parseLook(initialDoc.page_settings));
   const [wb, setWb] = useState(initialWb);

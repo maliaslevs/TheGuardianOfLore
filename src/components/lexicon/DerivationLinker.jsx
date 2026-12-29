@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { GitBranch, ChevronDown, ChevronRight, Trash2, Link2, Unlink, ArrowUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 const AFFIX_TYPE_LABELS = {

@@ -21,7 +21,7 @@ import steadySave from '@/lib/steadySave';
 import { settleHeld, useSaver } from '@/lib/saveHub';
 import { useAIExtra } from '@/lib/aiSettings';
 import SaveButton from '@/components/SaveButton';
-import EditorLibrarian, { LibrarianButton, useEditorLibrarian } from '@/components/ai/EditorLibrarian';
+import EditorLibrarian, { LibrarianButton } from '@/components/ai/EditorLibrarian';
 import ContinuityChecker from '@/components/ai/ContinuityChecker';
 import MisleadsPanel from '@/components/series/MisleadsPanel';
 import { confirmDialog } from '@/lib/dialogs';
@@ -71,7 +71,7 @@ export default function DocumentViewer() {
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const savedNotes = useRef('[]'), [badNotes, setBadNotes] = useState(false);
-  const [asking, setAsking] = useEditorLibrarian(docId), canCheck = useAIExtra('continuity');
+  const [asking, setAsking] = useState(false), canCheck = useAIExtra('continuity');
   usePageLabel(doc ? `${doc.title} · Documents` : 'Document');
 
   // Load the planet, the record and the file.

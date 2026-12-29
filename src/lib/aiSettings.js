@@ -1,12 +1,13 @@
 // The signed-in user's AI settings (off by default) and a hook to read them.
 import { useAuth } from '@/lib/AuthContext';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { base44 } from '@/api/base44Client';
 import { aiSettingsOf } from '@/lib/llm';
 
 export function useAISettings() {
   const { user } = useAuth();
   const now = useSyncExternalStore(hear, () => newer);
+  useEffect(() => { keepInMind(user); }, [user]);
   return now && now.from === user?.ai_settings ? aiSettingsOf({ ai_settings: now.settings }) : aiSettingsOf(user);
 }
 
@@ -16,8 +17,20 @@ const hearing = new Set(), hear = (f) => { hearing.add(f); return () => hearing.
 export async function changeAISettings(user, change) {
   const now = (await base44.auth.me())?.ai_settings || {}, settings = { ...now, ...change(aiSettingsOf({ ai_settings: now })) };
   await base44.auth.updateMe({ ai_settings: settings });
-  newer = { from: user?.ai_settings, settings };
+  newer = { from: user?.ai_settings, settings }; if (user?.id) try { localStorage.setItem(MIND, JSON.stringify({ who: user.id, settings })); } catch { /* storage unavailable */ }
   hearing.forEach((f) => f());
+}
+
+// This device remembers the choices too (never a key). A profile that comes back without any, such as from an
+// old safety copy, gets them again. Turning AI off is a choice like any other, and stays.
+const MIND = 'gol-ai-settings', chosen = (u) => typeof u?.ai_settings?.enabled === 'boolean'; let asked = false;
+async function keepInMind(user) {
+  if (!user?.id) return;
+  try {
+    if (chosen(user)) { localStorage.setItem(MIND, JSON.stringify({ who: user.id, settings: user.ai_settings })); return; }
+    const had = JSON.parse(localStorage.getItem(MIND) || 'null'); if (asked || had?.who !== user.id || !chosen({ ai_settings: had.settings })) return;
+    asked = true; if (!chosen(await base44.auth.me())) await changeAISettings(user, () => had.settings);
+  } catch (err) { console.error('The AI settings could not be put back', err); }
 }
 
 export const useAIEnabled = () => useAISettings().enabled;

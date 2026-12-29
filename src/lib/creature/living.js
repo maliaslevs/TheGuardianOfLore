@@ -12,6 +12,7 @@ import { ACTS, actsOf, moverOf, wear } from './move';
 //     turn, kind, legs, wings, tail, arms, chains: only those put right by hand, tune (see move.js), own: false to leave its own bones alone, clips: { act: the name of a movement of its file, or '' for the app's } } }
 export const creatureOf = (asset) => { const c = settingOf(asset).creature; return c && typeof c === 'object' && !Array.isArray(c) ? c : {}; };
 export const withCreature = (asset, c) => { const all = { ...settingOf(asset) }, full = Object.fromEntries(Object.entries(c || {}).filter(([, v]) => v !== undefined && v !== null && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length))); if (Object.keys(full).length) all.creature = full; else delete all.creature; return Object.keys(all).length ? JSON.stringify(all) : ''; };
+const fileOf = (asset) => (asset.make ? Promise.resolve({ object: asset.make() }) : loadCharacterMesh(asset)); // (make: one of the app's own animals, see tame.js)
 const { max, min, abs, PI } = Math, shapes = new Map(), found = new Map(), KEEP = 8, remember = (m, k, p) => { p.catch(() => m.delete(k)); m.set(k, p); while (m.size > KEEP) m.delete(m.keys().next().value); return p; };
 
 // its triangles as it stands, bones and all
@@ -42,7 +43,7 @@ const FORM = ['tip', 'turn', 'kind', 'legs', 'wings', 'tail', 'arms', 'own'];
 export function shapeOf(asset, set = {}) {
   const form = Object.fromEntries(FORM.filter((k) => set[k] !== undefined).map((k) => [k, set[k]])), key = `${asset.id}|${asset.pieces || ''}|${JSON.stringify(form)}`; if (shapes.has(key)) return shapes.get(key);
   return remember(shapes, key, (async () => {
-    const { object } = await loadCharacterMesh(asset); await new Promise((r) => setTimeout(r)); const look = (tip) => { const h = standing(object, tip), own = ownBones(h), T = trianglesOf(h); return { tip, bones: own.length, clips: clipsOf(h), heavy: Math.round(T.length / 9), J: limbsOf(T, { ...form, ahead: own.length > 5 ? aheadBy(own) : null }) }; };
+    const { object } = await fileOf(asset); await new Promise((r) => setTimeout(r)); const look = (tip) => { const h = standing(object, tip), own = ownBones(h), T = trianglesOf(h); return { tip, bones: own.length, clips: clipsOf(h), heavy: Math.round(T.length / 9), J: limbsOf(T, { ...form, ahead: own.length > 5 ? aheadBy(own) : null }) }; };
     let S = look(form.tip || [0, 0]); if (!form.tip && form.turn === undefined && !(S.J?.found.legs >= 2) && !S.clips.length) { const other = look([3, 0]); if (other.J?.found.legs && other.J.sure > 0.2 && other.J.stands > max(other.J.found.legs > 1 ? 0.15 : 0.3, (S.J?.stands || 0) * 1.6 + 0.12)) S = other; } if (!S.J) throw new Error('No shape could be made out in this model'); return S;
   })());
 }
@@ -51,18 +52,18 @@ async function studied(asset, set) {
   const S = await shapeOf(asset, set), key = `${asset.id}|${asset.pieces || ''}|${JSON.stringify([...FORM.map((k) => set[k] ?? null), set.chains || {}])}`; if (found.has(key)) return found.get(key);
   return remember(found, key, (async () => {
     const J = withChains(S.J, set.chains), out = { ...S, J, kept: null, follow: null }; if (S.bones <= 5 || set.own === false) return out;
-    const { object } = await loadCharacterMesh(asset), list = bonesOf(J), v = new THREE.Vector3(), Q = weighed(J, list); // (its own bones: each goes with the one of ours that it lies along)
+    const { object } = await fileOf(asset), list = bonesOf(J), v = new THREE.Vector3(), Q = weighed(J, list); // (its own bones: each goes with the one of ours that it lies along)
     out.follow = ownBones(standing(object, S.tip)).map((b) => { v.setFromMatrixPosition(b.matrixWorld); const kids = b.children.filter((c) => c.isBone); if (kids.length) { const m = new THREE.Vector3(); kids.forEach((c) => m.add(new THREE.Vector3().setFromMatrixPosition(c.matrixWorld))); v.lerp(m.divideScalar(kids.length), 0.45); } return Q.ix[J.S.nearest(v.x, v.y, v.z) * Q.K]; }); return out;
   })());
 }
 
 // asset: the upload · set: how it is set (as kept on it) · long: how long it is drawn along its longest side · metre: how many metres that is, for its pace (as long as it is drawn without) · paint: { m0: '#…' } one colour for each material
 //   → { object: standing on y 0 with its head to +z, J, acts: what it can do, names: the movements of its file, step(dt, { act, speed, turn, ground, look }) → how far it has gone, as it is drawn, usual(act): its own speed in metres a second, up(): how much it is in the air (0–1),
-//       tune(t), still(): as it was made, box, size, hues, heavy, ownBones, free() }
+//       tune(t), dye(paint): in other colours, grow(metres), still(): as it was made, box, size, hues, heavy, ownBones, free() }
 export async function livingCreature(asset, { set = creatureOf(asset), long = 1, metre = long, paint = null, seed = 0 } = {}) {
-  const S = await studied(asset, set), { J } = S, { object: raw } = await loadCharacterMesh(asset), holder = standing(raw, S.tip), mats = new Map(), hues = [], made = [], v = new THREE.Vector3(), scale = long / J.long; let tune = set.tune || {};
+  const S = await studied(asset, set), { J } = S, { object: raw } = await fileOf(asset), holder = standing(raw, S.tip), mats = new Map(), hues = [], made = [], v = new THREE.Vector3(), scale = long / J.long; let tune = set.tune || {};
   const dressed = (root) => root.traverse((m) => { if (!m.isMesh) return; const one = (q) => { if (!mats.has(q)) { const i = mats.size, k = q.clone(), to = paint?.[`m${i}`]; made.push(k); mats.set(q, k); hues.push({ key: `m${i}`, hex: `#${(q.color || new THREE.Color('#fff')).getHexString()}`, part: q.name && q.name.length < 28 ? q.name : `Color ${i + 1}`, tint: !!q.map }); if (/^#[0-9a-f]{6}$/i.test(to || '') && k.color) k.color.set(to); } return mats.get(q); }; m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material); m.castShadow = true; m.frustumCulled = false; }); dressed(holder);
-  const mover = moverOf(J, tune, { metre, seed }), own = S.follow ? ownBones(holder) : [], pace = new Map(); let bones, frame, links = null, mixer = null, now = null;
+  let mover = moverOf(J, tune, { metre, seed }); const own = S.follow ? ownBones(holder) : [], pace = new Map(); let bones, frame, links = null, mixer = null, now = null;
   if (own.length) { // its own bones move it: ours are only counted, and each of its own goes along with one of them
     const probe = new THREE.Group(); ({ frame, bones } = tie(probe, J, { list: bonesOf(J), skins: [] })); steady(holder);
     const deep = (o) => { let n = 0; for (let p = o.parent; p; p = p.parent) n++; return n; }; links = own.map((b, i) => ({ b, i: S.follow[i], rest: b.matrixWorld.clone(), local: b.matrix.clone(), n: deep(b) })).sort((a, b) => a.n - b.n);
@@ -84,7 +85,8 @@ export async function livingCreature(asset, { set = creatureOf(asset), long = 1,
   };
   const box = new THREE.Box3(); for (const x of [J.S.lo[0], J.S.hi[0]]) for (const y of [J.S.lo[1], J.S.hi[1]]) for (const z of [J.S.lo[2], J.S.hi[2]]) box.expandByPoint(v.set(...toOwn(J, [x, y, z])).multiplyScalar(long));
   return {
-    object, J, acts, usual, box, long, scale, hues, heavy: S.heavy, ownBones: S.bones, tip: S.tip, size: box.getSize(new THREE.Vector3()), names: S.clips.map((c) => ({ id: c.name, label: clipName(c) })), chosen: Object.fromEntries(Object.entries(chosen).map(([k, c]) => [k, c.name])), up: () => (now ? (now.c === chosen.fly ? 1 : 0) : mover.st.fly || 0), tune(t) { tune = t || {}; mover.tune(tune); },
+    object, J, acts, usual, box, long, scale, hues, heavy: S.heavy, ownBones: S.bones, tip: S.tip, size: box.getSize(new THREE.Vector3()), names: S.clips.map((c) => ({ id: c.name, label: clipName(c) })), chosen: Object.fromEntries(Object.entries(chosen).map(([k, c]) => [k, c.name])), up: () => (now ? (now.c === chosen.fly ? 1 : 0) : mover.st.fly || 0), tune(t) { tune = t || {}; mover.tune(tune); }, dye(p) { let i = 0; for (const k of made) { const to = p?.[`m${i}`]; if (k.color) k.color.set(/^#[0-9a-f]{6}$/i.test(to || '') ? to : hues[i].hex); i += 1; } }, grow(m) { metre = m; const { st } = mover; mover = moverOf(J, tune, { metre, seed }); Object.assign(mover.st, st); }, // (grow: it is so many metres long now, and goes at the pace of one that size)
+   
     step(dt, o = {}) { const act = o.act || acts[0], speed = o.speed ?? usual(act); if (play(act, dt, speed)) { mover.st.v = speed; return (speed * dt * long) / metre; } mover.step(dt, { ...o, act, speed, ground: o.ground ? (x, z) => o.ground(x * long, z * long) / long : null }); if (links) follow(); else wear(mover, bones); return (mover.st.v * dt * long) / metre; },
     still() { quit(); if (links) rest(); else bones.forEach((b, i) => { b.position.set(...mover.list[i].a); b.quaternion.identity(); b.scale.setScalar(1); }); },
     free() { mixer?.stopAllAction(); made.forEach((m) => m.dispose()); object.traverse((m) => { if (m.isSkinnedMesh) m.skeleton.dispose(); }); object.removeFromParent(); },

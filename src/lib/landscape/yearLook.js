@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { detail, limb, making } from './plantKit';
+import { TOLD } from './parts';
 
 // What the season does to the look of the land: snow, turning leaves, bare trees, blossom,
 // parched grass, ash. It is worked out by the graphics card from a few numbers, so a year can
@@ -13,13 +14,16 @@ const LANDS = {
   jungle: [0.12, 0], bamboo: [0.45, 0.45], autumn: [1, 0.75], swamp: [0.6, 0.5], mangrove: [0.12, 0], prairie: [1, 0.72], farmland: [1, 0.7], steppe: [1, 0.75], scrubland: [0.8, 0.4], badlands: [0.3, 0.15], saltFlat: [0, 0.1], heath: [0.8, 0.8], glacier: [0, 1], alpine: [0.9, 1], volcanic: [0.3, 0.4], lava: [0, 0], ashWaste: [0, 0.4], fungal: [0.1, 0.5], blossom: [1, 0.7], blight: [0.3, 0.6], dunes: [0, 0],
 };
 export const landTakes = (id) => LANDS[id] || [0.7, 0.7];
+// How much of the ground the snow covers, 0 to 1, as the graphics card works it out (see yearLies) · cold: how readily it lies there
+const rise = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const snowCover = (look, cold) => rise(0, 0.35, (look?.on ? look.snow || 0 : 0) - (1 - cold) * 0.9) * rise(0.1, 0.4, cold);
 
 // What a corner of a plant is, for the seasons.
 export const WHAT = { WOOD: 0, EVER: 1, SHED: 2, BLOOM: 3, FRUIT: 4, LOW: 5, FLOWER: 6, CROP: 7, TWIG: 8, STILL: 9 };
 const list = (s) => s.split(' '), KIND = new Map([
   ...list('oak autumn willow maple birch poplar beech ginkgo jmaple larch baobab grapevine hops ribbonwood duskwood marblewood').map((k) => [k, WHAT.SHED]), ...list('blossom magnolia wisteria jacaranda').map((k) => [k, WHAT.BLOOM]), ...list('appletree cherrytree').map((k) => [k, WHAT.FRUIT]),
   ...list('bush grass fern reeds hedge ivymound').map((k) => [k, WHAT.LOW]), ...list('flowers lavender sunflower tulips bluebells foxgloves poppies heather hydrangea wildflowers lilies').map((k) => [k, WHAT.FLOWER]),
-  ...list('wheat barley maize rice cotton cabbages pumpkins tomatoes carrots strawberries beans tea sugarcane flax sprouts mandrakes moonwheat').map((k) => [k, WHAT.CROP]), ...list('dead mushroom toadstools crystal cactus pricklypear agave haystack sheaves scarecrow coralsprig bellwisp').map((k) => [k, WHAT.STILL]),
+  ...list('wheat barley maize rice cotton cabbages pumpkins tomatoes carrots strawberries beans potatoes clover tea sugarcane flax sprouts mandrakes moonwheat').map((k) => [k, WHAT.CROP]), ...list('dead mushroom toadstools crystal cactus pricklypear agave haystack sheaves scarecrow coralsprig bellwisp').map((k) => [k, WHAT.STILL]),
 ]);
 const partsOf = (kind) => { const k = KIND.get(kind) ?? WHAT.EVER; return [k === WHAT.FLOWER ? WHAT.LOW : k >= WHAT.LOW ? k : WHAT.WOOD, k]; }; // [its stem, its leaves]
 export const growsAs = (kind) => KIND.get(kind) ?? WHAT.EVER;
@@ -129,27 +133,34 @@ export function createYear() {
     plants: (m) => chain(m, 'yearplant', (s) => { wear(s); vertexOf(s, 'set', true); }), plantShade: (m) => chain(m, 'yearshade', (s) => { wear(s); vertexOf(s, 'set', false); }),
     // the walls, roof and trim of a building: snow on whatever faces up · its garden is part of it · the panes of a town's houses are lit at night
     solid: (m) => chain(m, 'yearsolid', (s) => {
-      wear(s); vertexOf(s, 'baked', true);
+      wear(s); TOLD(s); vertexOf(s, 'baked', true);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#define YEAR_SOLID\n#include <common>\nvarying float vLies; varying vec3 vSpotY;').replace('#include <project_vertex>', '#include <project_vertex>\nvLies = yearB.w > .001 ? yearLies(yearHere((modelMatrix * vec4(position, 1.)).xz).g) : 0.; vSpotY = position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLies; varying vec3 vSpotY; uniform vec4 yearA, yearB; uniform float yearNight;')
         .replace('#include <color_fragment>', `#include <color_fragment>
 float yrUp = dot(normalize(vNormal), normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)) * (gl_FrontFacing ? 1. : -1.);
 if (yearB.w > .001) { float up = smoothstep(.22, .55, yrUp); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.19, .18, .175), yearB.z * (.25 + .6 * up)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9), vLies * up * .96); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if (yearNight > .01 && distance(vColor.rgb, vec3(${PANE})) < .006 && fract(sin(dot(floor(vSpotY.xz * .25), vec2(12.9898, 78.233))) * 43758.5453) > .25) totalEmissiveRadiance += vec3(1., .56, .2) * 1.15 * yearNight;`);
+if (yearNight > .01 && (vToldPane > .5 || distance(vColor.rgb, vec3(${PANE})) < .006) && fract(sin(dot(floor(vSpotY.xz * .25), vec2(12.9898, 78.233))) * 43758.5453) > .25) totalEmissiveRadiance += (vToldPane > .5 ? vColor.rgb * 1.5 : vec3(1., .56, .2)) * 1.15 * yearNight;`);
     }),
     // the ground of the view from a window, or of a yard and what stands about it · bare: nothing green grows there · fine: seen from close by · goes: it goes by, as from a train
     ground: (m, { bare = false, fine = false, goes = false } = {}) => chain(m, `yearground${bare ? 0 : 1}${fine ? 1 : 0}${goes ? 1 : 0}`, (s) => {
       wear(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vYrAt; varying float vYrUp;').replace('#include <project_vertex>', `#include <project_vertex>\nvYrAt = ${goes ? 'position' : '(modelMatrix * vec4(position, 1.))'}.xz; vYrUp = normalize(mat3(modelMatrix) * normal).y;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vYrAt; varying float vYrUp;\n${GROUND_PARS}\n${NOISE}`)
         .replace('#include <color_fragment>', `#include <color_fragment>\nif (yearB.w > .001) diffuseColor.rgb = yearGround(diffuseColor.rgb, clamp(vYrUp, 0., 1.), ${bare ? '1.' : '0.'}, yearHere(vYrAt), ${fine ? 'yrSoft(vYrAt * .7) * .55 + yrSoft(vYrAt * 2.9) * .45' : 'yrSoft(vYrAt * .11) * .65 + yrSoft(vYrAt * .43) * .35'});`);
+      // snow lies over the cracks, pits and dust of what is under it, too: those are put on later, with the grain (see grain/plug.js)
+      if (fine) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `vec3 yrSnow = diffuseColor.rgb; float yrRough = roughnessFactor;\n#include <normal_fragment_maps>
+if (yearCover > .001) { diffuseColor.rgb = mix(diffuseColor.rgb, yrSnow, yearCover); roughnessFactor = mix(roughnessFactor, yrRough, yearCover); normal = normalize(mix(normal, nonPerturbedNormal, yearCover * .88));
+#ifdef USE_GRAIN
+  grainLean *= 1. - yearCover * .88;
+#endif
+}`);
     }),
-    // blades of grass and loose stalks: the snow covers them
-    blades: (m, bare = false) => chain(m, `yearblades${bare ? 0 : 1}`, (s) => {
-      wear(s); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${PARS}\nvarying vec2 vYrAt;`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvYrAt = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz; if (yearB.w > .001) transformed *= 1. - yearLies(yearHere(vYrAt).g);');
+    // blades of grass and loose stalks: the snow covers them · own: whoever made them shortens them (see snowCover), and here they only take the colour
+    blades: (m, bare = false, own = false) => chain(m, `yearblades${bare ? 0 : 1}${own ? 1 : 0}`, (s) => {
+      wear(s); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${PARS}\nvarying vec2 vYrAt;`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvYrAt = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz;${own ? '' : ' if (yearB.w > .001) transformed *= 1. - yearLies(yearHere(vYrAt).g);'}`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vYrAt;\n${GROUND_PARS}\n${NOISE}`).replace('#include <color_fragment>', `#include <color_fragment>\nif (yearB.w > .001) diffuseColor.rgb = yearGround(diffuseColor.rgb, 0., ${bare ? '1.' : '0.'}, yearHere(vYrAt), yrSoft(vYrAt * .7) * .55 + yrSoft(vYrAt * 2.9) * .45);`);
     }),
-    // the leaves of something planted in a yard, all one piece: they turn, and are brown in winter, but don't fall · what: see WHAT
+    // the leaves of something planted in a yard, all one piece: they turn, and the last of them are brown (how they fall: see leafFall), or its wood · what: see WHAT
     leaves: (m, what) => chain(m, `yearleaves${what}`, (s) => {
       const falls = what >= WHAT.SHED && what <= WHAT.FRUIT, blooms = what === WHAT.BLOOM || what === WHAT.FRUIT, low = what >= WHAT.LOW && what <= WHAT.CROP;
       wear(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vYrAt; varying float vYrUp;').replace('#include <project_vertex>', '#include <project_vertex>\nvYrAt = (modelMatrix * vec4(position, 1.)).xz; vYrUp = normalize(mat3(modelMatrix) * normal).y;');
@@ -157,7 +168,7 @@ if (yearNight > .01 && distance(vColor.rgb, vec3(${PANE})) < .006 && fract(sin(d
 if (yearB.w > .001) { vec3 c = diffuseColor.rgb; vec2 land = yearHere(vYrAt); float g = smoothstep(.2, .6, land.r), sh = clamp(.55 + dot(c, vec3(.3, .6, .1)) * 4., .5, 1.5), h = yrSoft(vYrAt * .5), n = yrSoft(vYrAt * 3.), top = smoothstep(0., .75, vYrUp);
   ${what === WHAT.BLOOM ? 'c = mix(c, vec3(.075, .165, .035) * sh, (1. - yearA.w) * g * .92);' : ''} ${what === WHAT.FRUIT ? 'c = mix(c, vec3(.82, .6, .66) * min(sh, 1.15), yearA.w * g * .8);' : ''} ${falls || low ? `c = mix(c, c * vec3(1.2, 1.3, .7), yearB.x * g * .6${blooms ? ' * (1. - yearA.w)' : ''}); c = mix(c, vec3(.24, .19, .07) * sh, yearB.y * g * .5);` : ''}
   ${falls ? 'vec3 gold = mix(mix(vec3(.62, .34, .04), vec3(.58, .19, .03), smoothstep(.3, .5, h)), vec3(.42, .075, .028), smoothstep(.55, .75, h)); c = mix(c, gold * sh, smoothstep(n * .5, n * .5 + .5, yearA.y * g) * .93); c = mix(c, vec3(.2, .12, .055) * sh, yearA.z * g * .92);' : low ? 'c = mix(c, vec3(.4, .3, .13) * sh, max(yearA.z * .75, yearA.y * .45) * g * .85);' : ''}
-  c = mix(c, vec3(.19, .18, .175), yearB.z * (.35 + .5 * top)); diffuseColor.rgb = mix(c, vec3(.82, .86, .93), yearLies(land.g) * top * smoothstep(.1, .5, n + top * .4) * .92); }`);
+  c = mix(c, vec3(.19, .18, .175), yearB.z * (.35 + .5 * top)); diffuseColor.rgb = mix(c, vec3(.82, .86, .93), yearLies(land.g) * top * smoothstep(.1, .5, n + top * .4) * ${what === WHAT.WOOD ? '.75' : '.92'}); }`);
     }),
     // glass that is lit from within shines out at night · dark: and by day not at all
     glass: (m, dark = false) => chain(m, `yearglass${dark ? 1 : 0}`, (s) => { wear(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float yearNight;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${dark ? '.03 + yearNight * 2.9' : '1. + yearNight * 1.9'};`); }),

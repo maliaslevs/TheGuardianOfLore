@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { seeded } from './builder';
 import { bookSet, layBooks } from './bookArt';
 import { CROWN, FOOT, moulding, panel, planks, post, shelfBoard } from './joinery';
 import { pieceOf } from './decor/pieces';

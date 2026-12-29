@@ -17,6 +17,7 @@ import { lookOver } from './sharedRoof';
 import { hangs } from './planLook';
 import { itemsHere, stairsOf, toDecor } from './planSync';
 import { windowGlass } from '@/lib/grain/glass';
+import { carried, shed } from '@/lib/landscape/leafFall';
 
 // What can be seen past a room of a floorplan: which other rooms, what stands
 // in them, and the roofs of the whole building.
@@ -53,7 +54,8 @@ export function furnish(rooms, floorOf = () => null, most = 700000, facesOf = ()
   const far = (Q) => Math.max(0, Q.area.inside(0, 0) ? 0 : Q.area.near(0, 0)?.d || 0);
   const take = (made, m4) => made.updateMatrixWorld(true) || made.traverse((m) => {
     if (!m.isMesh || m.isInstancedMesh || m.userData.loose || Array.isArray(m.material) || !m.geometry.attributes.normal) return; const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k) && !(k === 'color' && m.material.vertexColors)) g.deleteAttribute(k); if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.morphAttributes = {};
-    g.applyMatrix4(M4.multiplyMatrices(m4, m.matrixWorld)); tris += g.attributes.position.count / 3; const e = sets.get(m.material) || { list: [], cast: false }; e.list.push(g); e.cast ||= m.castShadow; sets.set(m.material, e);
+    const { sheds } = m.geometry.userData, e = sets.get(m.material) || { list: [], cast: false, at: 0, falls: [] }; if (sheds) g.attributes.position.array.set(sheds.base); // (as it is in summer: it falls again below)
+    g.applyMatrix4(M4.multiplyMatrices(m4, m.matrixWorld)); tris += g.attributes.position.count / 3; if (sheds) for (const v of carried(sheds, M4, e.at)) e.falls.push(v); e.at += g.attributes.position.count; e.list.push(g); e.cast ||= m.castShadow; sets.set(m.material, e);
   });
   const load = (src, then) => new THREE.TextureLoader().setCrossOrigin('anonymous').load(src, (t) => { if (dead) { t.dispose(); return; } then(t); }, undefined, () => {});
   const print = (it, made, m4) => { // a banner with a picture of the person's own
@@ -67,7 +69,7 @@ export function furnish(rooms, floorOf = () => null, most = 700000, facesOf = ()
       const L = about(one).light, out = !!L && isOut(one, d), it = L ? { ...one, ul: out ? 1 : 0 } : one; if (L && !out) { const s = it.s || 1, a = it.r || 0; lights.push({ p: [it.p[0] + (L[0] * Math.cos(a) + L[2] * Math.sin(a)) * s, it.p[1] + (Q.up || 0) + L[1] * s * (it.sy || 1), it.p[2] + (L[2] * Math.cos(a) - L[0] * Math.sin(a)) * s], k: L[3] * Math.min(2.5, s), c: about(it).main === 'glow' ? it.c || tones.glow : tones.light, Q }); }
       if (tris > most) break; const size = big(it); if (away > 14 && size < 0.35) continue; // too small to make out from here
       const m4 = new THREE.Matrix4().compose(new THREE.Vector3(it.p[0], it.p[1] + (Q.up || 0), it.p[2]), turn.setFromAxisAngle(up, it.r || 0), new THREE.Vector3(1, stretchOf(it), 1).multiplyScalar(it.s || 1));
-      const later = it.k === 'room' || it.k === 'model' || it.k === 'person' || (it.k === 'case' && it.bk?.some((l) => l?.length)), P = pieceOf(it.k); if (later || (P?.words && it.k !== 'label') || (P?.doc && it.o)) rest.push({ it, m4, put: putOf(it), design: d, tones, out: !!isOut(one, d) }); if (later) continue;
+      const later = it.k === 'room' || it.k === 'model' || it.k === 'person' || it.k === 'creature' || (it.k === 'case' && it.bk?.some((l) => l?.length)), P = pieceOf(it.k); if (later || (P?.words && it.k !== 'label') || (P?.doc && it.o)) rest.push({ it, m4, put: putOf(it), design: d, tones, out: !!isOut(one, d) }); if (later) continue;
       try {
         if (it.k === 'plan') take(print(it, buildPlan(it, { high: Q.H, hung: Q.rock || Q.curve || Q.solid ? 0 : hangs(d.ceil), open: Q.open, wet: isBerth(Q.type, Q.room), top: Q.top, floor: it.fl ? floorOf(Q) : null, rockMat: floorOf(Q, true), stairTheme: stairsOf(Q) }, tones, paints), m4), m4);
         else if (it.k === 'case') { const c = buildCase(it, { tones, design: d, theme: 'plan', paints, own, papers: new Map() }); take(c.group, m4); c.shelf?.dispose(); } else if (it.k === MAP_TABLE) { const T = buildMapTable(it, { tones, paints, own, font: it.ft || d.font_title, far: true, alive: () => !dead, onMaps: (sheets) => sheets.forEach((m) => { m.updateMatrix(); m.applyMatrix4(m4); m.userData = { world: true }; group.add(m); }) }); take(T.group, m4); } else if (it.k === 'label') { const l = buildLabel(it, { tones, own, font: it.ft || d.font_title }); take(l.group, m4); } else if (it.k === 'picture') {
@@ -77,7 +79,7 @@ export function furnish(rooms, floorOf = () => null, most = 700000, facesOf = ()
       } catch (err) { console.error('A piece in another room could not be drawn', it.k, it.q, err); }
     }
   }
-  for (const [m, { list, cast }] of sets) { const g = own(mergeGeometries(list)); list.forEach((x) => x.dispose()); const mesh = new THREE.Mesh(g, m); mesh.castShadow = cast; mesh.receiveShadow = true; group.add(mesh); }
+  for (const [m, { list, cast, falls }] of sets) { const g = own(mergeGeometries(list)); list.forEach((x) => x.dispose()); if (falls.length) shed(g, falls); const mesh = new THREE.Mesh(g, m); mesh.castShadow = cast; mesh.receiveShadow = true; group.add(mesh); }
   group.traverse((o) => { o.userData.world = true; }); // (nothing here can be painted, moved or stood on)
   return { group, tris, lights, rest, dispose() { dead = true; paints.dispose(); extra.forEach((o) => o.dispose()); } };
 }

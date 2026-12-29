@@ -515,7 +515,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
   let still = 0, dressed = 0; // since when the eye has been at rest, and when a place was last drawn finer
   const seaFloor = createSeaFloor({ layer: layers.places, near: { metre: M1, get flat() { return flat; }, waterIn, get depth() { return level(); } }, basins: buildings.sea, buildings: () => buildings.all.values(), salt: land.map.id, onChange: () => { changed = true; } });
   return {
-    treesNear, waters, land, seaFloor, get depth() { return level(); }, pools, setRoads, bridge: (x, z) => ways.deck(x, z),
+    treesNear, waters, land, toCell, span: Math.max(W, D), seaFloor, get depth() { return level(); }, pools, setRoads, bridge: (x, z) => ways.deck(x, z),
     // is there water to be seen moving around the spot being looked at?
     get wavy() { const l = levels[Math.min(level(), levels.length - 1)]; if (!l) return !!water; return l.runs || (wetness ? (l.wet ??= l.U.some((v) => v <= 0)) : true); },
     year, setYear, counts, wild, closest, metre: perMetre * real, real, from: FROM, setScenery(f) { scenery = f || (() => []); }, ghost: show1, heightHere, waterAt, inLake, waterIn, sink, heightBefore, hold, buildings, touch, caves, carve, clearAgain() { forest = forest && { ...forest, whole: null }; }, flatAt, get flat() { return flat; }, get grow() { return grow; }, get busy() { return jobs.length > 0; }, meshes: () => [...levels.filter((l) => l?.mesh.visible).map((l) => l.mesh).reverse(), ground],

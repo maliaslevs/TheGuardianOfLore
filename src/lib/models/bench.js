@@ -22,7 +22,9 @@ import { TOWER_DESIGN } from '@/lib/room/design';
 import { createDonors } from '@/lib/room/donors';
 import { createSwitches } from '@/lib/room/lampSwitch';
 import { openingShapes } from '@/lib/room/openingTool';
+import { readyOf } from '@/lib/beasts/ready';
 import { showOne } from '@/lib/sea/showOne';
+import { tameAsset } from '@/lib/creature/tame';
 import { READY_MADE } from '@/lib/character/readyMade';
 import { putOn } from '@/lib/character/wearKinds';
 import { readDesign, slotOf } from '@/lib/fashion/design';
@@ -64,7 +66,9 @@ export function createBench() {
       const e = await donors.get(x.from), t = e && donors.twin(e, x.q); if (!t) throw new Error(`${x.from} ${x.q} could not be made`); t.lights.forEach((l) => { l.visible = false; }); return { object: t.group, focus: t.box.clone(), from: VIEWS[x.put] || VIEWS.stand, free: t.free };
     },
     tree: (x) => { leaves ||= plantMaterial(true); const T = TREES[x.tree], g = PLANTS[plantName([x.tree, T.bark, T.leaf])](true), m = new THREE.Mesh(g, leaves), box = g.boundingBox || (g.computeBoundingBox(), g.boundingBox); m.scale.setScalar(metresOf(x.tree) / (box.max.y || 1)); m.castShadow = true; return { object: m, from: VIEWS.stand, free: () => g.dispose() }; },
+    tame: (x) => ({ object: tameAsset(x.k).make().clone(), from: V(0.8, 0.3, 0.9), free() {} }),
     sea: async (x) => { const s = await showOne({ look: x.sea }); return { object: s.object, focus: s.focus, from: s.from, free: s.free, tick: s.tick }; },
+    beast: async (x) => { const s = await showOne({ look: 'beast', beast: x.spec || readyOf(x.beast).spec }); s.object.scale.setScalar(1); const k = 1 / s.scale; s.focus.min.multiplyScalar(k); s.focus.max.multiplyScalar(k); return { object: s.object, focus: s.focus, from: s.from, free: s.free, tick: (dt) => s.tick(dt, 'stand') }; },
     house: async (x) => {
       const map = shellMap(x.house), layer = new THREE.Group(); if (!map) throw new Error('No such building'); await readyFor([map]); const all = createBuildings({ layer, metre: 1, heightHere: () => 0 }), b = all.add('it', map, 0, 0, {}); all.mark([]); if (b.model.outer?.own) all.nearer(0, 0, 1);
       const { width: w, depth: d, height: h } = b.model; return { object: layer, focus: new THREE.Box3(V(-w / 2, 0, -d / 2), V(w / 2, h, d / 2)), from: VIEWS.house, free: () => all.dispose() };

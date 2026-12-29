@@ -574,12 +574,15 @@ const drawMapTable = (ctx, w, h, col, lw, d) => {
 };
 // one of your characters, from above: shoulders and a head, facing the bottom of the plan until they are turned
 const drawPerson = (ctx, r, lw) => { ctx.lineWidth = lw * 0.7; ctx.strokeStyle = '#2d2722'; ctx.fillStyle = '#8d7bb8'; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#e8cdb0'; ctx.beginPath(); ctx.moveTo(-r * 0.16, r * 0.4); ctx.lineTo(0, r * 0.66); ctx.lineTo(r * 0.16, r * 0.4); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, r * 0.06, r * 0.42, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); };
+// a living creature from above: its body, head, legs and tail
+const drawCreature = (ctx, w, h, lw) => { const L = h / 2, B = Math.min(w / 2, h * 0.17); ctx.lineWidth = lw * 0.7; ctx.strokeStyle = '#2d2722'; ctx.fillStyle = '#a98a63'; for (const [x, y] of [[-1, 0.36], [1, 0.36], [-1, -0.34], [1, -0.34]]) { ctx.beginPath(); ctx.ellipse(x * B * 0.85, y * L, B * 0.3, L * 0.12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); } ctx.beginPath(); ctx.moveTo(0, -L * 0.5); ctx.quadraticCurveTo(B * 0.9, -L * 0.8, 0, -L); ctx.stroke(); ctx.beginPath(); ctx.ellipse(0, 0, B, L * 0.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.ellipse(0, L * 0.74, B * 0.62, L * 0.26, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); };
 const DECOR = {
   key: 'decor', label: 'Decor', group: '', w: 0.5, h: 0.5, col: C.light,
   draw(ctx, w, h, col, lw, k, item) {
     const d = item?.d3 || {}, like = LIKE[d.k] || (/rug/.test(d.k || '') ? 'rug' : null), def = like && ITEMS.find((i) => i.key === like);
     if (def) { def.draw(ctx, w, h, item.color || def.col, lw * 0.8, k); return; }
     if (d.k === 'maptable') { drawMapTable(ctx, w, h, item.color || C.wood, lw * 0.8, d); return; }
+    if (d.k === 'creature') { drawCreature(ctx, w, h, lw); return; }
     if (d.k === 'person') { drawPerson(ctx, Math.min(w / 2, h * 0.9), lw); return; }
     if (d.k === 'picture') { rect(ctx, -w / 2, -Math.max(h, lw * 2) / 2, w, Math.max(h, lw * 2), C.gold, lw * 0.6); return; }
     if (d.up) { ctx.save(); ctx.globalAlpha *= 0.55; ctx.setLineDash([lw * 3, lw * 2.5]); rect(ctx, -w / 2, -h / 2, w, h, null, lw * 0.7, Math.min(w, h) * 0.2); ctx.restore(); return; } // it hangs overhead

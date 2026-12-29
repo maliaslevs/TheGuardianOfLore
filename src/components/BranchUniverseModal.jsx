@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, GitBranch, Loader2, AlertTriangle } from 'lucide-react';
+import { GitBranch, Loader2, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

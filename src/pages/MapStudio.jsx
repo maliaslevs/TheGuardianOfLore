@@ -137,7 +137,7 @@ function MapStudio() {
   const [studioMode, setStudioMode] = useState('continents');
   const [continentMode, setContinentMode] = useState('review');
   // 3D or flat for looking around (remembered); every editing mode works on the flat map.
-  const [arriving, setArriving] = useState(() => { const q = new URLSearchParams(window.location.search); return q.get('walk') ? { on: q.get('map'), map: q.get('walk'), door: q.get('door'), pin: q.get('pin'), by: !!q.get('by'), at: q.get('at')?.split(',').map(Number).filter(Number.isFinite) } : null; }); // out of a building's door, onto the 3D map
+  const [arriving, setArriving] = useState(() => { const q = new URLSearchParams(window.location.search); return q.get('walk') ? { on: q.get('map'), map: q.get('walk'), door: q.get('door'), pin: q.get('pin'), boat: q.get('boat'), by: !!q.get('by'), at: q.get('at')?.split(',').map(Number).filter(Number.isFinite) } : null; }); // out of a building's door, onto the 3D map
   const [putting, setPutting] = useState(() => new URLSearchParams(window.location.search).get('place') || ''); // a building sent here to be put on this map
   const [mapView, keepMapView] = useKept('map_view', wasView()), [viewNow, setReliefRaw] = useState(() => (arriving || putting ? '3d' : null)), reliefView = viewNow || mapView; // (until something here changes it, the way you last looked at maps)
   const setReliefView = useCallback((v, remember = false) => { setReliefRaw(v); if (remember) keepMapView(v); }, [keepMapView]);
@@ -1999,7 +1999,7 @@ function MapStudio() {
               arriving={arriving?.on === activeMap.id ? arriving : null} onArrived={() => { setArriving(null); window.history.replaceState(window.history.state, '', `${window.location.pathname}?map=${activeMap.id}`); }}
               onTeleport={(pin) => { setArriving({ on: pin.map_id, crystal: pin.id }); handleOpenMap(pin.map_id); }}
               leadsTo={(mapId, door) => farDoor(maps.find(m => m.id === mapId), door)?.n}
-              onEnterBuilding={(mapId, door) => { const far = farDoor(maps.find(m => m.id === mapId), door); if (far) { navigate(hrefOf(far), { state: { through: far.n, glow: far.g } }); return true; } navigate(`/world/${id}/room/${mapId}?${new URLSearchParams({ floor: door.floor, room: door.room, ...(door.id ? { from: door.id } : {}), on: activeMap.id, pin: door.pin, ...(door.deep ? { deep: '1' } : {}) })}`); return true; }}
+              onEnterBuilding={(mapId, door) => { const far = farDoor(maps.find(m => m.id === mapId), door); if (far) { navigate(hrefOf(far), { state: { through: far.n, glow: far.g } }); return true; } navigate(`/world/${id}/room/${mapId}?${new URLSearchParams({ floor: door.floor, room: door.room, ...(door.id ? { from: door.id } : {}), on: activeMap.id, pin: door.pin, ...(door.boat ? { boat: door.boat } : {}), ...(door.deep ? { deep: '1' } : {}) })}`); return true; }}
               onEdit={() => landMode('edit')} onFlat={() => setReliefView('2d', true)} ocean={{ src: oceanPaintData, theme: planetTheme?.ocean, lands: globeMaps }} />
           ) : landSaving && landSaving === activeMap?.id ? (
             // the flat map loads what is stored, so wait for the land just sculpted in 3D

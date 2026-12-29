@@ -1,5 +1,6 @@
 // Map files: download any map, with everything on it, as a portable JSON file, and
 // create a map from such a file, or a landmass from a grayscale heightmap image.
+import { keepAboard } from '@/lib/boats';
 import { base44 } from '@/api/base44Client';
 import { loadMapTerrain } from '@/lib/loadMapTerrain';
 import { heightmapToBytes, bytesToHeightmap, uploadHeightmap } from '@/lib/heightmapFile';
@@ -58,6 +59,7 @@ async function restoreMap(world, d, name) {
           if (!akin) { delete o.goods; delete o.portal_to; }
           if (o.linked_map_id === d.id) o.linked_map_id = made.id;
           else if (o.linked_map_id && !known.has(o.linked_map_id)) delete o.linked_map_id;
+          if (o.building_look) o.building_look = keepAboard(o.building_look, (id) => known.has(id));
           if (o.lore_entry_id && !known.has(o.lore_entry_id)) delete o.lore_entry_id;
           return o;
         }));

@@ -1,7 +1,8 @@
 import { base44 } from '@/api/base44Client';
 import { isShip, parsePlan, serializePlan } from '@/lib/floorplan';
-import { keepOwn, ownHouse, ownHouses } from '@/lib/landscape/ownHouses';
+import { dropOwn, keepOwn, ownHouse, ownHouses } from '@/lib/landscape/ownHouses';
 import { parseOuter } from '@/lib/landscape/outerShape';
+import { PART_KEYS } from '@/lib/landscape/parts';
 
 // Floorplans saved as ready-made houses: on the user's account, so they can be placed in
 // any world. Each is a copy: the floorplan may change or go, and it stays as it was saved.
@@ -30,13 +31,14 @@ function copyOf(map, look) {
 // look: how the floorplan looks where it stands, if it does · over: the key of the one it takes the place of
 export async function saveHouse({ map, look = null, name, universeId = '', over = null }) {
   await readOwnHouses(); const canvas_data = copyOf(map, look); if (!canvas_data) throw new Error('empty');
-  const data = { name, building_type: map.building_type || 'house', wall: look?.wall || '', roof: look?.roof || '', wall_made: look?.wm || '', roof_made: look?.rm || '', source_map_id: map.id, from_universe: universeId || '', canvas_data }, E = base44.entities.SavedHouse;
+  const data = { name, building_type: map.building_type || 'house', wall: look?.wall || '', roof: look?.roof || '', ...Object.fromEntries(PART_KEYS.map((k) => [k, look?.[k] || ''])), boats: look?.boats ? JSON.stringify(look.boats) : '', wall_made: look?.wm || '', roof_made: look?.rm || '', source_map_id: map.id, from_universe: universeId || '', canvas_data }, E = base44.entities.SavedHouse;
   const was = over && ownHouse(over), rec = was ? await E.update(was.id, data) : await E.create({ ...data, retired: false }), id = was?.id || rec.id;
   keepOwn([{ ...data, id, retired: false }]); return ownHouse(`my-${id}`);
 }
-const change = async (key, patch) => { const h = ownHouse(key); if (!h) return; await base44.entities.SavedHouse.update(h.id, patch); keepOwn([{ id: h.id, name: h.label, building_type: h.type, wall: h.wall, roof: h.roof, wall_made: h.wm, roof_made: h.rm, source_map_id: h.source, from_universe: h.universe, retired: h.retired, canvas_data: h.canvas, ...patch }]); };
+const change = async (key, patch) => { const h = ownHouse(key); if (!h) return; await base44.entities.SavedHouse.update(h.id, patch); keepOwn([{ id: h.id, name: h.label, building_type: h.type, wall: h.wall, roof: h.roof, ...Object.fromEntries(PART_KEYS.map((k) => [k, h[k]])), boats: h.boats, wall_made: h.wm, roof_made: h.rm, source_map_id: h.source, from_universe: h.universe, retired: h.retired, canvas_data: h.canvas, ...patch }]); };
 export const renameHouse = (key, name) => change(key, { name });
 export const retireHouse = (key, retired = true) => change(key, { retired });
+export const deleteHouse = async (key) => { const h = ownHouse(key); if (!h) return; await base44.entities.SavedHouse.delete(h.id); dropOwn(h.id); };
 // the floorplan of one, to make a map of. Links to lore cards only go along inside their own universe.
 export function ownPlan(key, universeId) {
   const h = ownHouse(key); if (!h) return null; const plan = parsePlan(h.canvas, h.type);

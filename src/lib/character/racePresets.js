@@ -19,6 +19,7 @@ export const RACE_PRESETS = [
   kind('dragonkin', 'Dragonkin', b(1.12, 1.22, 1, 1.05, 1, 0.65, 0.2), { features: 0.8, skin: '#3f7f73', ears: 'pointed', horns: 'spikes', hornColor: '#e8e0cc', tail: 'lizard' }, { shape: 'diamond', nose: 'flat', pupil: 'slit', brow: 'none', eye: 'narrow' }, { shine: 0.6, pores: 0.45 }),
   kind('beastfolk', 'Beastfolk', b(0.97, 1, 1.04, 1, 1), { features: 0.45, skin: '#c58f4a', ears: 'beast', tail: 'fox' }, { shape: 'heart', nose: 'small', eye: 'cat', pupil: 'slit' }, { freckles: 0.4 }),
   kind('giant', 'Giant', b(1.36, 1.42, 0.9, 1.08, 1.05, 0.65, 0.4), { features: 0.95, skin: '#9a8fb8' }, { shape: 'square', nose: 'broad', brow: 'bushy' }),
+  kind('merfolk', 'Merfolk', b(1.02, 0.94, 1, 1, 1.08, 0.36, 0.2), { features: 0.15, skin: '#e8b79c', ears: 'fin', facialHair: 'none', tail: 'fish', fluke: 'crescent', tailColor: '#1f9e97', finColor: '#7fd6e8', torso: 'none', legs: 'skirt', feet: 'bare', primary: '#7a5cc0', secondary: '#2f6f86' }, { shape: 'heart', eye: 'round', nose: 'upturned', brow: 'soft', blush: 0.8 }, { shine: 0.45 }),
   kind('undead', 'Undead', b(1, 0.78, 1, 1.05, 1, 0.1, 0), { features: 0.6, skin: '#b8c2b0' }, { shape: 'long', eye: 'sleepy', pupil: 'none', nose: 'narrow', lip: 'thin', cheeks: 0.4, blush: 0, eyeDepth: 0.8 }, { shine: 0.1 }),
 ];
 // what changes when someone becomes another species: wings go again with the species they came with

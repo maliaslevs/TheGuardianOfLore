@@ -6,8 +6,22 @@ export const FARMING = {
   wheat: C(120, COOL, 'grain', 0.5), barley: C(90, SPRING, 'grain', 0.45), maize: C(95, SPRING, 'cobs', 8, 2), rice: C(130, SPRING, 'grain', 0.6, 3), grapevine: C(170, SPRING, 'grapes', 1.2, 1, true), hops: C(120, SPRING, 'hops', 0.3, 2, true),
   cotton: C(160, SPRING, 'cotton', 0.2, 1), cabbages: C(80, COOL, 'cabbages', 3, 2), pumpkins: C(110, SPRING, 'pumpkins', 1.5, 2), tomatoes: C(75, WARM, 'tomatoes', 25, 2, true), carrots: C(70, WARM, 'carrots', 30), strawberries: C(60, SPRING, 'strawberries', 60, 2, true),
   beans: C(60, WARM, 'beans', 90, 2, true), tea: C(50, SPRING, 'tea leaves', 0.3, 2, true), sugarcane: C(300, SPRING, 'canes', 9, 3, true), flax: C(100, SPRING, 'stalks for linen', 1.2), mandrakes: C(210, ['autumn'], 'mandrake roots', 3), moonwheat: C(28, ['spring', 'summer', 'autumn', 'winter'], 'moon grain', 0.4), beanstalk: C(1, ['spring', 'summer', 'autumn', 'winter'], 'giant beans', 12, 3, true),
+  potatoes: C(100, SPRING, 'potatoes', 14, 1), clover: C(55, WARM, 'hay', 0.6, 1, true),
   appletree: C(150, SPRING, 'apples', 200, 1, true), orangetree: C(240, SPRING, 'oranges', 180, 2, true), lemontree: C(210, SPRING, 'lemons', 160, 2, true), cherrytree: C(80, SPRING, 'cherries', 900, 1, true),
 };
+// Which crops are of a kind, and what a harvest does to the soil. Growing the same kind again and again tires the earth;
+// beans and clover feed it.
+export const FAMILIES = {
+  grain: { name: 'grain', of: ['wheat', 'barley', 'maize', 'rice', 'sugarcane', 'moonwheat'], soil: -0.1 }, root: { name: 'root crops', of: ['carrots', 'potatoes', 'mandrakes'], soil: -0.07 }, leaf: { name: 'leafy crops', of: ['cabbages', 'cotton', 'flax'], soil: -0.08 },
+  fruit: { name: 'fruiting crops', of: ['pumpkins', 'tomatoes'], soil: -0.08 }, pulse: { name: 'beans', of: ['beans', 'beanstalk'], soil: 0.08 }, meadow: { name: 'clover', of: ['clover'], soil: 0.05 },
+};
+// crops somebody made of their own 3D models: key → what they are (see food/ownCrops.js, which adds them to FARMING too)
+export const OWN = new Map(); const KIND_OF = { root: 'root', crop: 'leaf' };
+const KIN = Object.fromEntries(Object.entries(FAMILIES).flatMap(([k, f]) => f.of.map((c) => [c, k])));
+export const familyOf = (crop) => KIN[crop] || KIND_OF[OWN.get(crop)?.what] || ''; // ('' for what stands for years: trees, vines, tea, strawberries)
+export const soilOf = (crop) => FAMILIES[familyOf(crop)]?.soil ?? -0.03;
+// what bears more when there are bees about
+export const BLOOMS = new Set(['appletree', 'orangetree', 'lemontree', 'cherrytree', 'strawberries', 'beans', 'pumpkins', 'tomatoes', 'cotton', 'clover']);
 // How far a field has grown, 0 (bare earth) to 1 (ripe).
 export const STAGES = [[0, 'ploughed, nothing sown'], [0.2, 'sprouting'], [0.5, 'half grown'], [0.8, 'nearly ripe'], [1, 'ripe']];
 export const stageOf = (grown = 1) => STAGES.reduce((a, b) => (Math.abs(b[0] - grown) < Math.abs(a[0] - grown) ? b : a))[1];

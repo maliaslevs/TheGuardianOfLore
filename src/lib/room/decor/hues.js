@@ -2,7 +2,7 @@ import { areaOf } from '../builder';
 import { partLabel } from '@/lib/floorplanItems';
 import { themedPart } from '@/lib/stairTheme';
 import { pieceOf } from './pieces';
-import { PLAN, planHue, planPart, planTones } from './planPieces';
+import { planHue, planPart, planTones } from './planPieces';
 
 // Every colour a piece of furniture or decor has, worked out from the shapes it is made of, so that each
 // can have a swatch (see components/room/PieceColours.jsx). Where a colour is kept:

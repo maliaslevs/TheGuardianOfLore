@@ -113,13 +113,14 @@ void main(){
   ivec2 px=ivec2(gl_FragCoord.xy), last=size/2-1, home=min(px>>1,last); vec4 g=texelFetch(eyeTex,px,0); outA=vec4(0.,0.,0.,1.); outB=vec4(0.,0.,0.,1.); outN=vec4(0.); if(g.z<=0.||g.w>7.) return;
   N=octOut(g.xy); z=g.z; rough=mod(g.w,2.); p=placeOf((vec2(px)+.5)/vec2(size),z); bool mine=all(equal(px&1,off)), shiny=rough<.52||g.w>=2.;
   vec4 a=texelFetch(nowA,home,0), b=texelFetch(nowB,home,0), A=a, B=b, M=vec4(0.); float hit=texelFetch(nowC,home,0).r, n=0., m=0.; bool any=mine; vec2 uv;
-  if(!afresh){ if(same){ A=texelFetch(hisA,px,0); B=texelFetch(hisB,px,0); M=texelFetch(hisN,px,0); n=M.r; m=M.a; } else if(onto(p,uv)){ float found=before(uv,false,A,B,M); if(found>0.){ n=found>.02?M.r:min(M.r,1.); m=min(M.a,found>.02?(rough<.2?2.:rough<.35?4.:most):1.); } } }
+  bool here=same; if(same){ vec4 h=texelFetch(wasEye,px,0); here=h.z>0.&&abs(h.z-z)<.004+z*.004&&dot(octOut(h.xy),N)>.9; } // (nobody moved, but something else may stand here now: grass has gone under the snow, a chair has been put away)
+  if(!afresh){ if(here){ A=texelFetch(hisA,px,0); B=texelFetch(hisB,px,0); M=texelFetch(hisN,px,0); n=M.r; m=M.a; } else if(onto(p,uv)){ float found=before(uv,false,A,B,M); if(found>0.){ n=found>.02?M.r:min(M.r,1.); m=min(M.a,found>.02?(rough<.2?2.:rough<.35?4.:most):1.); } } }
   // those round about that had their turn just now, and lie on the same thing: for what is seen for the first time, and to know what may be mirrored here
-  if(n<=0.||m<=0.||(shiny&&!same)){ vec4 a2=vec4(0.), b2=vec4(0.); float hit2=0., sum=0., sumB=0., many=0.; vec3 m1=vec3(0.), m2=vec3(0.);
+  if(n<=0.||m<=0.||(shiny&&!here)){ vec4 a2=vec4(0.), b2=vec4(0.); float hit2=0., sum=0., sumB=0., many=0.; vec3 m1=vec3(0.), m2=vec3(0.);
     for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ ivec2 t=home+ivec2(x,y); if(t.x<0||t.y<0||t.x>last.x||t.y>last.y) continue; ivec2 e=t*2+off; vec4 h=texelFetch(eyeTex,e,0); if(h.z<=0.||h.w>7.) continue; vec3 P=placeOf((vec2(e)+.5)/vec2(size),h.z); vec2 far=vec2(e-px); float w=pow(max(dot(N,octOut(h.xy)),0.),24.)*exp(-abs(dot(P-p,N))/(.004+z*.003))*exp(-dot(far,far)*.3); bool fits=w>1e-3; if(!fits){ if(distance(P,p)>.05+z*.08) continue; w=1e-5; }
       a2+=texelFetch(nowA,t,0)*w; sum+=w; float v=fits&&abs(mod(h.w,2.)-rough)<.06?w:w*1e-3; vec4 c=texelFetch(nowB,t,0); b2+=c*v; hit2+=texelFetch(nowC,t,0).r*v; sumB+=v; if(fits&&v==w){ m1+=c.rgb; m2+=c.rgb*c.rgb; many+=1.; } }
     if(!mine&&sum>0.){ any=sum>1e-3; a=a2/sum; b=b2/sumB; hit=hit2/sumB; }
-    if(shiny&&!same&&!afresh){
+    if(shiny&&!here&&!afresh){
       // what is mirrored doesn't move as the mirror does, but as if it stood behind it
       if(rough<.35&&hit>0.){ vec4 A2, B2, M2; if(onto(p+normalize(p-eye[3].xyz)*hit,uv)&&before(uv,true,A2,B2,M2)>.3){ B.rgb=B2.rgb; M.b=M2.b; m=min(M2.a,most); } }
       if(m>0.&&many>2.){ vec3 c=m1/many, s=sqrt(max(m2/many-c*c,vec3(0.)))*(rough<.2?1.6:2.6)+c*.04+.01; B.rgb=clamp(B.rgb,c-s,c+s); } } }

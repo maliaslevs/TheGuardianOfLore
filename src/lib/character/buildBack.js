@@ -3,6 +3,7 @@ import { creased, isPlain } from '@/lib/room/finer';
 import { batWing, fairyWings, featherWing } from './wings';
 import { mesh, place, cyl, sphere, box, cone, capsule, METAL } from './mesh';
 import { drape } from './drape';
+import { capeCord } from './buildOutfit';
 
 const BAT = [[0, 0], [0.25, 0.3], [0.6, 0.5], [0.85, 0.42], [0.78, 0.12], [0.62, -0.05], [0.5, 0.12], [0.38, -0.12], [0.26, 0.05], [0.12, -0.15]];
 const FEATHER = [[0, 0], [0.3, 0.35], [0.7, 0.55], [0.92, 0.48], [0.85, 0.25], [0.7, 0.02], [0.5, -0.2], [0.3, -0.32], [0.12, -0.18]];
@@ -16,7 +17,7 @@ export function buildBack(rig, a, d) {
     case 'cape': {
       // from shoulder to shoulder round the back of the neck, and down to the ankles
       const { chest } = rig.partDims, y0 = rig.rest.chest[1] + chest.len * 0.97, len = y0 - 0.1 * shoulderY, x0 = chest.width * 0.5, z0 = chest.depth * 0.56;
-      drape(rig, { rows: 26, cols: 30, round: false, from: 'chest', color: a.primary, at: (r, c) => { const t = Math.PI * (0.58 + c * 0.84), w = 1 + 0.75 * r; return [Math.sin(t) * x0 * w, y0 - len * r - (r ? 0 : 0.03 * Math.abs(Math.sin(t))), Math.cos(t) * z0 * (1 + 0.9 * r) - 0.012]; } });
+      drape(rig, { rows: 28, cols: 49, round: false, from: 'chest', color: a.primary, trim: { color: a.secondary, hem: 0.036 }, at: (r, c) => { const t = Math.PI * (0.58 + c * 0.84), w = 1 + 0.75 * r, y = y0 - len * r - (r ? 0 : 0.03 * Math.abs(Math.sin(t))), x = Math.sin(t) * x0 * w, z = Math.cos(t) * z0 * (1 + 0.9 * r) - 0.012, a1 = Math.atan2(x, z); const own = Math.hypot(x, z); let k = 1; for (const f of rig.cloth || []) for (const e of [-0.25, 0, 0.25]) for (let q = 0; q < 7; q++) { const most = f(y - 0.03 - q * 0.035, a1 + e); if (most) k = Math.max(k, 1 + ((most + 0.018) / own - 1) * (1 - q / 7) ** 1.4); } const f = 1 + 0.085 * Math.min(1, r * 1.6) * (1.6 * Math.sqrt(Math.abs(Math.sin(c * Math.PI * 5.5)) + 0.02) - 1) + 0.075 * Math.min(1, r * 1.6, (k - 1) * 8); return [x * k * f, y, z * k * f]; } }); capeCord(rig, a); // (over what hangs from the belt)
       break;
     }
     case 'wings_bat':

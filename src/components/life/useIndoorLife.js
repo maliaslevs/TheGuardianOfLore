@@ -10,7 +10,7 @@ import { feelOf } from '@/lib/expression/feelings';
 import { insiders, placeAll, wayTo } from '@/lib/life/indoors';
 import { lifeOf, livesOn } from '@/lib/life/keep';
 import { MOST_PEOPLE, doingOf, iconOf, moveOut } from '@/lib/life/life';
-import { beginWith, bringIn, liveOn, seenAs } from '@/lib/life/settlers';
+import { beginWith, bringIn, liveOn, seenAs, tailsIn } from '@/lib/life/settlers';
 import { houseOf } from '@/lib/room/houseOf';
 import { createIndoorFolk, mostHere } from '@/lib/room/indoorFolk';
 import { useSaver } from '@/lib/saveHub';
@@ -45,6 +45,7 @@ export default function useIndoorLife({ world, map, maps, plan, type, room, S, l
   }, [keeper, town, maps]);
 
   // who is where, twice a second or so
+  const tailsOf = useRef({});
   const house = useMemo(() => (town ? houseOf(plan, type) : null), [town, plan, type, list, S]), folk = useRef(null), now = useRef({}); now.current = { house, clock, byId, as, room, live, town, people };
   const assets = useRef([]); assets.current = people.assets;
   useEffect(() => {
@@ -55,8 +56,8 @@ export default function useIndoorLife({ world, map, maps, plan, type, room, S, l
   useEffect(() => {
     if (!keeper || !town || !people.ready) return undefined; const key = `${town.map.id}|${town.site}`; let lost = new Map(), sig = '', first = true;
     const look = () => {
-      const { house: h, clock: q, live: r, as: me } = now.current, life = keeper.life; if (!life || !h) return; if (keeper.town) liveOn(keeper, q);
-      const D = r?.decor, standing = D ? D.all().filter((x) => x.k === 'person') : [], doubles = new Set([r?.walker ? me : '', ...standing.map((x) => x.who)].filter((w) => w?.startsWith('e:')).map((w) => w.slice(2)));
+      const { house: h, clock: q, live: r, as: me } = now.current, life = keeper.life; if (!life || !h) return; if (keeper.town) liveOn(keeper, q); folk.current?.hold(life.halt);
+      { const c = now.current.byId; if (c !== tailsOf.current.c) { tailsOf.current = { c, set: tailsIn(c.values()) }; keeper.tails(tailsOf.current.set); } } const D = r?.decor, standing = D ? D.all().filter((x) => x.k === 'person') : [], doubles = new Set([r?.walker ? me : '', ...standing.map((x) => x.who)].filter((w) => w?.startsWith('e:')).map((w) => w.slice(2)));
       const was = places.get(key) || new Map(), t = performance.now(), inn = insiders(life, town.site).filter((p) => !doubles.has(p.id)), ids = new Set(inn.map((p) => p.id));
       // between two things they do somebody is nowhere for a moment: that isn't leaving
       for (const p of life.people) if (!ids.has(p.id) && was.has(p.id) && !doubles.has(p.id) && (!p.act || p.act.site === town.site)) { if (!lost.has(p.id)) lost.set(p.id, t); if (t - lost.get(p.id) < GRACE) { inn.push({ ...p, act: was.get(p.id).act }); ids.add(p.id); } } for (const id of [...lost.keys()]) if (insiders(life, town.site).some((p) => p.id === id) || !was.has(id)) lost.delete(id);

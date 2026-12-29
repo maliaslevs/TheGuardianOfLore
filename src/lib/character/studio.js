@@ -5,8 +5,8 @@ import * as THREE from 'three';
 export function studioLights(scene, { env = 0.5 } = {}) {
   scene.environmentIntensity = env;
   const lamp = (color, power, at) => { const l = new THREE.DirectionalLight(color, power); l.position.set(...at); scene.add(l); return l; };
-  scene.add(new THREE.HemisphereLight('#fff3ea', '#9a86a8', 0.85));
-  const key = lamp('#ffeadb', 1.75, [1.7, 3.1, 4]); lamp('#dcd6ff', 0.7, [-3.2, 1.6, 3]); lamp('#fff4ea', 1.7, [-2.4, 3.2, -3.4]); lamp('#ffdcee', 0.8, [3, 2, -3]);
+  scene.add(new THREE.HemisphereLight('#fff1f2', '#a58fc4', 1));
+  const key = lamp('#ffece4', 1.6, [1.7, 3.1, 4]); lamp('#c3cfff', 0.95, [-3.2, 1.6, 3]); lamp('#cfe4ff', 1.9, [-2.4, 3.2, -3.4]); lamp('#ffc6e0', 0.8, [3, 2, -3]);
   key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.normalBias = 0.012; key.shadow.bias = -0.0004; key.shadow.radius = 7; key.shadow.intensity = 0.72;
   Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 2.4, bottom: -1.6 }); return key;
 }

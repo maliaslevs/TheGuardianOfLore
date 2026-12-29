@@ -17,7 +17,7 @@ const SLIDERS = {
   eyes: [['eyeSize', 'Eye size', 0.75, 1.3], ['eyeTilt', 'Tilt', -1, 1], ['eyeApart', 'Spacing', 0.88, 1.12], ['eyeHigh', 'Height', -1, 1], ['eyeDepth', 'Depth', -1, 1], ['iris', 'Iris size', 0.8, 1.2], ['pupilSize', 'Pupil size', 0.6, 1.45]],
   brows: [['browHigh', 'Height', -1, 1], ['browArch', 'Arch', -1, 1], ['brows', 'Thickness', 0.4, 1.8], ['browApart', 'Spacing', -1, 1]],
   nose: [['noseWidth', 'Width', 0.6, 1.6], ['bridge', 'Bridge height', 0, 2.2], ['noseTip', 'Tip size', 0.7, 1.4], ['nostrils', 'Nostrils', 0.7, 1.4], ['noseUp', 'Tip turned up', -1, 1], ['noseLong', 'Length', -1, 1]],
-  lips: [['lipUp', 'Upper lip', 0.4, 1.7], ['lipLow', 'Lower lip', 0.4, 1.7], ['mouth', 'Mouth width', 0.78, 1.28], ['corners', 'Corners', -1, 1]],
+  lips: [['lipUp', 'Upper lip', 0.4, 1.7], ['lipLow', 'Lower lip', 0.4, 1.7], ['lipBow', 'Dip in the upper lip', -1, 1], ['mouth', 'Mouth width', 0.78, 1.28], ['corners', 'Corners', -1, 1]],
 };
 const SKIN_SLIDERS = [['freckles', 'Freckles'], ['blemishes', 'Spots and moles'], ['shine', 'Shine on forehead and nose'], ['pores', 'Pores']], ALSO = { shape: ['style'], eyes: ['lashes'], paint: ['blush', 'makeup'] };
 const BARE = new Set(), NO_PAINT = new Set(['none']), clear = 'block text-[11px] text-muted-foreground underline-offset-2 hover:underline';

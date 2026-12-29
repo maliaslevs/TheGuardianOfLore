@@ -4,6 +4,7 @@ import { BONES, baseOf, jointOffset } from '@/lib/character/rig/skeleton';
 import { allPartDims } from '@/lib/character/rig/bodyShape';
 import { curveOf } from '@/lib/character/body';
 import { LEG } from '@/lib/character/rig/gait';
+import { FIN_COLOR, TAIL_COLOR, hasTail } from '@/lib/character/merfolk';
 import { quatOf } from '@/lib/character/rig/pose';
 import { atNewDetail, byDetail } from '@/lib/detailSetting';
 
@@ -29,8 +30,8 @@ const shapes = () => {
     neck: up([[0.0001, -0.25], [0.6, -0.2], [0.5, 0.1], [0.46, 0.9], [0.4, 1.25], [0.0001, 1.3]]),
     head: (() => { const g = new THREE.SphereGeometry(0.5, h, Math.round(h * 0.8)), p = g.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const low = Math.max(0, -y * 2); x *= 1 - low * low * 0.32; z = z * (1 - low * low * 0.16) + low * 0.035; if (y > 0) y *= 0.98; p.setXYZ(i, x * 0.94, y + 0.5, z * 0.96); } const ears = [-1, 1].map((s) => ball(0.075, s * 0.465, 0.47, -0.02, [0.45, 1.05, 0.75], 8)); g.computeVertexNormals(); return mergeGeometries([clean(g), clean(ball(0.062, 0, 0.43, 0.475, [0.85, 0.95, 1], 8)), ...ears.map(clean)]); })(),
     white: eyesOn(0.088, 0.448, [1, 1.16, 0.4], byDetail(8, 10, 14)),
-    iris: eyesOn(0.052, 0.476, [1, 1.12, 0.3], 10),
-    pupil: eyesOn(0.028, 0.489, [1, 1.12, 0.25], 8),
+    iris: eyesOn(0.06, 0.476, [1, 1.12, 0.3], 10),
+    pupil: eyesOn(0.031, 0.489, [1, 1.12, 0.25], 8),
     mouth: (() => { const g = new THREE.TorusGeometry(0.105, 0.012, 5, 10, Math.PI * 0.7); g.rotateZ(Math.PI * 1.15); g.scale(1, 0.55, 1); g.translate(0, 0.292, 0.44); return clean(g); })(),
     brow: browsAt(0.14), cross: browsAt(-0.38), sorry: browsAt(0.42),
     short: cap(0.36, 0.1, h), long: mergeGeometries([cap(0.36, 0.12, h), clean(ball(0.46, 0, 0.2, -0.2, [1.02, 1.15, 0.62], h))]),
@@ -57,21 +58,22 @@ const eyesOn = (r, far, size, n) => mergeGeometries([-1, 1].map((s) => { const g
 function cap(front, thick, n) { const g = new THREE.SphereGeometry(0.5, n, n), p = g.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const face = Math.max(0, z * 2), low = Math.max(-0.2, Math.min(y, 0.5)), keep = y > front * face * 1.05 - 0.3 * (1 - face), k = keep ? 1 + thick * (1 + 0.35 * Math.sin(x * 23 + z * 17) * 0.3) : 0.86; if (!keep) y = Math.max(y, low); p.setXYZ(i, x * k * 0.95, y * k + 0.5, z * k * 0.97); } g.computeVertexNormals(); return clean(g); }
 
 const HAIR = { short: 'short', wild: 'long', long: 'long', braids: 'long', ponytail: 'tail', swept: 'tail', bun: 'tied', mohawk: 'crest', bob: 'long', wavy: 'long', curly: 'short', coily: 'short', fade: 'short', locs: 'long', box: 'long', pixie: 'short' };
-const OVER = { none: 'skin', tunic: 'primary', leather: 'secondary', chainmail: 'metal', plate: 'metal', robe: 'primary' }, ARMS = { ...OVER, leather: 'primary' }, LEGS = { none: 'skin', pants: 'secondary', skirt: 'skin', armored: 'metal' }, FEET = { bare: 'skin', greaves: 'metal' };
+const OVER = { none: 'skin', shirt: 'primary', jacket: 'primary', tunic: 'primary', leather: 'secondary', chainmail: 'metal', plate: 'metal', robe: 'primary' }, ARMS = { ...OVER, leather: 'primary' }, LEGS = { none: 'skin', pants: 'secondary', shorts: 'secondary', skirt: 'skin', armored: 'metal' }, FEET = { bare: 'skin', greaves: 'metal' }, LEATHER = { boots: '#3b2a1f', shoes: '#6b4630' };
 const SHAPE = { pelvis: 'pelvis', stomach: 'stomach', chest: 'chest', neck: 'neck', head: 'head', upperArm: 'limb', lowerArm: 'limb', hand: 'hand', upperLeg: 'limb', lowerLeg: 'calf', foot: 'foot' };
 
 // What somebody looks like from here, worked out once: a: their appearance (see character/catalog.js) · small: they are a child
 export function lookFor(a, small = false) {
-  const dims = allPartDims(a), of = (k, or = 'skin') => new THREE.Color(a[k] || a[or]), part = (id) => { const own = a.shape.parts[id]?.color; if (own) return new THREE.Color(own); const b = baseOf(id); if (b === 'chest' && a.torso === 'none' && curveOf(a) > 0.4) return of('primary'); return of(b === 'chest' || b === 'stomach' ? OVER[a.torso] : b === 'pelvis' ? (['pants', 'armored'].includes(a.legs) ? LEGS[a.legs] : OVER[a.torso]) : b === 'upperArm' || b === 'lowerArm' ? ARMS[a.torso] : b === 'upperLeg' || b === 'lowerLeg' ? LEGS[a.legs] : b === 'foot' && a.feet === 'boots' ? '' : b === 'foot' ? FEET[a.feet] : 'skin'); };
-  const colours = Object.fromEntries(BONES.map((b) => [b.id, b.id.startsWith('foot') && a.feet === 'boots' ? new THREE.Color('#3b2a1f') : part(b.id)])), k = small ? 0.62 : 1;
+  const dims = allPartDims(a), of = (k, or = 'skin') => new THREE.Color(a[k] || a[or]), part = (id) => { const own = a.shape.parts[id]?.color; if (own) return new THREE.Color(own); const b = baseOf(id); if (b === 'chest' && a.torso === 'none' && curveOf(a) > 0.4) return of('primary'); return of(b === 'chest' || b === 'stomach' ? OVER[a.torso] : b === 'pelvis' ? (['pants', 'armored', 'shorts'].includes(a.legs) ? LEGS[a.legs] : OVER[a.torso]) : (b === 'lowerArm' && a.torso === 'shirt') || (b === 'lowerLeg' && a.legs === 'shorts') ? 'skin' : b === 'upperArm' || b === 'lowerArm' ? ARMS[a.torso] : b === 'upperLeg' || b === 'lowerLeg' ? LEGS[a.legs] : b === 'foot' && LEATHER[a.feet] ? '' : b === 'foot' ? FEET[a.feet] : 'skin'); };
+  const colours = Object.fromEntries(BONES.map((b) => [b.id, b.id.startsWith('foot') && LEATHER[a.feet] ? new THREE.Color(LEATHER[a.feet]) : part(b.id)])), k = small ? 0.62 : 1;
   const leg = (dims.upperLeg_L.len + dims.lowerLeg_L.len + dims.foot_L.depth) * k || LEG;
-  return { dims, colours, scale: k, leg, headUp: small ? 1.45 : 1.2, hair: HAIR[a.hair] || null, hairColour: new THREE.Color(a.hairColor), eyes: new THREE.Color(a.eyes), beard: a.facialHair !== 'none' && a.facialHair !== 'moustache', skirt: a.torso === 'robe' ? 0.93 : a.legs === 'skirt' ? 0.62 : 0, skirtColour: new THREE.Color(a.torso === 'robe' ? a.primary : a.secondary), tall: BONES.reduce((n, b) => n + (['upperLeg_L', 'lowerLeg_L', 'pelvis', 'stomach', 'chest', 'neck'].includes(b.id) ? dims[b.id].len : 0), 0) * k + dims.head.len * 1.2 * k };
+  if (hasTail(a)) { const c = new THREE.Color(a.tailColor || TAIL_COLOR), f = new THREE.Color(a.finColor || FIN_COLOR); for (const s of ['L', 'R']) { colours[`upperLeg_${s}`] = colours[`lowerLeg_${s}`] = c; colours[`foot_${s}`] = f; } colours.pelvis = c; }
+  return { fish: hasTail(a), dims, colours, scale: k, leg, headUp: small ? 1.45 : 1.2, hair: HAIR[a.hair] || null, hairColour: new THREE.Color(a.hairColor), eyes: new THREE.Color(a.eyes), beard: a.facialHair !== 'none' && a.facialHair !== 'moustache', skirt: hasTail(a) ? 0 : a.torso === 'robe' ? 0.93 : a.legs === 'skirt' ? 0.62 : 0, skirtColour: new THREE.Color(a.torso === 'robe' ? a.primary : a.secondary), tall: BONES.reduce((n, b) => n + (['upperLeg_L', 'lowerLeg_L', 'pelvis', 'stomach', 'chest', 'neck'].includes(b.id) ? dims[b.id].len : 0), 0) * k + dims.head.len * 1.2 * k };
 }
 
 // most: how many people there can be at once
 export function createCrowd(most) {
   const group = new THREE.Group(), S = shapes(), skin = new THREE.MeshStandardMaterial({ roughness: 0.78 }), wet = new THREE.MeshStandardMaterial({ roughness: 0.25 }), sets = {}, make = (key, geo, n, mat = skin) => { const m = new THREE.InstancedMesh(geo, mat, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); m.frustumCulled = false; m.count = 0; sets[key] = m; group.add(m); return m; };
-  for (const [key, each] of [['limb', 6], ['calf', 2], ['hand', 2], ['foot', 2], ['pelvis', 1], ['stomach', 1], ['chest', 1], ['neck', 1], ['head', 1], ['mouth', 1], ['brow', 1], ['cross', 1], ['sorry', 1], ['short', 1], ['long', 1], ['tied', 1], ['tail', 1], ['crest', 1], ['beard', 1], ['skirt', 1], ['stool', 1], ['hoe', 1], ['pail', 1], ['rod', 1], ['line', 1], ['crate', 1]]) make(key, S[key], most * each); for (const key of ['white', 'iris', 'pupil']) make(key, S[key], most, wet); const tinted = skin.clone(); tinted.vertexColors = true; sets.crate.material = tinted;
+  for (const [key, each] of [['limb', 6], ['calf', 2], ['hand', 3], ['foot', 2], ['pelvis', 1], ['stomach', 1], ['chest', 1], ['neck', 1], ['head', 1], ['mouth', 1], ['brow', 1], ['cross', 1], ['sorry', 1], ['short', 1], ['long', 1], ['tied', 1], ['tail', 1], ['crest', 1], ['beard', 1], ['skirt', 1], ['stool', 1], ['hoe', 1], ['pail', 1], ['rod', 1], ['line', 1], ['crate', 1]]) make(key, S[key], most * each); for (const key of ['white', 'iris', 'pupil']) make(key, S[key], most, wet); const tinted = skin.clone(); tinted.vertexColors = true; sets.crate.material = tinted;
   // a skirt goes with the legs beneath it: how far the left and the right one are forward or back at its hem and half way down, as shares of its width
   const hem = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), cloth = skin.clone(); S.skirt.setAttribute('legs', hem); cloth.side = THREE.DoubleSide; sets.skirt.material = cloth;
   cloth.onBeforeCompile = (sh) => { sh.vertexShader = `attribute vec4 legs;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -100,11 +102,12 @@ export function createCrowd(most) {
     draw(L, pose, x, y, z, turn, face = null) {
       const { dims, colours, scale: k } = L, off = rest(L); root.setFromAxisAngle(YY, turn + (pose.spin || 0)); let low = Infinity;
       for (const b of BONES) { const id = b.id; quatOf(id, pose[id], T[id]); if (b.parent) { P[id].copy(off[id]).multiplyScalar(k).applyQuaternion(Q[b.parent]).add(P[b.parent]); Q[id].copy(Q[b.parent]).multiply(T[id]); } else { P[id].set(0, 0, 0); Q[id].copy(root).multiply(T[id]); } if (id.startsWith('foot')) { const d = dims[id]; for (const q of [-0.13, 0.62, 0.8]) low = Math.min(low, P[id].y + foot.set(0, d.depth * (q > 0.7 ? -0.62 : -0.96), d.len * q).multiplyScalar(k).applyQuaternion(Q[id]).y); } else if (id.startsWith('lowerLeg')) low = Math.min(low, P[id].y - dims[id].width * 0.42 * k); }
-      const rise = y - low + (pose.lift || 0) * k, aside = (pose.side || 0); foot.set(aside, 0, 0).applyQuaternion(root); x += foot.x; z += foot.z;
+      const rise = pose.free ? y + L.leg + (pose.lift || 0) * k : y - low + (pose.lift || 0) * k, aside = (pose.side || 0); foot.set(aside, 0, (pose.ahead || 0) * k).applyQuaternion(root); x += foot.x; z += foot.z;
       for (const b of BONES) {
-        const id = b.id, d = dims[id], kind = baseOf(id); P[id].x += x; P[id].y += rise; P[id].z += z; const up = kind === 'head' ? L.headUp : 1;
+        const id = b.id, d = dims[id], kind = baseOf(id); P[id].x += x; P[id].y += rise; P[id].z += z; if (L.fish && (kind === 'upperLeg' || kind === 'lowerLeg' || kind === 'foot')) continue; const up = kind === 'head' ? L.headUp : 1;
         if (kind === 'foot') put('foot', colours[id], P[id], Q[id], d.width * k, d.depth * k, d.len * k); else put(SHAPE[kind], colours[id], P[id], Q[id], d.width * up * k, d.len * up * k, d.depth * up * k);
       }
+      if (L.fish) { const mid = (id) => w.copy(P[`${id}_L`]).add(P[`${id}_R`]).multiplyScalar(0.5), W = dims.pelvis.width * k, len = (id) => dims[`${id}_L`].len * k; put('limb', colours.upperLeg_L, mid('upperLeg'), Q.upperLeg_L, W * 0.94, len('upperLeg'), W * 0.72); put('calf', colours.lowerLeg_L, mid('lowerLeg'), Q.lowerLeg_L, W * 0.66, len('lowerLeg'), W * 0.5); put('hand', colours.foot_L, mid('foot'), Q.foot_L, W * 2.1, len('lowerLeg') * 0.62, W * 0.09); }
       const h = dims.head, sx = h.width * L.headUp * k, sy = h.len * L.headUp * k, sz = h.depth * L.headUp * k, on = (key, c) => put(key, c, P.head, Q.head, sx, sy, sz); // (moved a little on the head: beside, up, and how high it is drawn about its own middle)
       const off2 = (key, c, dx, dy, tall = 1, mid = 0) => { v.set(dx * sx, (dy + mid * (1 - tall)) * sy, 0).applyQuaternion(Q.head).add(P.head); put(key, c, v, Q.head, sx, sy * tall, sz); };
       if (!face) { on('white', FIX.white); on('iris', L.eyes); on('pupil', FIX.pupil); on('mouth', FIX.mouth); on('brow', L.hairColour); }

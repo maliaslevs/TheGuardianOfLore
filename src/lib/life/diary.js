@@ -12,11 +12,12 @@ const LINES = {
   came: (l, n) => `${n(l.p)} came to live here.`, friends: (l, n) => `${n(l.p)} and ${n(l.q)} have become friends.`, close: (l, n) => `${n(l.p)} and ${n(l.q)} are now close friends.`, odds: (l, n) => `${n(l.p)} and ${n(l.q)} have fallen out.`,
   sow: (l, n) => `${n(l.p)} sowed a field of ${NAMES[l.c] || 'seeds'}.`, ripe: (l) => `The ${NAMES[l.c] || 'field'} ${/s$/.test(NAMES[l.c] || '') ? 'are' : 'is'} ripe.`, harvest: (l, n) => `${n(l.p)} brought in the ${NAMES[l.c] || 'harvest'}${l.g ? `: ${many(l.g)}` : ''}.`,
   milk: (l, n) => `${n(l.p)} did the milking: ${many(l.g)}.`, shear: (l, n) => `${n(l.p)} sheared the sheep: ${many(l.g)}.`, eggs: (l, n) => `${n(l.p)} gathered ${many(l.g)}.`,
+  honey: (l, n) => `${n(l.p)} took the honey: ${many(l.g)}.`, comb: (l, n) => `${n(l.p)} combed the unicorns: ${many(l.g)}.`,
   born: (l) => `${l.n === 1 ? `A ${KINDS[l.k]?.young.toLowerCase()} was` : `${l.n} ${l.k === 'sheep' ? 'lambs' : `${KINDS[l.k]?.young.toLowerCase()}s`.replace('calfs', 'calves')} were`} born.`,
 };
-export const lineOf = (l, name) => LINES[l.k]?.(l, name) || '';
+export const lineOf = (l, name) => LINES[l.k]?.(l, ['sow', 'harvest', 'milk', 'shear', 'eggs', 'honey', 'comb'].includes(l.k) ? (id) => (id ? name(id) : 'You') : name) || ''; // (without a name: done by whoever sits before the screen)
 // the routine of a farm would drown out the rest
-export const isNews = (l) => ['came', 'friends', 'close', 'odds', 'born', 'harvest', 'shear', 'plan', 'built', 'dug', 'child', 'grew', 'back', 'trade', 'pedlar', 'sail', 'ship', 'gift'].includes(l.k);
+export const isNews = (l) => ['came', 'friends', 'close', 'odds', 'born', 'harvest', 'shear', 'honey', 'comb', 'plan', 'built', 'dug', 'child', 'grew', 'back', 'trade', 'pedlar', 'sail', 'ship', 'gift'].includes(l.k);
 
 // The diary keeps to its size: half of it is for what changes the town, the rest for the newest of everything else.
 const BIG = new Set(['came', 'born', 'plan', 'built', 'dug', 'child', 'grew', 'back', 'trade', 'pedlar', 'ship']);

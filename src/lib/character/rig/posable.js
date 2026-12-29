@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { framesOf } from './pose';
+import { finned } from '../merfolk';
 
 // What the built-in figure and an uploaded model with bones have in common once
 // they can take a pose. Everything is in the figure's own space, so a figure can
@@ -23,7 +24,7 @@ export const tiltOf = (pose, s, long) => (pose.aim?.[s] || 0) || (long && pose.c
 
 export function posable(rig) {
   Object.assign(rig, { follow: rig.follow || [], hang: [], held: {}, things: null, grasp: {}, floor: 0, inverse: new THREE.Matrix4(), pose: null, frames: {} });
-  const settle = () => { rig.group.updateMatrixWorld(true); rig.inverse.copy(rig.group.matrixWorld).invert(); };
+  const settle = () => { rig.group.parent?.updateWorldMatrix(true, false); rig.group.updateMatrixWorld(true); /* (what it stands in first: bodies that bend bring that up to date halfway through, and the height would be measured from two places) */ rig.inverse.copy(rig.group.matrixWorld).invert(); };
   rig.moved = settle; // the figure as a whole was put somewhere else
   rig.at = (id, out = new THREE.Vector3()) => out.setFromMatrixPosition(rig.joints[id].matrixWorld).applyMatrix4(rig.inverse);
   rig.frame = (id) => rig.frames[id];
@@ -33,6 +34,7 @@ export function posable(rig) {
   rig.set = (asked, { hold = null, quick = false } = {}) => {
     // a hand that holds something is closed round it, whatever else the arm does
     let pose = asked; for (const s of ['R', 'L']) { const g = rig.grasp[s]; if (g && pose.hands && rig.held[s]?.visible !== false && (g.own || !pose.set?.[s])) pose = { ...pose, hands: { ...pose.hands, [s]: g.f } }; }
+    if (rig.fish) pose = finned(pose);
     const { stand } = pose; rig.pose = pose; rig.frames = framesOf(pose); let y = hold ?? rig.rest.pelvis[1] + (stand.ground ? 0 : stand.lift);
     rig.hips(stand.x, y, stand.z); rig.turn(pose, rig.frames); settle();
     if (hold === null && stand.ground) { y += stand.lift - rig.lowest(); rig.hips(stand.x, y, stand.z); settle(); }

@@ -9,7 +9,11 @@ const { sin, cos, max, min, exp, atan2, hypot, abs, PI, floor } = Math, clamp = 
 const HEAD = {
   cow: { neck: [-0.5, -0.27], graze: 0.75, drop: 0.58, ear: 0.7 }, horse: { neck: [-0.52, -0.5], graze: 0.95, drop: 0.62, ear: 0.4 }, sheep: { neck: [-0.25, -0.17], graze: 0.7, drop: 0.4, ear: 0.6 },
   goat: { neck: [-0.25, -0.3], graze: 0.8, drop: 0.47, ear: 0.6 }, pig: { neck: [-0.2, -0.03], graze: 0.45, drop: 0.22, ear: 0.35 }, hen: { neck: [-0.08, -0.13], graze: 1.15, drop: 0.17, ear: 0 }, chick: { neck: [-0.035, -0.03], graze: 0.9, drop: 0.035, ear: 0 },
+  donkey: { neck: [-0.37, -0.36], graze: 0.95, drop: 0.44, ear: 0.55 }, unicorn: { neck: [-0.52, -0.5], graze: 0.95, drop: 0.62, ear: 0.4 }, duck: { neck: [-0.09, -0.13], graze: 1.1, drop: 0.11, ear: 0 }, goose: { neck: [-0.09, -0.36], graze: 1.25, drop: 0.3, ear: 0 }, bees: { neck: [-0.1, -0.1], graze: 0, drop: 0, ear: 0 },
+  duckling: { neck: [-0.03, -0.04], graze: 0.9, drop: 0.04, ear: 0 }, gosling: { neck: [-0.04, -0.055], graze: 0.9, drop: 0.055, ear: 0 },
 };
+// those that peck at what lies on the ground, and what their young count as
+export const PECKS = new Set(['hen', 'chick', 'duck', 'goose', 'duckling', 'gosling']), LITTLE = { hen: 'chick', duck: 'duckling', goose: 'gosling' };
 // ── the shape ── parts: for each corner, what it belongs to: [x, y, z of what it moves about, 1 an eye | 2 an ear on +z | 3 on −z | 0]
 export const partOf = (g, n) => { const a = new Float32Array(n * 4), p = g.userData.part; if (p) for (let i = 0; i < n; i++) a.set([p.at.x, p.at.y, p.at.z, p.k === 'eye' ? 1 : p.at.z > 0 ? 2 : 3], i * 4); return new THREE.BufferAttribute(a, 4); };
 // how much each corner goes with the head · eye: [x, y] of the eyes, looked for when it isn't given · size: against the sizes above
@@ -31,12 +35,12 @@ vec3 earTurn( vec3 v ) { float t = gaze.w * ( spot.w > 2.5 ? - 1. : 1. ), c = co
 
 // ── what they do ── b: the animal · going: it walks · t: seconds, 0: nothing moves by itself · to: [aside, up, how far] of the nearest one worth watching, or null · hour: of the day · feed: whether there is something to eat
 export function heedOf(b, { t, going, to, hour, feed, grown }) {
-  const kind = b.k === 'hen' && !grown ? 'chick' : b.k, H = HEAD[kind], seed = (b.num || 1) * 0.37, low = b.well !== undefined && b.well < 0.35, night = Number.isFinite(hour) && (hour < 5 || hour > 21.5); if (!t) return [0, low ? -0.35 : 0, night && !going ? 1 : 0, low ? 0.5 : 0];
-  const T = kind === 'hen' || kind === 'chick' ? 2.6 : 7, q = t / T + seed * 7, n = floor(q), f = q - n, d = dice(n * 1.3 + seed), ear = (dice(floor(t / 0.9) + seed * 5) > 0.82 ? abs(sin((t % 0.9) / 0.9 * PI * 3)) : 0) * H.ear + (low ? 0.5 : 0);
+  const kind = (!grown && LITTLE[b.k]) || b.k, H = HEAD[kind], pecks = PECKS.has(kind), seed = (b.num || 1) * 0.37, low = b.well !== undefined && b.well < 0.35, night = Number.isFinite(hour) && (hour < 5 || hour > 21.5); if (!t) return [0, low ? -0.35 : 0, night && !going ? 1 : 0, low ? 0.5 : 0];
+  const T = pecks ? 2.6 : 7, q = t / T + seed * 7, n = floor(q), f = q - n, d = dice(n * 1.3 + seed), ear = (dice(floor(t / 0.9) + seed * 5) > 0.82 ? abs(sin((t % 0.9) / 0.9 * PI * 3)) : 0) * H.ear + (low ? 0.5 : 0);
   if (night && !going) return [0, -0.3, 1, low ? 0.5 : 0]; const shut = blinkAt(t * 0.8, seed);
-  if (to && to[2] < (kind === 'hen' ? 2.5 : 7) && abs(to[0]) < 2.2 && dice(n * 3.1 + seed) < 0.7) return [clamp(to[0], -1.05, 1.05), clamp(to[1], -0.4, 0.35), shut, low ? ear : ear * 0.4];
+  if (to && to[2] < (pecks ? 2.5 : 7) && abs(to[0]) < 2.2 && dice(n * 3.1 + seed) < 0.7) return [clamp(to[0], -1.05, 1.05), clamp(to[1], -0.4, 0.35), shut, low ? ear : ear * 0.4];
   if (going) return [sin(t * 0.7 + seed * 9) * 0.12, low ? -0.35 : -0.06, shut, ear];
-  if (feed && d < 0.62) { const peck = kind === 'hen' || kind === 'chick'; return [sin(t * 0.9 + seed) * 0.12, -H.graze * (peck ? max(0, sin(f * PI * 6)) ** 0.5 : 0.95 + 0.05 * sin(t * 5)), peck ? 0 : max(shut, 0.15), ear]; } // (it eats)
+  if (feed && d < 0.62) { const peck = pecks; return [sin(t * 0.9 + seed) * 0.12, -H.graze * (peck ? max(0, sin(f * PI * 6)) ** 0.5 : 0.95 + 0.05 * sin(t * 5)), peck ? 0 : max(shut, 0.15), ear]; } // (it eats)
   return [(dice(n * 2.7 + seed * 3) - 0.5) * 1.5, low ? -0.35 : (dice(n + seed * 11) - 0.6) * 0.3, shut, ear];
 }
 // went: what is kept of this animal between two pictures; heads take their time, eyes and ears don't

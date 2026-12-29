@@ -1,4 +1,4 @@
-import { emptyPlan, blankFloor, openingKind, refreshFloor } from './floorplan';
+import { emptyPlan, blankFloor, refreshFloor } from './floorplan';
 import { DEFAULT_WALL_STYLE, addWall, inPoly, newId } from './floorplanGeom';
 import { lookOf, metresOf, planDefaults } from './room/planLook';
 import { SHIPS } from './shipPlans';
@@ -124,7 +124,8 @@ const FILL = (P) => {
   const helm = (kind, one = false) => { const wideThere = h(b - 0.1) * 2, u = Math.max(0.6, Math.min(1.7, wideThere - 0.1)), y = one && wideThere > 2 ? -h(b - 0.5) * 0.42 : 0; put(kind, b - 0.42, y, 90, [one ? Math.min(1.1, u) : u, 0.6]); put('flightseat', b - 1.12, y, 270, [0.72, 0.72]); };
   const lamp = () => { for (const x of [a + 0.35, b - 0.35, mid]) for (const s of [-1, 1]) if (put('lamp', x, s * (h(x) - 0.3), 0, [0.4, 0.4])) return; };
   return {
-    none() {}, tiller() { put('helm', b - 0.5, 0, 90, [0.8, 0.7]); }, rows() { rows(); }, bus() { helm('drivewheel', true); rows(a, b - 1.9); }, driver() { helm('drivewheel'); }, helm() { put('helm', b - 1, 0, 90, [1.2, 1.2]); put('maptable', a + 1.3, -h(a + 1.3) + 0.75, 0, [1.8, 1]); along('console', [1.8, 0.75], { sides: [1], most: 1 }); },
+    none() {}, tiller() { for (const s of [-1, 1]) if (put('helm', b - 0.4, s * (h(b - 0.05) - 0.44), 90, [0.8, 0.7])) return; }, // (beside the way into the cabin, never in it)
+    rows() { rows(); }, bus() { helm('drivewheel', true); rows(a, b - 1.9); }, driver() { helm('drivewheel'); }, helm() { put('helm', b - 1, 0, 90, [1.2, 1.2]); put('maptable', a + 1.3, -h(a + 1.3) + 0.75, 0, [1.8, 1]); along('console', [1.8, 0.75], { sides: [1], most: 1 }); },
     car() { put('coachseat', a + 0.5, 0, 270, [Math.min(1.6, w * 2 - 0.25), 0.72]); const y = -w * 0.48; put('drivewheel', b - 0.32, y, 90, [0.85, 0.5]); for (const s of [-1, 1]) put('coachseat', b - 0.98, s * w * 0.48, 270, [0.7, 0.68]); },
     facing() { const u = w * 2 - 0.16; put('coachseat', a + 0.42, 0, 270, [u, 0.66]); put('coachseat', b - 0.42, 0, 90, [u, 0.66]); }, benches() { const n = Math.max(1, Math.floor((long - 0.6) / 1.3)); for (let i = 0; i < n; i++) { const x = a + (long * (i + 0.5)) / n; put('bench', x, 0, 90, [Math.max(0.6, Math.min(h(x - 0.3), h(x + 0.3)) * 2 - 0.2), 0.5]); } },
     rowers() { for (let x = a + 2.4; x < b - 2.6; x += 1.5) { const u = Math.min(h(x - 0.3), h(x + 0.3)); if (u < 1.1) continue; for (const s of [-1, 1]) put('bench', x, s * (u - 0.5), 90, [0.85, 0.45]); } put('mast', mid, 0, 0, [0.7, 0.7]); put('chest', a + 2, 0, 270, [0.9, 0.6]); put('barrel', b - 2.4, 0, 0, [0.7, 0.7]); },
@@ -139,7 +140,7 @@ const FILL = (P) => {
     home() { along('bed', [1.95, 0.95], { most: 1, sides: [-1], from: Math.max(a + 0.2, b - 2.5), turn: 90 }); along('oven', [0.85, 0.7], { most: 1, sides: [1], from: mid }); along('counter', [1.1, 0.55], { most: 1, sides: [1] }); put('table', a + 1.25, -(w - 0.5), 0, [0.85, 0.75]); put('stool', a + 2, -(w - 0.45), 0, [0.5, 0.5]); lamp(); },
     coal() { put('coalheap', mid, -w * 0.4, 90, [Math.max(0.8, w * 1.1), long - 1.7]); }, cab() { put('locobox', b - 0.4, 0, 90, [Math.min(1.9, w * 2 - 0.3), 0.7]); put('stool', a + 0.7, -(w - 0.45), 0, [0.55, 0.55]); }, ore() { put('coalheap', mid, -w * 0.4, 90, [w, long - 1.7]); }, cart() { along('bench', [1.5, 0.45], { sides: [-1], most: 1 }); },
     cushions() { put('rug', mid, 0, 90, [Math.min(w * 2 - 0.3, 1.7), Math.min(long * 0.6, 2.4)], true); put('coachseat', a + (P.open && long > 6 ? long * 0.4 : 0.55), 0, 270, [Math.min(1.3, w * 2 - 0.4), 0.7]); if (long > 4) put('chest', b - (long > 6 ? long * 0.36 : 0.7), 0, 90, [0.8, 0.5]); lamp(); },
-    engine() { put('boiler', mid, 0, 90, [Math.min(1.5, w * 1.1), Math.min(2.4, long - 1.4)]); }, sub() { put('periscope', mid, 0, 0, [0.8, 0.8]); along('console', [1.6, 0.65], { most: 1 }); }, tiller() { put('helm', b - 0.8, 0, 270, [0.9, 0.9]); }, basket() { put('burner', mid, 0, 0, [0.7, 0.7]); along('sack', [0.6, 0.4], { most: 1 }); along('luggage', [0.6, 0.45], { most: 1, sides: [-1] }); },
+    engine() { put('boiler', mid, 0, 90, [Math.min(1.5, w * 1.1), Math.min(2.4, long - 1.4)]); }, sub() { put('periscope', mid, 0, 0, [0.8, 0.8]); along('console', [1.6, 0.65], { most: 1 }); }, basket() { put('burner', mid, 0, 0, [0.7, 0.7]); along('sack', [0.6, 0.4], { most: 1 }); along('luggage', [0.6, 0.45], { most: 1, sides: [-1] }); },
   };
 };
 

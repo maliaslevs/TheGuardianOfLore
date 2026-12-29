@@ -44,6 +44,13 @@ export function readRoom(plan, floor, room) {
   return { width: fit((u1 - u0) * metre), depth: fit((v1 - v0) * metre), heading, windows, area: face.area };
 }
 
+// the pin of the boat it is the inside of (see lib/boats.js). id: that pin, where one came in by it
+async function boatPin(building, id = null) {
+  const has = (p) => (p.building_look || '').includes('"aboard"') && Object.values(parseLook(p.building_look).aboard || {}).includes(building.id);
+  return (await base44.entities.MapPin.filter(id ? { id } : { world_id: building.world_id }).catch(() => [])).filter(has)[0] || null;
+}
+// ref: { map_id, floor_id, room_id } · boat: the pin of the boat one came into it by
+// → pin: the one it stands on · afloat: it is the inside of a boat
 // → { status: 'none' | 'gone' | 'unplaced' | 'placed', … } · north: the way the top of the plan points, on the map
 export async function findPlace(ref, maps) {
   if (!ref) return { status: 'none' };
@@ -52,12 +59,12 @@ export async function findPlace(ref, maps) {
   const room = floor?.rooms.find((r) => r.id === ref.room_id); if (!room) return { status: 'gone', building };
   const base = { building, floor, room, level: Math.max(0, floor.level || 0), north: [0, -1], ...readRoom(plan, floor, room), ...(ref.made && ref.size ? { width: ref.size[0], depth: ref.size[1] } : {}) };
   const pinTo = async (id) => (await base44.entities.MapPin.filter({ linked_map_id: id }).catch(() => [])).sort((a, b) => String(a.created_date || '').localeCompare(String(b.created_date || '')))[0]; // the first place it was put
-  const pin = await pinTo(building.id), host = pin && maps.find((m) => m.id === pin.map_id);
+  const pin = (ref.boat && await boatPin(building, ref.boat)) || (await pinTo(building.id)) || (!ref.boat && await boatPin(building)), afloat = !!pin && pin.linked_map_id !== building.id, host = pin && maps.find((m) => m.id === pin.map_id);
   if (!host) return { status: 'unplaced', ...base };
   if (!isTown(host)) { const a = (parseLook(pin.building_look).turn * Math.PI) / 180, turned = ([hx, hy]) => [hx * Math.cos(a) - hy * Math.sin(a), hx * Math.sin(a) + hy * Math.cos(a)]; base.heading = turned(base.heading); base.north = turned(base.north); }
-  if (!isTown(host)) return { status: 'placed', ...base, land: host, x: pin.x, y: pin.y, where: host.name, sunk: !!parseLook(pin.building_look).deep };
+  if (!isTown(host)) return { status: 'placed', ...base, land: host, x: pin.x, y: pin.y, where: host.name, sunk: !afloat && !!parseLook(pin.building_look).deep, pin, afloat };
   const town = { map: host, x: pin.x, y: pin.y }, r = rectOf(host), parent = maps.find((m) => m.id === host.parent_map_id);
-  if (parent && r) return { status: 'placed', ...base, town, land: parent, x: r.x + (pin.x / (host.width || 800)) * r.w, y: r.y + (pin.y / (host.height || 600)) * r.h, where: `${host.name}, ${parent.name}` };
+  if (parent && r) return { status: 'placed', ...base, pin, afloat, town, land: parent, x: r.x + (pin.x / (host.width || 800)) * r.w, y: r.y + (pin.y / (host.height || 600)) * r.h, where: `${host.name}, ${parent.name}` };
   const tp = await pinTo(host.id), tl = tp && maps.find((m) => m.id === tp.map_id);
-  return { status: 'placed', ...base, town, land: tl || null, x: tp?.x, y: tp?.y, where: tl ? `${host.name}, ${tl.name}` : host.name };
+  return { status: 'placed', ...base, pin, afloat, town, land: tl || null, x: tp?.x, y: tp?.y, where: tl ? `${host.name}, ${tl.name}` : host.name };
 }
