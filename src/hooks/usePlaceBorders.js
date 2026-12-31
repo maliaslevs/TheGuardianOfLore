@@ -4,7 +4,10 @@ import { toast } from '@/components/ui/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { confirmDialog } from '@/lib/dialogs';
 import { borderPlan, unborderMoves } from '@/lib/placeBorders';
-import { KIND_WORD, placeKind } from '@/lib/landscape/places3d';
+import { KIND_WORD, lookInside, placeKind, townSpots } from '@/lib/landscape/places3d';
+import { TOWN_M } from '@/lib/landscape/settlement';
+import { growTown, onMapOnly, roomier, shiftTown } from '@/lib/town/growTown';
+import { lifeOf } from '@/lib/life/keep';
 import { houseShell, shellOn, shellPlan } from '@/lib/landscape/houseShells';
 import { parseLook } from '@/lib/landscape/planBuilding';
 import { HUE_KEYS, joinBoats } from '@/lib/landscape/parts';
@@ -12,6 +15,7 @@ import { serializePlan } from '@/lib/floorplan';
 import { boatLabel, carryAboard, insideName, lookAboard, makeInside } from '@/lib/boats';
 import { ownPlan } from '@/lib/savedHouses';
 import { askSaveHouse } from '@/lib/saveHouseDialog';
+import { wallOf } from '@/lib/town/townWall';
 import { parseTownDoc, serializeTownDoc, townEdge } from '@/lib/town/townDoc';
 import { drawnAgain, realTown, sunkTown } from '@/lib/town/realHouses';
 import { standsOn } from '@/lib/landscape/places3d';
@@ -90,6 +94,45 @@ export default function usePlaceBorders({ worldId, map, setMaps, setPins, setWor
       wrong(`${KIND_WORD[kind][0].toUpperCase()}${KIND_WORD[kind].slice(1)} not made`, err, 'The buildings are where they were. Please try again.'); return null;
     }
   };
+  // A place that stands on the open map gets a border, or another one. ring: its corners on the open map · at: the spot of its own map
+  // that stands on its pin · wall: see townWall.js, or null · joins: the pins of the buildings on the land that belong to it from now on
+  const drawBorder = async (pin, town, { ring, at, wall, joins = [] }) => {
+    const E = base44.entities, spots = townSpots(pin, at, metres), done = []; // done: how to put back what was changed so far
+    try {
+      const fresh = await E.WorldMap.get(town.id), before = parseTownDoc(fresh.canvas_data, fresh.seed || fresh.id); if (fresh.drawing_missing || town.drawing_missing) throw new Error('its drawing could not be read');
+      const cut = !!fresh.heightmap_url, raw = ring.map((p) => spots.into(...p)), { width, height, dx, dy } = growTown(fresh, raw, cut), { wall: _w, ring: _r, ...rest } = before; // eslint-disable-line no-unused-vars
+      const doc = shiftTown({ ...rest, edge: (cut ? onMapOnly(fresh, raw) : raw).map((p) => p.map(Math.round)), at, ...(wall?.kind ? { wall } : {}) }, dx, dy), patch = { canvas_data: serializeTownDoc(doc), width, height };
+      const mine = dx || dy ? await E.MapPin.filter({ map_id: town.id }) : [], r3 = (n) => Math.round(n * 1000) / 1000;
+      const moves = joins.map((p) => { const [x, y] = spots.into(p.x, p.y); return { id: p.id, map_id: town.id, x: r3(x + dx), y: r3(y + dy), building_look: JSON.stringify(lookInside(p.building_look, spots)) }; }), shifts = mine.map((p) => ({ id: p.id, x: p.x + dx, y: p.y + dy }));
+      done.push(() => E.WorldMap.update(town.id, { canvas_data: fresh.canvas_data || '', width: fresh.width || 800, height: fresh.height || 600 })); const back = await E.WorldMap.update(town.id, patch);
+      if (shifts.length) { done.push(() => inBatches(E.MapPin, mine.map((p) => ({ id: p.id, x: p.x, y: p.y })))); await inBatches(E.MapPin, shifts); }
+      if (moves.length) { done.push(() => inBatches(E.MapPin, joins.map((p) => ({ id: p.id, map_id: map.id, x: p.x, y: p.y, building_look: p.building_look || '' })))); await inBatches(E.MapPin, moves); }
+      const plans = [...new Set(joins.map((p) => p.linked_map_id).filter(Boolean))]; if (plans.length) await E.WorldMap.bulkUpdate(plans.map((id) => ({ id, parent_map_id: town.id, parent_rect: '' })));
+      if (dx || dy) { const life = lifeOf(town.id); life.feed(fresh.life || '', (text) => E.WorldMap.update(town.id, { life: text })); life.shift(dx * TOWN_M, dy * TOWN_M); }
+      const now = new Map([...shifts, ...moves].map((q) => [q.id, q])), gone = new Set(moves.map((q) => q.id)), put = (l) => l.map((p) => (now.has(p.id) ? { ...p, ...now.get(p.id) } : p));
+      setMaps((l) => l.map((m) => (m.id === town.id ? { ...m, ...patch, ...(back?.updated_date ? { updated_date: back.updated_date } : {}) } : plans.includes(m.id) ? { ...m, parent_map_id: town.id, parent_rect: '' } : m)));
+      setWorldPins(put); setPins((l) => put(l).filter((p) => !gone.has(p.id)));
+      return { grew: width !== (fresh.width || 800) || height !== (fresh.height || 600), kept: !cut || raw.every((p, i) => p.every((v, k) => Math.abs(v - onMapOnly(fresh, raw)[i][k]) < 1)) };
+    } catch (err) {
+      let safe = true; for (const f of done.reverse()) await f().catch((e) => { safe = false; console.error(e); });
+      wrong('The border was not saved', err, safe ? 'Everything is where it was, and your line is still here. Please try again.' : 'Please reload the page and look before trying again.'); return null;
+    }
+  };
+  // More room round a town, on its own map. Nothing on it changes, and nothing moves where it stands on the land. → what changed of its map, or null
+  const widen = async (town) => {
+    const E = base44.entities, done = [];
+    try {
+      const fresh = await E.WorldMap.get(town.id), big = !fresh.drawing_missing && roomier(fresh); if (!big) throw new Error('this map cannot grow'); const { by } = big, patch = { canvas_data: serializeTownDoc(shiftTown(parseTownDoc(fresh.canvas_data, fresh.seed || fresh.id), by, by)), width: big.width, height: big.height };
+      const mine = await E.MapPin.filter({ map_id: town.id }), to = (l) => l.map((p) => ({ id: p.id, x: p.x + by, y: p.y + by })), from = (l) => l.map((p) => ({ id: p.id, x: p.x, y: p.y }));
+      done.push(() => E.WorldMap.update(town.id, { canvas_data: fresh.canvas_data || '', width: fresh.width || 800, height: fresh.height || 600 })); await E.WorldMap.update(town.id, patch);
+      if (mine.length) { done.push(() => inBatches(E.MapPin, from(mine))); await inBatches(E.MapPin, to(mine)); }
+      const life = lifeOf(town.id); life.feed(fresh.life || '', (text) => E.WorldMap.update(town.id, { life: text })); life.shift(by * TOWN_M, by * TOWN_M);
+      const now = new Map(to(mine).map((q) => [q.id, q])); both((l) => l.map((p) => (now.has(p.id) ? { ...p, ...now.get(p.id) } : p))); setMaps((l) => l.map((m) => (m.id === town.id ? { ...m, ...patch } : m))); return patch;
+    } catch (err) {
+      let safe = true; for (const f of done.reverse()) await f().catch((e) => { safe = false; console.error(e); });
+      wrong('The map was not made larger', err, safe ? 'Everything is where it was. Please try again.' : 'Please reload the page and look before trying again.'); return null;
+    }
+  };
   // A building moved to a spot inside a border belongs to that place from then on. host: see placeAt
   const joinPlace = async (pin, host, look) => {
     const patch = { map_id: host.map.id, x: host.x, y: host.y, building_look: JSON.stringify(look) };
@@ -122,10 +165,15 @@ export default function usePlaceBorders({ worldId, map, setMaps, setPins, setWor
       toast({ duration: 20000, title: `${v.houses.length} ${v.houses.length === 1 ? 'house' : 'houses'} in ${town.name} made real`, description: `Click one to choose it.${v.kept ? ` ${v.kept} other ${v.kept === 1 ? 'thing stays' : 'things stay'} part of the drawing.` : ''}`, action: createElement(ToastAction, { altText: 'Put it back as it was', onClick: back }, 'Undo') }); return true;
     } catch (err) { if (pins) await removeHouses(pins); wrong('The houses were not made', err, `${town.name} is as it was. Please try again.`); return false; }
   };
+  // What stands on a place's border, or nothing: { kind, tall, hue } (see townWall.js), null for only its line
+  const setWall = async (town, wall) => {
+    const put = async (w) => { const fresh = await base44.entities.WorldMap.get(town.id), doc = parseTownDoc(fresh.canvas_data, fresh.seed || fresh.id), { wall: was, ...rest } = doc, canvas_data = serializeTownDoc(w ? { ...rest, wall: w } : rest); await base44.entities.WorldMap.update(town.id, { canvas_data }); setMaps((l) => l.map((m) => (m.id === town.id ? { ...m, canvas_data } : m))); return was || null; };
+    try { const was = await put(wall), { dismiss } = toast({ title: wall?.kind && wall.kind !== 'none' ? 'The wall stands' : 'The wall is gone', description: `Only what stands round ${town.name} changed.`, action: createElement(ToastAction, { altText: 'Put it back as it was', onClick: () => { dismiss(); put(was).catch((err) => wrong('It was not put back', err)); } }, 'Undo') }); return true; } catch (err) { wrong('That was not saved', err); return false; }
+  };
   // The other way round: its buildings stand on the land again, by themselves.
   const dissolvePlace = async (pin, town) => {
     let back = null; // puts everything where it was, as long as the place itself still stands
-    const e = townEdge(town); if (!e) return false; const doc = parseTownDoc(town.canvas_data, town.id), drawn = doc.strokes.length + doc.stamps.length + (doc.streets?.length || 0) > 0 || !!doc.wall?.kind;
+    const e = townEdge(town); if (!e) return false; const doc = parseTownDoc(town.canvas_data, town.id), drawn = doc.strokes.length + doc.stamps.length + (doc.streets?.length || 0) > 0 || !!wallOf(doc);
     try {
       const mine = await base44.entities.MapPin.filter({ map_id: town.id }), elsewhere = (await base44.entities.MapPin.filter({ linked_map_id: town.id })).filter((p) => p.id !== pin.id);
       if (elsewhere.length) { toast({ title: `${town.name} also stands somewhere else`, description: 'Remove it from there first, then take its border away here.' }); return false; }
@@ -141,5 +189,5 @@ export default function usePlaceBorders({ worldId, map, setMaps, setPins, setWor
       setWorldPins((l) => [...l.filter((p) => p.id !== pin.id && !by.has(p.id)), ...now]); setPins((l) => [...l.filter((p) => p.id !== pin.id && !by.has(p.id)), ...now]); return true;
     } catch (err) { let safe = !!back; if (back) await back().catch((e2) => { safe = false; console.error(e2); }); wrong('The border was not taken away', err, safe ? 'Everything is where it was. Please try again.' : 'Please reload the page and look before trying again.'); return false; }
   };
-  return { add: addHouse, addMany, remove: removeHouses, toPlan: houseToPlan, inside: boatInside, border: makePlace, unborder: dissolvePlace, join: joinPlace, leave: leavePlace, real: makeReal, huesOf, save: (m, look) => askSaveHouse({ map: m, look, universeId }) };
+  return { add: addHouse, addMany, remove: removeHouses, toPlan: houseToPlan, inside: boatInside, border: makePlace, reborder: drawBorder, widen, wall: setWall, unborder: dissolvePlace, join: joinPlace, leave: leavePlace, real: makeReal, huesOf, save: (m, look) => askSaveHouse({ map: m, look, universeId }) };
 }

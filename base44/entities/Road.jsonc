@@ -7,13 +7,13 @@
     "name": { "type": "string", "title": "Name" },
     "style": {
       "type": "string",
-      "enum": ["dirt", "paved", "sea", "canal", "area"],
+      "enum": ["dirt", "paved", "sea", "canal", "area", "wall"],
       "default": "dirt",
-      "title": "Style (dirt track, paved road, sea lane, canal, or area: a square enclosed by roads, whose points are its outline)"
+      "title": "Style (dirt track, paved road, sea lane, canal, or area: a square enclosed by roads, whose points are its outline, or wall: a great wall or fence)"
     },
-    "surface": { "type": "string", "title": "What a paved road or square is laid with (a pattern, empty = cobblestones)" },
+    "surface": { "type": "string", "title": "What a paved road or square is laid with (a pattern, empty = cobblestones), or the kind of wall" },
     "color": { "type": "string", "title": "Its colour (#rrggbb, empty = the usual one for its surface)" },
-    "width": { "type": "number", "default": 1, "title": "Thickness (1 = normal)" },
+    "width": { "type": "number", "default": 1, "title": "Thickness (1 = normal), or how high a wall is" },
     "points": { "type": "string", "title": "Path (JSON [[x, y], ...] in map units)" },
     "founded_era_id": { "type": "string", "title": "Built in era (empty = always)" },
     "until_era_id": { "type": "string", "title": "Gone from era (empty = still exists)" }

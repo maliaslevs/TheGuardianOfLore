@@ -8,6 +8,7 @@ const SAME = 2e-4, { hypot, min, max, abs, PI } = Math; // (map units)
 const listOf = (r) => { if (Array.isArray(r?.points)) return r.points; try { const p = JSON.parse(r?.points || '[]'); return Array.isArray(p) ? p : []; } catch { return []; } };
 const straightOf = (r) => !!ROAD_STYLES[r?.style]?.straight, there = (a, b, by = SAME) => hypot(a[0] - b[0], a[1] - b[1]) < by;
 export const pointsOf = listOf;
+const lines = (roads) => (roads || []).filter((r) => !isArea(r)); // (roads are joined to roads, and walls to walls: whoever asks gives only one of the two)
 
 // The nearest place on a road: { d, i, t, at }, on the way from point i to the next
 export function nearestOn(r, p) {
@@ -25,12 +26,12 @@ export function nearestOn(r, p) {
 //   skip: ids of roads that move along with it · more: other spots that count, like pins and the start of the road being drawn
 export function snapRoad(roads, p, radius, { skip = [], more = [] } = {}) {
   let best = null, bd = radius; const take = (q, by = 1) => { const d = hypot(q[0] - p[0], q[1] - p[1]) * by; if (d < bd) { bd = d; best = [q[0], q[1]]; } };
-  for (const q of more) take(q, 0.8); const ways = onlyWays(roads).filter((r) => !skip.includes(r.id)); for (const r of ways) for (const q of listOf(r)) take(q);
+  for (const q of more) take(q, 0.8); const ways = lines(roads).filter((r) => !skip.includes(r.id)); for (const r of ways) for (const q of listOf(r)) take(q);
   if (best) return best; for (const r of ways) { const q = nearestOn(r, p); if (q && q.d < bd) { bd = q.d; best = q.at; } } return best;
 }
 
 // Every road that has a point there: [{ id, at: [which of its points] }]
-export const jointAt = (roads, p) => onlyWays(roads).map((r) => ({ id: r.id, at: listOf(r).flatMap((q, i) => (there(q, p) ? [i] : [])) })).filter((j) => j.at.length);
+export const jointAt = (roads, p) => lines(roads).map((r) => ({ id: r.id, at: listOf(r).flatMap((q, i) => (there(q, p) ? [i] : [])) })).filter((j) => j.at.length);
 // The joint moved to another spot, on all of its roads → [{ id, points }]
 export const moveJoint = (roads, joint, to) => joint.map((j) => { const r = roads.find((q) => q.id === j.id); return { id: j.id, points: listOf(r).map((q, i) => (j.at.includes(i) ? movedPoint(q, to) : q)) }; });
 // The first and the last point of a ring are one.
@@ -40,7 +41,7 @@ export const ringWithout = (pts, i) => { if (!isRing(pts)) return pts.filter((_,
 // A road that was drawn onto others: those get a point at the same spot, so that they are joined → [{ id, points }]
 export function joinedBy(roads, points, own = null) {
   const out = new Map();
-  for (const p of points) for (const r of onlyWays(roads)) {
+  for (const p of points) for (const r of lines(roads)) {
     if (r.id === own) continue; const now = { ...r, points: out.get(r.id) || listOf(r) }; if (now.points.some((q) => there(q, p))) continue;
     const q = nearestOn(now, p); if (!q || q.d > SAME) continue; const i = q.i + 1; out.set(r.id, [...now.points.slice(0, i), pulledPoint(now.points, i, [p[0], p[1]], straightOf(r)), ...now.points.slice(i)]);
   }

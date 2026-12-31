@@ -14,6 +14,7 @@ import { PLAIN_YEAR } from './yearLook';
 import { createOutside, madeAt, madeFor } from '@/lib/grain/outside';
 import { creased } from '@/lib/room/finer';
 import { byDetail, isPlain } from '@/lib/detailSetting';
+import { SHORE, openPoints, tidyOpen } from '@/lib/openCoast';
 import { MAP_SKY, windowGlass } from '@/lib/grain/glass';
 import { grimeMaterial } from '@/lib/grain/grime';
 
@@ -62,7 +63,7 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
     while (rings.length < marked.length) { const c = ring.clone(); c.geometry = ring.geometry.clone(); c.renderOrder = 9; c.frustumCulled = false; layer.add(c); rings.push(c); }
     rings.forEach((c, i) => { const b = all.get(marked[i]); c.visible = !!b && !(b.edge && b.model.settlement); if (!c.visible) return; const r = Math.hypot(b.model.width, b.model.depth) * 0.56 * b.s; c.position.set(b.x, 0, b.z); c.scale.set(r, 1, r); const p = c.geometry.attributes.position, up = (0.4 * b.s) / flat; for (let k = 0; k < p.count; k++) p.setY(k, Math.max(sea, heightHere(b.x + p.getX(k) * r, b.z + p.getZ(k) * r)) + up); p.needsUpdate = true; });
   };
-  const all = new Map(); let grow = 1, flat = 1; const tone = (b) => b.band.forEach((m) => { const on = marked.includes(b.id); m.material.color.set(on ? '#ffc53d' : '#fff1c9'); m.visible = on || !b.model.wallHue; }); // a town's border, brighter while it is chosen; a wall shows it well enough otherwise
+  const all = new Map(); let grow = 1, flat = 1; const tone = (b) => b.band.forEach((m) => { const on = marked.includes(b.id); m.material.color.set(on ? '#ffc53d' : '#fff1c9'); m.visible = on || !(b.model.wallHue || b.model.bare); }); // a town's border, brighter while it is chosen; a wall shows it well enough otherwise, and one without any keeps it to itself
   const scaleOf = (b) => (b.owner?.model.settlement ? scaleOf(b.owner) * b.look.size : metre * (b.model.kingdom ? 1 : b.look.size));
   const turned = (b, x, z) => { const a = (b.look.turn * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a); return [x * c - z * n, x * n + z * c]; };
   // ── under the sea ── a town whose middle and most of its ground lie in open water stands on the sea bed there; so does a building told to
@@ -90,11 +91,19 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
   // has it moved, or been drawn at another size, since it was last laid on the ground?
   const stale = (b, again) => { const was = b.laid, now = [b.x, b.z, b.look.turn, b.s, b.s / flat, b.look.size, b.y]; if (!again && was && now.every((v, i) => (i === 3 || i === 4 ? Math.abs(Math.log(v / was[i])) < 0.03 : i === 6 ? true : v === was[i]))) return false; b.laid = now; return true; };
   // each house of a settlement on its own bit of ground; none in the water
+  // A town's wall stays open to the sea, as its border does
+  const openWall = (b, dry) => {
+    const { spots } = b.model, all2 = (b.model.wallSpots ||= spots.flatMap((q, i) => (q[7] ? [i] : []))); if (!all2.length) return; const run = all2.filter((i) => !spots[i][7].post), open = new Uint8Array(run.length);
+    const faces = (i) => { const [x, z] = spots[i], [ox, oz] = spots[i][7]; return [8, 18, 30, 42].some((m) => { const [dx, dz] = turned(b, (x + ox * m) * b.s, (z + oz * m) * b.s); return heightHere(b.x + dx, b.z + dz) <= sea + 0.0002; }); };
+    run.forEach((i, k) => { if (!dry[i] || faces(i)) open[k] = 1; }); tidyOpen(open, run.map((i) => spots[i][7].len), 24); run.forEach((i, k) => { if (open[k]) dry[i] = 0; });
+    for (const i of all2) { if (!spots[i][7].post || !dry[i]) continue; let best = 9, near = -1; for (const k of run) { const d = Math.hypot(spots[k][0] - spots[i][0], spots[k][1] - spots[i][1]); if (d < best) { best = d; near = k; } } if (near >= 0 ? !dry[near] : faces(i)) dry[i] = 0; }
+  };
   const settle = (b) => {
     const { spots } = b.model, up = b.s / flat, lift = new Float32Array(spots.length), dry = new Uint8Array(spots.length);
     const under = (dx, dz) => { const q = deep.bed(b.x + dx, b.z + dz); return q && q.k < 0.93 ? -(q.deep * q.s) / b.s : null; };
     if (b.sunk) spots.forEach(([x, z, r], i) => { let low = 0, any = true; for (const [p, q] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) { const h = under(...turned(b, (x + p * 0.7) * b.s, (z + q * 0.7) * b.s)); if (h === null) any = false; else low = Math.min(low, h); } dry[i] = any && low < -4 ? 1 : 0; lift[i] = low - 0.16; });
     else spots.forEach(([x, z, r], i) => { const [dx, dz] = turned(b, x * b.s, z * b.s), h = heightHere(b.x + dx, b.z + dz); let low = h; const e = r * 0.7 * b.s; for (const [p, q] of [[e, 0], [-e, 0], [0, e], [0, -e]]) low = Math.min(low, heightHere(b.x + dx + p, b.z + dz + q)); dry[i] = h > sea + 0.0004 && low > sea - 0.0001 && waterAt(b.x + dx, b.z + dz) === null ? 1 : 0; lift[i] = (h - b.y) / up; });
+    if (!b.sunk) openWall(b, dry); b.dry = dry;
     for (const m of b.group.children) { if (!m.userData.own) continue; const { own, from } = m.userData, p = m.geometry.attributes.position, a = p.array; for (let i = 0; i < own.length; i++) { const k = own[i], o = i * 3; if (dry[k]) { a[o] = from[o]; a[o + 1] = from[o + 1] + lift[k]; a[o + 2] = from[o + 2]; } else { a[o] = spots[k][0]; a[o + 1] = -40; a[o + 2] = spots[k][1]; } } p.needsUpdate = true; m.geometry.boundingSphere = null; }
     if (b.ground) { const g = b.ground.geometry, p = g.attributes.position, c = g.attributes.color; for (let i = 0; i < p.count; i++) { const [dx, dz] = turned(b, p.getX(i) * b.s, p.getZ(i) * b.s), h = b.sunk ? under(dx, dz) : heightHere(b.x + dx, b.z + dz); p.setY(i, b.sunk ? (h ?? 0) + 0.12 : (h - b.y) / up + 0.1); c.setW(i, (b.sunk ? h !== null && h < -4 : h > sea + 0.0004 && waterAt(b.x + dx, b.z + dz) === null) ? 1 : 0); } p.needsUpdate = c.needsUpdate = true; g.boundingSphere = null; }
   };
@@ -104,9 +113,10 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
     const town = b.model.settlement, span = spanOf(b), pts = [], line = b.edge.map(([x, y]) => { const [dx, dz] = turned(b, x * span, y * span); return [b.x + dx, b.z + dz]; }), len = line.reduce((n, q, i) => { const f = line[(i + 1) % line.length]; return n + Math.hypot(f[0] - q[0], f[1] - q[1]); }, 0), step = Math.max(town ? 3 * b.s : 0.1, len / 1400);
     line.forEach((q, i) => { const f = line[(i + 1) % line.length], n = Math.max(1, Math.ceil(Math.hypot(f[0] - q[0], f[1] - q[1]) / step)); for (let k = 0; k < n; k++) pts.push([q[0] + ((f[0] - q[0]) * k) / n, q[1] + ((f[1] - q[1]) * k) / n]); });
     let area = 0; pts.forEach((q, i) => { const f = pts[(i + 1) % pts.length]; area += q[0] * f[1] - f[0] * q[1]; }); const inn = area > 0 ? 1 : -1, k = town ? b.s * 9 : Math.max(0.06, grow), over = town ? (0.35 * b.s) / flat : 0.03 * k;
+    const open = marked.includes(b.id) || b.sunk ? null : openPoints(pts, (x, z) => heightHere(x, z) <= sea + 0.0002, town ? 40 * b.s : SHORE * unit); // (all of it shows while the place is chosen)
     b.band.forEach((m, w) => { // the line itself, and a soft band inside it
       const N = pts.length, v = new Float32Array((N + 1) * 6), c = new Float32Array((N + 1) * 8), ix = [], [a0, a1] = w ? [0, 0.42 * k] : [-0.05 * k, 0.05 * k];
-      for (let i = 0; i <= N; i++) { const q = pts[i % N], p = pts[(i - 1 + N) % N], f = pts[(i + 1) % N], l = Math.hypot(f[0] - p[0], f[1] - p[1]) || 1, nx = (-(f[1] - p[1]) / l) * inn, nz = ((f[0] - p[0]) / l) * inn; [a0, a1].forEach((d, e) => { const x = q[0] + nx * d, z = q[1] + nz * d, o = i * 6 + e * 3, h = heightHere(x, z), wet = h <= sea + 0.0002; v[o] = x; v[o + 1] = Math.max(sea, h) + over; v[o + 2] = z; c.set([1, 1, 1, (w ? (e ? 0 : 0.4) : 0.95) * (wet ? 0.35 : 1)], i * 8 + e * 4); }); if (i) { const t = i * 2; ix.push(t - 2, t - 1, t, t, t - 1, t + 1); } }
+      for (let i = 0; i <= N; i++) { const q = pts[i % N], p = pts[(i - 1 + N) % N], f = pts[(i + 1) % N], l = Math.hypot(f[0] - p[0], f[1] - p[1]) || 1, nx = (-(f[1] - p[1]) / l) * inn, nz = ((f[0] - p[0]) / l) * inn; [a0, a1].forEach((d, e) => { const x = q[0] + nx * d, z = q[1] + nz * d, o = i * 6 + e * 3, h = heightHere(x, z), wet = h <= sea + 0.0002; v[o] = x; v[o + 1] = Math.max(sea, h) + over; v[o + 2] = z; c.set([1, 1, 1, (w ? (e ? 0 : 0.4) : 0.95) * (open?.[i % N] ? 0 : wet ? 0.35 : 1)], i * 8 + e * 4); }); if (i) { const t = i * 2; ix.push(t - 2, t - 1, t, t, t - 1, t + 1); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(v, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 4)); g.setIndex(ix); m.geometry.dispose(); m.geometry = g;
     });
   };
@@ -200,7 +210,7 @@ export function createBuildings({ layer, metre, heightHere, waterAt = () => null
     set(id, { x, z, look, storey }) {
       const b = all.get(id); if (!b) return; if (x !== undefined) { b.x = x; b.z = z; } if (!b.owner && again(b, look ? parseLook(look) : b.look, storey)) return; if (look) { const next = parseLook(look); if ((b.model.kingdom && withCastle(next, b.inside.kids) !== withCastle(b.look, b.inside.kids)) || next.inner !== b.look.inner || (next.sea !== b.look.sea && b.sunk) || JSON.stringify(next.outer) !== JSON.stringify(b.look.outer)) { this.add(id, b.map, b.x, b.z, next, { ghost: b.ghost, inside: b.inside }); const now = all.get(id); now.storey = storey === undefined ? b.storey : storey; lift(now); circle(); return; } b.look = next; paint(b); if (b.away) moor(b); } if (storey !== undefined) { b.storey = storey; lift(b); } place(b); circle();
     },
-    mark(ids) { marked = (Array.isArray(ids) ? ids : [ids]).filter(Boolean); circle(); all.forEach((b) => { if (b.edge && b.model.settlement) tone(b); }); },
+    mark(ids) { const was = marked; marked = (Array.isArray(ids) ? ids : [ids]).filter(Boolean); circle(); all.forEach((b) => { if (!b.edge) return; if (was.includes(b.id) !== marked.includes(b.id)) border(b); if (b.model.settlement) tone(b); }); },
     // `again`: the ground itself has changed
     // the ground changed between these table positions: whatever stands there is laid on it again, one place at a time
     *settle(r) {

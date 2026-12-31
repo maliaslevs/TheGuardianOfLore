@@ -1,4 +1,5 @@
 import { catchUp, emptyLife, lifeText, parseLife, step, swims, tidy, waitUntil } from './life';
+import { shiftLife } from '@/lib/town/growTown';
 import { touched } from '@/lib/saveHub';
 
 // The life of each town, kept while the app is open: one for all that show it.
@@ -34,6 +35,8 @@ function createKeeper(id) {
     change(f) { if (!api.peek()) life = emptyLife(); const out = f(life); later(); tell(); return out; },
     // time stands still in this town alone, or goes on again from where it was
     pause(on) { api.change((l) => { if (on) l.halt = true; else delete l.halt; }); },
+    // the town's map grew to the left or upwards: everybody and everything moves along (metres). Nothing happens there until it is seen anew (settle)
+    shift(dx, dy) { if (!api.peek()) return; shiftLife(life, dx, dy); town = null; gen = null; moved = true; later(200); tell(); },
     // forgets all of it
     clear() { life = emptyLife(); gen = null; later(200); tell(); },
     // the town lives on until env(now): called for every picture · pace: see step

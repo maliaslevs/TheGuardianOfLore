@@ -57,6 +57,7 @@ import SubMapMarkers from '@/components/map/SubMapMarkers';
 import MapGridAndPins from '@/components/map/MapGridAndPins';
 import SkyIslandMarkers from '@/components/map/SkyIslandMarkers';
 import TerritoryLayer from '@/components/map/TerritoryLayer';
+import { SHORE, openLines, seaOf } from '@/lib/openCoast';
 import TerritoryDrawOverlay from '@/components/map/TerritoryDrawOverlay';
 import BorderEditOverlay from '@/components/map/BorderEditOverlay';
 import RoadsOverlay from '@/components/map/RoadsOverlay';
@@ -793,6 +794,8 @@ export default function WorldMapCanvas({ pictureRef = null, landRef = null, onCo
     const done = finishPaint(src, terrain, seaLevel, biomeLookupRef.current, { version: paintRevRef.current, shade: showHillshade });
     return themePaint(done, themeRef.current, `${paintRevRef.current}|${seaLevel}|${showHillshade}`);
   };
+
+  const seaAt = useMemo(() => { const d = landStep ? displayRef.current : null; return d ? seaOf(d.heightmap, d.cols, d.rows, seaLevel, W, H) : null; }, [landStep, seaLevel, W, H]); // (borders stay open to the sea)
 
   const doRender = useCallback(() => {
     const canvas = canvasRef.current;
@@ -2029,14 +2032,14 @@ export default function WorldMapCanvas({ pictureRef = null, landRef = null, onCo
             <svg className="pointer-events-none absolute inset-0" width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ overflow: 'visible' }}>
               <path fillRule="evenodd" fill={theme.id === 'ancient' ? 'rgba(214,196,152,0.8)' : theme.id === 'political' ? 'rgba(255,255,255,0.65)' : 'rgba(8,12,22,0.55)'}
                 d={`M${-W},${-H}H${2 * W}V${2 * H}H${-W}Z M${focusOutline.map((p) => p.join(',')).join('L')}Z`} />
-              <polygon points={focusOutline.map((p) => p.join(',')).join(' ')} fill="none"
+              <path d={openLines(focusOutline, seaAt, SHORE).map((l) => `M${l.map((p) => p.join(',')).join('L')}`).join('')} fill="none"
                 stroke={theme.id === 'ancient' ? '#5a3c1c' : 'rgba(255,255,255,0.75)'} strokeWidth={2} strokeDasharray="6 4" />
             </svg>
           )}
           {activeLayer === 'terrain' && lakes.length > 0 && <LakeMarks lakes={lakes} width={W} height={H} />}
           {activeLayer === 'terrain' && <CliffMarks lines={cliffLines} terrain={displayRef.current} width={W} height={H} zoom={zoom} seaLevel={seaLevel} step={landStep} />}
           {activeLayer === 'terrain' && caves.length > 0 && <CaveMarks caves={caves} width={W} height={H} zoom={zoom} />}
-          <TerritoryLayer territories={territories} width={W} height={H} theme={theme.territories} display={borderStyle} hiddenId={borderEdit ? selectedTerritoryId : null} zoom={zoom}
+          <TerritoryLayer territories={territories} width={W} height={H} theme={theme.territories} display={borderStyle} hiddenId={borderEdit ? selectedTerritoryId : null} zoom={zoom} seaAt={seaAt}
             onLabelClick={borderEdit ? null : onTerritoryLabelClick} />
           {labelsLayer && (
             <MapLabelsLayer {...labelsLayer} width={W} height={H} zoom={zoom} getSnapper={getSnapper}

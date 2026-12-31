@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { SHORE, openLines } from '@/lib/openCoast';
 import { groundColour, repaint, rockOf, soft } from './land';
 import { LIFT, warpUp } from './landHeight';
 import { lakeTone } from './lakes';
-import { ROAD_STYLES, movedPoint, roadLine } from '@/lib/roadPath';
+import { isWall, ROAD_STYLES, movedPoint, roadLine } from '@/lib/roadPath';
 import { TREE, TREE_KM, closeUp } from './closeUp';
 import { parseLook } from './planBuilding';
 import { loadShapes } from './realShapes';
@@ -22,10 +23,10 @@ export const readPoints = (v) => { let p = v; if (typeof p === 'string') { try {
 // open: for a planet that is explored as a whole (see world3d/planet): the sea past the land is drawn there, nothing is cut off at the edge of the map,
 //   and it is built a little at a time, so that one can fly on meanwhile. { flat(d): how flat it lies (see closeUp) }
 // hue(x, z, k): the colour the sea is painted there, 0–255 each, k: how shallow, from 0 to 1 at the shore (see world3d/landSea); null: the usual blue
-export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, pins = [], maps = [], roads = [], trades = [], territories = [], borders = {}, kmPerUnit = 1, worldPins = [], alive = () => true, open = null, hue = null }) {
+export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, pins = [], maps = [], roads = [], trades = [], walls = [], territories = [], borders = {}, kmPerUnit = 1, worldPins = [], alive = () => true, open = null, hue = null }) {
   await loadShapes(); if (!alive()) return null; // (what stands in the open is drawn as it is)
   const { cols, rows } = land, W = TABLE_WIDTH, D = W * (rows / cols), floating = floatHeight > 0, own = floating ? null : hue; // (what water a floating island has is no sea)
-  const group = new THREE.Group(), layers = { trees: new THREE.Group(), rivers: new THREE.Group(), trade: new THREE.Group(), roads: new THREE.Group(), borders: new THREE.Group(), places: new THREE.Group() };
+  const group = new THREE.Group(), layers = { trees: new THREE.Group(), rivers: new THREE.Group(), trade: new THREE.Group(), roads: new THREE.Group(), borders: new THREE.Group(), walls: new THREE.Group(), places: new THREE.Group() };
   Object.values(layers).forEach((g) => group.add(g));
   const toCell = (x, z) => [(x / W + 0.5) * (cols - 1), (z / D + 0.5) * (rows - 1)];
   // (heights in table units)
@@ -123,7 +124,11 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
     const u = Math.max(0, Math.min(SX - 1e-6, (x / W + 0.5) * SX)), v = Math.max(0, Math.min(SY - 1e-6, (z / D + 0.5) * SY)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * (SX + 1) + i, y00 = p.getY(q), y10 = p.getY(q + 1), y01 = p.getY(q + SX + 1), y11 = p.getY(q + SX + 2);
     return Math.max(a + b < 1 ? y00 + (y10 - y00) * a + (y01 - y00) * b : y11 + (y01 - y11) * (1 - a) + (y10 - y11) * (1 - b), a > b ? y00 + (y10 - y00) * a + (y11 - y10) * b : y00 + (y01 - y00) * b + (y11 - y01) * a);
   };
-  for (const t of territories) { const pts = readPoints(t.points).map(([x, y]) => onMap(x, y)); const w = borders.lineWidth ?? 1, a = borders.lineOpacity ?? 0.85; if (pts.length > 2) keepLine([...pts, pts[0]], 'borders', 0.11 * w, [t.color || '#c9756a'], { smooth: false, alpha: Math.min(1, a) }); if (pts.length > 2) drape([...pts, pts[0]], 0.055 * w, t.color || '#c9756a', layers.borders, { over: 0.06, smooth: false, opacity: Math.min(1, a) }); }
+  const nearSea = SHORE * Math.abs(onMap(1, 0).x - onMap(0, 0).x), wet = (x, z) => heightAt(x, z) <= 0.0002; // (borders stay open to the sea)
+  for (const t of territories) {
+    const w = borders.lineWidth ?? 1, a = Math.min(1, borders.lineOpacity ?? 0.85), ring = readPoints(t.points).map(([x, y]) => { const q = onMap(x, y); return [q.x, q.z]; }); if (ring.length < 3) continue;
+    for (const l of openLines(ring, wet, nearSea)) { const pts = l.map(([x, z]) => ({ x, z })); keepLine(pts, 'borders', 0.11 * w, [t.color || '#c9756a'], { smooth: false, alpha: a }); drape(pts, 0.055 * w, t.color || '#c9756a', layers.borders, { over: 0.06, smooth: false, opacity: a }); }
+  }
 
   function* repaintBase(plain, r, live) { // the whole map's picture, redrawn between these table positions
     const a = { x0: Math.max(0, Math.floor((r.x0 / W + 0.5) * TW) - 3), x1: Math.min(TW, Math.ceil((r.x1 / W + 0.5) * TW) + 3), y0: Math.max(0, Math.floor((r.z0 / D + 0.5) * TH) - 3), y1: Math.min(TH, Math.ceil((r.z1 / D + 0.5) * TH) + 3) };
@@ -144,7 +149,7 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
     return () => { for (const q of [p, nor, ...moved]) q.needsUpdate = true; };
   }
 
-  const near = closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend, sky, under, open, hue: own, roads: laid(roads), meshUp, round: floating && {
+  const near = closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend, sky, under, open, hue: own, roads: laid(roads.filter((r) => !isWall(r))), walls: laid([...roads.filter(isWall), ...walls]), meshUp, round: floating && {
     // the outline may have changed: where the sky is now; what turned from lake to sky, or back, is drawn again too
     *sky(r) {
       const was = round.wide, next = yield* skySteps(land); let x0 = cols, x1 = -1, y0 = rows, y1 = -1;
@@ -171,6 +176,6 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
   };
 
   const fromTable = (x, z) => [(x / W + 0.5) * (land.map.width || 800), (z / D + 0.5) * (land.map.height || 600)];
-  return { group, layers, ground, touch, setRoads: (list, trying) => near.setRoads(laid(list), trying), depth: D, heightAt, onMap, fromTable, near, counts: near.counts,
+  return { group, layers, ground, touch, setRoads: (list, trying) => near.setRoads(laid(list), trying), setWalls: (list, trying) => near.setWalls(laid(list), trying), depth: D, heightAt, onMap, fromTable, near, counts: near.counts,
     dispose() { near.dispose(); group.traverse((o) => { o.geometry?.dispose(); o.dispose?.(); if (o.material) { o.material.map?.dispose(); o.material.alphaMap?.dispose(); o.material.dispose(); } }); } };
 }

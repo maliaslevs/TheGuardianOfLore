@@ -14,6 +14,7 @@ import { mapKind } from '@/lib/mapKinds';
 import { streetsOf } from '@/lib/town/streets';
 import { layStreets } from '@/lib/town/layStreets';
 import { TOWN_M } from '@/lib/landscape/settlement';
+import { roomier } from '@/lib/town/growTown';
 import { isHousePin } from '@/lib/housePins';
 import { createGroundLayers, rebuildGround, startStroke, paintSegment, drawFinish } from '@/lib/town/ground';
 import useStampGhost from '@/hooks/useStampGhost';
@@ -28,12 +29,14 @@ import PinMarker from '@/components/map/PinMarker';
 import { promptDialog } from '@/lib/dialogs';
 
 const MAX_UNDO = 50;
+let backTo = 'paint'; // the tool it opens with: still the border's after its map was made larger
 
-export default function TownMapCanvas({ pictureRef = null, mapData, onMapChange, pins = [], onPinPlace, onPinClick, onPinMove, themeId, mode = 'edit', maps = [], houses = null, metric = false, onOpenMap, onNewBuilding, onPlaceBuilding, onPinsChange, onRemovePin }) {
+export default function TownMapCanvas({ pictureRef = null, mapData, onMapChange, pins = [], onPinPlace, onPinClick, onPinMove, themeId, mode = 'edit', maps = [], houses = null, metric = false, onOpenMap, onNewBuilding, onPlaceBuilding, onPinsChange, onRemovePin, whereIs = null, putHere = null, onPutHere, onWiden = null }) {
   useMarkSpot('town');
   const W = mapData?.width || 800;
   const H = mapData?.height || 600;
-  const RS = Math.min(2, Math.sqrt(7.7e6 / (W * H))); // drawn this many times finer than its size, for crisp detail (less for a large town)
+  const RS = Math.min(2, Math.sqrt((W * H > 4e6 ? 1.5e7 : 7.7e6) / (W * H))), LEAST = Math.min(0.15, 600 / Math.max(W, H));
+  const wide = Math.max(W, H) > 4000; // (browsers cut off a canvas laid out wider than 8192, even one shown small: a large one lies under the scaled layer, at the size it is seen)
   const boxRef = useRef(null), [zoom, setZoom] = useState(1), renderRef = useRef(null);
   const canvasRef = useRef(null);
   const ringRef = useRef(null);
@@ -45,7 +48,7 @@ export default function TownMapCanvas({ pictureRef = null, mapData, onMapChange,
   const historyRef = useRef({ list: [], index: -1 });
   const [, force] = useReducer((n) => n + 1, 0);
   const [loading, setLoading] = useState(true);
-  const [tool, setTool] = useState('paint');
+  const [tool, setTool] = useState(backTo); useEffect(() => { backTo = 'paint'; }, []);
   const [texture, setTexture] = useState('dirt');
   const [brushSize, setBrushSize] = useState(36);
   const [hardness, setHardness] = useState(0.4);
@@ -66,6 +69,7 @@ export default function TownMapCanvas({ pictureRef = null, mapData, onMapChange,
   const built = useTownBuildings({ W, H, pins, maps, houses, onChange: onPinsChange, onPlace: onPlaceBuilding, active: mode === 'edit' && tool === 'build', town: () => docRef.current, setTown: (d, mapId) => setTownRef.current(d, mapId), map: mapData, kind: ['hamlet', 'town', 'city'].includes(mapKind(mapData)) ? mapKind(mapData) : 'town', render: () => renderRef.current?.() }), builtRef = useRef(built); builtRef.current = built;
 
   const [buildTab, setBuildTab] = useState('houses'), [fillOnly, setFillOnly] = useState(null), setTownRef = useRef(null), openId = useRef(null), place = ['hamlet', 'town', 'city'].includes(mapKind(mapData)) ? mapKind(mapData) : null, saveGround = useRef(null), commitRef = useRef(null);
+  useEffect(() => { if (!putHere || mode !== 'edit' || !houses) return; setTool('build'); setBuildTab('plans'); built.setPlan(putHere); onPutHere?.(); }, [putHere, mode]); // eslint-disable-line react-hooks/exhaustive-deps -- (a floorplan sent here from the list of maps)
   const streets = useTownStreets({ get: () => docRef.current, save: (d) => saveGround.current(d), zoom, active: mode === 'edit' && tool === 'street' });
 
   const draw = useCallback(() => {
@@ -101,10 +105,10 @@ export default function TownMapCanvas({ pictureRef = null, mapData, onMapChange,
   renderRef.current = render;
   useEffect(() => { render(); }, [render, pins, maps, tool, built.chosen, built.house, built.plan]);
   // a town larger than the screen is shown whole at first
-  const fit = () => { const b = boxRef.current; return b ? Math.min(1, Math.max(0.15, Math.min((b.clientWidth - 24) / W, (b.clientHeight - 112) / H))) : 1; };
+  const fit = () => { const b = boxRef.current; return b ? Math.min(1, Math.max(LEAST, Math.min((b.clientWidth - 24) / W, (b.clientHeight - 112) / H))) : 1; };
   useEffect(() => { setZoom(W > 800 || H > 600 ? fit() : 1); }, [mapData?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const zoomTo = (z) => setZoom(Math.max(0.15, Math.min(4, z)));
-  useEffect(() => { const b = boxRef.current; if (!b) return undefined; const wheel = (e) => { if (!e.ctrlKey && !e.metaKey) { if (e.target.nodeName === 'CANVAS' && builtRef.current.wheel(e, ...Object.values(getPosRef.current(e)))) e.preventDefault(); return; } e.preventDefault(); setZoom((z) => Math.max(0.15, Math.min(4, z * Math.exp(-e.deltaY * 0.004)))); }; b.addEventListener('wheel', wheel, { passive: false }); return () => b.removeEventListener('wheel', wheel); }, []);
+  const zoomTo = (z) => setZoom(Math.max(LEAST, Math.min(4, z)));
+  useEffect(() => { const b = boxRef.current; if (!b) return undefined; const wheel = (e) => { if (!e.ctrlKey && !e.metaKey) { if (e.target.nodeName === 'CANVAS' && builtRef.current.wheel(e, ...Object.values(getPosRef.current(e)))) e.preventDefault(); return; } e.preventDefault(); setZoom((z) => Math.max(LEAST, Math.min(4, z * Math.exp(-e.deltaY * 0.004)))); }; b.addEventListener('wheel', wheel, { passive: false }); return () => b.removeEventListener('wheel', wheel); }, []);
 
   // Load this map: stored layout, plus the terrain and rivers it was cut from.
   useEffect(() => {
@@ -350,6 +354,16 @@ export default function TownMapCanvas({ pictureRef = null, mapData, onMapChange,
   const selected = doc?.stamps.find((s) => s.id === selectedId) || null;
   const hist = historyRef.current;
 
+  const size = wide ? { width: W * zoom, height: H * zoom } : { width: W, height: H }, sheets = (
+        <>
+          <canvas ref={canvasRef} data-ground="" width={W * RS} height={H * RS}
+            onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+            onPointerLeave={() => { if (ringRef.current) ringRef.current.style.display = 'none'; ghost.hide(); built.leave(); streets.leave(); }}
+            onContextMenu={(e) => e.preventDefault()}
+            style={{ ...size, cursor: mode === 'lore' ? 'crosshair' : mode !== 'edit' ? 'default' : tool === 'select' || tool === 'recolor' || (tool === 'build' && !built.placing) || (tool === 'street' && streets.mode === 'change') ? 'pointer' : tool === 'label' ? 'text' : 'crosshair', touchAction: 'none' }}
+            className="absolute left-0 top-0 rounded shadow-2xl" />
+          <canvas ref={ghost.ghostRef} data-ground="" width={W * RS} height={H * RS} className="pointer-events-none absolute left-0 top-0" style={size} />
+        </>);
   return (
     <div className="flex h-full">
       {mode === 'edit' && doc && (
@@ -357,9 +371,9 @@ export default function TownMapCanvas({ pictureRef = null, mapData, onMapChange,
           <TownToolBar bordered={!!doc.edge || !!place} builds={!!houses} tool={tool} onTool={(t) => { keepAll(); if (t !== 'street') streets.reset(); setTool(t); if (t !== 'build') { built.setHouse(null); built.setChosen(null); } if (t !== 'select') setSelectedId(null); }}
             canUndo={tool === 'build' ? built.canUndo : hist.index > 0} canRedo={tool === 'build' ? built.canRedo : hist.index < hist.list.length - 1}
             onUndo={() => (tool === 'build' ? built.step(-1) : stepHistory(-1))} onRedo={() => (tool === 'build' ? built.step(1) : stepHistory(1))} />
-          {tool === 'build' && houses && <TownBuildingsPanel b={built} maps={maps} townName={mapData.name} metric={metric} onOpenMap={onOpenMap} onNew={onNewBuilding} onRemovePin={onRemovePin} onPlan={houses.toPlan} onSaveHouse={houses.save} streets={streetsOf(doc)} doc={doc} word={place || 'place'} tab={buildTab} onTab={setBuildTab} only={fillOnly} onOnly={setFillOnly} />}
+          {tool === 'build' && houses && <TownBuildingsPanel b={built} maps={maps} townName={mapData.name} metric={metric} onOpenMap={onOpenMap} onNew={onNewBuilding} onRemovePin={onRemovePin} whereIs={whereIs} onPlan={houses.toPlan} onSaveHouse={houses.save} streets={streetsOf(doc)} doc={doc} word={place || 'place'} tab={buildTab} onTab={setBuildTab} only={fillOnly} onOnly={setFillOnly} />}
           {tool === 'street' && <TownStreetsPanel s={streets} onLay={layAll} busy={built.list.length > 0} city={place === 'city'} metric={metric} onFill={houses && ((sid) => { streets.reset(); setFillOnly(sid); setBuildTab('fill'); setTool('build'); })} />}
-          {tool === 'border' && <TownBorderPanel doc={doc} word={place || 'place'} metric={metric} onWall={setWall} onBorder={() => commit({ ...doc, ...borderRound(mapData, doc, built.list, place || 'town') })} />}
+          {tool === 'border' && <TownBorderPanel doc={doc} word={place || 'place'} metric={metric} room={[W * TOWN_M, H * TOWN_M]} onRoom={onWiden && roomier(mapData) ? async () => { keepAll(); backTo = 'border'; try { await onWiden(); } finally { setTimeout(() => { backTo = 'paint'; }, 3000); } } : null} onWall={setWall} onBorder={() => commit({ ...doc, ...borderRound(mapData, doc, built.list, place || 'town') })} />}
           {tool === 'paint' && (
             <TownPaintPanel texture={texture} onTexture={setTexture} size={brushSize} onSize={setBrushSize}
               hardness={hardness} onHardness={setHardness} base={doc.base}
@@ -384,15 +398,10 @@ export default function TownMapCanvas({ pictureRef = null, mapData, onMapChange,
       )}
 
       <div className="relative min-w-0 flex-1"><div ref={boxRef} className="absolute inset-0 overflow-auto" style={{ background: '#0a0a12' }}>
-        <div style={{ width: W * zoom, height: H * zoom, margin: '16px auto 90px' }}>
-        <div ref={layersEl} className="relative" style={{ width: W, height: H, transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
-          <canvas ref={canvasRef} data-ground="" width={W * RS} height={H * RS}
-            onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-            onPointerLeave={() => { if (ringRef.current) ringRef.current.style.display = 'none'; ghost.hide(); built.leave(); streets.leave(); }}
-            onContextMenu={(e) => e.preventDefault()}
-            style={{ width: W, height: H, cursor: mode === 'lore' ? 'crosshair' : mode !== 'edit' ? 'default' : tool === 'select' || tool === 'recolor' || (tool === 'build' && !built.placing) || (tool === 'street' && streets.mode === 'change') ? 'pointer' : tool === 'label' ? 'text' : 'crosshair', touchAction: 'none' }}
-            className="absolute inset-0 rounded shadow-2xl" />
-          <canvas ref={ghost.ghostRef} data-ground="" width={W * RS} height={H * RS} className="pointer-events-none absolute inset-0" style={{ width: W, height: H }} />
+        <div className="relative" style={{ width: W * zoom, height: H * zoom, margin: '16px auto 90px' }}>
+        {wide && sheets}
+        <div ref={layersEl} className={wide ? 'pointer-events-none relative' : 'relative'} style={{ width: W, height: H, transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
+          {!wide && sheets}
           {(() => {
             // Cut from a territory: the land outside its borders is faded.
             let outline = null;
@@ -406,11 +415,11 @@ export default function TownMapCanvas({ pictureRef = null, mapData, onMapChange,
               </svg>
             );
           })()}
-          {doc?.edge && <TownBorder edge={doc.edge} W={W} H={H} zoom={zoom} editing={mode === 'edit' && tool === 'border'} walled={!!doc.wall?.kind} onChange={(edge) => commit({ ...docRef.current, edge })} />}
+          {doc?.edge && <TownBorder edge={doc.edge} W={W} H={H} zoom={zoom} editing={mode === 'edit' && tool === 'border'} walled={!!doc.wall?.kind && !(doc.wall.kind === 'none' && mode === 'edit' && tool === 'border')} onChange={(edge) => commit({ ...docRef.current, edge })} />}
           {mode === 'edit' && tool === 'street' && <TownStreetLines s={streets} W={W} H={H} zoom={zoom} />}
           <div ref={ringRef} className="pointer-events-none absolute rounded-full border border-white/80"
             style={{ display: 'none', boxShadow: '0 0 0 1px rgba(0,0,0,0.5)' }} />
-          {mode !== 'edit' && pins.filter((pin) => !isHousePin(pin)).map((pin) => <PinMarker key={pin.id} pin={pin} width={W} height={H} zoom={zoom} onClick={onPinClick} onMove={mode === 'lore' ? onPinMove : undefined} themeId={themeId} />)}
+          {mode !== 'edit' && <div className="pointer-events-auto contents">{pins.filter((pin) => !isHousePin(pin)).map((pin) => <PinMarker key={pin.id} pin={pin} width={W} height={H} zoom={zoom} onClick={onPinClick} onMove={mode === 'lore' ? onPinMove : undefined} themeId={themeId} />)}</div>}
           {loading && (
             <div className="absolute inset-0 flex items-center justify-center">
               <Loader2 className="h-8 w-8 animate-spin text-white/60" />

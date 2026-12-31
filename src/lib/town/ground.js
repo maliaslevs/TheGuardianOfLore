@@ -95,16 +95,35 @@ export function startStroke(layers, stroke) {
   dab(layers, stroke.t, stroke.p[0], stroke.p[1], stroke.s, stroke.h);
 }
 
-export function replayStroke(layers, stroke) {
+function replayStroke(layers, stroke) {
   const p = stroke.p;
   startStroke(layers, stroke);
   for (let i = 2; i < p.length; i += 2) paintSegment(layers, stroke, p[i - 2], p[i - 1], p[i], p[i + 1]);
 }
 
+// Long streets on a large map, all in one go: dab by dab they would take minutes. strokes: of one texture
+const RIM = [0.97, 0.92, 0.87, 0.82, 0.77, 0.7]; // how far out each layer of the soft edge reaches
+function sweep(layers, strokes) {
+  const { w, h } = layers, tex = strokes[0].t, water = layers.water.getContext('2d'), d = layers.dab.getContext('2d'), wet = tex === 'water', m = wet ? water : d;
+  if (!wet) d.clearRect(0, 0, w, h); m.save(); m.lineCap = 'round'; m.lineJoin = 'round'; m.strokeStyle = 'rgba(0,0,0,0.42)';
+  for (const { p, s, h: hard } of strokes) {
+    m.beginPath(); m.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) m.lineTo(p[i], p[i + 1]); if (p.length < 4) m.lineTo(p[0] + 0.01, p[1]);
+    for (const k of RIM) { m.lineWidth = s * (k + (1 - k) * hard * 0.5); m.stroke(); } m.globalAlpha = 1; m.lineWidth = s * 0.62; m.strokeStyle = '#000'; m.stroke(); m.strokeStyle = 'rgba(0,0,0,0.42)';
+  }
+  m.restore(); if (wet) return;
+  water.globalCompositeOperation = 'destination-out'; water.drawImage(layers.dab, 0, 0, w, h); water.globalCompositeOperation = 'source-over';
+  d.globalCompositeOperation = 'source-in'; d.fillStyle = getPattern(d, tex); d.fillRect(0, 0, w, h); d.globalCompositeOperation = 'source-over';
+  layers.land.getContext('2d').drawImage(layers.dab, 0, 0, w, h); d.clearRect(0, 0, w, h);
+}
+
+// every painted stroke, in order
+export function paintAll(layers, all) {
+  if (Math.max(layers.w, layers.h) <= 4000) { for (const s of all) replayStroke(layers, s); return; }
+  for (let i = 0; i < all.length;) { let j = i + 1; while (j < all.length && all[j].t === all[i].t) j++; sweep(layers, all.slice(i, j)); i = j; }
+}
+
 export function rebuildGround(layers, doc, terrain, riverStrokes = []) {
-  fillBase(layers, doc, terrain);
-  for (const s of riverStrokes) replayStroke(layers, s);
-  for (const s of groundStrokes(doc)) replayStroke(layers, s);
+  fillBase(layers, doc, terrain); paintAll(layers, [...riverStrokes, ...groundStrokes(doc)]);
 }
 
 // Final ground composite: land, then wet-sand + foam haloes, then the water.

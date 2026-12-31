@@ -34,7 +34,7 @@ const TOOLS = [
   { id: 'travel', label: 'Go there', icon: Send, hint: 'Click anywhere, on land or at sea, to go down there' },
   { id: 'fly', label: 'Fly', icon: Plane, hint: 'Hold and drag to steer, or use W A S D · the higher, the faster · Shift is faster still · space stops · Esc ends the flight' },
 ];
-const LAYERS = [['places', 'Places and pins'], ['lands', 'Names of landmasses'], ['names', 'Kingdom names'], ['seas', 'Labels from the globe'], ['notes', 'Labels from the maps'], ['roads', 'Roads'], ['trade', 'Trade routes'], ['borders', 'Borders'], ['rivers', 'Rivers'], ['trees', 'Trees'], ['landforms', 'Landforms']];
+const LAYERS = [['places', 'Places and pins'], ['lands', 'Names of landmasses'], ['names', 'Kingdom names'], ['seas', 'Labels from the globe'], ['notes', 'Labels from the maps'], ['roads', 'Roads'], ['walls', 'Walls and fences'], ['trade', 'Trade routes'], ['borders', 'Borders'], ['rivers', 'Rivers'], ['trees', 'Trees'], ['landforms', 'Landforms']];
 const SHOWN = Object.fromEntries(LAYERS.map(([k]) => [k, true])), RANK = { kingdom: 0, city: 1, town: 2, hamlet: 3, floorplan: 4 }, NONE = [];
 const round = 'flex h-9 w-9 items-center justify-center rounded-lg hover:bg-[hsl(var(--muted))]', chip = 'flex h-9 items-center gap-2 rounded-xl px-3 text-xs font-medium', chosen = { ...dockStyle, background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' };
 const HALO = '0 0 4px rgba(0,0,0,.85), 0 0 9px rgba(0,0,0,.6)', load = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };

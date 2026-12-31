@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, Plus, MoreVertical, Pencil, Hourglass, Globe2, Trash2, Shapes, GripVertical } from 'lucide-react';
+import { ChevronDown, ChevronRight, Plus, MoreVertical, Pencil, Hourglass, Globe2, Trash2, Shapes, GripVertical, MapPin } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
   DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent,
@@ -11,8 +11,8 @@ const DRAG_TYPE = 'application/x-gol-map';
 
 // A map's row: its name (click to open) and its options menu.
 function MapRow({ m, active, depth = 0, icon: Icon, present = true, caret = null, dragProps = {}, dropLine = null,
-  onSelect, onRename, onSetKind, onEraRange, onToggleGlobe, onDelete }) {
-  const kinds = switchableKinds(m);
+  onSelect, onRename, onSetKind, onEraRange, onToggleGlobe, onDelete, isLoose = null, onPutOnMap = null }) {
+  const loose = !!isLoose?.(m), kinds = switchableKinds(m);
   return (
     <div className="relative" {...dragProps}>
       {dropLine === 'before' && <div className="absolute inset-x-1 -top-0.5 h-0.5 rounded" style={{ background: 'hsl(var(--primary))' }} />}
@@ -22,7 +22,7 @@ function MapRow({ m, active, depth = 0, icon: Icon, present = true, caret = null
           style={{ color: active ? 'hsl(var(--primary-foreground))' : 'hsl(var(--sidebar-foreground))' }}>
           <Icon className="h-3.5 w-3.5 shrink-0" />
           <span className="truncate" style={present ? {} : { opacity: 0.45, textDecoration: 'line-through' }}
-            title={present ? undefined : 'Does not exist in this era'}>{m.name}</span>
+            title={present ? undefined : 'Does not exist in this era'}>{m.name}{loose && <span className="block truncate text-left text-[10px] leading-tight opacity-70">Not on a map</span>}</span>
         </button>
         {dragProps.draggable && (
           <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab opacity-0 transition-opacity group-hover/row:opacity-60"
@@ -36,6 +36,7 @@ function MapRow({ m, active, depth = 0, icon: Icon, present = true, caret = null
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuItem onSelect={() => onRename(m)} className="gap-2"><Pencil /> Rename</DropdownMenuItem>
+            {onPutOnMap && isLoose && KIND_INFO[mapKind(m)] && !dragProps.draggable && <DropdownMenuItem onSelect={() => onPutOnMap(m)} className="gap-2"><MapPin /> {loose ? 'Put it on the map' : 'Put another on the map'}</DropdownMenuItem>}
             {kinds.length > 1 && onSetKind && (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger className="gap-2"><Shapes className="h-4 w-4" /> Type</DropdownMenuSubTrigger>
@@ -88,10 +89,10 @@ function SubRows({ list, inside, activeId, closed, onToggleClosed, icon, rowComm
 export default function MapGroup({
   group, maps, open, onToggle, activeId, onSelect, onNew,
   onRename, onSetKind, onEraRange, onToggleGlobe, onDelete, isPresent = () => true,
-  subMapsOf = () => [], expanded = {}, onToggleExpand, closed = {}, onToggleClosed, onDropMap,
+  subMapsOf = () => [], expanded = {}, onToggleExpand, closed = {}, onToggleClosed, onDropMap, isLoose, onPutOnMap,
 }) {
   const [drop, setDrop] = useState(null); // { id, where } | { header: true }
-  const rowCommon = { onSelect, onRename, onSetKind, onDelete };
+  const rowCommon = { onSelect, onRename, onSetKind, onDelete, isLoose, onPutOnMap };
 
   const dragProps = (m) => ({
     draggable: true,

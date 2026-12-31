@@ -220,4 +220,6 @@ export function roadLook(style, themeId) {
 // A paved place enclosed by roads (a market square, the middle of a roundabout) is kept as a road of this style:
 // its points are the outline of what is filled. It is no way to travel, so whatever follows roads leaves it out.
 export const isArea = (r) => r?.style === 'area';
-export const onlyWays = (roads) => (roads || []).filter((r) => !isArea(r));
+// A great wall or a fence is kept as one too (see lib/wallKinds.js).
+export const isWall = (r) => r?.style === 'wall';
+export const onlyWays = (roads) => (roads || []).filter((r) => !isArea(r) && !isWall(r));

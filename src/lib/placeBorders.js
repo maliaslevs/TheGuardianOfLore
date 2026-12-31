@@ -8,7 +8,7 @@ import { emptyTown, serializeTownDoc } from '@/lib/town/townDoc';
 // with a map of its own. The buildings move onto that map, at the very spots where they
 // stood, and the place stands on the land by one pin in the middle of its border.
 //   ring: [[x, y] …] on the map it is drawn on · metres: how many metres one unit of that map is
-export const MOST_M = 800, LEAST_M = 20; // how far across a border can be
+export const MOST_M = 3200, LEAST_M = 20; // how far across a border can be
 export const BORDER_KINDS = ['hamlet', 'town', 'city'];
 const box = (ring) => { const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
 export const acrossOf = (ring, metres) => { if (ring.length < 2) return 0; const [a, b, c, d] = box(ring); return Math.max(c - a, d - b) * metres; };

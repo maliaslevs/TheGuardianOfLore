@@ -1,3 +1,4 @@
+import { wallKind } from '@/lib/wallKinds';
 import { isHousePin } from '@/lib/housePins';
 import { vehicleOf } from '@/lib/vehicles';
 import { fetchAll, careerPlainText } from '@/lib/careers';
@@ -325,7 +326,8 @@ export async function gatherKnowledge({ worldId, universeId, onProgress = () => 
       portals.length && `Portals: ${portals.join('; ')}`,
       of(territories).length && `Territories / kingdoms: ${of(territories).join(', ')}`,
       of(labels).length && `Names written on the map: ${of(labels).join(', ')}`,
-      of(roads.filter((r) => r.style !== 'area')).length && `Roads: ${of(roads.filter((r) => r.style !== 'area')).join(', ')}`,
+      of(roads.filter((r) => r.style !== 'area' && r.style !== 'wall')).length && `Roads: ${of(roads.filter((r) => r.style !== 'area' && r.style !== 'wall')).join(', ')}`,
+      of(roads.filter((r) => r.style === 'wall')).length && `Great walls and fences: ${of(roads.filter((r) => r.style === 'wall'), (r) => (r.name ? `${r.name} (${wallKind(r).label.toLowerCase()})` : '')).join(', ')}`,
       of(roads.filter((r) => r.style === 'area')).length && `Paved squares: ${of(roads.filter((r) => r.style === 'area')).join(', ')}`,
       of(tradeRoutes, (r) => [r.name, r.notes].filter(Boolean).join(' — ')).length && `Trade routes: ${of(tradeRoutes, (r) => [r.name, r.notes].filter(Boolean).join(' — ')).join('; ')}`,
       // rivers belong to their landmass by continent_id; each with the eras it flows in

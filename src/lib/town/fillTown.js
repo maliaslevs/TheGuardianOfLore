@@ -1,3 +1,4 @@
+import { wallOf } from './townWall';
 import { HOUSE_SHELLS, shellMap, variedLook } from '@/lib/landscape/houseShells';
 import { footprint } from '@/lib/landscape/buildingArt';
 import { pointInPolygon } from '@/lib/borderSnap';
@@ -39,7 +40,7 @@ export function touches(p, q, room = 0) {
 //   only: the id of one street · unit: map units to a metre · → [{ x, y, look }]
 export function fillTown({ doc, W, H, taken = [], kinds, gap = 2, back = 2, rows = 1, only = null, seed = 'fill', unit = 4, most = MOST_AT_ONCE }) {
   const r = rng(`${seed}`), all = streetsOf(doc).map((s) => ({ id: s.id, w: s.w, l: evenly(streetLine(s), 4) })), along = only ? all.filter((s) => s.id === only) : all, rects = taken.map((q) => ({ ...q })), out = [], G = gap * unit, B = Math.max(0.5, back * unit);
-  const water = doc.strokes.filter((s) => s.t === 'water').map((s) => ({ w: s.s, l: evenly(pairs(s.p), Math.max(4, s.s / 3)) })), stamps = doc.stamps.filter((s) => s.stampId !== 'label' && findAsset(s.stampId)?.layer !== 0), wall = doc.wall?.kind ? 14 : 3;
+  const water = doc.strokes.filter((s) => s.t === 'water').map((s) => ({ w: s.s, l: evenly(pairs(s.p), Math.max(4, s.s / 3)) })), stamps = doc.stamps.filter((s) => s.stampId !== 'label' && findAsset(s.stampId)?.layer !== 0), wall = wallOf(doc) ? 14 : 3;
   const spread = doc.edge || corners({ x: W / 2, y: H / 2, w: W - 24, d: H - 24, a: 0 }), mid = [0, 1].map((k) => (doc.edge ? spread.reduce((n, p) => n + p[k], 0) / spread.length : [W, H][k] / 2));
   const clear = (q) => q && sides(corners(q, wall)).every((p) => p[0] > 4 && p[1] > 4 && p[0] < W - 4 && p[1] < H - 4 && pointInPolygon(p, spread)) && !rects.some((p) => touches(p, q, Math.min(G, 4) + 0.5))
     && ![...all, ...water].some((s) => { const far = (Math.hypot(q.w, q.d) + s.w) / 2; return s.l.some(([x, y]) => Math.abs(x - q.x) < far && Math.abs(y - q.y) < far && inRect(q, x, y, (s.w / 2) * 0.96)); }) && !stamps.some((s) => inRect(q, s.x, s.y, s.size * 0.38));

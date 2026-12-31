@@ -4,6 +4,7 @@ import { ROAD_STYLES } from '@/lib/roadPath';
 import { surfaceName, surfaceOf } from '@/lib/roadSurface';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import PatternSwatch from '@/components/room/PatternSwatch';
+import UndoRoads from '@/components/map/UndoRoads';
 import RoadSurface from '@/components/map/RoadSurface';
 
 const muted = { color: 'hsl(var(--muted-foreground))' };
@@ -77,6 +78,7 @@ export default function ModeToolBar({ mode, borders, roads, labels }) {
             { k: 'ring', label: 'Roundabout', icon: CircleDot, title: 'Turn a crossing into a roundabout, or make a round road anywhere' },
             { k: 'fill', label: 'Pave between', icon: PaintBucket, title: 'Pave the ground between roads that go all the way round it: a market square, or the middle of a roundabout' },
           ]} />
+          <span className="flex shrink-0 items-center gap-0.5"><UndoRoads history={roads.history} className="rounded-md p-2 hover:bg-[hsl(var(--muted))]" /></span>
           <select value={roads.style} onChange={(e) => roads.onStyle(e.target.value)} title="Kind of road to draw"
             className="h-8 rounded-md border px-2 text-xs" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--background))', color: 'hsl(var(--foreground))' }}>
             {Object.entries(ROAD_STYLES).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}

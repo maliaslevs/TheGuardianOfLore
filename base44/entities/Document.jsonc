@@ -28,6 +28,10 @@
       "type": "string",
       "title": "Tile colour on the Documents page (hex; empty = default)"
     },
+    "title_color": {
+      "type": "string",
+      "title": "Colour of the title on its spine in 3D rooms (hex; empty = chosen by itself)"
+    },
     "folder_id": {
       "type": "string",
       "title": "Folder (empty = not in a folder)"

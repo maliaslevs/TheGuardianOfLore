@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { composeGround, createGroundLayers, fillBase, replayStroke } from '@/lib/town/ground';
+import { composeGround, createGroundLayers, fillBase, paintAll } from '@/lib/town/ground';
 import { drawStampOnMap, findAsset } from '@/lib/town/assets';
 import { ROOFS } from '@/lib/town/drawBuildings';
 import { parseTownDoc, townEdge } from '@/lib/town/townDoc';
@@ -53,7 +53,7 @@ export function standIn(kind, seed) {
 // `fine`: only its shapes, as they are drawn while the eye is near (see townFine.js and buildings.js)
 export function settlementModel(map, kind = 'town', within = [], sea = null, fine = false) {
   let doc = parseTownDoc(map.canvas_data, map.seed || map.id); const known = doc.stamps.filter((s) => s.stampId !== 'label' && findAsset(s.stampId)), marked = townEdge(map), drawn = known.length > 0 || doc.strokes.length > 0 || !!doc.streets?.length || !!marked;
-  if (!drawn) doc = { ...standIn(kind, map.seed || map.id || 'town'), base: doc.base }; else doc = { ...doc, stamps: known };
+  if (!drawn) { const bare = doc.wall?.kind === 'none'; doc = { ...standIn(kind, map.seed || map.id || 'town'), base: doc.base }; if (bare && doc.ring) doc.ring.bare = true; } else doc = { ...doc, stamps: known };
   const strokes = groundStrokes(doc), way = sea && styleOf(sea, kind); if (way) doc = { ...doc, stamps: doc.stamps.flatMap((q) => { const id = seaFor(q.stampId, way, rng(`${q.seed || q.id}-sea`)); return id ? [{ ...q, stampId: id }] : []; }) };
   const W = map.width || 800, H = map.height || 600; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const spread = (x, y, r) => { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); };
@@ -68,7 +68,7 @@ export function settlementModel(map, kind = 'town', within = [], sea = null, fin
   const seen = new Map(), marks = createMarks(), rgb = (c) => { let q = seen.get(c); if (!q) { const v = new THREE.Color(bare(c)); q = [v.r, v.g, v.b]; seen.set(c, q); } return q; };
   // draws one thing: (u, v) are across and down it, in parts of its size
   const pen = (s) => {
-    const S = s.size * M, c = Math.cos(s.rot || 0), n = Math.sin(s.rot || 0), X = (s.x - cx) * M, Z = (s.y - cy) * M, me = spots.push([X, Z, S * (SEA_SMALL.has(s.stampId) ? 0.16 : 0.4), 0, s.stampId, s.id, s.rot || 0]) - 1; // (the last three: what it is, for the people who live there; see lib/life/sites.js)
+    const S = s.size * M, c = Math.cos(s.rot || 0), n = Math.sin(s.rot || 0), X = (s.x - cx) * M, Z = (s.y - cy) * M, me = spots.push([X, Z, S * (SEA_SMALL.has(s.stampId) ? 0.16 : 0.4), 0, s.stampId, s.id, s.rot || 0, s.out]) - 1; // (the last three: what it is, for the people who live there; see lib/life/sites.js)
     const built = findAsset(s.stampId)?.layer === 1 && !LOOSE.has(s.stampId), boat = s.stampId === 'boat', note = (to, col, first) => { const q = boat ? to === 'trim' && as(`${TOWN_BOATS}.wood`, bare(col)) : built && (to === 'trim' ? PART_OF.get(col) : to === 'glass' && col === AMBER ? LAMPLIT : null); if (q) marks.note(to, q, mass[to], first); };
     const at = ([u, y, v]) => { top = Math.max(top, y * S); spots[me][3] = Math.max(spots[me][3], y * S); return [X + (u * c - v * n) * S, y * S, Z + (u * n + v * c) * S]; };
     const tri = (to, a, b, d, col, k = 1) => { const q = rgb(col); mass[to].push(...at(a), ...at(b), ...at(d)); for (let i = 0; i < 3; i++) { tint[to].push(q[0] * k, q[1] * k, q[2] * k); own[to].push(me); } note(to, col, mass[to].length / 3 - 3); };
@@ -157,11 +157,11 @@ export function settlementModel(map, kind = 'town', within = [], sea = null, fin
     if (s.tint) { const q = rgb(s.tint), k = s.tintAmt ?? 0.8; for (const g of ['roof', a.layer === 1 && tint.roof.length > from.roof ? '' : 'walls', a.layer === 2 || (tint.roof.length === from.roof && tint.walls.length === from.walls) ? 'trim' : '']) if (g) for (let i = from[g]; i < tint[g].length; i += 3) { const l = Math.min(1.3, (tint[g][i] * 0.3 + tint[g][i + 1] * 0.6 + tint[g][i + 2] * 0.1) / 0.32); for (let j = 0; j < 3; j++) tint[g][i + j] += (q[j] * l - tint[g][i + j]) * k; } } // recoloured on its map
   }
   buildWall(doc, pen, M);
-  if (doc.ring) { // a plain city's walls, open where the roads come in
-    const { x, y, rx, ry, gates } = doc.ring, N = 44, at = (a) => [x + Math.cos(a) * rx, y + Math.sin(a) * ry]; for (let i = 0; i < N; i++) {
+  if (doc.ring && !doc.ring.bare) { // a plain city's walls, open where the roads come in
+    const { x, y, rx, ry, gates } = doc.ring, N = 44, facing = (a, len) => Object.assign([Math.cos(a), Math.sin(a)], { len }), at = (a) => [x + Math.cos(a) * rx, y + Math.sin(a) * ry]; for (let i = 0; i < N; i++) {
       const a = (i / N) * TAU, b = ((i + 1) / N) * TAU, m = (a + b) / 2, off = Math.min(...gates.map((g) => Math.abs(Math.atan2(Math.sin(m - g), Math.cos(m - g))))), [ax, ay] = at(a), [bx, by] = at(b), l = Math.hypot(bx - ax, by - ay); if (off < 0.045) continue;
-      const p = pen({ x: (ax + bx) / 2, y: (ay + by) / 2, size: 36, rot: Math.atan2(by - ay, bx - ax) }); p.box('walls', 0, 0, l / 36 + 0.05, 0.2, -0.8, 0.75, STONE); for (let k = -2; k <= 2; k++) p.box('walls', (k * l) / 36 / 5, 0.08, l / 36 / 9, 0.05, 0.75, 0.88, STONE);
-      if (i % 4 === 0 || off < 0.045 + TAU / N) { const t = pen({ x: ax, y: ay, size: 36 }); t.round('walls', 0, 0, 0.27, -0.8, 1.15, STONE); t.round('roof', 0, 0, 0.33, 1.15, 1.65, ROOFS[1][0], { r2: 0 }); }
+      const p = pen({ x: (ax + bx) / 2, y: (ay + by) / 2, size: 36, rot: Math.atan2(by - ay, bx - ax), out: facing(m, l * M) }); p.box('walls', 0, 0, l / 36 + 0.05, 0.2, -0.8, 0.75, STONE); for (let k = -2; k <= 2; k++) p.box('walls', (k * l) / 36 / 5, 0.08, l / 36 / 9, 0.05, 0.75, 0.88, STONE);
+      if (i % 4 === 0 || off < 0.045 + TAU / N) { const t = pen({ x: ax, y: ay, size: 36, out: Object.assign(facing(a), { post: true }) }); t.round('walls', 0, 0, 0.27, -0.8, 1.15, STONE); t.round('roof', 0, 0, 0.33, 1.15, 1.65, ROOFS[1][0], { r2: 0 }); }
     }
   }
 
@@ -176,8 +176,8 @@ export function settlementModel(map, kind = 'town', within = [], sea = null, fin
   // ── what is painted on the ground: lanes, squares, ponds, fields ──
   const w = x1 - x0, d = y1 - y0, flat = doc.stamps.filter((s) => findAsset(s.stampId)?.layer === 0); let ground = null;
   if (way || strokes.length || flat.length || base !== 'grass') {
-    const rs = Math.min(1.25, 2048 / Math.max(W, H)), layers = createGroundLayers(W, H, rs), full = document.createElement('canvas'); full.width = W * rs; full.height = H * rs; const x = full.getContext('2d'); x.setTransform(rs, 0, 0, rs, 0, 0);
-    if (base !== 'grass') fillBase(layers, doc, null); (way ? strokes.filter((s) => !['water', 'grass', 'meadow', 'forest', 'snow'].includes(s.t)).map((s) => ({ ...s, t: s.t === 'sand' ? 'sand' : 'cobble' })) : strokes).forEach((s) => replayStroke(layers, s)); composeGround(x, layers);
+    const rs = Math.min(1.25, Math.min(4096, Math.max(2048, Math.max(W, H) * 0.64)) / Math.max(W, H)), layers = createGroundLayers(W, H, rs), full = document.createElement('canvas'); full.width = W * rs; full.height = H * rs; const x = full.getContext('2d'); x.setTransform(rs, 0, 0, rs, 0, 0);
+    if (base !== 'grass') fillBase(layers, doc, null); paintAll(layers, way ? strokes.filter((s) => !['water', 'grass', 'meadow', 'forest', 'snow'].includes(s.t)).map((s) => ({ ...s, t: s.t === 'sand' ? 'sand' : 'cobble' })) : strokes); composeGround(x, layers);
     if (way) { x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(255,238,224,0.8)'; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over'; } else flat.forEach((s) => drawStampOnMap(x, s)); // down there: lanes of crushed shell
     if (way) for (const s of doc.stamps) { const low = SEA_SMALL.has(s.stampId) || s.stampId === 'searocks', r = s.size * (low ? 0.46 : 0.66), q = x.createRadialGradient(s.x, s.y, r * 0.1, s.x, s.y, r); q.addColorStop(0, low ? 'rgba(12,58,70,0.36)' : 'rgba(10,48,62,0.62)'); q.addColorStop(low ? 0.4 : 0.66, low ? 'rgba(12,58,70,0.2)' : 'rgba(10,48,62,0.42)'); q.addColorStop(1, 'rgba(12,58,70,0)'); x.fillStyle = q; x.fillRect(s.x - r, s.y - r, r * 2, r * 2); } // and the shade things stand in
     ground = document.createElement('canvas'); ground.width = Math.max(2, Math.round(w * rs)); ground.height = Math.max(2, Math.round(d * rs)); const g = ground.getContext('2d'); g.drawImage(full, x0 * rs, y0 * rs, w * rs, d * rs, 0, 0, ground.width, ground.height);
@@ -186,5 +186,5 @@ export function settlementModel(map, kind = 'town', within = [], sea = null, fin
   const geo = shapes();
   const width = w * M, depth = d * M;
   const reach = marked && marked.edge.map(([x, y]) => Math.hypot(x - cx, y - cy) * M);
-  return { settlement: true, near: () => settlementModel(map, kind, within, sea, true), sea: way || null, vents: way ? doc.stamps.filter((q) => q.stampId === 'bubblespring').map((q) => [(q.x - cx) * M, (q.y - cy) * M, 1.4]) : null, reach: way ? Math.max(18, ...spots.map(([x, z, q]) => Math.hypot(x, z) + q)) : 0, wallHue: wallOf(doc)?.hue, ...(marked ? { room: reach.reduce((a, b) => a + b, 0) / reach.length } : {}), geo, spots, ground, storeys: [], width, depth, extent: Math.max(width, depth), height: Math.max(4, top), sink: 0, colours: TOWN_COLOURS, drawn, middle: [cx, cy], streets: strokes.filter((q) => ['dirt', 'cobble', 'stone', 'sand', 'path'].includes(q.t) && q.p.length > 3 && q.s < 60).map((q) => ({ p: Array.from({ length: q.p.length >> 1 }, (_, i) => [q.p[i * 2] * M, q.p[i * 2 + 1] * M]), w: q.s * M })) };
+  return { settlement: true, near: () => settlementModel(map, kind, within, sea, true), sea: way || null, vents: way ? doc.stamps.filter((q) => q.stampId === 'bubblespring').map((q) => [(q.x - cx) * M, (q.y - cy) * M, 1.4]) : null, reach: way ? Math.max(18, ...spots.map(([x, z, q]) => Math.hypot(x, z) + q)) : 0, wallHue: wallOf(doc)?.hue, bare: doc.wall?.kind === 'none', ...(marked ? { room: reach.reduce((a, b) => a + b, 0) / reach.length } : {}), geo, spots, ground, storeys: [], width, depth, extent: Math.max(width, depth), height: Math.max(4, top), sink: 0, colours: TOWN_COLOURS, drawn, middle: [cx, cy], streets: strokes.filter((q) => ['dirt', 'cobble', 'stone', 'sand', 'path'].includes(q.t) && q.p.length > 3 && q.s < 60).map((q) => ({ p: Array.from({ length: q.p.length >> 1 }, (_, i) => [q.p[i * 2] * M, q.p[i * 2 + 1] * M]), w: q.s * M })) };
 }

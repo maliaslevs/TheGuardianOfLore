@@ -1,4 +1,5 @@
 // Kingdom / territory border outlines: parsing and drawing onto globe textures.
+import { SHORE, openLines } from '@/lib/openCoast';
 
 export function parsePoints(s) {
   try {
@@ -22,6 +23,10 @@ export function drawTerritoriesOnTexture(canvas, territories, W, H, remap) {
   if (!territories?.length) return;
   const ctx = canvas.getContext('2d');
   const cw = canvas.width, ch = canvas.height;
+  // what is see-through here is the sea: no border runs over it or along it
+  const k = Math.min(1, 700 / cw), sw = Math.max(1, Math.round(cw * k)), sh = Math.max(1, Math.round(ch * k)), small = document.createElement('canvas'); small.width = sw; small.height = sh;
+  const sx = small.getContext('2d', { willReadFrequently: true }); sx.drawImage(canvas, 0, 0, sw, sh); const a = sx.getImageData(0, 0, sw, sh).data, at = (x, y) => (remap ? remap(x / W, y / H) : [x / W, y / H]);
+  const seaAt = (x, y) => { const [u, v] = at(x, y), i = Math.floor(u * sw), j = Math.floor(v * sh); return i < 0 || j < 0 || i >= sw || j >= sh || a[(j * sw + i) * 4 + 3] < 60; };
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop'; // only colour existing land pixels
   ctx.lineJoin = 'round';
@@ -41,6 +46,8 @@ export function drawTerritoriesOnTexture(canvas, territories, W, H, remap) {
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.strokeStyle = t.color || '#f97316';
+    ctx.beginPath();
+    openLines(pts, seaAt, SHORE).forEach((l) => l.forEach(([x, y], i) => { const [u, v] = at(x, y); ctx[i ? 'lineTo' : 'moveTo'](u * cw, v * ch); }));
     ctx.stroke();
   });
   ctx.restore();

@@ -14,6 +14,7 @@ import { drawnAgain, realTown } from '@/lib/town/realHouses';
 
 const UNIT = 1 / TOWN_M; // map units to a metre
 const read = () => { try { return JSON.parse(localStorage.getItem('gol-map3d-houses')) || {}; } catch { return {}; } };
+const parsed = (s) => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 const tidy = (l) => { const n = { ...l }; for (const k of Object.keys(n)) if (!n[k]) delete n[k]; return n; };
 
 // The buildings that stand on a town's map: ready-made houses and floorplans, each one a pin.
@@ -53,7 +54,7 @@ export default function useTownBuildings({ W, H, pins, maps, houses, onChange, o
   };
   const down = async (x, y) => {
     if (house) { addHouse({ x, y, look: tidy(next.current) }); next.current = nextLook(house, way); render(); return; }
-    if (plan) { const m = plan; setPlan(null); const turn = planTurn.current, pin = await onPlace(m, { x, y }); if (pin && turn) onChange([{ id: pin.id, building_look: JSON.stringify({ turn }) }]); if (pin) setChosen(pin.id); return; }
+    if (plan) { const m = plan; setPlan(null); const turn = planTurn.current, pin = await onPlace(m, { x, y }); if (pin && turn) onChange([{ id: pin.id, building_look: JSON.stringify({ ...parsed(pin.building_look), turn }) }]); if (pin) setChosen(pin.id); return; }
     flush(); const hit = hitAt(x, y); setChosen(hit?.pin.id || null); if (hit && !hit.pin.id.startsWith('tmp-')) drag.current = { pin: hit.pin, dx: hit.pin.x - x, dy: hit.pin.y - y, x, y, moved: false }; render();
   };
   const move = (x, y) => {

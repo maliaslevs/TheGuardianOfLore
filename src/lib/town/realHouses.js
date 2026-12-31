@@ -45,7 +45,7 @@ export function realTown(map, kind, doc, buildings = []) {
   const now = { ...plain, strokes, streets: [...streetsOf(from).map((s) => ({ ...s, n: moved(s.n ?? 0) })), ...laid], stamps };
   if (!now.edge) { // it needs a border, so that it stays where it is on the land
     const within = buildings.map(({ pin }) => ({ x: pin.x, y: pin.y, r: 6 / TOWN_M / 1.6 })), m = settlementModel({ ...map, canvas_data: blank ? map.canvas_data : serializeTownDoc(doc) }, kind, within), at = m.middle.map((v) => Math.round(v * 100) / 100); Object.values(m.geo).forEach((g) => g.dispose());
-    if (ring) Object.assign(now, { edge: Array.from({ length: 26 }, (_, i) => { const a = (i / 26) * Math.PI * 2 + 0.1; return [Math.round(ring.x + Math.cos(a) * ring.rx), Math.round(ring.y + Math.sin(a) * ring.ry)]; }), wall: { kind: 'stone' }, at });
+    if (ring) Object.assign(now, { edge: Array.from({ length: 26 }, (_, i) => { const a = (i / 26) * Math.PI * 2 + 0.1; return [Math.round(ring.x + Math.cos(a) * ring.rx), Math.round(ring.y + Math.sin(a) * ring.ry)]; }), wall: doc.wall?.kind ? doc.wall : { kind: 'stone' }, at });
     else Object.assign(now, borderRound(map, from, buildings, kind), { at });
   }
   return { doc: now, houses, roads: laid.length, kept: stamps.filter((s) => findAsset(s.stampId)?.layer === 1).length, blank };

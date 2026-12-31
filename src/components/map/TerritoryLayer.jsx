@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useId, useMemo } from 'react';
+import { SHORE, landPicture, openLines } from '@/lib/openCoast';
 import { parsePoints, centroid } from '@/lib/territoryTexture';
 import { readable, splineD, pathLength } from '@/lib/curvedText';
 import { ensureFont } from '@/lib/fonts';
@@ -37,9 +38,13 @@ const luminance = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 
+// `seaAt(x, y)`: whether the sea is there: borders stay open to it, and their colour ends at the shore.
 // `display`: show/hide borders and names, and tune their size, colour, outline,
 // line style and strength against the map theme's own look.
-export default function TerritoryLayer({ territories, width, height, theme = 'atlas', display = DEFAULT_BORDER_STYLE, hiddenId = null, onLabelClick = null, zoom = 1 }) {
+export default function TerritoryLayer({ territories, width, height, theme = 'atlas', display = DEFAULT_BORDER_STYLE, hiddenId = null, onLabelClick = null, zoom = 1, seaAt = null }) {
+  const maskId = useId().replace(/:/g, ''), any = territories.length > 0;
+  const land = useMemo(() => (any && seaAt ? landPicture(seaAt, width, height) : null), [any, seaAt, width, height]);
+  const drawn = useMemo(() => new Map(territories.map((t) => [t.id, openLines(parsePoints(t.points), seaAt, SHORE)])), [territories, seaAt]);
   const st = STYLES[theme] || STYLES.atlas;
   const d = { ...DEFAULT_BORDER_STYLE, ...display };
   if (!territories.length || (!d.showBorders && !d.showLabels)) return null;
@@ -54,6 +59,7 @@ export default function TerritoryLayer({ territories, width, height, theme = 'at
 
   return (
     <svg className="pointer-events-none absolute inset-0" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+      {land && <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={width} height={height}><image href={land} width={width} height={height} preserveAspectRatio="none" /></mask>}
       {territories.map((t) => {
         const pts = parsePoints(t.points);
         if (pts.length < 3) return null;
@@ -100,7 +106,10 @@ export default function TerritoryLayer({ territories, width, height, theme = 'at
         return (
           <g key={t.id}>
             {d.showBorders && !hideShape && (
-              <polygon points={pts.map((p) => p.join(',')).join(' ')} fill={t.color} fillOpacity={fillOpacity}
+              <polygon points={pts.map((p) => p.join(',')).join(' ')} fill={t.color} fillOpacity={fillOpacity} mask={land ? `url(#${maskId})` : undefined} />
+            )}
+            {d.showBorders && !hideShape && (
+              <path d={(drawn.get(t.id) || []).map((l) => { const whole = l[0] === l[l.length - 1]; return `M${(whole ? l.slice(0, -1) : l).map((p) => p.join(',')).join('L')}${whole ? 'Z' : ''}`; }).join('')} fill="none"
                 stroke={st.inkStroke || t.color} strokeOpacity={d.lineOpacity} strokeWidth={lw}
                 strokeLinejoin="round" strokeLinecap="round" strokeDasharray={dash || undefined} />
             )}

@@ -5,7 +5,7 @@ import { drawPlan, floorsTopDown, parsePlan } from '@/lib/floorplan';
 import { inPoly } from '@/lib/floorplanGeom';
 import { hasBold } from '@/lib/fonts';
 import { beachOf } from '@/lib/beach';
-import { ROAD_STYLES, isArea, onlyWays, roadLine } from '@/lib/roadPath';
+import { ROAD_STYLES, isArea, isWall, onlyWays, roadLine } from '@/lib/roadPath';
 import { kmPerMapUnit } from '@/lib/mapScale';
 import { groundColour, hash, loadLand, soft } from '@/lib/landscape/land';
 import { readPoints } from '@/lib/landscape/tableMap';
@@ -136,6 +136,7 @@ async function drawLand(x, map, box, pal, k, { pins, places, w, look }) {
   const path = (pts) => { x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); };
   x.globalAlpha = 0.75; x.lineWidth = 2 * k; for (const r of land.rivers) { path(r.points.map((q) => [gx(q.x), gy(q.y)])); x.stroke(); }
   for (const r of roads.filter(isArea)) { path(readPoints(r.points).map((q) => to(...q))); x.closePath(); x.globalAlpha = 0.3; x.fillStyle = pal.ink; x.fill(); x.globalAlpha = 0.75; } // (squares)
+  for (const r of roads.filter(isWall)) { const l = roadLine(readPoints(r.points)).map((q) => to(...q)); path(l); x.lineWidth = 2.2 * k; x.stroke(); path(l); x.setLineDash([2.4 * k, 6 * k]); x.lineWidth = 6.5 * k; x.stroke(); x.setLineDash([]); } // (great walls)
   for (const r of onlyWays(roads)) { path(roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight).map((q) => to(...q))); x.setLineDash([9 * k, 6 * k]); x.lineWidth = 2.2 * k * Math.min(2, r.width || 1); x.stroke(); x.setLineDash([]); }
   const realms = terr.map((t) => ({ t, pts: readPoints(t.points).map((q) => to(...q)) })).filter((q) => q.pts.length > 2);
   for (const { t, pts } of realms) { path(pts); x.closePath(); x.globalAlpha = 0.9; x.strokeStyle = look === 'colour' ? t.color || pal.accent : pal.accent; x.setLineDash([12 * k, 5 * k, 2 * k, 5 * k]); x.lineWidth = 2.6 * k; x.stroke(); x.setLineDash([]); }

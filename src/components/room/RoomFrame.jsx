@@ -26,6 +26,7 @@ import { placesOf, takePlace } from '@/lib/room/furniture';
 import { docLine } from '@/lib/docKinds';
 import { byShelf } from '@/lib/room/shelf';
 import { base44 } from '@/api/base44Client';
+import steadySave from '@/lib/steadySave';
 import { toast } from '@/components/ui/use-toast';
 import ShelfBookList from '@/components/room/ShelfBookList';
 import RoomMapViewer from '@/components/room/RoomMapViewer';
@@ -105,7 +106,9 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
   const [use, setUse] = useState(null), [hands, setHands] = useState(false), dark = useRef(null), nightRef = useRef(null); nightRef.current = { night: night && wakes, onNight }; // a piece of furniture being used, and whether your hands are being changed
   const [home] = useState(() => wayBack(spot.id)); // the map table you travelled from
   const [shelved, setShelved] = useState(null); // { id: place } books just moved on the shelf, shown before they're saved
-  const stations = useMemo(() => (shelved ? given.map((s) => (s.docs ? { ...s, docs: s.docs.map((d) => (d.id in shelved ? { ...d, shelf_order: shelved[d.id] } : d)).sort(byShelf) } : s)) : given), [given, shelved]);
+  const [inks, setInks] = useState(null); // { id: colour } titles just coloured on their spines
+  const stations = useMemo(() => (shelved || inks ? given.map((s) => (s.docs ? { ...s, docs: s.docs.map((d) => ({ ...d, ...(shelved && d.id in shelved ? { shelf_order: shelved[d.id] } : {}), ...(inks && d.id in inks ? { title_color: inks[d.id] } : {}) })).sort(byShelf) } : s)) : given), [given, shelved, inks]);
+  const inkSpine = (id, title_color) => { setInks((q) => ({ ...q, [id]: title_color })); steadySave('Document', id, { title_color }, 'The colour of a title'); };
   const reorderShelf = async (list) => {
     const next = Object.fromEntries(list.map((d, i) => [d.id, i])); setShelved(next);
     const rows = list.filter((d) => d.shelf_order !== next[d.id]).map((d) => ({ id: d.id, shelf_order: next[d.id] }));
@@ -303,7 +306,7 @@ const Room = forwardRef(function Room({ was, leave: onLeave, name, subtitle, lab
                       {folds && s.to && <button onClick={() => fold([s.id], !away)} className="rounded p-1.5 hover:bg-white/15" title={away ? `Open the ${s.title} screen` : `Close the ${s.title} screen`} aria-label={away ? `Open the ${s.title} screen` : `Close the ${s.title} screen`}>{away ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</button>}
                       {s.docs?.length > 0 && <button onClick={() => setBooks((v) => !v)} aria-expanded={books} className="rounded p-1.5 hover:bg-white/15" title="Your documents" aria-label="Your documents"><ChevronDown className={`h-3.5 w-3.5 ${books ? 'rotate-180' : ''}`} /></button>}
                     </div>
-                    {s.docs?.length > 0 && books && <ShelfBookList docs={s.docs} onOpen={(id) => open(s, id)} onReorder={reorderShelf} shelves={s.role === 'documents' ? docShelf?.shelves() || [] : []} pins={pins || {}} onPin={pinShelf} elsewhere={elsewhere} />}
+                    {s.docs?.length > 0 && books && <ShelfBookList docs={s.docs} onOpen={(id) => open(s, id)} onReorder={reorderShelf} shelves={s.role === 'documents' ? docShelf?.shelves() || [] : []} pins={pins || {}} onPin={pinShelf} onInk={inkSpine} elsewhere={elsewhere} />}
                     </React.Fragment>
                   );
                 })}

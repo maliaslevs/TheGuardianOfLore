@@ -77,7 +77,7 @@ function leaves() { const c = document.createElement('canvas'); c.width = 128; c
 function drawSpine(x, w, h, b, d, style) {
   const u = hash(b.d.id), cover = b.cover, r = (i) => ((hash(`${b.d.id}${i}`) % 1000) / 1000);
   const gilt = new THREE.Color(style === 'office' ? d.paper : d.metal).lerp(new THREE.Color('#fff2c8'), 0.35),
-    light = style === 'ancient' ? new THREE.Color(d.paper) : gilt, deep = new THREE.Color(style === 'ancient' ? d.ink : '#1d1510'), dark = apart(light, cover) >= apart(deep, cover) * (style === 'tower' ? 0.75 : 0.95), ink = dark ? light : deep; // whichever reads better on this cover
+    light = style === 'ancient' ? new THREE.Color(d.paper) : gilt, deep = new THREE.Color(style === 'ancient' ? d.ink : '#1d1510'), dark = apart(light, cover) >= apart(deep, cover) * (style === 'tower' ? 0.75 : 0.95), own = /^#[0-9a-f]{6}$/i.test(b.d.title_color || '') ? new THREE.Color(b.d.title_color) : null, ink = own || (dark ? light : deep), shade = own ? lum(own) > lum(cover) : dark; // whichever reads better on this cover, unless one was chosen for it
   x.fillStyle = css(cover); x.fillRect(0, 0, w, h);
   for (let i = 0; i < 60; i++) { x.fillStyle = r(i) < 0.5 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.05)'; const s = 1 + r(i + 99) * (style === 'ancient' ? 16 : 7); x.beginPath(); x.ellipse(r(i + 300) * w, r(i + 600) * h, s * 0.6, s, 0, 0, 7); x.fill(); } // worn leather
   const line = (y, t, c) => { x.fillStyle = c; x.fillRect(0, y, w, t); };
@@ -100,7 +100,7 @@ function drawSpine(x, w, h, b, d, style) {
   let lines = pair > one * 1.12 ? two.p : [text], size = Math.max(lines.length > 1 ? pair : one, Math.min(w * (lines.length > 1 ? 0.33 : 0.4), 13)); face(size);
   lines = lines.map((t) => { if (wide(t) <= long * 1.01) return t; while (t.length > 1 && wide(`${t}…`) > long) t = t.slice(0, -1); return `${t.trim()}…`; });
   x.save(); x.translate(w / 2, (top + end) / 2); x.rotate(Math.PI / 2); x.textAlign = 'center'; x.textBaseline = 'middle';
-  lines.forEach((t, i) => { const y = (i - (lines.length - 1) / 2) * size * 1.06 + size * 0.04; if (style === 'tower' && dark) { x.fillStyle = 'rgba(0,0,0,.45)'; x.fillText(t, 0.6, y - 0.7); } x.fillStyle = css(ink); x.fillText(t, 0, y); }); x.restore();
+  lines.forEach((t, i) => { const y = (i - (lines.length - 1) / 2) * size * 1.06 + size * 0.04; if (style === 'tower' && shade) { x.fillStyle = 'rgba(0,0,0,.45)'; x.fillText(t, 0.6, y - 0.7); } x.fillStyle = css(ink); x.fillText(t, 0, y); }); x.restore();
 }
 
 //   rows: [{ m: Matrix4 at the left end of a shelf (x along it, z into the room, spines at z = 0), w, h, d }]
@@ -161,7 +161,7 @@ export function createShelf({ rows: all, style, fixed = false }) {
     set(given, d) {
       shown = [given, d]; const docs = fixed ? given : given.map((x) => (pins[x.id] !== undefined ? { ...x, _row: pins[x.id] } : x));
       const colours = style === 'ancient' ? [d.hides, d.wood, d.clay, d.weave, d.accent] : [d.fabric, d.accent, d.seats, d.wood, d.screens, '#3d4a35', '#5b2a2a', '#2c3d56'];
-      const next = JSON.stringify([docs.map((x) => [x.id, x.title, x.color, x.kind, Math.round(thick(x) * 1000), x._row]), colours, d.metal, d.paper, d.ink, d.accent, d.weave, d.font_title, d.font_size, document.fonts?.check?.(`20px ${d.font_title}`)]);
+      const next = JSON.stringify([docs.map((x) => [x.id, x.title, x.color, x.title_color, x.kind, Math.round(thick(x) * 1000), x._row]), colours, d.metal, d.paper, d.ink, d.accent, d.weave, d.font_title, d.font_size, document.fonts?.check?.(`20px ${d.font_title}`)]);
       if (next === key) return; key = next;
       const was = new Map(books.map((b) => [b.d.id, b.pull])), { books: list, left: over } = (fixed ? arrangeRows : arrange)(docs, rows); left = over;
       books = list.map((b) => { const own = /^#[0-9a-f]{6}$/i.test(b.d.color || ''); const c = new THREE.Color(own ? b.d.color : colours[hash(b.d.id) % colours.length]); if (!own) c.lerp(new THREE.Color('#2a1d14'), style === 'ancient' ? 0.12 : 0.28).multiplyScalar(0.8 + ((hash(b.d.id) >>> 5) % 50) / 100); return { ...b, cover: c, pull: fixed ? 0 : was.get(b.d.id) ?? (known && !known.has(b.d.id) ? 0.3 : 0) }; }); // a new book slides in

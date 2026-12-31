@@ -40,7 +40,7 @@ import SidebarRailToggle from '@/components/SidebarRailToggle';
 import WorldMapCanvas from '@/components/WorldMapCanvas';
 import TownMapCanvas from '@/components/TownMapCanvas';
 import steadySave from '@/lib/steadySave';
-import { useSaver } from '@/lib/saveHub';
+import { saveAll, useSaver } from '@/lib/saveHub';
 import SaveButton from '@/components/SaveButton';
 import { plansSaved } from '@/hooks/usePlanSaver';
 import FloorplanCanvas from '@/components/map/FloorplanCanvas';
@@ -91,6 +91,7 @@ import { buildSubMapTerrain } from '@/lib/subMapRegion';
 import { loadMapTerrain } from '@/lib/loadMapTerrain';
 import useRealms from '@/hooks/useRealms';
 import { intoRealm, seatSpot } from '@/lib/realms';
+import { parseLook } from '@/lib/landscape/planBuilding';
 import { KINGDOM_AREA, KIND_WORD, followRect, insideOf, placeKind as standsAs } from '@/lib/landscape/places3d';
 import Map3D from '@/components/map/Map3D';
 import { isHousePin } from '@/lib/housePins';
@@ -259,8 +260,14 @@ function MapStudio() {
   // Every pin in the world, for the flat world map in the globe view.
   const [worldPins, setWorldPins] = useState([]);
   const [landSaving, setLandSaving] = useState(null); // the map whose land, shaped in 3D, is still being saved
-  const loadWorldPins = useCallback(() => base44.entities.MapPin.filter({ world_id: id }).then(setWorldPins).catch(err => console.error(err)), [id]);
-  useEffect(() => { if (studioMode === 'globe') loadWorldPins(); }, [studioMode, loadWorldPins]);
+  const [pinsKnown, setPinsKnown] = useState(false);
+  const loadWorldPins = useCallback(() => base44.entities.MapPin.filter({ world_id: id }).then((l) => { setWorldPins(l); setPinsKnown(true); }).catch(err => console.error(err)), [id]);
+  useEffect(() => { loadWorldPins(); }, [studioMode, loadWorldPins]);
+  // Places that stand on no map: made but never put down, or taken off again. (Rooms inside a boat stand in it.)
+  const [stood, setStood] = useKept('taken_off', {}, `gol-kept:taken_off:${id}`), openMapId = useRef(null); openMapId.current = activeMap?.id;
+  const placedMaps = useMemo(() => new Set(worldPins.flatMap((p) => [p.linked_map_id, ...((p.building_look || '').includes('"aboard"') ? Object.values(parseLook(p.building_look).aboard || {}) : [])]).filter(Boolean)), [worldPins]);
+  const isLoose = useCallback((m) => pinsKnown && !!standsAs(m) && !placedMaps.has(m.id), [pinsKnown, placedMaps]);
+  const lookOf = (m) => { try { return !placedMaps.has(m.id) && stood[m.id]?.look ? JSON.parse(stood[m.id].look) : null; } catch { return null; } };
 
   const loadData = async () => {
     try {
@@ -637,9 +644,9 @@ function MapStudio() {
         ]);
         shared = samePins.some(p => p.id !== pin.id) || sameBorders.length > 0;
       }
-      const keepCard = card && (!isPlaceCard(card) || !!pin.portal_to);
-      const ok = await confirmDialog(!card
-        ? { title: building ? `Take “${name}” off the map?` : `Delete the pin “${name}”?`, ...(building ? { message: `Its ${kind === 'floorplan' ? 'floorplan' : 'map'} is kept, so you can place it again.`, confirmLabel: 'Take it off' } : {}), danger: true }
+      const keepCard = card && (building || !isPlaceCard(card) || !!pin.portal_to), what = kind === 'floorplan' ? 'floorplan' : 'map'; // (taking a building off the map never costs its card)
+      const ok = await confirmDialog(building ? { title: `Take “${name}” off the map?`, message: `Its ${what}${card ? ` and its lore card “${card.title}” are` : ' is'} kept. To put it back, find it in the list of maps at the left, marked “Not on a map”, or under Build on the 3D map.`, confirmLabel: 'Take it off' } : !card
+        ? { title: `Delete the pin “${name}”?`, danger: true }
         : keepCard
           ? { title: `Delete the pin “${name}”?`, message: pin.portal_to ? `The pocket universe “${card.title}” is kept. If no other portal leads to it, it leaves this planet\u2019s Lore Library.` : `Its lore card “${card.title}” is kept: only location cards are deleted with their pin.`, danger: true }
         : shared
@@ -665,7 +672,15 @@ function MapStudio() {
       realms.left(pin);
       setShowPinEditor(false);
       setSelectedPin(null);
-      toast({ title: card && !shared ? `Deleted “${name}” and its lore card` : building ? `Took “${name}” off the map` : `Deleted “${name}”` });
+      if (building) {
+        const { id: _i, created_date: _c, updated_date: _u, created_by: _b, ...was } = pin, map = maps.find(m => m.id === pin.linked_map_id);
+        if (!worldPins.some(p => p.id !== pin.id && p.linked_map_id === map.id)) setStood((s) => Object.fromEntries([...Object.entries(s || {}).filter(([k]) => k !== map.id).slice(-39), [map.id, { ...((pin.building_look || '').length < 3000 && pin.building_look ? { look: pin.building_look } : {}), ...(card ? { card: card.id } : {}) }]])); // (how it looked, for when it is put down again)
+        const back = async () => {
+          try { const made = await base44.entities.MapPin.create(was); if (openMapId.current === made.map_id) setPins(prev => [...prev, made]); setWorldPins(prev => [...prev, made]); realms.joined(made, map); }
+          catch (err) { console.error(err); toast({ title: 'It was not put back', description: 'Please try again, or put it down again with Build.', variant: 'destructive' }); }
+        };
+        const { dismiss } = toast({ duration: 20000, title: `Took “${name}” off the map`, description: `Its ${what} is kept, marked “Not on a map” in the list of maps.`, action: <ToastAction altText="Put it back where it stood" onClick={() => { dismiss(); back(); }}>Undo</ToastAction> });
+      } else toast({ title: card && !shared && !keepCard ? `Deleted “${name}” and its lore card` : `Deleted “${name}”` });
     } catch (err) {
       console.error(err);
       toast({ title: 'Couldn’t delete the pin', description: err.message, variant: 'destructive' });
@@ -929,7 +944,8 @@ function MapStudio() {
       if (map.crystal) { const pin = await base44.entities.MapPin.create({ map_id: activeMap.id, world_id: id, x, y, label: 'Crystal', symbol: 'crystal', ...(eraId ? { founded_era_id: eraId } : {}) }); setPins(prev => [...prev, pin]); setWorldPins(prev => [...prev, pin]); return pin; } // a teleportation crystal by itself
       const elsewhere = await base44.entities.MapPin.filter({ linked_map_id: map.id });
       const on = host?.map.id || activeMap.id; if (host) ({ x, y } = host);
-      const pin = await base44.entities.MapPin.create({ map_id: on, world_id: id, x, y, label: map.name, linked_map_id: map.id, ...(eraId ? { founded_era_id: eraId } : {}) });
+      const once = !elsewhere.length && stood[map.id], card = once?.card ? await base44.entities.LoreEntry.get(once.card).catch(() => null) : null; // (as it stood before it was taken off)
+      const pin = await base44.entities.MapPin.create({ map_id: on, world_id: id, x, y, label: map.name, linked_map_id: map.id, ...(once?.look ? { building_look: once.look } : {}), ...(card ? { lore_entry_id: card.id } : {}), ...(eraId ? { founded_era_id: eraId } : {}) });
       if (standsAs(map) === 'kingdom' && !elsewhere.length && !map.parent_rect && !map.heightmap_url && !map.canvas_data) {
         await landForKingdom(map, { x, y }).catch(err => { console.error(err); toast({ title: 'Land not copied', description: `${map.name} is on the map, but the land around it could not be copied into its own map.`, variant: 'destructive' }); });
       }
@@ -939,6 +955,13 @@ function MapStudio() {
       if (!elsewhere.length && map.parent_map_id !== on) handleUpdateMapFields(map.id, { parent_map_id: on });
       return pin;
     } catch (err) { console.error(err); toast({ title: `${map.name} was not placed`, description: 'Please try again.', variant: 'destructive' }); return null; }
+  };
+  // From the list of maps: opens the map it belongs on, ready to be put down with one click
+  const handlePutOnMap = (map) => {
+    const inside = new Set([map.id, ...mapsInside(map.id).map(m => m.id)]), kind = standsAs(map), fits = (m) => { if (!m || inside.has(m.id)) return false; const k = standsAs(m); return !k || k === 'kingdom' ? k !== kind : k !== 'floorplan' && kind === 'floorplan'; };
+    const on = [activeMap, maps.find(m => m.id === map.parent_map_id), rootLandmass(maps, map.id), ...maps].find(fits); if (!on) { toast({ title: 'There is no land to put it on yet', description: 'Make a landmass first, with + beside Landmasses.' }); return; }
+    if (on.id !== activeMap?.id) handleOpenMap(on.id); setStudioMode('continents'); if (isSettlement(on)) landMode('edit'); else { landMode('review'); setReliefView('3d'); } setPutting(map.id);
+    toast({ title: `Click where “${map.name}” should stand`, description: `On ${on.name}. Scroll turns it, Escape leaves it off the map.` });
   };
   const handleBuildingChange = async (pin, patch) => {
     const put = (v) => { const f = prev => prev.map(p => (p.id === pin.id ? { ...p, ...v } : p)); setPins(f); setWorldPins(f); };
@@ -1342,7 +1365,7 @@ function MapStudio() {
   const mapH = activeMap?.height || 600;
   const worldTradeRoutes = useWorldTradeRoutes(id, activeMap?.id, pins, mapW, mapH, world?.evolution_level_id, evolutionLevels, world?.enable_trade !== false);
   // Saved roads and trade routes for this map, filtered to the era being viewed.
-  const roadsData = useRoads(id, activeMap?.id, timeline.existsIn, eraId), roadHabits = useRoadHabits();
+  const roadsData = useRoads(id, activeMap?.id, timeline.existsIn, eraId), roadHabits = useRoadHabits(), roadSteps = useRef(null), [roadDrafting, setRoadDrafting] = useState(false);
   const makeRoundabout = async (at, r) => {
     try {
       const { road, joined, undo } = await roadsData.addRoundabout(at, r, roadHabits.skin); setRoadTool('select'); setSelectedRoadId(road.id);
@@ -1441,6 +1464,11 @@ function MapStudio() {
     [activeMap, maps, world?.planet_radius_km, eraId, eraMap.positions],
   );
   const placeBorders = usePlaceBorders({ worldId: id, map: activeMap, setMaps, setPins, setWorldPins, eraId, metres: (kmPerUnit || 1) * 1000, metric: units === 'km', universeId: world?.universe_id, onMade: realms.joined });
+  // more room on a town's own map; what was just drawn there is saved first
+  const [widened, setWidened] = useState(0), widenTown = async () => {
+    const town = activeMap; if (!(await saveAll()).ok) { toast({ title: 'Not made larger yet', description: 'Your latest changes have to be saved first. Please try again in a moment.', variant: 'destructive' }); return; }
+    const patch = await placeBorders.widen(town); if (!patch) return; setActiveMap((m) => (m?.id === town.id ? { ...m, ...patch } : m)); setWidened((n) => n + 1); toast({ title: 'There is more room now', description: 'Everything is where it was. Under Border you can draw it further out.' });
+  };
   // What its beaches are made of: the landmass decides, by its place on the globe unless it was chosen.
   const beachRoot = activeMap ? rootLandmass(maps, activeMap.id) || activeMap : null, beachLat = (eraId ? eraMap.positions[beachRoot?.id]?.globe_lat : null) ?? beachRoot?.globe_lat ?? 0;
   const beachKey = activeMap ? JSON.stringify(beachOf(activeMap, maps, beachLat)) : 'null', beach = useMemo(() => JSON.parse(beachKey), [beachKey]);
@@ -1784,11 +1812,11 @@ function MapStudio() {
                   subMapsOf={subMapsOf}
                   expanded={{ ...expandedLands, ...(currentLandmassId && expandedLands[currentLandmassId] === undefined ? { [currentLandmassId]: true } : {}) }}
                   onToggleExpand={(lid) => setExpandedLands(prev => ({ ...prev, [lid]: !(prev[lid] ?? lid === currentLandmassId) }))}
-                  closed={groupsClosed} onToggleClosed={toggleGroup} onDropMap={handleDropMap} />
+                  closed={groupsClosed} onToggleClosed={toggleGroup} onDropMap={handleDropMap} isLoose={isLoose} onPutOnMap={handlePutOnMap} />
               ))}
               {looseMaps.length > 0 && (
                 <MapGroup group={LOOSE_GROUP} maps={looseMaps.filter(m => !insideLoose(m))} subMapsOf={(t) => looseMaps.filter(m => m.parent_map_id === t.id && insideLoose(m))} expanded={expandedLands} onToggleExpand={(lid) => setExpandedLands(prev => ({ ...prev, [lid]: !prev[lid] }))} closed={groupsClosed} onToggleClosed={toggleGroup} open={!groupsClosed.loose} onToggle={() => toggleGroup('loose')}
-                  activeId={activeMap?.id} onSelect={handleSelectMap} onRename={handleRenameMap} onSetKind={handleSetMapKind} onDelete={handleDeleteMap} />
+                  activeId={activeMap?.id} onSelect={handleSelectMap} onRename={handleRenameMap} onSetKind={handleSetMapKind} onDelete={handleDeleteMap} isLoose={isLoose} onPutOnMap={handlePutOnMap} />
               )}
               {continents.length === 0 && <p className="px-2 py-1 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>Add a landmass or an island with +</p>}
             </div>
@@ -1828,10 +1856,10 @@ function MapStudio() {
                 selectedRoadId={selectedRoadId}
                 onSelectRoad={(rid) => { setRoadTool('select'); setPickingRouteId(null); setSelectedRoadId(rid); }}
                 onUpdateRoad={roadsData.updateRoad}
-                onDeleteRoad={(rid) => askDelete('road', roadsData.roads, rid, () => { if (rid === selectedRoadId) setSelectedRoadId(null); roadsData.deleteRoad(rid); }, 'Trade routes that use it keep their other roads. This cannot be undone.')}
+                onDeleteRoad={(rid) => askDelete('road', roadsData.roads, rid, () => { if (rid === selectedRoadId) setSelectedRoadId(null); roadsData.deleteRoad(rid); }, 'Trade routes that use it keep their other roads. Undo brings it back.')}
                 onAddRoute={async (data) => { const rec = await roadsData.addRoute(data); setSelectedRoadId(null); setPickingRouteId(rec.id); setRoadTool('pick'); }}
                 onUpdateRoute={roadsData.updateRoute}
-                onDeleteRoute={(tid) => askDelete('trade route', roadsData.routes, tid, () => { if (tid === pickingRouteId) { setPickingRouteId(null); setRoadTool('select'); } roadsData.deleteRoute(tid); }, 'Its roads stay on the map. This cannot be undone.')}
+                onDeleteRoute={(tid) => askDelete('trade route', roadsData.routes, tid, () => { if (tid === pickingRouteId) { setPickingRouteId(null); setRoadTool('select'); } roadsData.deleteRoute(tid); }, 'Its roads stay on the map. Undo brings it back.')}
                 pickingRouteId={pickingRouteId}
                 onPickRoads={(tid) => { setSelectedRoadId(null); setPickingRouteId(tid); setRoadTool(tid ? 'pick' : 'select'); }}
                 showRoutes={showTradeRoutes} onShowRoutes={toggleTradeRoutes}
@@ -1937,6 +1965,7 @@ function MapStudio() {
               }}
               roads={{
                 tool: roadTool, style: roadStyle, onStyle: setRoadStyle, habits: roadHabits,
+                history: { undo: () => roadSteps.current?.(-1), redo: () => roadSteps.current?.(1), canUndo: roadDrafting || roadsData.history.canUndo, canRedo: !roadDrafting && roadsData.history.canRedo },
                 onTool: (k) => { setReliefView('2d'); setSelectedRoadId(null); setPickingRouteId(null); setRoadTool(k); },
                 onAddRoute: async () => {
                   const n = roadsData.eraRoutes.length;
@@ -2014,12 +2043,12 @@ function MapStudio() {
           ) : studioMode === 'continents' && reliefView === '3d' && activeMap && !flatMap ? (
             <Map3D key={activeMap.id} map={activeMap} dive={crossing?.to === 'land' && crossing.id === activeMap.id ? crossing : null} onLanded={crossed('land')}
               onSpace={onGlobe ? goUp : undefined} northAt={(x, y) => northOf(onGlobe, x, y)} world={world} universe={universe} onRulers={handleRulers} measuring={continentMode === 'measure'} peakKm={world?.peak_height_km || undefined} onPeak={handleSavePeak} {...beachProps} onMeasure={(on) => setContinentMode((m) => (on ? 'measure' : m === 'measure' ? 'review' : m))} maps={maps} riverEras={riverEras} floatHeight={isFloating(activeMap) ? floatLevel(activeMap, timeline.lookup(eraId)).relief3d : 0}
-              pins={eraPins} labels={mapLabels.eraLabels} roads={roadsData.eraRoads} routes={roadsData.eraRoutes} onAddRoad={roadsData.addRoad} onAddRoundabout={roadsData.addRoundabout} roadHabits={roadHabits} onUpdateRoad={roadsData.updateRoad} onDeleteRoad={(rid) => { if (rid === selectedRoadId) setSelectedRoadId(null); roadsData.deleteRoad(rid); }} roadStyle={roadStyle} onRoadStyle={setRoadStyle} showRoutes={showTradeRoutes} onShowRoutes={toggleTradeRoutes} territories={activeTerritories} borderStyle={borderStyle} onBorderStyle={handleBorderStyle}
+              pins={eraPins} labels={mapLabels.eraLabels} roads={roadsData.eraRoads} walls={roadsData.eraWalls} routes={roadsData.eraRoutes} onAddRoad={roadsData.addRoad} onAddRoundabout={roadsData.addRoundabout} roadHabits={roadHabits} roadHistory={roadsData.history} onUpdateRoad={roadsData.updateRoad} onDeleteRoad={(rid) => { if (rid === selectedRoadId) setSelectedRoadId(null); roadsData.deleteRoad(rid); }} roadStyle={roadStyle} onRoadStyle={setRoadStyle} showRoutes={showTradeRoutes} onShowRoutes={toggleTradeRoutes} territories={activeTerritories} borderStyle={borderStyle} onBorderStyle={handleBorderStyle}
               eraPaint={eraPaint} biomeLookup={biomeSet.lookup} kmPerUnit={kmPerUnit} units={units}
               onPin={(pin) => (pin.portal_to || pin.lore_entry_id || pin.linked_map_id ? handleReviewPinClick(pin) : handlePinClick(pin))}
               worldPins={worldPins} onBuildOpen={loadWorldPins} onOpenMap={handleOpenMap} onNewBuilding={createFloorplanMap} onPlaceBuilding={handlePlaceBuilding} onPinChange={handleBuildingChange} onPinsChange={handleBuildingsChange} onRemoveBuilding={handleDeletePin} houses={placeBorders} onRealm={makeKingdom}
               biomeSet={biomeSet} onMapChange={handleMapChange} onPaintRecolour={handlePaintRecolour} onLandBusy={(busy) => setLandSaving(busy ? activeMap.id : null)} onBaseMap={() => setEraId('')}
-              ownRoom={ownRoom} putHere={putting ? maps.find(m => m.id === putting) || null : null} onPutHere={() => { setPutting(''); window.history.replaceState(window.history.state, '', `${window.location.pathname}?map=${activeMap.id}`); }}
+              lookBefore={lookOf} ownRoom={ownRoom} putHere={putting ? maps.find(m => m.id === putting) || null : null} onPutHere={() => { setPutting(''); window.history.replaceState(window.history.state, '', `${window.location.pathname}?map=${activeMap.id}`); }}
               arriving={arriving?.on === activeMap.id ? arriving : null} onArrived={() => { setArriving(null); window.history.replaceState(window.history.state, '', `${window.location.pathname}?map=${activeMap.id}`); }}
               onTeleport={(pin) => { setArriving({ on: pin.map_id, crystal: pin.id }); handleOpenMap(pin.map_id); }}
               leadsTo={(mapId, door) => farDoor(maps.find(m => m.id === mapId), door)?.n}
@@ -2048,8 +2077,8 @@ function MapStudio() {
                 base44.entities.WorldMap.update(mapId, { preview_url: url }).catch(() => {});
               }} />
           ) : isTownMap ? (
-            <TownMapCanvas pictureRef={pictureRef} mapData={activeMap} onMapChange={handleMapChange} pins={eraPins} onPinPlace={handlePinPlace} mode={canvasMode} onPinClick={canvasMode === 'review' ? handleReviewPinClick : handlePinClick} onPinMove={handlePinMove} themeId={mapTheme?.id}
-              maps={maps} houses={placeBorders} metric={units === 'km'} onOpenMap={handleOpenMap} onNewBuilding={createFloorplanMap} onPlaceBuilding={handlePlaceBuilding} onPinsChange={handleBuildingsChange} onRemovePin={handleDeletePin} />
+            <TownMapCanvas key={`town${widened}`} onWiden={widenTown} pictureRef={pictureRef} mapData={activeMap} onMapChange={handleMapChange} pins={eraPins} onPinPlace={handlePinPlace} mode={canvasMode} onPinClick={canvasMode === 'review' ? handleReviewPinClick : handlePinClick} onPinMove={handlePinMove} themeId={mapTheme?.id}
+              maps={maps} houses={placeBorders} metric={units === 'km'} onOpenMap={handleOpenMap} onNewBuilding={createFloorplanMap} onPlaceBuilding={handlePlaceBuilding} onPinsChange={handleBuildingsChange} onRemovePin={handleDeletePin} whereIs={(m) => maps.find(q => q.id === worldPins.find(p => p.linked_map_id === m.id)?.map_id)?.name || (placedMaps.has(m.id) ? 'a boat' : '')} putHere={putting ? maps.find(m => m.id === putting) || null : null} onPutHere={() => setPutting('')} />
           ) : (
             <WorldMapCanvas pictureRef={pictureRef} mapData={activeMap} onRulers={handleRulers} measuring={continentMode === 'measure'} peakKm={world?.peak_height_km || undefined} onPeak={handleSavePeak} {...beachProps} onMeasureClose={() => setContinentMode('review')} riverEras={riverEras} onMapChange={handleMapChange} pins={bordersMode ? NO_ROUTES : eraPins} onPinPlace={handlePinPlace} mode={canvasMode} onPinClick={canvasMode === 'review' ? handleReviewPinClick : handlePinClick} onPinMove={handlePinMove} tradeRoutes={NO_ROUTES} universeId={world?.universe_id}
               maps={maps} onEnterSubMap={handleEnterSubMap} onCreateSubMap={handleCreateSubMapAt} onPinsChange={setPins}
@@ -2096,9 +2125,9 @@ function MapStudio() {
                 },
               }}
               roadsLayer={{
-                roads: roadsData.eraRoads, routes: roadsData.eraRoutes, showRoutes: showTradeRoutes,
+                roads: roadsData.eraRoads, walls: roadsData.eraWalls, routes: roadsData.eraRoutes, showRoutes: showTradeRoutes,
                 vehicleIcon: VEHICLE_ICONS[vehicle] || '🐎', speed: VEHICLE_SPEEDS[vehicle] || 0.3,
-                editing: roadsMode, tool: roadTool,
+                editing: roadsMode, tool: roadTool, history: roadsData.history, stepper: roadSteps, onDrafting: setRoadDrafting,
                 selectedRoadId, onSelectRoad: setSelectedRoadId,
                 onRoadEdit: (rid, pts, trying, others) => roadsData.updateRoad(rid, { points: pts }, trying, others),
                 together: roadHabits.together, onTogether: roadHabits.setTogether, onRoundabout: makeRoundabout, onFill: paveBetween,

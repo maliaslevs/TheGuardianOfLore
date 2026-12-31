@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookmarkPlus, DoorOpen, Footprints, House, LocateFixed, MapPin, Move, Plus, Redo2, RotateCcw, RotateCw, Undo2, ScrollText, Ship, Spline, Trash2, Users, X } from 'lucide-react';
+import { MapPinOff, Armchair, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookmarkPlus, DoorOpen, Footprints, House, LocateFixed, MapPin, Move, Plus, Redo2, RotateCcw, RotateCw, Undo2, ScrollText, Ship, Spline, Trash2, Users, X } from 'lucide-react';
+import { WALLS } from '@/lib/town/townWall';
 import { CrystalIcon } from '@/components/map/CrystalGlyph';
 import { dockStyle } from '@/components/map/MapDock';
 import { buildingType } from '@/lib/floorplan';
@@ -29,7 +30,7 @@ const Head = ({ title, sub, onClose }) => <div className="flex items-start justi
 export function BuildingList({ plans, placeOf, mapName, ownRoom = false, onChoose, onShow, onCreate, onCrystal, onClose, tab = 'places', onTab, houses = null, border = null }) {
   const [making, setMaking] = useState(null), [q, setQ] = useState(''), [only, setOnly] = useState(null);
   const kinds = PLACE_KINDS.filter((k) => plans.some((m) => placeKind(m) === k)), kind = kinds.includes(only) ? only : null;
-  const shown = plans.filter((m) => (!kind || placeKind(m) === kind) && m.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const lost = (m) => { const at = placeOf(m); return !at.here && !at.where; }, shown = plans.filter((m) => (!kind || placeKind(m) === kind) && m.name.toLowerCase().includes(q.trim().toLowerCase())), waiting = shown.filter(lost), order = [...waiting, ...shown.filter((m) => !waiting.includes(m))];
   return (
     <div role="dialog" aria-label="Place something on the map" className={`${box} space-y-3`} style={dockStyle}>
       <Head title="Place on the map" sub={{ places: 'Buildings, towns and kingdoms stand on the land just as their own maps are drawn. A hamlet, town or city put in the open sea lies at its bottom.', houses: 'Ready-made houses, docks and ships, to place one after another. Any of them can become a floorplan later.', border: 'Make a hamlet, town or city of the buildings inside it, or a kingdom of a whole stretch of land.' }[tab]} onClose={onClose} />
@@ -44,16 +45,17 @@ export function BuildingList({ plans, placeOf, mapName, ownRoom = false, onChoos
       {plans.length > 7 && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a place…" aria-label="Find a place" className="h-8 w-full rounded-md border bg-transparent px-2" style={line} />}
       {!plans.length && <p style={muted}>Nothing to place on this planet yet. Make something new, put it on the map, then open it to draw what is inside.</p>}
       <ul className="space-y-1">
-        {shown.map((m) => {
+        {order.map((m, i) => {
           const at = placeOf(m), Icon = KIND_INFO[placeKind(m)].icon;
-          return (
-            <li key={m.id} className="flex items-center gap-1">
+          return (<React.Fragment key={m.id}>
+            {waiting.length > 0 && (i === 0 || i === waiting.length) && <li className="pt-1 font-semibold">{i ? 'On a map already' : 'Not on a map · click one to put it here'}</li>}
+            <li className="flex items-center gap-1">
               <button onClick={() => (at.here ? onShow(at.here) : onChoose(m))} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1.5 text-left hover:bg-[hsl(var(--muted))]">
                 {m.preview_url ? <img src={m.preview_url} alt="" className="h-9 w-9 shrink-0 rounded object-cover" /> : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded border" style={line}><Icon className="h-4 w-4" /></span>}
-                <span className="min-w-0"><b className="block truncate">{m.name}</b><span style={muted}>{what(m)} · {at.here ? 'on this map' : at.where ? `in ${at.where}` : 'not placed yet'}</span></span>
+                <span className="min-w-0"><b className="block truncate">{m.name}</b><span style={muted}>{what(m)} · {at.here ? 'on this map' : at.where ? `in ${at.where}` : 'not on a map'}</span></span>
               </button>
               {at.here && placeKind(m) !== 'kingdom' && <button onClick={() => onChoose(m)} title={`Add another ${m.name}`} aria-label={`Add another ${m.name}`} className="rounded p-1.5 hover:bg-[hsl(var(--muted))]"><Plus className="h-4 w-4" /></button>}
-            </li>
+            </li></React.Fragment>
           );
         })}
       </ul>
@@ -87,7 +89,7 @@ export function BuildingGroup({ places, nameOf, chosen, onToggle, onAll, onNone,
 }
 
 // The chosen building, town or kingdom: turn, size, colours, a look inside, move, remove.
-export function BuildingPanel({ pin, map, kind = 'floorplan', kmPerUnit = 1, size, look, colours, storey, units, onLook, onStorey, onMove, crystal = false, onCrystal, onTeleport, onVisit, onWalk, onLife, onOpen, onCard, onRemove, onUnborder, onPlan, onSaveHouse, onReal, drawn = 0, within = null, aboard = null, onAboard, onClose }) {
+export function BuildingPanel({ pin, map, kind = 'floorplan', kmPerUnit = 1, size, look, colours, storey, units, onLook, onStorey, onMove, crystal = false, onCrystal, onTeleport, onVisit, onWalk, onLife, onOpen, onCard, onRemove, onBorder, wall = null, onWall = null, bordered = false, onUnborder, onPlan, onSaveHouse, onReal, drawn = 0, within = null, aboard = null, onAboard, onClose }) {
   const [busy, setBusy] = useState(false);
   if (map.shell) return <div role="dialog" aria-label={map.name} className={`${box} space-y-3`} style={dockStyle}>{within && <Within {...within} />}<Head title={map.name} onClose={onClose} /><HouseCard look={look} metric={units === 'km'} onLook={onLook} onMove={onMove} onVisit={onVisit} onRemove={onRemove} onPlan={onPlan} aboard={aboard} /></div>;
   const outside = kind === 'floorplan' ? outerOn(look, map.canvas_data) : null, floors = size?.storeys || [], word = KIND_WORD[kind], kingdom = kind === 'kingdom', far = (n) => { const v = n * kmPerUnit * (units === 'km' ? 1 : 0.621371); return v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString(); };
@@ -106,13 +108,18 @@ export function BuildingPanel({ pin, map, kind = 'floorplan', kmPerUnit = 1, siz
         {onWalk && <button onClick={onWalk} className={btn} style={line}><Footprints className="h-3.5 w-3.5" /> Walk there</button>}
         {onLife && <button onClick={onLife} disabled={!!size?.under} className={`${btn} disabled:opacity-40`} style={line} title={size?.under ? 'Towns under the sea cannot be lived in yet' : 'Who lives here, their fields and animals'}><Users className="h-3.5 w-3.5" /> Town life</button>}
         <button onClick={onMove} className={btn} style={line}><Move className="h-3.5 w-3.5" /> Move</button>
-        <button onClick={onRemove} className={btn} style={{ ...line, color: 'hsl(var(--destructive))' }}><Trash2 className="h-3.5 w-3.5" /> Remove</button>
+        <button onClick={onRemove} className={btn} style={line} title={`${kind === 'floorplan' ? 'Its floorplan' : 'Its own map'} is kept, so you can put it back whenever you like`}><MapPinOff className="h-3.5 w-3.5" /> Take off map</button>
+        {onBorder && <button disabled={busy} onClick={async () => { setBusy(true); await onBorder(); setBusy(false); }} className={`${btn} col-span-full disabled:opacity-40`} style={line} title={bordered ? 'Move its corners, or put a wall on it' : 'Put a border round it, with a wall if you like'}><Spline className="h-3.5 w-3.5" /> {bordered ? 'Change its border and wall' : 'Give it a border'}</button>}
         {onUnborder && <button onClick={onUnborder} className={`${btn} col-span-full`} style={line} title="Its buildings stay where they stand, by themselves again"><Spline className="h-3.5 w-3.5" /> Take the border away</button>}
         {onSaveHouse && kind === 'floorplan' && <button onClick={onSaveHouse} className={`${btn} col-span-full`} style={line} title="Puts it among the ready-made houses, to place as often as you like"><BookmarkPlus className="h-3.5 w-3.5" /> Save as ready-made</button>}
         {onCard && <button onClick={onCard} className={`${btn} col-span-full`} style={line}><ScrollText className="h-3.5 w-3.5" /> Lore card</button>}
       </div>
       {onCrystal && <div><div role="group" aria-label="How it shows on the map" className="flex gap-1 rounded-lg p-1" style={{ background: 'hsl(var(--muted))' }}>{[[false, 'Pin', MapPin], [true, 'Crystal', CrystalIcon]].map(([k, label, Icon]) => <button key={label} aria-pressed={crystal === k} onClick={() => crystal !== k && onCrystal(k)} title={k ? 'A teleportation crystal stands beside it: walk up to it to travel to any other crystal' : 'A pin marks it'} className="flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md font-medium" style={crystal === k ? { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' } : muted}><Icon className="h-3.5 w-3.5" /> {label}</button>)}</div>
         {crystal && <button onClick={onTeleport} className={`${btn} mt-1.5 w-full`} style={line}>Teleport from here…</button>}</div>}
+      {onWall && <label className="block">Round it stands
+        <select value={wall?.kind || ''} disabled={busy} onChange={async (e) => { const k = e.target.value; setBusy(true); await onWall(k ? { ...(wall?.kind && wall.kind !== 'none' && k !== 'none' ? { tall: wall.tall } : {}), kind: k } : null); setBusy(false); }} className="mt-1 h-8 w-full rounded-md border px-2 disabled:opacity-40" style={{ ...line, background: 'hsl(var(--popover))' }}>
+          {(bordered ? WALLS : [{ key: '', label: 'City wall' }, { key: 'none', label: 'No wall' }]).map((w) => <option key={w.key} value={w.key}>{w.label}</option>)}
+        </select><span className="mt-1 block" style={muted}>It stays open where the sea is.</span></label>}
       {floors.length > 0 && <label className="block">Look inside
         <select value={storey ?? ''} onChange={(e) => onStorey(e.target.value === '' ? null : Number(e.target.value))} className="mt-1 h-8 w-full rounded-md border px-2" style={{ ...line, background: 'hsl(var(--popover))' }}>
           <option value="">Roof on</option>{floors.map((f, i) => ({ f, i })).reverse().map(({ f, i }) => <option key={i} value={i}>{f.name}</option>)}

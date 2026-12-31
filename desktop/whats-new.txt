@@ -1,5 +1,7 @@
-- Shops and town: 83 new pieces of furniture for coffee shops, bars, jewellers, banks, barbers, tailors, workshops, post offices, schools, doctors, courts and streets, in a type of their own in the Add list.
-- 54 small things for shelves and counters, from cakes and cocktails to gold bars and toys. The menu board and the poster carry your own words.
-- 16 new ready-made buildings, already furnished: coffee shop, wine bar, jeweller, barber, sweet shop, butcher, shoemaker, hat shop, toy shop, clock shop, pottery, print shop, photo studio, post office, fire station and doctor’s house.
-- The bank, school, courthouse, tavern, tailor, brewery, joiner and infirmary are better furnished.
-- Use the new things in 3D: drink a coffee, open the vault, sit in the barber’s chair, ring the desk bell, try on a tiara.
+- Great walls and fences: the new Walls tool on the 3D map draws a great wall, city wall, wall of ice, hedge, palisade or fence anywhere on the land. Gates open where roads cross it.
+- Towns can be much larger, up to two miles across. More room on every side, under Border on a town's map, makes the map larger without moving anything.
+- Give a town a border right on the 3D map, or change the one it has. It can have a wall, a hedge, a fence, or nothing at all.
+- Walls and borders of towns and kingdoms stay open along the sea.
+- Floorplans taken off a map are kept, and are easy to put back.
+- Undo and redo for everything done to roads, on both maps.
+- Choose the color of a document's title on its spine.

@@ -224,7 +224,7 @@ export default function WorldDocuments() {
   const looseDocs = shownDocs.filter((d) => !seriesOf(d));
   const saveDetails = async (d, patch) => {
     setDocs((list) => list.map((x) => (x.id === d.id ? { ...x, ...patch } : x)));
-    try { await Doc.update(d.id, patch); } catch (err) { console.error(err); toast({ title: 'Could not save the cover and series', description: 'Please try again.', variant: 'destructive' }); }
+    try { await Doc.update(d.id, patch); } catch (err) { console.error(err); toast({ title: 'Could not save the cover, spine and series', description: 'Please try again.', variant: 'destructive' }); }
   };
 
   const docTile = (d) => {
@@ -261,7 +261,7 @@ export default function WorldDocuments() {
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem onSelect={() => setRenaming({ doc: d })} className="gap-2"><Pencil /> Rename</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setMoving({ doc: d })} className="gap-2"><FolderInput /> Move to folder…</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setDetails(d)} className="gap-2"><Library /> Cover & series…</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setDetails(d)} className="gap-2"><Library /> Cover, spine & series…</DropdownMenuItem>
             <DropdownMenuSeparator />
             <div className="px-2 py-1.5">
               <p className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"><Palette className="h-3.5 w-3.5" /> Tile colour</p>

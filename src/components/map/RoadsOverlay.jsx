@@ -4,8 +4,10 @@ import { Check, X, Undo2, Mountain } from 'lucide-react';
 import { curveRoad, fine, isArea, isRing, neatRoad, onRoad, onlyWays, pulledPoint, roadBends, roadCurve, roadD, roadLook, ROAD_STYLES } from '@/lib/roadPath';
 import { jointAt, moveJoint, ringMoved, ringWithout, snapRoad } from '@/lib/roadLinks';
 import { darker, surfaceOf } from '@/lib/roadSurface';
+import { wallKind } from '@/lib/wallKinds';
 import { formatDistance } from '@/lib/mapScale';
 import RoadCurve, { useNextCurve } from '@/components/map/RoadCurve';
+import { undoKey } from '@/components/map/UndoRoads';
 import { parseList } from '@/hooks/useRoads';
 
 const pts = (r) => { try { const p = JSON.parse(r.points || '[]'); return Array.isArray(p) ? p : []; } catch { return []; } };
@@ -21,11 +23,11 @@ const pts = (r) => { try { const p = JSON.parse(r.points || '[]'); return Array.
 const upright = (ring) => { let l = ring.slice(0, -1); if (l.reduce((n, a, i) => { const b = l[(i + 1) % l.length]; return n + a[0] * b[1] - b[0] * a[1]; }, 0) < 0) l = l.reverse(); const at = l.reduce((m, q, i) => (q[1] > l[m][1] ? i : m), 0); l = [...l.slice(at), ...l.slice(0, at)]; return [...l, l[0]]; };
 
 export default function RoadsOverlay({
-  roads: laid, everything = false, routes, width, height, zoom = 1, together = true, onTogether, onRoundabout, onFill, places = [], kmPerUnit = 0, units = 'mi', themeId = 'atlas', showRoutes = true, vehicleIcon = '🐎', speed = 0.3,
+  roads: laid, walls = [], everything = false, routes, width, height, zoom = 1, together = true, onTogether, onRoundabout, onFill, places = [], kmPerUnit = 0, units = 'mi', themeId = 'atlas', showRoutes = true, vehicleIcon = '🐎', speed = 0.3,
   editing = false, tool = 'select', selectedRoadId = null, onSelectRoad, onRoadEdit,
   drawStyle = 'dirt', followTerrain = true, onToggleFollow, onRoadDrawn, onCancelDraw, getPath,
   pickedIds = [], onTogglePick, pickRoute = null, onDonePick,
-  suggestions = [], onAcceptSuggestion, onIgnoreSuggestion,
+  history = null, stepper = null, onDrafting, suggestions = [], onAcceptSuggestion, onIgnoreSuggestion,
   panHandlers = {}, barTarget = null,
 }) {
   const svgRef = useRef(null), roads = useMemo(() => onlyWays(laid), [laid]), squares = useMemo(() => laid.filter(isArea), [laid]), [ringDots, setRingDots] = useState(36); // (squares lie under the roads round them)
@@ -85,6 +87,7 @@ export default function RoadsOverlay({
     if (!editing) return undefined;
     const onKey = (e) => {
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || e.target.isContentEditable) return;
+      if (undoKey(e)) return; // (see below)
       if (tool === 'draw') {
         if (e.key === 'Enter') finishDraw();
         else if (e.key === 'Escape') { setDraft([]); onCancelDraw?.(); }
@@ -97,6 +100,16 @@ export default function RoadsOverlay({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+
+  // stepper: a ref that is given the way back (-1) and forth (1), for the buttons in the toolbar · onDrafting(whether a road is being drawn)
+  // ⌘Z here is for the roads, not for the land: while one is being drawn it takes its last point back
+  const own = useRef(null), stepBack = stepper || own; stepBack.current = (way) => { if (tool === 'draw' && draft.length) { if (way < 0) setDraft((d) => d.slice(0, -1)); } else if (!held.current) { setPicked(null); if (way < 0) history?.undo(); else history?.redo(); } };
+  useEffect(() => {
+    if (!editing || !history) return undefined; const key = (e) => { const way = undoKey(e); if (!way || document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"]')) return; e.preventDefault(); e.stopPropagation(); stepBack.current(way); };
+    window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true);
+  }, [editing, !!history]);
+
+  useEffect(() => { onDrafting?.(draft.length > 0); return () => onDrafting?.(false); }, [draft.length > 0]);
 
   // ---- reshaping the selected road ----
   const startDrag = (e, id, index, list) => {
@@ -185,6 +198,13 @@ export default function RoadsOverlay({
             </g>
           );
         }))}
+        {/* great walls and fences: drawn on the 3D map */}
+        {walls.map((r) => {
+          const p = pts(r); if (p.length < 2) return null; const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]), w = wallKind(r), o = seen(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))); if (o < 0.02) return null;
+          const d = roadD(p), T = (w.far ? 3 : 1.6) * k, ink = themeId === 'ancient' ? '#4a3018' : darker(w.c, 0.45), id = `wall-${r.id}`;
+          return <g key={r.id} opacity={o}><path d={d} fill="none" stroke={ink} strokeWidth={T + 1.4 * k} strokeLinejoin="round" />{w.far && <path d={d} fill="none" stroke={ink} strokeWidth={T + 3.4 * k} strokeDasharray={`${1.6 * k} ${4.4 * k}`} />}<path id={id} d={d} fill="none" stroke={themeId === 'ancient' ? '#c9ad78' : w.c} strokeWidth={T} strokeLinejoin="round" /><title>{r.name || w.label}</title>
+            {r.name && (zoom >= 1.6 || everything) && <text fontSize={9 * k} fill={themeId === 'ancient' ? '#4a3018' : '#111827'} stroke={themeId === 'ancient' ? '#ecdcb4' : '#ffffff'} strokeWidth={2.5 * k} paintOrder="stroke" fontFamily={themeId === 'ancient' ? '"IM Fell English SC", Georgia, serif' : 'inherit'} dy={-4 * k}><textPath href={`#${id}`} startOffset="50%" textAnchor="middle">{r.name}</textPath></text>}</g>;
+        })}
         {/* goods travelling along each route */}
         {showRoutes && routes.map((t, ti) => parseList(t.road_ids).map((id, j) => {
           const el = pathEls.current[id];
@@ -273,7 +293,7 @@ export default function RoadsOverlay({
                 <Mountain className="h-3 w-3" /> Follow terrain
               </button>}
               <RoadCurve compact value={next.shown} onChange={next.set} />
-              <button onClick={() => setDraft((d) => d.slice(0, -1))} disabled={!draft.length} className="rounded-full p-0.5 hover:bg-white/20 disabled:opacity-30" title="Undo last point"><Undo2 className="h-3 w-3" /></button>
+              <button onClick={() => setDraft((d) => d.slice(0, -1))} disabled={!draft.length} className="rounded-full p-0.5 hover:bg-white/20 disabled:opacity-30" title="Undo last point" aria-label="Undo last point"><Undo2 className="h-3 w-3" /></button>
               <button onClick={finishDraw} disabled={draft.length < 2} className="rounded-full p-0.5 hover:bg-white/20 disabled:opacity-30" title="Finish road"><Check className="h-3 w-3" /></button>
               <button onClick={() => { setDraft([]); onCancelDraw?.(); }} className="rounded-full p-0.5 hover:bg-white/20" title="Cancel"><X className="h-3 w-3" /></button>
             </>

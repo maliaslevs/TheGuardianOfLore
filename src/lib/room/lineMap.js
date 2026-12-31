@@ -1,4 +1,4 @@
-import { ROAD_STYLES, isArea, onlyWays, roadLine } from '@/lib/roadPath';
+import { ROAD_STYLES, isArea, isWall, onlyWays, roadLine } from '@/lib/roadPath';
 import { shoreOf } from '@/lib/shoreLines';
 import { readPoints } from '@/lib/landscape/tableMap';
 import { smoothGrid } from '@/lib/noise';
@@ -33,13 +33,14 @@ export async function landInk({ land, roads, realms, labels, edge }, box, to, pa
   const sea = Math.max(0, Math.min(0.9, land.sea || 0)), gap = [0.1, 0.05, 0.025].find((g) => (top * (1 - sea)) / g >= 4) || 0.0125;
   for (let n = Math.floor(sea / gap) + 1; n * gap < 1 && lines.length < 24; n++) { const level = (n * gap - sea) / (1 - sea); if (level < 0.012) continue; if (level >= top) break; await breathe(); lines.push([at(level), n % 2 === 0]); }
   const lakes = new Path2D(); for (const { line } of land.trees.lakes) { for (let i = 0; i < line.length; i += 2) lakes[i ? 'lineTo' : 'moveTo'](...to(line[i], line[i + 1])); lakes.closePath(); }
-  const gx = (c) => box.x + (c / (cols - 1)) * box.w, gy = (c) => box.y + (c / (rows - 1)) * box.h, rivers = land.rivers.map((r) => r.points.map((q) => [gx(q.x), gy(q.y)])), squares = roads.filter(isArea).map((r) => readPoints(r.points).map((q) => to(...q))), ways = onlyWays(roads).map((r) => ({ w: Math.min(2, r.width || 1), pts: roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight).map((q) => to(...q)) }));
+  const gx = (c) => box.x + (c / (cols - 1)) * box.w, gy = (c) => box.y + (c / (rows - 1)) * box.h, rivers = land.rivers.map((r) => r.points.map((q) => [gx(q.x), gy(q.y)])), squares = roads.filter(isArea).map((r) => readPoints(r.points).map((q) => to(...q))), ways = onlyWays(roads).map((r) => ({ w: Math.min(2, r.width || 1), pts: roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight).map((q) => to(...q)) })), walls = roads.filter(isWall).map((r) => roadLine(readPoints(r.points)).map((q) => to(...q)));
   return (x, w, f) => {
     x.lineJoin = x.lineCap = 'round'; for (const [r, a] of [[15, 0.22], [8, 0.4]]) { x.strokeStyle = pal.ink; x.globalAlpha = a; x.lineWidth = (r * 2 + 1.6) * f; x.stroke(shore); x.globalAlpha = 1; x.strokeStyle = pal.sea; x.lineWidth = r * 2 * f; x.stroke(shore); } // ripples along the coast
     x.fillStyle = pal.land; x.fill(shore, 'evenodd'); x.strokeStyle = pal.ink; x.save(); x.clip(shore, 'evenodd'); for (const [path, main] of lines) { x.globalAlpha = main ? 0.6 : 0.34; x.lineWidth = (main ? 1.5 : 1) * f; x.stroke(path); } x.restore();
     x.globalAlpha = 0.85; x.lineWidth = 1.7 * f; for (const r of rivers) { run(x, r); x.stroke(); } x.globalAlpha = 1; x.fillStyle = pal.sea; x.fill(lakes); x.lineWidth = 1.5 * f; x.stroke(lakes); x.lineWidth = 2.6 * f; x.stroke(shore);
     x.globalAlpha = 0.22; x.fillStyle = pal.ink; for (const q of squares) { run(x, q); x.closePath(); x.fill(); }
     x.globalAlpha = 0.85; x.lineCap = 'butt'; x.setLineDash([9 * f, 6 * f]); for (const r of ways) { run(x, r.pts); x.lineWidth = 2 * f * r.w; x.stroke(); }
+    x.setLineDash([]); x.globalAlpha = 0.9; for (const l of walls) { run(x, l); x.lineWidth = 2.2 * f; x.stroke(); x.setLineDash([2.4 * f, 6 * f]); x.lineWidth = 6.5 * f; x.stroke(); x.setLineDash([]); }
     x.globalAlpha = 0.9; x.setLineDash([12 * f, 5 * f, 2 * f, 5 * f]); x.lineWidth = 2.4 * f; for (const { t, pts } of realms) { run(x, pts); x.closePath(); x.strokeStyle = own ? t.color || pal.accent : pal.accent; x.stroke(); } x.setLineDash([]);
     if (edge) { const q = edge.map((p) => to(...p)); x.beginPath(); x.rect(box.x, box.y, box.w, box.h); q.forEach((p, i) => (i ? x.lineTo(...p) : x.moveTo(...p))); x.closePath(); x.globalAlpha = 0.6; x.fillStyle = pal.paper; x.fill('evenodd'); run(x, q); x.closePath(); x.globalAlpha = 0.9; x.strokeStyle = pal.accent; x.lineWidth = 2.6 * f; x.stroke(); }
     x.globalAlpha = 1; return () => { // the names, once the places have been marked

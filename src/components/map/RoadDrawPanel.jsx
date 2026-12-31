@@ -4,6 +4,7 @@ import { isArea, isRing, onlyWays, roadCurve, ROAD_STYLES } from '@/lib/roadPath
 import { canPave } from '@/lib/roadSurface';
 import RoadSurface from '@/components/map/RoadSurface';
 import RoadCurve from '@/components/map/RoadCurve';
+import UndoRoads from '@/components/map/UndoRoads';
 import { dockStyle } from '@/components/map/MapDock';
 
 const muted = { color: 'hsl(var(--muted-foreground))' }, line = { borderColor: 'hsl(var(--border))' };
@@ -12,14 +13,14 @@ const field = 'h-8 w-full rounded-md border bg-transparent px-1';
 
 // Roads on the 3D map: draw one point by point on the land, and change or remove those already there.
 //   curve: how much the next road curves, onCurve(c) · way: the points of the open road, onBend(c, i, trying): curves all of it, or (i) one point
-//   act: 'ring' a click makes a roundabout, 'fill' it paves what roads enclose, onAct(kind) · ringDots, ringWide: how large a roundabout · square: the paved square chosen · habits: see useRoadHabits · joined: how many other roads meet at the chosen point
+//   act: 'ring' a click makes a roundabout, 'fill' it paves what roads enclose, onAct(kind) · ringDots, ringWide: how large a roundabout · square: the paved square chosen · habits: see useRoadHabits · joined: how many other roads meet at the chosen point · history: see UndoRoads
 //   draft: points of the road being drawn, or null · further: it carries on one that is there already · open: the road whose points show, with so many `points`, and which of them is `chosen` · roads: this era's roads
-export default function RoadDrawPanel({ draft, further, open, onOpen, way, onBend, curve, onCurve, points, chosen, onRemovePoint, onFurther, style, onStyle, onStart, onBack, onFinish, onCancel, roads, onUpdate, onDelete, onClose, act = null, onAct = null, ringDots, onRingDots, ringWide = '', square = null, habits = null, joined = 0 }) {
+export default function RoadDrawPanel({ draft, further, open, onOpen, way, onBend, curve, onCurve, points, chosen, onRemovePoint, onFurther, style, onStyle, onStart, onBack, onFinish, onCancel, roads, onUpdate, onDelete, onClose, act = null, onAct = null, ringDots, onRingDots, ringWide = '', square = null, habits = null, joined = 0, history = null }) {
   const here = roads.find((r) => r.id === open), straight = !!ROAD_STYLES[here?.style]?.straight, ring = isRing(way), inner = chosen !== null && (ring || (chosen > 0 && chosen < points - 1)), spot = roads.find((r) => r.id === square), ways = onlyWays(roads), squares = roads.filter(isArea);
   const skinOf = (r) => ({ surface: r.surface, color: r.color }), dress = (r) => (patch, trying) => onUpdate(r.id, patch, trying);
   return (
     <div className="absolute right-4 top-16 z-20 max-h-[calc(100%-9rem)] w-64 space-y-2 overflow-y-auto rounded-xl p-3 text-xs" style={dockStyle}>
-      <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Roads</h3><button onClick={onClose} aria-label="Close" className="rounded p-1 hover:bg-[hsl(var(--muted))]"><X className="h-4 w-4" /></button></div>
+      <div className="flex items-center justify-between"><h3 className="flex-1 text-sm font-semibold">Roads</h3><UndoRoads history={history} /><button onClick={onClose} aria-label="Close" className="rounded p-1 hover:bg-[hsl(var(--muted))]"><X className="h-4 w-4" /></button></div>
       <label className="block">Kind of road<select value={style} onChange={(e) => onStyle(e.target.value)} className={`${field} mt-1`} style={line}>{Object.entries(ROAD_STYLES).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}</select></label>
       {!open && !square && canPave(style) && habits && <RoadSurface label="Paved with" value={habits.skin} onChange={habits.setSkin} compact />}
       {!open && !square && <RoadCurve value={curve} onChange={onCurve} />}
