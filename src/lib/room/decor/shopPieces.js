@@ -13,7 +13,7 @@ const high = (o, most, gap = 0.05) => Math.min(most, (o.H || 2.7) - gap);
 
 // One of the small goods, set out on the furniture. names: its parts → ours
 const OURS = { dark: 'iron', light: 'glow', fabric: 'cloth' };
-const put = (b, key, m, names = {}) => { const P = GOODS_PIECES[key], o = { parts: {}, base: b.base.clone().multiply(m), add: b.add, box: b.box, fine: b.fine, piece: b.piece }; P.make(o); for (const [n, list] of Object.entries(o.parts)) { const tone = n === 'main' ? P.main : n === 'second' ? P.second : n, to = names[n] || names[tone] || OURS[tone] || tone; (b.parts[to] ||= []).push(...list); } };
+export const put = (b, key, m, names = {}) => { const P = GOODS_PIECES[key], o = { parts: {}, base: b.base.clone().multiply(m), add: b.add, box: b.box, fine: b.fine, piece: b.piece }; P.make(o); for (const [n, list] of Object.entries(o.parts)) { const tone = n === 'main' ? P.main : n === 'second' ? P.second : n, to = names[n] || names[tone] || OURS[tone] || tone; (b.parts[to] ||= []).push(...list); } };
 
 // ── what stands on shelves ──
 const FILL = [['rosepetal', 'ruby'], ['lavender', 'sage'], ['golddust', 'straw'], ['sage', 'leaf'], ['quartz', 'aqua'], ['bark', 'straw']], LEATHERS = ['accent', 'cloth', 'oldleather', 'tomegreen', 'tomeplum', 'bookblue'];
@@ -37,7 +37,7 @@ const potted = (b, x, y, z, k, seed, mat = 'leaf') => { b.add('clay', lathe([[0.
 
 // ── counters and tables ──
 // a counter with its front towards +z · style: 'panels' | 'cubbies' (→ the places in it, like the shelves of a cabinet)
-const counter = (b, w, h, d, { style = 'panels', trim = 'dark', knob = 'gold', top = 'main' } = {}) => {
+export const counter = (b, w, h, d, { style = 'panels', trim = 'dark', knob = 'gold', top = 'main' } = {}) => {
   const n = Math.max(2, Math.round(w / 0.62)), cw = (w - 0.06) / n, zf = d / 2 - 0.05, out = [], y0 = 0.1, y1 = h - 0.1;
   b.box(trim, w, 0.09, d - 0.03, { p: [0, 0.045, 0] }, 0.012); b.box(top, w + 0.07, 0.05, d + 0.05, { p: [0, h - 0.025, 0] }, 0.018); b.box(trim, w + 0.02, 0.024, d, { p: [0, h - 0.062, 0] }, 0.006); b.box('main', w - 0.03, 0.03, d - 0.05, { p: [0, h - 0.085, 0] }, 0.006);
   if (style === 'cubbies') {
@@ -66,7 +66,7 @@ const draped = (b, mat, w, d, y0, y1, trim = 'gold', deep = 0.022) => { // a clo
 };
 const above = (o, C) => (o.H || 2.7) - C.top; // room left over a tall piece of furniture
 // the frame of a glass box standing at y0
-const glassBox = (b, w, y0, y1, d, z = 0, frame = 'gold') => { for (const s of [-1, 1]) { b.box('glass', w - 0.01, y1 - y0, 0.004, { p: [0, (y0 + y1) / 2, z + (s * d) / 2] }, 0); b.box('glass', 0.004, y1 - y0, d - 0.01, { p: [(s * w) / 2, (y0 + y1) / 2, z] }, 0); } b.box('glass', w, 0.006, d, { p: [0, y1, z] }, 0); corners(w / 2, d / 2, (x, q) => b.box(frame, 0.016, y1 - y0, 0.016, { p: [x, (y0 + y1) / 2, z + q] }, 0)); for (const y of [y0 + 0.006, y1]) for (const s of [-1, 1]) { b.box(frame, w + 0.016, 0.014, 0.016, { p: [0, y, z + (s * d) / 2] }, 0); b.box(frame, 0.016, 0.014, d + 0.016, { p: [(s * w) / 2, y, z] }, 0); } };
+export const glassBox = (b, w, y0, y1, d, z = 0, frame = 'gold') => { for (const s of [-1, 1]) { b.box('glass', w - 0.01, y1 - y0, 0.004, { p: [0, (y0 + y1) / 2, z + (s * d) / 2] }, 0); b.box('glass', 0.004, y1 - y0, d - 0.01, { p: [(s * w) / 2, (y0 + y1) / 2, z] }, 0); } b.box('glass', w, 0.006, d, { p: [0, y1, z] }, 0); corners(w / 2, d / 2, (x, q) => b.box(frame, 0.016, y1 - y0, 0.016, { p: [x, (y0 + y1) / 2, z + q] }, 0)); for (const y of [y0 + 0.006, y1]) for (const s of [-1, 1]) { b.box(frame, w + 0.016, 0.014, 0.016, { p: [0, y, z + (s * d) / 2] }, 0); b.box(frame, 0.016, 0.014, d + 0.016, { p: [(s * w) / 2, y, z] }, 0); } };
 
 // ── clothes ──
 // a gown or robe hanging from its shoulders at m, `h` long
@@ -79,7 +79,7 @@ const gown = (b, m, mat, h, { w = 0.2, deep = 0.075, flare = 1.6, trim = 'gold',
 const hanger = (b, m, w = 0.2) => within(b, m, () => { b.add('metal', tube([[0, -0.03, 0], [0, 0.02, 0], [0.018, 0.045, 0], [0, 0.066, 0], [-0.014, 0.052, 0]], 0.0032, 18, 5), {}); b.add('light', tube([[-w, -0.075, 0], [-w * 0.4, -0.04, 0], [0, -0.03, 0], [w * 0.4, -0.04, 0], [w, -0.075, 0]], 0.009, 16, 6), {}); });
 
 // ── food ──
-const loaf = (b, mat, x, y, z, r, turn = 0, long = 1.7) => { b.add(mat, lumpy(ball(r, 14, 9), 0.05, x * 9 + z), { p: [x, y + r * 0.62, z], r: [0, turn, 0], s: [long, 0.72, 1] }); for (const k of [-0.45, 0, 0.45]) b.add('dough', cyl(r * 0.05, r * 0.05, r * 1.1, 4), { p: [x + Math.cos(turn) * k * r * long, y + r * (1.32 - k * k * 0.5), z - Math.sin(turn) * k * r * long], r: [Q, 0, turn + 0.5] }); };
+export const loaf = (b, mat, x, y, z, r, turn = 0, long = 1.7) => { b.add(mat, lumpy(ball(r, 14, 9), 0.05, x * 9 + z), { p: [x, y + r * 0.62, z], r: [0, turn, 0], s: [long, 0.72, 1] }); for (const k of [-0.45, 0, 0.45]) b.add('dough', cyl(r * 0.05, r * 0.05, r * 1.1, 4), { p: [x + Math.cos(turn) * k * r * long, y + r * (1.32 - k * k * 0.5), z - Math.sin(turn) * k * r * long], r: [Q, 0, turn + 0.5] }); };
 const cabbage = (b, x, y, z, r, seed) => { b.add('sage', ball(r * 0.86, 12, 9), { p: [x, y + r * 0.8, z] }); for (let i = 0; i < 9; i++) b.add(i % 2 ? 'leaf' : 'sage', leafShapes.bigLeaf(r * 1.35), M4().makeRotationY(i * 2.4 + seed).multiply(M4().makeRotationX(0.75 - (i % 3) * 0.24)).multiply(M4().makeTranslation(0, 0, r * 0.35)).setPosition(x + Math.sin(i * 2.4 + seed) * r * 0.5, y + r * 0.1, z + Math.cos(i * 2.4 + seed) * r * 0.5)); };
 const carrot = (b, x, y, z, turn, k = 1) => within(b, tilt(x, y, z, 0, turn, 0), () => { b.add('carrot', cyl(0.018 * k, 0.003, 0.17 * k, 9), { r: [0, 0, -Q] }); for (let i = 0; i < 3; i++) rod(b, 'leaf', [-0.08 * k, 0, 0], [-0.17 * k, 0.012 * i, (i - 1) * 0.02], 0.004, 0.002, 4); });
 // a heap of one thing in a tray w × d, its bottom at y
@@ -88,8 +88,8 @@ const heap = (b, what, x, y, z, w, d, seed = 1) => { const r = seeded(seed); if 
   if (what === 'carrot') { const n = Math.round(d / 0.034); for (let l = 0; l < 2; l++) for (let i = 0; i < n - l; i++) carrot(b, x + (r() - 0.5) * 0.05 + 0.03, y + 0.018 + l * 0.03, z + ((i + 0.5 + l * 0.5) / n - 0.5) * d, (r() - 0.5) * 0.3, Math.min(1.3, w / 0.24)); return; } if (what === 'bread') { const n = Math.max(1, Math.round(w / 0.15)); for (let i = 0; i < n; i++) loaf(b, 'bread', x + ((i + 0.5) / n - 0.5) * w, y, z, 0.06, Q + (r() - 0.5) * 0.2, Math.min(1.9, d / 0.13)); return; }
   const [mat, q] = HEAP[what], n = Math.max(1, Math.floor(w / (q * 2.05))), m = Math.max(1, Math.floor(d / (q * 2.05))); for (let l = 0; l < 2; l++) for (let i = 0; i < n - l; i++) for (let j = 0; j < m - l; j++) { if (l && r() < 0.25) continue; const px = x + ((i + 0.5 + l * 0.5) / n - 0.5) * w, pz = z + ((j + 0.5 + l * 0.5) / m - 0.5) * d, py = y + q * (0.95 + l * 1.45); b.add(mat, ball(q, 9, 7), { p: [px, py, pz], s: [1, 0.94, 1] }); if (what === 'apple' || what === 'beet' || what === 'turnip') rod(b, what === 'apple' ? 'bark' : 'leaf', [px, py + q * 0.8, pz], [px + 0.006, py + q * 1.35, pz], 0.0022, 0.0018, 4); } };
 // an open tray of boards, w × d
-const tray = (b, mat, w, h, d, m) => within(b, m, () => { b.box(mat, w, 0.012, d, { p: [0, 0.006, 0] }, 0); for (const s of [-1, 1]) { b.box(mat, w, h, 0.014, { p: [0, h / 2, (s * (d - 0.014)) / 2] }, 0); b.box(mat, 0.014, h, d, { p: [(s * (w - 0.014)) / 2, h / 2, 0] }, 0); } });
-const cask = (b, r, h, m, mat = 'main', open = true) => within(b, m, () => { b.add(mat, lathe([[0.0005, 0.02], [r * 0.84, 0.02], [r * 0.84, 0], [r * 0.97, h * 0.28], [r, h * 0.5], [r * 0.97, h * 0.72], [r * 0.84, h], [r * 0.77, h], [r * 0.8, h * 0.88], [0.0005, h * (open ? 0.86 : 0.95)]], 26), {}); for (const [t, k] of [[0.06, 0.875], [0.28, 0.972], [0.72, 0.972], [0.94, 0.875]]) b.add('metal', cyl(r * k, r * k, h * 0.055, 26, true), { p: [0, h * t, 0], s: [1.012, 1, 1.012] }); });
+export const tray = (b, mat, w, h, d, m) => within(b, m, () => { b.box(mat, w, 0.012, d, { p: [0, 0.006, 0] }, 0); for (const s of [-1, 1]) { b.box(mat, w, h, 0.014, { p: [0, h / 2, (s * (d - 0.014)) / 2] }, 0); b.box(mat, 0.014, h, d, { p: [(s * (w - 0.014)) / 2, h / 2, 0] }, 0); } });
+export const cask = (b, r, h, m, mat = 'main', open = true) => within(b, m, () => { b.add(mat, lathe([[0.0005, 0.02], [r * 0.84, 0.02], [r * 0.84, 0], [r * 0.97, h * 0.28], [r, h * 0.5], [r * 0.97, h * 0.72], [r * 0.84, h], [r * 0.77, h], [r * 0.8, h * 0.88], [0.0005, h * (open ? 0.86 : 0.95)]], 26), {}); for (const [t, k] of [[0.06, 0.875], [0.28, 0.972], [0.72, 0.972], [0.94, 0.875]]) b.add('metal', cyl(r * k, r * k, h * 0.055, 26, true), { p: [0, h * t, 0], s: [1.012, 1, 1.012] }); });
 
 // ── for a shop of spells and potions ──
 // a copper still on its burner, dripping into a flask: about 0.75 wide

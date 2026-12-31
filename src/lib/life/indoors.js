@@ -15,15 +15,15 @@ export const placesAt = (q, how) => (how === 'lie' ? (Math.min(q.w, q.d) >= 1.25
 const by = (d, ...hows) => (q) => q.do === d && (!hows.length || hows.includes(q.how)), named = (re) => (q) => re.test(q.q);
 const soft = (q) => isSeat(q) && /sofa|armchair|wing|cushion|egg_chair|settle|chaise|divan/.test(q.q), atTable = (q, room) => isSeat(q) && room.pieces.some((t) => isTable(t) && near(q, t) < 0.75), food = (q) => q.do === 'eat' || q.do === 'stir' || by('open', 'food')(q);
 const TRADE = {
-  innkeeper: [['stand', named(/^bar$|counter|barrel|ale_rack/)], ['stand', by('drink')], ['stand', food]],
-  baker: [['stand', named(/oven|bakery|cake_counter|kneading/)], ['stand', by('work', 'knead')], ['stand', food], ['stand', by('warm')], ['stand', isTable]],
+  innkeeper: [['stand', named(/^bar$|tap_bar|inn_desk|counter|barrel|ale_rack/)], ['stand', by('drink')], ['stand', food]],
+  baker: [['stand', named(/oven|bakery|cake_counter|coffee_counter|kneading/)], ['stand', by('work', 'knead')], ['stand', food], ['stand', by('warm')], ['stand', isTable]],
   cheesemaker: [['stand', named(/dairy|churn|cheese/)], ['stand', by('work', 'churn')], ['stand', food], ['stand', isTable]],
-  smith: [['stand', by('work', 'strike')], ['stand', named(/forge|anvil|workbench/)], ['stand', by('take', 'hammer', 'fork')], ['stand', isTable]],
-  weaver: [['stand', by('work', 'weave')], ['stand', by('turn', 'x')], ['stand', named(/loom|spinning|cloth/)], ['sit', atTable]],
-  healer: [['stand', by('open', 'herbs', 'potions')], ['stand', by('stir')], ['stand', named(/herb|potion|lab/)], ['stand', isTable]],
+  smith: [['stand', by('work', 'strike')], ['stand', named(/forge|anvil|workbench|carpenter_bench|cobbler_bench|jeweller_bench/)], ['stand', by('take', 'hammer', 'fork')], ['stand', isTable]],
+  weaver: [['stand', by('work', 'weave')], ['stand', by('turn', 'x')], ['stand', named(/loom|spinning|sewing_machine|cloth/)], ['sit', atTable]],
+  healer: [['stand', by('open', 'herbs', 'potions')], ['stand', by('stir')], ['stand', named(/herb|potion|lab|exam_couch|medicine/)], ['stand', isTable]],
   priest: [['stand', by('pray')], ['stand', named(/altar|lectern/)], ['stand', by('work', 'read')]],
   scholar: [['sit', (q, room) => isSeat(q) && room.pieces.some((t) => /desk|table/.test(t.q) && near(q, t) < 0.75)], ['stand', by('work', 'write', 'read')], ['stand', by('take', 'book', 'scroll')]],
-  merchant: [['stand', named(/shop_counter|counter|stall/)], ['stand', by('open', 'coins', 'jars')], ['stand', isTable]],
+  merchant: [['stand', named(/shop_counter|teller|counter|jewel_case|stall|cart/)], ['stand', by('open', 'coins', 'jars')], ['stand', isTable]],
   ruler: [['sit', (q) => isSeat(q) && q.how === 'grand'], ['sit', isSeat]],
 };
 const ANY = [['sit', isSeat], ['stand', isTable]];

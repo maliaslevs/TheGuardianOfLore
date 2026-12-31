@@ -5,22 +5,22 @@ import { M4, PI, Q, TAU, at, ball, candle, carved, corners, cyl, flame, lathe, l
 
 // Living rooms and libraries, music and games, camps and sieges, graveyards and museums, as listed in lib/homeItems.js.
 // They are made to measure like the rest in planPieces.js, which says what fit, back, top, light and o are.
-const M = (main, make, more = {}) => ({ main, fit: more.fit || [0.96, 0.96], make, ...more });
-const high = (o, most, gap = 0.05) => (o.open ? most : Math.min(most, (o.H || 2.7) - gap)), many = (v, least = 1) => Math.max(least, Math.round(v)), lerp = (a, b, t) => a + (b - a) * t;
+export const M = (main, make, more = {}) => ({ main, fit: more.fit || [0.96, 0.96], make, ...more });
+export const high = (o, most, gap = 0.05) => (o.open ? most : Math.min(most, (o.H || 2.7) - gap)), many = (v, least = 1) => Math.max(least, Math.round(v)), lerp = (a, b, t) => a + (b - a) * t;
 // a flat piece with this outline ([x, z]…), its top at y
-const plate = (b, mat, pts, y, thick, bevel = 0) => b.add(mat, slab(shape(pts), thick, bevel).rotateX(Q), { p: [0, y - bevel, 0] });
+export const plate = (b, mat, pts, y, thick, bevel = 0) => b.add(mat, slab(shape(pts), thick, bevel).rotateX(Q), { p: [0, y - bevel, 0] });
 // a turned leg, or a post, from the floor up
-const leg = (b, mat, x, z, h, r = 0.03, y = 0) => b.add(mat, smooth([[0.001, 0], [r * 0.7, 0], [r * 0.9, h * 0.06], [r * 0.6, h * 0.16], [r, h * 0.6], [r * 0.7, h * 0.78], [r * 1.05, h * 0.88], [r, h], [0.001, h]], 14), { p: [x, y, z] });
-const fourLegs = (b, mat, w, d, h, r) => corners(w / 2, d / 2, (x, z) => leg(b, mat, x, z, h, r));
+export const leg = (b, mat, x, z, h, r = 0.03, y = 0) => b.add(mat, smooth([[0.001, 0], [r * 0.7, 0], [r * 0.9, h * 0.06], [r * 0.6, h * 0.16], [r, h * 0.6], [r * 0.7, h * 0.78], [r * 1.05, h * 0.88], [r, h], [0.001, h]], 14), { p: [x, y, z] });
+export const fourLegs = (b, mat, w, d, h, r) => corners(w / 2, d / 2, (x, z) => leg(b, mat, x, z, h, r));
 // a soft block: its corners well rounded
-const soft = (b, mat, w, h, d, p, r = 0.05, turn) => b.box(mat, w, h, d, { p, r: turn || [0, 0, 0] }, Math.min(r, h * 0.45, w * 0.45, d * 0.45));
+export const soft = (b, mat, w, h, d, p, r = 0.05, turn) => b.box(mat, w, h, d, { p, r: turn || [0, 0, 0] }, Math.min(r, h * 0.45, w * 0.45, d * 0.45));
 const knobs = (b, x, y, z, n, step, r = 0.012) => { for (let i = 0; i < n; i++) b.add('gold', ball(r, 10, 8), { p: [x + (i - (n - 1) / 2) * step, y, z] }); };
 // a square beam between two points
-const beam = (b, mat, p, q, t = 0.12, wide = t) => { const A = new THREE.Vector3(...p), B = new THREE.Vector3(...q), x = B.clone().sub(A), l = x.length(); if (l < 0.005) return; x.divideScalar(l); const side = Math.abs(x.y) > 0.98 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(-x.z, 0, x.x).normalize(), y = side.clone().cross(x).normalize(); b.box(mat, l, t, wide, M4().makeBasis(x, y, side).setPosition(A.add(B).multiplyScalar(0.5)), 0.012); };
+export const beam = (b, mat, p, q, t = 0.12, wide = t) => { const A = new THREE.Vector3(...p), B = new THREE.Vector3(...q), x = B.clone().sub(A), l = x.length(); if (l < 0.005) return; x.divideScalar(l); const side = Math.abs(x.y) > 0.98 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(-x.z, 0, x.x).normalize(), y = side.clone().cross(x).normalize(); b.box(mat, l, t, wide, M4().makeBasis(x, y, side).setPosition(A.add(B).multiplyScalar(0.5)), 0.012); };
 // a rope wound round something: rings along x, y or z
-const wound = (b, mat, p, r, long, axis = 'x', t = 0.014) => { const n = many(long / (t * 1.9), 2); for (let i = 0; i < n; i++) { const u = (i / Math.max(1, n - 1) - 0.5) * (long - t * 2); b.add(mat, ring(r, t, 18, TAU, 6), { p: [p[0] + (axis === 'x' ? u : 0), p[1] + (axis === 'y' ? u : 0), p[2] + (axis === 'z' ? u : 0)], r: axis === 'x' ? [0, Q, 0] : axis === 'y' ? [Q, 0, 0] : [0, 0, 0] }); } };
+export const wound = (b, mat, p, r, long, axis = 'x', t = 0.014) => { const n = many(long / (t * 1.9), 2); for (let i = 0; i < n; i++) { const u = (i / Math.max(1, n - 1) - 0.5) * (long - t * 2); b.add(mat, ring(r, t, 18, TAU, 6), { p: [p[0] + (axis === 'x' ? u : 0), p[1] + (axis === 'y' ? u : 0), p[2] + (axis === 'z' ? u : 0)], r: axis === 'x' ? [0, Q, 0] : axis === 'y' ? [Q, 0, 0] : [0, 0, 0] }); } };
 // a wheel facing z, with spokes and an iron tyre
-const wheel = (b, x, y, z, r, wide = 0.09, n = 8) => { b.add('main', ring(r * 0.88, r * 0.09, 32, TAU, 8), { p: [x, y, z], s: [1, 1, wide / (r * 0.18)] }); b.add('iron', cyl(r, r, wide * 1.02, 36, true), { p: [x, y, z], r: [Q, 0, 0] }); b.add('dark', cyl(r * 0.17, r * 0.17, wide * 1.7, 16), { p: [x, y, z], r: [Q, 0, 0] }); b.add('iron', cyl(r * 0.08, r * 0.08, wide * 1.9, 12), { p: [x, y, z], r: [Q, 0, 0] }); spin(n, (a) => rod(b, 'main', [x + Math.cos(a) * r * 0.14, y + Math.sin(a) * r * 0.14, z], [x + Math.cos(a) * r * 0.86, y + Math.sin(a) * r * 0.86, z], r * 0.05, r * 0.04)); };
+export const wheel = (b, x, y, z, r, wide = 0.09, n = 8) => { b.add('main', ring(r * 0.88, r * 0.09, 32, TAU, 8), { p: [x, y, z], s: [1, 1, wide / (r * 0.18)] }); b.add('iron', cyl(r, r, wide * 1.02, 36, true), { p: [x, y, z], r: [Q, 0, 0] }); b.add('dark', cyl(r * 0.17, r * 0.17, wide * 1.7, 16), { p: [x, y, z], r: [Q, 0, 0] }); b.add('iron', cyl(r * 0.08, r * 0.08, wide * 1.9, 12), { p: [x, y, z], r: [Q, 0, 0] }); spin(n, (a) => rod(b, 'main', [x + Math.cos(a) * r * 0.14, y + Math.sin(a) * r * 0.14, z], [x + Math.cos(a) * r * 0.86, y + Math.sin(a) * r * 0.86, z], r * 0.05, r * 0.04)); };
 // a rounded stone, on the ground
 const rubble = (b, x, z, r, seed, mat = 'stone', y = 0) => b.add(mat, lumpy(ball(r, 12, 9), 0.2, seed), { p: [x, y + r * 0.55, z], s: [1, 0.72, 0.9], r: [0, seed, 0] });
 const tufts = (b, w, d, n, seed, y = 0.03, tall = 0.09) => { const r = seeded(seed); for (let i = 0; i < n; i++) { const x = (r() - 0.5) * w, z = (r() - 0.5) * d; for (let k = 0; k < 4; k++) b.add('turf', new THREE.ConeGeometry(0.006, tall * (0.6 + r() * 0.8), 4), { p: [x + (r() - 0.5) * 0.05, y + tall * 0.35, z + (r() - 0.5) * 0.05], r: [(r() - 0.5) * 0.6, 0, (r() - 0.5) * 0.6] }); } };

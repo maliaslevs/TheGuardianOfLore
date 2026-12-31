@@ -3,6 +3,7 @@ import { roomFaceAt } from '@/lib/floorplanGeom';
 import { WINDING, isPathed, runsOf } from '@/lib/stairs';
 import { bodiesOf, box, inWalls, putClear, round, turned } from '@/lib/clearOfWalls';
 import { SHOP_ROUND } from '@/lib/shopItems';
+import { TOWN_ROUND } from '@/lib/townItems';
 import { FARM_ROUND } from '@/lib/farmItems';
 import { HARBOUR_ROUND } from '@/lib/harbourItems';
 import { HOME_ROUND } from '@/lib/homeItems';
@@ -25,7 +26,7 @@ const ROUND = /^(table_round|barrel|well|cauldron|fountain|birdbath|font|brazier
 export function outlineOf(kind, w, h, d3) {
   if (isPathed(kind) && kind !== WINDING && !ROUND.test(kind)) return runsOf(kind, w, h, d3).flatMap((R) => { const n = R.a.length - 1, k = Math.min(6, Math.ceil(n / 4)), at = (i) => Math.round((i / k) * n); return Array.from({ length: k }, (_, i) => { const from = at(i), to = at(i + 1) + 1; return [...R.a.slice(from, to), ...R.b.slice(from, to)]; }); });
   if (LEAFY.test(kind)) return [round(w * 0.35, h * 0.35, 8)];
-  return [ROUND.test(kind) || SHOP_ROUND.includes(kind) || SCI_ROUND.includes(kind) || REALM_ROUND.includes(kind) || FARM_ROUND.includes(kind) || HARBOUR_ROUND.includes(kind) || HOME_ROUND.includes(kind) || DEEP_ROUND.includes(kind) ? round(w, h) : box(w, h)];
+  return [ROUND.test(kind) || SHOP_ROUND.includes(kind) || TOWN_ROUND.includes(kind) || SCI_ROUND.includes(kind) || REALM_ROUND.includes(kind) || FARM_ROUND.includes(kind) || HARBOUR_ROUND.includes(kind) || HOME_ROUND.includes(kind) || DEEP_ROUND.includes(kind) ? round(w, h) : box(w, h)];
 }
 const partsOf = (it) => { const a = (it.rot || 0) * DEG; return outlineOf(it.kind, it.w || 1, it.h || 1, it.d3).map((q) => (a ? turned(q, a) : q)); };
 const stands = (it) => !mayCross(it.kind) && !it.d3?.on;

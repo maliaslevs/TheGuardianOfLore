@@ -22,7 +22,7 @@ export function crosses(b, p, q, more = 0) {
   for (const k of [0, 1]) { const d = Q[k] - P[k]; if (Math.abs(d) < 1e-9) { if (Math.abs(P[k]) >= half[k]) return false; continue; } const s = (-half[k] - P[k]) / d, t = (half[k] - P[k]) / d; a = Math.max(a, Math.min(s, t)); z = Math.min(z, Math.max(s, t)); if (a >= z) return false; }
   return true;
 }
-const TALL = /^(bookshelf|wardrobe|shelves|library_wall|potion_wall|potion_cabinet|apothecary|wand_wall|great_hearth|fireplace|weapon_rack|larder|ale_rack|clothes_rail|bakery_shelves|shop_shelves|spell_books|arms_display|media_wall|server_racks|tool_rack|pipe_organ|capsule_bunks|suit_locker|long_clock|folding_screen|neon_shelf|cryo_tube|specimen_tank|vend_machine|grow_rack|bubble_wall|four_poster|banner|robe_rail|kelp_screen|armor_stand|bath_canopy)/;
+const TALL = /^(bookshelf|wardrobe|shelves|library_wall|potion_wall|potion_cabinet|apothecary|wand_wall|great_hearth|fireplace|weapon_rack|larder|ale_rack|clothes_rail|bakery_shelves|shop_shelves|spell_books|arms_display|media_wall|server_racks|tool_rack|pipe_organ|capsule_bunks|suit_locker|long_clock|folding_screen|neon_shelf|cryo_tube|specimen_tank|vend_machine|grow_rack|bubble_wall|four_poster|banner|robe_rail|kelp_screen|armor_stand|bath_canopy|bean_wall|sweet_shelves|cheese_shelves|back_bar|wine_rack|meat_rail|clock_wall|vault_door|deposit_boxes|barber_station|fitting_mirror|shoe_shelves|pot_shelves|glass_shelves|lumber_rack|toy_shelves|type_case|letter_rack|news_stand|medicine_cabinet|telephone_box|cell_bars|puppet_booth)/;
 export const FLAT = new Set(['rug', 'stepping_stones', 'gravel_path', 'spell_circle']);
 
 // what a room is like: its walls inside, its doors and windows, and what stands in it

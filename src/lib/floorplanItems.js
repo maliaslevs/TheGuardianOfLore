@@ -9,6 +9,7 @@ import { isStage, railsOf, stageShape } from './room/decor/stages';
 import { WORLD_GROUPS, WORLD_LABELS, worldItems } from './worldItems';
 import { CROP_GROUP, TREE_GROUP, TREE_LABELS, treeItems } from './treeItems';
 import { SHOP_GROUPS, SHOP_LABELS, shopItems } from './shopItems';
+import { TOWN_GROUPS, TOWN_LABELS, townItems } from './townItems';
 import { FARM_GROUPS, FARM_LABELS, farmItems } from './farmItems';
 import { HARBOUR_GROUPS, HARBOUR_LABELS, harbourItems } from './harbourItems';
 import { HOME_GROUPS, HOME_LABELS, homeItems } from './homeItems';
@@ -107,7 +108,7 @@ const TAU2 = Math.PI * 2, overhead = (draw) => (ctx, w, h, ...rest) => { ctx.sav
 // stairs and raised floors can be made of the floor they stand on: d3.fl
 export const canMatchFloor = (kind) => /^(stairs|stage|ramp)/.test(kind) && kind !== 'stairs_log';
 export const HANGING = new Set(['stalactite', 'stalactites', 'rock_curtain']);
-export const ITEM_GROUPS = ['Furniture', ...HOME_GROUPS, 'Kitchen & hearth', 'Tavern & storage', ...SHOP_GROUPS, 'Temple & hall', 'Castle & dungeon', ...REALM_GROUPS, 'Ship', 'Spaceship', ...SCI_GROUPS, 'Vehicles', ...HARBOUR_GROUPS, ...DEEP_GROUPS, 'Nature & cave', 'Garden & landscape', ...FARM_GROUPS, CROP_GROUP, TREE_GROUP, ...WORLD_GROUPS, 'Stairs & levels'];
+export const ITEM_GROUPS = ['Furniture', ...HOME_GROUPS, 'Kitchen & hearth', 'Tavern & storage', ...SHOP_GROUPS, ...TOWN_GROUPS, 'Temple & hall', 'Castle & dungeon', ...REALM_GROUPS, 'Ship', 'Spaceship', ...SCI_GROUPS, 'Vehicles', ...HARBOUR_GROUPS, ...DEEP_GROUPS, 'Nature & cave', 'Garden & landscape', ...FARM_GROUPS, CROP_GROUP, TREE_GROUP, ...WORLD_GROUPS, 'Stairs & levels'];
 
 export const ITEMS = [
   // ── Furniture ──
@@ -538,6 +539,7 @@ export const ITEMS = [
   ...treeItems({ circ, star }),
   ...shopItems({ rect, circ, ell, lines, poly }),
   ...sciItems({ rect, circ, ell, lines, poly }),
+  ...townItems({ rect, circ, ell, lines, poly }),
   ...realmItems({ rect, circ, ell, lines, poly }),
   ...farmItems({ rect, circ, ell, lines, poly }),
   ...harbourItems({ rect, circ, ell, lines, poly }),
@@ -599,7 +601,7 @@ export const itemName = (it) => it.label || (it.kind === 'decor' ? it.d3?.n || i
 // The parts of an item that can be coloured: 'main', then each named part
 // its drawing uses, with their usual colours.
 const PART_LABELS = {
-  ...SHOP_LABELS, ...SCI_LABELS, ...REALM_LABELS, ...FARM_LABELS, ...HARBOUR_LABELS, ...DEEP_LABELS, ...HOME_LABELS,
+  ...TOWN_LABELS, ...SHOP_LABELS, ...SCI_LABELS, ...REALM_LABELS, ...FARM_LABELS, ...HARBOUR_LABELS, ...DEEP_LABELS, ...HOME_LABELS,
   main: 'Main', wood: 'Wood', light: 'Light wood', dark: 'Dark wood', cloth: 'Cloth', linen: 'Linen', stone: 'Stone',
   metal: 'Metal', gold: 'Gold', fire: 'Fire', water: 'Water', leaf: 'Leaves', straw: 'Straw', hearth: 'Hearth',
   porcelain: 'Porcelain', carving: 'Carving', brew: 'Brew', plinth: 'Plinth', back: 'Back', steel: 'Steel', pot: 'Pot',

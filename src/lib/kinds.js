@@ -9,7 +9,7 @@ export const TYPES = [
     ['chairs', 'Chairs', 'chair wing_chair egg_chair elf_chair anemone_chair command_chair flightseat coachseat .armchair .highchair'],
     ['sofas', 'Sofas', 'sofa sofa_leather chaise hover_sofa shell_sofa .divan'],
     ['benches', 'Benches', 'bench settle pew garden_bench driftwood_bench oyster_bench .bench .ironbench'],
-    ['stools', 'Stools and cushions', 'stool camp_seats sponge_stool .stool .pouf .leatherpouf .cushions .milkstool'],
+    ['stools', 'Stools and cushions', 'stool bar_stool camp_seats sponge_stool .stool .pouf .leatherpouf .cushions .milkstool'],
     ['thrones', 'Thrones', 'throne dragon_throne shell_throne sea_king_throne'],
   ]),
   T('tables', 'Tables and desks', 'Table2', FURNISH, [
@@ -113,11 +113,23 @@ export const TYPES = [
     ['siege', 'Cannons and siege', 'cannon wreck_cannon catapult ballista trebuchet battering_ram sharp_stakes sentry_turret'],
     ['dungeon', 'Dungeon', 'cage chains stocks'],
   ]),
-  T('work', 'Work, shops and machines', 'Hammer', MORE, [
+  T('town', 'Shops and town', 'Store', MORE, [
+    ['shop', 'Shop goods and stalls', 'market_stall produce_stand flower_stand cloth_bolts mannequin fish_stall noodle_stall vend_machine basket_stall news_stand .till .parcels .clothpile .deskbell'],
+    ['cafe', 'Cafés and food shops', 'coffee_counter coffee_roaster bean_wall cafe_set cafe_booth ice_cream_cart sweet_shelves cheese_shelves butcher_counter butcher_block meat_rail .espressomaker .coffeegrinder .coffeesacks .cupsaucer .mokapot .cakestand .pastryplate .menuboard .conestand .hungham .sausagestring .cleaverboard'],
+    ['bar', 'Bars and breweries', 'tap_bar back_bar high_table wine_rack pot_still brew_vat jukebox .dartboard .cocktails .spiritrow .beertaps .hungglasses .icebucket'],
+    ['jewels', 'Jewellers and clockmakers', 'jewel_case jewel_tower jeweller_bench gem_wheel clock_wall .ringbox .gemtray .tiara .crownjewel .watchstand'],
+    ['bank', 'Banks and money', 'teller_counter vault_door deposit_boxes safe gold_stack coin_table rope_posts banker_desk .goldbars .coinstacks .moneybags .banklamp .abacus .banknotes'],
+    ['clothes', 'Barbers, tailors and shoemakers', 'barber_chair barber_station sewing_machine fitting_mirror hat_display shoe_shelves cobbler_bench carpet_rolls .barberpole .shavingset .threadbox .clothmeasure .shoepair .bootpair .tophat .ribbonhat .hatboxes'],
+    ['trades', 'Workshops and laundries', 'potters_wheel kiln pot_shelves glass_shelves carpenter_bench lumber_rack candle_rack printing_press type_case wheel_stand saddle_rack toy_shelves camera_stand mangle clothes_line dye_vats .potterypots .teddybear .toytrain .toysoldiers'],
+    ['post', 'Post, inn and offices', 'letter_rack pillar_box mail_cart inn_desk filing_cabinet telephone_box .letters .mailbag .stamps .keyrack'],
+    ['school', 'School and doctor', 'school_desk blackboard counting_frame exam_couch medicine_cabinet skeleton_stand wheeled_chair .handbell .slate .modelskull .doctorbag .remedies'],
+    ['law', 'Court, votes and cells', 'judge_bench ballot_box cell_bars .gavel .wantedposter'],
+    ['street', 'Streets and squares', 'notice_board signpost town_clock bell_frame village_pump litter_bin fire_pump puppet_booth maypole'],
+  ]),
+  T('work', 'Work and machines', 'Hammer', MORE, [
     ['craft', 'Crafts and forge', 'anvil forge loom spinning_wheel millstones net_rack'],
     ['farm', 'Farm and garden tools', 'hay hay_bales plough barrow tool_rack .wateringcan .trowels .farmcan .seedbox .smallbale .beesmoker .grainscoop .hayfork .weathervane'],
     ['fishing', 'Fishing and ropes', 'rope rope_coils lobster_pots .ropecoil .tackle .fishingrod .wetboots .lifebuoy'],
-    ['shop', 'Shop goods and stalls', 'market_stall produce_stand flower_stand cloth_bolts mannequin fish_stall noodle_stall vend_machine .till .parcels .clothpile'],
     ['machines', 'Machines and controls', 'console reactor boiler drivewheel locobox periscope ai_core server_racks quantum_computer plasma_core energy_cells med_scanner robot_arm maker_machine drone_rack fuel_tanks signal_dish console_post .energycan'],
   ]),
   T('building', 'Stairs, columns and rocks', 'Castle', MORE, [
@@ -160,6 +172,7 @@ const LENT = [
 export const STYLES = [['home', 'Everyday home'], ['medieval', 'Castle and medieval'], ['magic', 'Magic and fairy tales'], ['farm', 'Farm and country'], ['garden', 'Garden and woodland'], ['ancient', 'Caves and prehistoric'], ['temple', 'Old temples and monuments'], ['east', 'Desert and genie'], ['sea', 'Ships and harbour'], ['undersea', 'Mermaids and Atlantis'], ['steam', 'Clockwork, steam and trains'], ['scifi', 'Future and space']];
 const GROUP_STYLE = {
   Furniture: 'home', 'Kitchen & hearth': 'home medieval', 'Tavern & storage': 'medieval home farm', 'Temple & hall': 'medieval temple', 'Castle & dungeon': 'medieval', Ship: 'sea', Spaceship: 'scifi', Vehicles: 'steam', 'Nature & cave': 'ancient garden', 'Garden & landscape': 'garden', 'Stairs & levels': 'home', 'Columns of the world': 'temple', 'Monuments of the world': 'temple', 'Dwellings of the world': 'temple ancient', 'Trees & bushes': 'garden', 'Crops & orchards': 'farm', 'Spell & potion shop': 'magic', 'Shops & market': 'home medieval', 'Future home & city': 'scifi', 'Laboratory & machines': 'scifi', 'Castle & manor': 'medieval', 'Elves, dragons & fairies': 'magic', 'Toilets & washing': 'home', 'Farm & harvest': 'farm', 'Farm animals': 'farm', 'Boats & ships': 'sea', Harbour: 'sea', 'Living room & library': 'home', 'Music & games': 'home', 'Camp, training & siege': 'medieval', 'Graveyard & museum': 'medieval', 'Mermaids & Atlantis': 'undersea', Shipwrecks: 'sea undersea', 'Sea bed': 'undersea',
+  'Café, bar & food shops': 'home medieval', 'Jeweller & bank': 'home medieval', 'Trades & workshops': 'home medieval', 'Town & public rooms': 'home medieval', '.town': 'home medieval',
   '.docs': 'home', '.tools': 'home', '.plants': 'garden home', '.lights': 'home', '.seats': 'home', '.storage': 'home medieval', '.kitchen': 'medieval home farm', '.feast': 'medieval', '.farm': 'farm', '.sea': 'sea', '.mermaid': 'undersea', '.wash': 'home', '.spells': 'magic', '.shop': 'home', '.scifi': 'scifi', '.farmtools': 'farm', '.scitools': 'scifi', '.ornaments': 'home', '.wall': 'home medieval', '.rugs': 'home', '.figures': 'home',
 };
 // those that go with something else than, or (+) something besides, what the rest of their group does
@@ -173,7 +186,7 @@ const OTHER = {
   east: '+chhatri +col_moorish +t_palm +rug .globelamp .droplamp .lampcluster .floorlantern .stringlamps .leatherpouf .cushions .divan .canopybed .traytable .carvedscreen .teaset .magiclamp .beadcurtain .kilimhanging .genie .carpetride +.peacock +.roundrug +.rug',
   sea: 'hammock +desk +bench +bookshelf +barrel +crate +great_globe +map_chest +stairs_ship +ladder_rope +cannon +.telescope +.globe +.chest +.barrel +.compass +.crate',
   undersea: '+diving_suit +fish_column +.coralred +.conch',
-  steam: 'boiler funnel +steam_tug +street_light .cogbench .walltools .mantelclock +.orrery +.armillary +.wallclock +.mechanical +long_clock',
+  steam: '+coffee_roaster +coffee_counter +pot_still +brew_vat +printing_press +sewing_machine +telephone_box +fire_pump +town_clock +vault_door +.espressomaker +.toytrain +.watchstand boiler funnel +steam_tug +street_light .cogbench .walltools .mantelclock +.orrery +.armillary +.wallclock +.mechanical +long_clock',
   scifi: 'stairs_glow stairs_glowturn stairs_glowcurve stairs_helix stairs_glass stairs_grate stairs_moving toilet_sci .hologram .robot .glowring',
   home: '+t_flowers +grand_piano +potion_cabinet +.scrollrack',
 };

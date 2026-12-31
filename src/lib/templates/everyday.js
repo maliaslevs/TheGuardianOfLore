@@ -49,6 +49,30 @@ export const TRADES = [
   { key: 'joiner', label: 'Carpenter’s workshop', group: G.trades, type: 'house', wall: '#b08a5c', roof: '#6d5a44', skin: 'planks', fence: 'board', about: 'A workshop, a timber yard and rooms above for the family',
     floors: [{ rooms: { Workshop: [0, 0, 7, 5], 'Tool store': [7, 0, 9.6, 5], 'Timber yard': [0, 5, 9.6, 9] }, yards: { 'Timber yard': 'dirt' }, doors: '>Timber yard:gate, Timber yard>Workshop:double, Workshop>Tool store', win: 3.2 }] },
 ];
+// a shop on the street with a room behind it, and a home upstairs · shop, back: what the rooms are called · w, d: how wide, how deep the shop is
+const SHOPDOOR = 'door_glass', over = (key, label, about, shop, back, { w = 6, d = 4.6, deep = 3.4, door = SHOPDOOR, up = ['Sitting room', 'Bedroom'], ...more }) => ({ key, label, about, group: G.trades, type: 'inn', winKind: 'window_sash', ...more, floors: [
+  { rooms: { [back]: [0, 0, w, deep], [shop]: [0, deep, w, deep + d] }, doors: `>${shop}:${door}, ${shop}>${back}@0.3`, up: [[w - 0.75, deep / 2]], blind: more.blind || [], ...(more.floor && { floor: more.floor }) },
+  { rooms: { [up[1]]: [0, 0, w, deep], [up[0]]: [0, deep, w, deep + d] }, doors: `${up[0]}>${up[1]}@0.3` }] });
+export const SHOPS = [
+  { key: 'coffeeshop', label: 'Coffee shop with a terrace', group: G.trades, type: 'inn', wall: '#e6d8c0', roof: '#5a4436', winKind: 'window_wide', fence: 'planter', about: 'Coffee roasted behind the counter, booths by the window and tables outside',
+    floors: [{ rooms: { 'Coffee shop': [0, 0, 9, 7], Storeroom: [9, 0, 12, 4], Kitchen: [9, 4, 12, 7], Terrace: [0, 7, 9, 10] }, yards: { Terrace: 'cobble' }, floor: { 'Coffee shop': 'wood' }, doors: '>Terrace:none@0.5, Terrace>Coffee shop:double_glass, Coffee shop>Kitchen, Kitchen>Storeroom', win: 2.4, items: [['cafe_set', 1.5, 8.7], ['cafe_set', 7.4, 8.7]] }] },
+  { key: 'winebar', label: 'Wine bar over a cellar', group: G.trades, type: 'inn', wall: '#a2563f', roof: '#3f4650', skin: 'brick', winKind: 'window_tall', base: -1, names: ['Wine cellar', 'Ground floor'], about: 'High tables, music and a wall of bottles, with the wine kept below',
+    floors: [{ rooms: { 'Wine cellar': [0, 0, 8, 7] }, floor: { 'Wine cellar': 'stone' }, doors: '', win: 99, up: [[7.2, 1.8]] }, { rooms: { 'Wine bar': [0, 0, 8, 7] }, floor: { 'Wine bar': 'wood' }, doors: '>Wine bar:door_glass@0.3', win: 2.4 }] },
+  over('jeweller', 'Jeweller’s shop', 'Rings and crowns in glass cases, a bench behind for the goldsmith', 'Jeweller’s shop', 'Jewel workshop', { wall: '#d9d3c5', roof: '#3f4a5c', skin: 'stone', door: 'door_carved', w: 6.6 }),
+  over('barbershop', 'Barber’s shop', 'Three chairs, three mirrors and hot water', 'Barber’s shop', 'Laundry', { wall: '#eef0ee', roof: '#4f6f86', w: 6.6, d: 5, floor: { 'Barber’s shop': 'tile', Laundry: 'tile' } }),
+  over('sweetshop', 'Sweet shop', 'Jars to the ceiling, and ices in the summer', 'Sweet shop', 'Kitchen', { wall: '#f0d6d3', roof: '#8a5560' }),
+  over('butchershop', 'Butcher’s shop', 'Hams and sausages, with a cold store behind', 'Butcher’s shop', 'Cold store', { wall: '#e9e2d2', roof: '#7a4a3a', floor: { 'Butcher’s shop': 'tile', 'Cold store': 'tile' } }),
+  over('shoemaker', 'Shoemaker’s shop', 'Shoes along the walls, the last and hammer behind', 'Shoe shop', 'Cobbler’s workroom', { wall: '#cbb48c', roof: '#5d4a3a', winKind: 'window_leaded' }),
+  over('hatshop', 'Hat shop', 'Hats for weddings, rain and showing off', 'Hat shop', 'Workroom', { wall: '#d6cfe0', roof: '#5a5470' }),
+  over('toyshop', 'Toy shop', 'Bears, trains and a puppet booth', 'Toy shop', 'Toymaker’s workshop', { wall: '#e8cf9a', roof: '#3f6a5a', w: 6.6, d: 5 }),
+  over('clockshop', 'Clockmaker’s shop', 'It is always some time or other in here', 'Clock shop', 'Watchmaker’s workroom', { wall: '#c9b48f', roof: '#4a4038', winKind: 'window_leaded' }),
+  { key: 'pottery', label: 'Pottery with a kiln', group: G.trades, type: 'house', wall: '#d9b48c', roof: '#a3603e', fence: 'board', about: 'Wheels, a kiln and shelves of pots, with a yard for the clay',
+    floors: [{ rooms: { 'Pottery shop': [0, 0, 4.4, 5], 'Potter’s workroom': [4.4, 0, 10, 5], 'Clay yard': [0, 5, 10, 8.4] }, yards: { 'Clay yard': 'dirt' }, floor: { 'Potter’s workroom': 'stone' }, doors: '>Clay yard:gate, Clay yard>Pottery shop:door_plank, Pottery shop>Potter’s workroom, Clay yard>Potter’s workroom:double', win: 3.2 }] },
+  { key: 'printshop', label: 'Printing house', group: G.trades, type: 'inn', wall: '#b5674a', roof: '#4d5560', skin: 'brick', winKind: 'window_arched', about: 'Two presses, cases of type and an office for the news',
+    floors: [{ rooms: { 'Printing room': [0, 0, 8, 7], 'Newspaper office': [8, 0, 12, 7] }, floor: { 'Printing room': 'wood' }, doors: '>Printing room:door_wide, Printing room>Newspaper office, >Newspaper office@s', win: 2.6 }] },
+  { key: 'photostudio', label: 'Photographer’s studio', group: G.trades, type: 'house', wall: '#d8d4cc', roof: '#4a5058', winKind: 'window_wide', about: 'A chair to sit still in, and a dark room behind',
+    floors: [{ rooms: { 'Photograph studio': [0, 0, 6.4, 5.4], Storeroom: [6.4, 0, 9.4, 5.4] }, floor: { 'Photograph studio': 'wood' }, doors: '>Photograph studio:door_glass, Photograph studio>Storeroom', blind: ['Storeroom'], win: 2.6 }] },
+];
 const airy = { airy: true, fence: 'none' };
 export const FARM = [
   { key: 'farmstead', label: 'Farmyard with a house and barn', group: G.farm, type: 'house', wall: '#e2d6bf', roof: '#7d4f33', about: 'Everything round one yard: house, barn, kitchen garden and animals',
@@ -68,6 +92,12 @@ export const FARM = [
   { key: 'beeyard', label: 'Honey house and bee garden', group: G.farm, type: 'house', wall: '#e8c97a', roof: '#7a5a3a', fence: 'picket', floors: [{ rooms: { 'Honey house': [0, 0, 4.4, 3.6], 'Bee garden': [0, 3.6, 9, 10] }, yards: { 'Bee garden': 'grass' }, doors: '>Bee garden, Bee garden>Honey house:door_stable' }] },
 ];
 export const PUBLIC = [
+  { key: 'postoffice', label: 'Post office', group: G.public, type: 'inn', wall: '#b5533f', roof: '#4d5560', skin: 'brick', winKind: 'window_arched', about: 'A counter for stamps and a room to sort the letters',
+    floors: [{ rooms: { 'Post office': [0, 4, 8, 9], 'Sorting room': [0, 0, 8, 4] }, floor: { 'Post office': 'tile', 'Sorting room': 'wood' }, doors: '>Post office:double, Post office>Sorting room@0.2, >Sorting room:door_wide@n0.8', win: 2.6 }] },
+  { key: 'firestation', label: 'Fire station', group: G.public, type: 'inn', wall: '#a2483a', roof: '#4c5258', skin: 'brick', winKind: 'window_arched', about: 'Two pumps behind wide doors, and beds upstairs for the crew',
+    floors: [{ rooms: { 'Engine house': [0, 0, 9, 7], 'Mess hall': [9, 0, 13.4, 7] }, floor: { 'Engine house': 'stone' }, doors: '>Engine house:barn@0.5, Engine house>Mess hall', up: [[12.6, 1.9]], win: 3 }, { rooms: { Dormitory: [0, 0, 9, 7], Landing: [9, 0, 13.4, 7] }, doors: 'Dormitory>Landing' }] },
+  { key: 'doctorshouse', label: 'Doctor’s house', group: G.public, type: 'house', wall: '#ece6d8', roof: '#5f6b72', winKind: 'window_sash', about: 'A waiting room and a surgery',
+    floors: [{ rooms: { 'Waiting room': [0, 3.4, 5, 7.4], Study: [0, 0, 5, 3.4], Surgery: [5, 0, 10, 7.4] }, floor: { Surgery: 'tile' }, doors: '>Waiting room:door_georgian, Waiting room>Surgery, Waiting room>Study, Study>Surgery', win: 2.6 }] },
   { key: 'school', label: 'Schoolhouse', group: G.public, type: 'other', wall: '#b5674a', roof: '#5a6470', skin: 'brick', winKind: 'window_sash', fence: 'iron', about: 'Two classrooms and a playground',
     floors: [{ rooms: { Classroom: [0, 0, 6.4, 5.6], 'Entrance hall': [6.4, 0, 10, 5.6], 'Classroom~2': [10, 0, 16.4, 5.6], Playground: [0, 5.6, 16.4, 12] }, yards: { Playground: 'tile' }, floor: { Classroom: 'wood', 'Classroom~2': 'wood' }, doors: '>Playground:gate_wrought, Playground>Entrance hall:double, Entrance hall>Classroom, Entrance hall>Classroom~2', win: 2.2 }] },
   { key: 'greatlibrary', label: 'Great library', group: G.public, type: 'manor', wall: '#d3c7ad', roof: '#4d5d6e', winKind: 'window_arched', about: 'A long hall of books, with rooms for maps and scribes',

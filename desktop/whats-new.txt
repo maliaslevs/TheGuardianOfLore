@@ -1,8 +1,5 @@
-- Roads can be paved with the same surfaces as floors, chosen from pictures. Dirt tracks look as they did.
-- Join roads: start or end one on another and they meet without a seam. Roundabout turns a crossing into a roundabout, and Pave between fills the space inside connected roads, for market squares.
-- Roads come in and out of view on the 3D map as you zoom, as buildings do.
-- Water in rooms: swimming pools, ponds, hot springs and fountains on any floorplan, with the same curves as roads and walls. Choose the depth, edge, tiles, color and light, and swim in them in 3D.
-- Download any 2D map as a whole picture, PNG or JPEG, floorplans with all their floors too.
-- Floorplans fold away beneath their town in the list on the left.
-- Save lore cards as a file for someone else, and bring in cards that others gave you.
-- Curious creatures come over to look at you on the 3D map, and creatures in herds turn their heads.
+- Shops and town: 83 new pieces of furniture for coffee shops, bars, jewellers, banks, barbers, tailors, workshops, post offices, schools, doctors, courts and streets, in a type of their own in the Add list.
+- 54 small things for shelves and counters, from cakes and cocktails to gold bars and toys. The menu board and the poster carry your own words.
+- 16 new ready-made buildings, already furnished: coffee shop, wine bar, jeweller, barber, sweet shop, butcher, shoemaker, hat shop, toy shop, clock shop, pottery, print shop, photo studio, post office, fire station and doctor’s house.
+- The bank, school, courthouse, tavern, tailor, brewery, joiner and infirmary are better furnished.
+- Use the new things in 3D: drink a coffee, open the vault, sit in the barber’s chair, ring the desk bell, try on a tiara.

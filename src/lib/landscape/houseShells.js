@@ -8,7 +8,7 @@ import { usualColours } from './planBuilding';
 import { drawShellFloor } from '@/lib/templates/draw';
 import { furnishPlan } from '@/lib/templates/furnish';
 import { LIGHTS } from '@/lib/templates/recipes';
-import { FARM, HOMES, PUBLIC, TRADES } from '@/lib/templates/everyday';
+import { FARM, HOMES, PUBLIC, SHOPS, TRADES } from '@/lib/templates/everyday';
 import { CASTLES, CAVES, DUNGEONS, PALACES, TEMPLES, TOWERS } from '@/lib/templates/grand';
 import { HARBOUR, MAGIC, SEA, SPACE, WORLD } from '@/lib/templates/faraway';
 
@@ -49,7 +49,7 @@ const FIRST = [
   ...[['narrowboat', 'Canal boat', 'vehicle'], ['ferry', 'Ferry', 'vehicle'], ['submarine', 'Submarine', 'vehicle'], ['steamer', 'Steamship', 'ship']].map(([design, label, type]) => ({ key: `afloat_${design}`, label, group: 'Ships and boats', type, design })),
 ];
 // …and the rest, each kind in a list of its own (see lib/templates). as: the kind of building it is offered under, where that is not its type
-const MORE = [...HOMES, ...TRADES, ...FARM, ...PUBLIC, ...PALACES, ...CASTLES, ...TOWERS, ...TEMPLES, ...CAVES, ...DUNGEONS, ...WORLD, ...MAGIC, ...SEA, ...HARBOUR, ...SPACE];
+const MORE = [...HOMES, ...TRADES, ...SHOPS, ...FARM, ...PUBLIC, ...PALACES, ...CASTLES, ...TOWERS, ...TEMPLES, ...CAVES, ...DUNGEONS, ...WORLD, ...MAGIC, ...SEA, ...HARBOUR, ...SPACE];
 const LAID = new Set(['narrowboat', 'ferry', 'submarine', 'steamer']); // (in the list above already)
 const TRAVEL = [...SHIPS.filter((s) => !LAID.has(s.key)).map((s) => ({ key: s.type === 'ship' ? `afloat_${s.key}` : `space_${s.key}`, label: s.type === 'ship' ? `${s.label}, with its decks` : s.label, about: s.about, group: s.type === 'ship' ? 'Ships and boats' : 'Spaceships', type: s.type, design: s.key })), ...VEHICLES.filter((v) => v.on !== 'water').map((v) => ({ key: `ride_${v.key}`, label: v.label, about: v.about, group: 'Vehicles', type: 'vehicle', design: v.key }))];
 export const SHELL_GROUPS = ['Homes', 'Trades', 'Farm', 'Public', 'Palaces and manors', 'Castles and keeps', 'Towers', 'Temples and shrines', 'Caves', 'Dungeons and tombs', 'Around the world', 'Magic and wonder', 'Under the sea', 'Harbour', 'Ships and boats', 'Space and future', 'Spaceships', 'Vehicles'];

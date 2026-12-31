@@ -30,7 +30,7 @@
 - **A universe to fly through**, with galaxies, solar systems, planets and moons.
 - **Maps you sculpt and paint**: mountains, canyons, cliffs, rivers, woods and biomes, flat or in 3D.
 - **Towns, castles and ships** at their true size, from ready-made designs or floorplans you draw.
-- **Buildings you can walk into**, decorated with nearly a thousand pieces of furniture.
+- **Buildings you can walk into**, decorated with over a thousand pieces of furniture and decor.
 - **Control rooms**, such as a spaceship, a medieval tower or a dragon's hoard, where the books, scrolls and maps open your lore.
 - **Day, night and seasons** on every planet.
 

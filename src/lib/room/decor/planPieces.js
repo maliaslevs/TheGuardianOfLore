@@ -8,6 +8,7 @@ import { WORLD_HUES } from '@/lib/worldItems';
 import { WORLD_PIECES } from './worldPieces';
 import { TREE_FIRM, TREE_PIECES } from './treePieces';
 import { SHOP_PIECES } from './shopPieces';
+import { TOWN_PIECES, TOWN_WALK } from './townPieces';
 import { FARM_PIECES } from './farmPieces';
 import { HARBOUR_PIECES } from './harbourPieces';
 import { HOME_PIECES } from './homePieces';
@@ -239,6 +240,7 @@ export const PLAN = {
   ...WORLD_PIECES,
   ...TREE_PIECES,
   ...SHOP_PIECES,
+  ...TOWN_PIECES,
   ...SCI_PIECES,
   ...REALM_PIECES,
   ...FARM_PIECES, ...HARBOUR_PIECES, ...HOME_PIECES, ...DEEP_PIECES, ...TIDE_PIECES, ...WRECK_PIECES,
@@ -255,7 +257,7 @@ export const planSize = realSize;
 
 const known = new Map();
 // How much of it can't be walked through: true (all of it), a radius, or 0
-const FIRM = { ...WRECK_WALK, drowned_arch: 0, whale_ribs: 0, gangplank: 0, coracle: 0, log_raft: 0, rope_coils: 0, lifebuoy_post: 0.12, harbour_sign: 0.1, lighthouse: 1.8, torii: 0, triumph_arch: 0, paifang: 0, chhatri: 0, trilithon: 0, fale: 0, dolmen: 0,  arbor: 0, tree: 0.3, pine: 0.3, fruit_tree: 0.25, willow: 0.3, palm: 0.25, pool: true, lily_pond: true, lift: 0, grav_lift: 0, bulkhead_arch: 0, teleporter: 0, portal_ring: 0, spell_circle: 0, moon_arch: 0, stairs: true, ladder: true, ramp: true, stairs_log: true, ladder_rope: 0.25, hammock: true, trapdoor: 0, tilled_bed: 0, tilled_sown: 0, stage: 0, stage_round: 0, stage_half: 0, rope: 0, bones: 0, ...TREE_FIRM };
+const FIRM = { ...WRECK_WALK, ...TOWN_WALK, drowned_arch: 0, whale_ribs: 0, gangplank: 0, coracle: 0, log_raft: 0, rope_coils: 0, lifebuoy_post: 0.12, harbour_sign: 0.1, lighthouse: 1.8, torii: 0, triumph_arch: 0, paifang: 0, chhatri: 0, trilithon: 0, fale: 0, dolmen: 0,  arbor: 0, tree: 0.3, pine: 0.3, fruit_tree: 0.25, willow: 0.3, palm: 0.25, pool: true, lily_pond: true, lift: 0, grav_lift: 0, bulkhead_arch: 0, teleporter: 0, portal_ring: 0, spell_circle: 0, moon_arch: 0, stairs: true, ladder: true, ramp: true, stairs_log: true, ladder_rope: 0.25, hammock: true, trapdoor: 0, tilled_bed: 0, tilled_sown: 0, stage: 0, stage_round: 0, stage_half: 0, rope: 0, bones: 0, ...TREE_FIRM };
 // What is needed to know about one: { name, put, back, top, light, main }
 export function planPiece(it) {
   const P = PLAN[it.q]; if (!P) return null; const pole = P.put === 'wall' && !!it.v, low = isLow(it), key = `${it.q}${pole ? 1 : 0}${low ? 2 : 0}|${it.w}|${it.d}`; let a = known.get(key);

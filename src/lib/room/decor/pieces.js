@@ -6,6 +6,7 @@ import { LUSH_PIECES } from './lushPieces';
 import { PLANT_PIECES } from './plantPieces';
 import { KITCHEN_PIECES } from './kitchenPieces';
 import { GOODS_PIECES } from './goodsPieces';
+import { TOWN_GOODS } from './townGoods';
 import { FARM_GOODS } from './farmGoods';
 import { SEA_GOODS } from './seaGoods';
 import { DEEP_GOODS } from './deepGoods';
@@ -44,7 +45,7 @@ const gem = (b, mat, x, z, h, r, tilt, turn) => { const g = lathe([[0.001, 0], [
 const book = (b, mat, w, h, d, m) => { const o = b.base.clone(); b.base.multiply(m); b.box(mat, w, 0.006, d, { p: [0, 0.003, 0] }, 0.002); b.box(mat, w, 0.006, d, { p: [0, h - 0.003, 0] }, 0.002); b.box(mat, 0.008, h, d, { p: [-w / 2 + 0.004, h / 2, 0] }, 0.003); b.box('paper', w - 0.014, h - 0.012, d - 0.012, { p: [0.002, h / 2, 0] }, 0); b.base.copy(o); };
 const at = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
 
-export const GROUPS = [['docs', 'For your documents'], ['tools', 'Tools'], ['farmtools', 'Farm'], ['scitools', 'Sci-fi and future'], ['plants', 'Plants'], ['lights', 'Lights'], ['seats', 'Seats and tables'], ['storage', 'Chests and shelves'], ['kitchen', 'Kitchen supplies'], ['feast', 'Feasts and sweet things'], ['farm', 'Farm and harvest'], ['sea', 'Sea and shore'], ['mermaid', 'Mermaids and Atlantis'], ['wash', 'Bathroom'], ['spells', 'Spells and potions'], ['shop', 'Shop goods and signs'], ['scifi', 'Sci-fi and future'], ['ornaments', 'Ornaments'], ['wall', 'For the walls'], ['rugs', 'Rugs'], ['figures', 'Statues and creatures']];
+export const GROUPS = [['docs', 'For your documents'], ['tools', 'Tools'], ['farmtools', 'Farm'], ['scitools', 'Sci-fi and future'], ['plants', 'Plants'], ['lights', 'Lights'], ['seats', 'Seats and tables'], ['storage', 'Chests and shelves'], ['kitchen', 'Kitchen supplies'], ['feast', 'Feasts and sweet things'], ['farm', 'Farm and harvest'], ['sea', 'Sea and shore'], ['mermaid', 'Mermaids and Atlantis'], ['wash', 'Bathroom'], ['spells', 'Spells and potions'], ['shop', 'Shop goods and signs'], ['town', 'Shops, trades and town'], ['scifi', 'Sci-fi and future'], ['ornaments', 'Ornaments'], ['wall', 'For the walls'], ['rugs', 'Rugs'], ['figures', 'Statues and creatures']];
 
 export const PIECES = {
   // ── documents: a scroll, books, a lectern and a pinned page ──
@@ -152,7 +153,7 @@ export const PIECES = {
   ...GOODS_PIECES,
   ...GADGET_PIECES,
   ...FEAST_PIECES,
-  ...FARM_GOODS, ...SEA_GOODS, ...DEEP_GOODS,
+  ...TOWN_GOODS, ...FARM_GOODS, ...SEA_GOODS, ...DEEP_GOODS,
 };
 export const pieceOf = (k) => (Object.hasOwn(PIECES, k) ? PIECES[k] : null);
 // for other makers of furniture (planPieces.js)

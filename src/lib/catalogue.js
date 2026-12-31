@@ -2,6 +2,7 @@ import { ITEMS } from '@/lib/floorplanItems';
 import { byType, kindOfObject } from '@/lib/kinds';
 import { HOME_WORDS } from '@/lib/homeItems';
 import { DEEP_WORDS } from '@/lib/deepItems';
+import { TOWN_WORDS } from '@/lib/townItems';
 import { OPENING_GROUPS, OPENING_KINDS } from '@/lib/floorplan';
 
 // How furniture, stairs, doors and windows are set out to choose from, on the 2D plan and in the 3D rooms alike:
@@ -26,7 +27,7 @@ export function matches(looked, label, more = '') {
 export const findIn = (items, looked) => items.map((x, i) => [matches(looked, x.label, x.words), i, x]).filter((q) => q[0] >= 0).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((q) => q[2]);
 
 // ── the objects of a floorplan ──
-export const OBJECTS = ITEMS.filter((x) => x.key !== 'decor' && x.group).map((x) => ({ id: x.key, label: x.label, group: x.group, words: `${x.group} ${HOME_WORDS[x.key] || DEEP_WORDS[x.key] || ''}`, ...kindOfObject(x.key, x.group) }));
+export const OBJECTS = ITEMS.filter((x) => x.key !== 'decor' && x.group).map((x) => ({ id: x.key, label: x.label, group: x.group, words: `${x.group} ${HOME_WORDS[x.key] || DEEP_WORDS[x.key] || TOWN_WORDS[x.key] || ''}`, ...kindOfObject(x.key, x.group) }));
 export const OBJECT_SECTIONS = byType(OBJECTS);
 
 // ── doors and windows ──
