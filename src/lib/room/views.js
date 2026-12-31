@@ -36,7 +36,7 @@ function createSpaceView({ lit, indoors = 1, reach = 9 }) {
 
 // reach: how far the sun's shadows go, metres · round: windows on every side · clear: how far the building itself goes
 // bare: the room is out in the open itself · out: 'land' | 'sea' | 'space', or one that needs no map: 'deep' (the bottom of the sea) | 'clouds' | 'rolling' (country going by) · kind: which room · the rest as for createOutside
-export function createView({ out, kind, world, moons, indoors, reach = kind === 'ship' ? 13 : 9, round = false, clear = reach, bare = false }) {
-  const made = { deep: createDeep, clouds: createClouds, rolling: createRolling }[out]; if (made) { const v = made({ indoors, reach, clear }); if (v.live) { const off = followWaters(world?.id, v.live), end = v.dispose; v.dispose = () => { off(); end.call(v); }; } return v; } // (the sea shows what lives in the planet's own)
-  return out === 'space' ? createSpaceView({ lit: kind !== 'ship', indoors, reach }) : createOutside({ world, moons, indoors, reach, round, clear, bare, afloat: out === 'sea', wake: kind === 'sea' });
+export function createView({ out, kind, world, moons, indoors, reach = kind === 'ship' ? 13 : 9, round = false, clear = reach, bare = false, digs = null }) {
+  const made = { deep: createDeep, clouds: createClouds, rolling: createRolling }[out]; if (made) { const v = made({ indoors, reach, clear, digs }); if (v.live) { const off = followWaters(world?.id, v.live), end = v.dispose; v.dispose = () => { off(); end.call(v); }; } return v; } // (the sea shows what lives in the planet's own)
+  return out === 'space' ? createSpaceView({ lit: kind !== 'ship', indoors, reach }) : createOutside({ world, moons, indoors, reach, round, clear, bare, digs, afloat: out === 'sea', wake: kind === 'sea' });
 }

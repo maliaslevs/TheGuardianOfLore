@@ -38,7 +38,7 @@ export async function livingBeast(spec, { long = 0, metre = 0, fine = 0.6, shell
   b.mesh.traverse((o) => { if (o.isSkinnedMesh) o.onBeforeRender = function measured(_r, _s, _c, _g, mat) { if (mat.userData.size) mat.userData.size.value = this.matrixWorld.getMaxScaleOnAxis(); }; }); // (how deep the grain of its coat is, in the units of the place it is in: on the map a metre is very small)
   box.min.multiplyScalar(n); box.max.multiplyScalar(n);
   if (b.rider) { b.object.updateMatrixWorld(true); box.union(new THREE.Box3().setFromObject(b.rider.group)); } const own = box.getSize(new THREE.Vector3()), k = long ? long / own.z : 1; b.object.scale.setScalar(k); box.min.multiplyScalar(k); box.max.multiplyScalar(k);
-  let big = metre && long ? metre / long : 1, t = 1 + (seed % 50) * 1.7, speed = 0, fly = 0, low = 0, down = 0;
+  let big = metre && long ? metre / long : 1, t = 1 + (seed % 50) * 1.7, speed = 0, fly = 0, low = 0, down = 0; const gaze = [0, 0, 0];
   const held = mannersOf(b, object, n * k), { acts } = held, pace = () => sqrt(n * k * big); // (a large one goes faster, but its legs go slower)
   const usual = (act) => ({ walk: 0.95, run: 2.4, fly: 4.4 })[act] * pace() || 0;
   b.move(t);
@@ -46,10 +46,11 @@ export async function livingBeast(spec, { long = 0, metre = 0, fine = 0.6, shell
     object, J: {}, acts, usual, box, long: own.z * k, hues: [], heavy: Math.round(b.heavy * (S.skin.cover === 'fur' ? 1 + shells * 0.7 : 1)), size: box.getSize(new THREE.Vector3()), up: () => fly, dye() {}, tune() {},
     grow(m) { big = m / (own.z * k); },
     // → how far it has gone, as it is drawn
-    step(dt, { act = 'stand', speed: to = usual(act) } = {}) {
+    step(dt, { act = 'stand', speed: to = usual(act), look = null } = {}) {
       const air = act === 'fly', goes = air || act === 'stand' || act === 'graze' || act === 'rest' ? 0 : to; t += dt; speed = ease(speed, goes, dt * 6); if (speed < 0.002) speed = 0; fly = ease(fly, air ? 1 : 0, dt * 2.5); if (fly < 0.002) fly = 0; low = ease(low, act === 'graze' ? 1 : 0, dt * 2.2); if (low < 0.002) low = 0; down = ease(down, act === 'rest' ? 1 : 0, dt * 1.6); if (down < 0.002) down = 0;
-      b.move(t, { speed: speed / (k * big), dt, fly, ...heldAs(held, t, low, down) }); return ((air ? to : speed) * dt) / big;
+      if (look) { gaze[0] = ease(gaze[0], look[0], dt * 3); gaze[1] = ease(gaze[1], look[1], dt * 3); } gaze[2] = ease(gaze[2], look ? 1 - max(low, down * 0.5) : 0, dt * 2.6); if (gaze[2] < 0.002) gaze[2] = 0;
+      b.move(t, { speed: speed / (k * big), dt, fly, gaze, ...heldAs(held, t, low, down) }); return ((air ? to : speed) * dt) / big;
     },
-    still() { speed = 0; fly = 0; low = 0; down = 0; b.move(1); }, free() { b.free(); object.removeFromParent(); },
+    still() { speed = 0; fly = 0; low = 0; down = 0; gaze[2] = 0; b.move(1); }, free() { b.free(); object.removeFromParent(); },
   };
 }

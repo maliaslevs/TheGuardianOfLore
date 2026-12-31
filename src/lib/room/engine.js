@@ -192,7 +192,7 @@ export function startRoom(canvas, { room: ship, outside: space, onHover, onPick,
     const sway = still || rays?.on ? 0 : Math.sin(now * 0.0006) * 0.006;
     const up = floorAt(me.x, me.z); rise = still || Math.abs(up - rise) < 0.002 ? up : rise + (up - rise) * (1 - Math.exp(-dt * 9)); camera.position.set(me.x, eyeAt(me.x, me.z) + rise + sway, me.z); camera.rotation.set(me.pitch, me.yaw, 0);
     if (greet && walker?.there && !trip) { greet = false; const to = following && !held.size && !seat && !tool && !room.using?.active() && inward({ ...me }); if (to) go(to, 900); }
-    walker?.frame(dt, camera, { x: me.x, z: me.z, floor: rise, yaw: me.yaw, pitch: me.pitch, on: following && !seat && !tool && !room.using?.active(), still, clear: room.decor?.clearWay || ship.clearWay }) && ++steps % 2 && (renderer.shadowMap.needsUpdate = true);
+    const wet = (up < 0 && ship.poolAt?.(me.x, me.z)) || 0; walker?.frame(dt, camera, { x: me.x, z: me.z, floor: rise, wet: wet > 0.1, swim: wet > 1.1, shoal: wet, lift: wet > 1.1 ? 0.5 : 0, sill: wet > 1.1 ? 0.1 : null, yaw: me.yaw, pitch: me.pitch, on: following && !seat && !tool && !room.using?.active(), still, clear: room.decor?.clearWay || ship.clearWay }) && ++steps % 2 && (renderer.shadowMap.needsUpdate = true);
     if (seat) {
       seat.k = still ? seat.to : Math.max(0, Math.min(1, seat.k + (seat.to ? 1 : -1) * Math.min(250, raw) / 750));
       const v = seatView(seat.s), e = seat.k * seat.k * (3 - 2 * seat.k); camera.position.lerp(v.pos, e); camera.quaternion.slerp(v.turn, e);

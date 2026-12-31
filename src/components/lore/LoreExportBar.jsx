@@ -1,9 +1,9 @@
 import React from 'react';
-import { Download, Trash2, X, Copy } from 'lucide-react';
+import { Download, Trash2, X, Copy, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 // Toolbar shown while selecting lore entries: export them to a text file, or delete them.
-export default function LoreExportBar({ selectedCount, visibleCount, onSelectAll, onClear, onExport, onDelete, onMigrate, onCancel }) {
+export default function LoreExportBar({ selectedCount, visibleCount, onSelectAll, onClear, onExport, onDelete, onMigrate, onShare, onCancel }) {
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border p-3"
       style={{ background: 'hsl(var(--card))', borderColor: 'hsl(var(--primary) / 0.5)' }}>
@@ -20,6 +20,11 @@ export default function LoreExportBar({ selectedCount, visibleCount, onSelectAll
         {onMigrate && (
           <Button size="sm" variant="outline" onClick={onMigrate} disabled={selectedCount === 0} className="gap-1">
             <Copy className="h-4 w-4" /> Copy to another planet
+          </Button>
+        )}
+        {onShare && (
+          <Button size="sm" variant="outline" onClick={onShare} disabled={selectedCount === 0} className="gap-1">
+            <Users className="h-4 w-4" /> Share
           </Button>
         )}
         {onDelete && (

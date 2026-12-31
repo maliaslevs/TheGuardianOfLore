@@ -17,6 +17,7 @@ import SpeciesTreeView from '@/components/SpeciesTreeView';
 import RelationshipMap from '@/components/RelationshipMap';
 import SyncLoreModal from '@/components/SyncLoreModal';
 import BulkMigrateModal from '@/components/BulkMigrateModal';
+import ShareCardsDialog from '@/components/community/ShareCardsDialog';
 import ImportLoreModal from '@/components/ImportLoreModal';
 import BookImportModal from '@/components/BookImportModal';
 import LoreLibrarian from '@/components/LoreLibrarian';
@@ -124,7 +125,7 @@ export default function UniverseLore({ lib }) {
       {selecting && (
         <LoreExportBar selectedCount={sel.count} visibleCount={filtered.length} onSelectAll={() => sel.selectAll(order)} onClear={sel.clear} onCancel={stop}
           onExport={() => { exportLoreEntries(planet && planet !== 'none' ? allWorlds.find((w) => w.id === planet) : universe, chosen()); stop(); }}
-          onMigrate={() => setOpen({ copy: chosen() })} onDelete={() => remove(chosen())} />
+          onMigrate={() => setOpen({ copy: chosen() })} onShare={() => setOpen({ share: chosen() })} onDelete={() => remove(chosen())} />
       )}
 
       {!entries ? <FrameLoading /> : look === 'map' ? (
@@ -165,6 +166,7 @@ export default function UniverseLore({ lib }) {
       {open.pick && <ChoosePlanet title={open.pick.title} worlds={habitable} onClose={close} onPick={(w) => { close(); open.pick.then(w); }} />}
       {open.edit && <LoreEntryEditor entry={open.edit} worldId={open.edit.world_id} universeId={universe.id} onClose={close} onSave={saved} />}
       {open.sync && <SyncLoreModal entry={open.sync} universes={universes} worlds={allWorlds} onClose={close} onSynced={saved} />}
+      {open.share && <ShareCardsDialog entries={open.share} onClose={close} />}
       {open.copy && <BulkMigrateModal entries={open.copy} universes={universes} worlds={allWorlds} onClose={close} onCompleted={() => { stop(); saved(); }} />}
       {open.browse && <ImportLoreModal currentWorldId={open.browse.id} currentUniverseId={universe.id} onClose={close} onImported={saved} />}
       {open.book && <BookImportModal universeId={universe.id} worlds={habitable} onClose={close} onImported={load} />}

@@ -33,6 +33,7 @@ import PortalLoreStrip from '@/components/lore/PortalLoreStrip';
 import LoreRow from '@/components/lore/LoreRow';
 import useMultiSelect, { isSelectClick } from '@/hooks/useMultiSelect';
 import BulkMigrateModal from '@/components/BulkMigrateModal';
+import ShareCardsDialog from '@/components/community/ShareCardsDialog';
 import { spreadReligions } from '@/lib/universeReligions';
 import SeaLifeDialog from '@/components/species/SeaLifeDialog';
 import { quietLast } from '@/lib/sea/cards';
@@ -62,6 +63,7 @@ export default function LoreLibrary() {
   const [seaOpen, setSeaOpen] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showBookImport, setShowBookImport] = useState(false);
+  const [sharing, setSharing] = useState(false); // the selected cards, given to other people
   const [selectMode, setSelectMode] = useState(false);
   const sel = useMultiSelect();
   const selectedIds = sel.selected;
@@ -265,6 +267,7 @@ export default function LoreLibrary() {
               onExport={handleExportSelected}
               onDelete={() => setConfirmDelete(true)}
               onMigrate={openMigrate}
+              onShare={() => setSharing(true)}
               onCancel={cancelSelect}
             />
           )}
@@ -331,6 +334,7 @@ export default function LoreLibrary() {
       </main>
 
       {seaOpen && <SeaLifeDialog world={world} onClose={() => setSeaOpen(false)} onCards={reloadEntries} />}
+      {sharing && <ShareCardsDialog entries={entries.filter((e) => selectedIds.has(e.id))} onClose={() => setSharing(false)} />}
       {migrating && (
         <BulkMigrateModal
           entries={entries.filter((e) => selectedIds.has(e.id))}

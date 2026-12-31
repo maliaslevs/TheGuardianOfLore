@@ -1,4 +1,5 @@
 import RulerMarks from '@/components/map/RulerMarks';
+import { breathe, layOver, pictureScale, sheetFor } from '@/lib/mapPicture';
 import ToolMenu from '@/components/ui/tool-menu';
 import { cleanLand } from '@/lib/landmass';
 import { drawBeach } from '@/lib/beachPaint';
@@ -98,7 +99,7 @@ const MAX_LAYER_PX = 16e6;
 const MAX_UNDO = 50; // terrain edits kept for undo/redo
 const DIVE_ZOOM = 16; // zooming this far onto a settlement opens it
 
-export default function WorldMapCanvas({ landRef = null, onCoastNames = null, mapData, onRulers, measuring = false, onMeasureClose, peakKm, onPeak, beach = null, beachKind = '', onBeach, onMapChange, pins = [], onPinPlace, mode = 'review', onPinClick, onPinMove, tradeRoutes = [], universeId, onRiversChange, maps = [], onEnterSubMap, onZoomOut, onCreateSubMap, onPinsChange, areaKind, onAreaKind, onSubMapsChange, territories = [], drawingTerritory = false, onTerritoryDrawn, onCancelTerritory, onTerritoriesShifted, eraPaint = null, onEraLayersShifted, kmPerUnit = null, units = 'mi', theme = MAP_THEMES.atlas, themePicker = null, borderEdit = false, borderStyle, selectedTerritoryId = null, onSelectTerritory, onTerritoryEdit, snapBorders = true, onToggleSnap, onDrawBorder, subMapRequest = null, roadsLayer = null, labelsLayer = null, onPreview = null, onTerritoryNamePath = null, onPinBiomes = null, onTerritoryLabelClick = null, onPaintRecolour = null, paintOnly = false, skyIslands = [], onOpenSky = null, riverEras = null, onSprinkleLandforms = null, onUndoSprinkle = null, biomeProbeRef = null }) {
+export default function WorldMapCanvas({ pictureRef = null, landRef = null, onCoastNames = null, mapData, onRulers, measuring = false, onMeasureClose, peakKm, onPeak, beach = null, beachKind = '', onBeach, onMapChange, pins = [], onPinPlace, mode = 'review', onPinClick, onPinMove, tradeRoutes = [], universeId, onRiversChange, maps = [], onEnterSubMap, onZoomOut, onCreateSubMap, onPinsChange, areaKind, onAreaKind, onSubMapsChange, territories = [], drawingTerritory = false, onTerritoryDrawn, onCancelTerritory, onTerritoriesShifted, eraPaint = null, onEraLayersShifted, kmPerUnit = null, units = 'mi', theme = MAP_THEMES.atlas, themePicker = null, borderEdit = false, borderStyle, selectedTerritoryId = null, onSelectTerritory, onTerritoryEdit, snapBorders = true, onToggleSnap, onDrawBorder, subMapRequest = null, roadsLayer = null, labelsLayer = null, onPreview = null, onTerritoryNamePath = null, onPinBiomes = null, onTerritoryLabelClick = null, onPaintRecolour = null, paintOnly = false, skyIslands = [], onOpenSky = null, riverEras = null, onSprinkleLandforms = null, onUndoSprinkle = null, biomeProbeRef = null }) {
   useMarkSpot('map2d');
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
@@ -691,17 +692,9 @@ export default function WorldMapCanvas({ landRef = null, onCoastNames = null, ma
     // eslint-disable-next-line
   }, [W, H, biomeSet.biomes]);
 
-  // Roads: terrain-following segments, and snapping road ends to places and other roads.
+  // Roads: terrain-following segments.
+  const roadPlaces = useMemo(() => pins.map((p) => [p.x, p.y]), [pins]); // where roads like to start and end
   const getRoadPath = (a, b, style) => findRoadPath(displayRef.current, seaLevel, W, H, a, b, style);
-  const snapRoadPoint = (p, radius) => {
-    let best = null, bd = radius;
-    const consider = (x, y) => { const d = Math.hypot(x - p[0], y - p[1]); if (d < bd) { bd = d; best = [x, y]; } };
-    for (const pin of pins) consider(pin.x, pin.y);
-    for (const r of roadsLayer?.roads || []) {
-      try { for (const q of JSON.parse(r.points || '[]')) consider(q[0], q[1]); } catch { /* bad points */ }
-    }
-    return best;
-  };
   const focusOutline = (() => { try { return mapData?.focus_outline ? JSON.parse(mapData.focus_outline) : null; } catch (e) { return null; } })();
 
   // The base map's paint and the land's seed, kept with a Regenerate so it can be undone.
@@ -1056,6 +1049,34 @@ export default function WorldMapCanvas({ landRef = null, onCoastNames = null, ma
     if (th.paper) drawPaper(ctx, pxW, pxH, { vignette: false });
     setDetailRect({ ...rect, z });
   };
+
+  // The whole map as a picture (see mapPicture): the ground in tiles as fine as a close-up, then what the page lays on it.
+  const layersEl = useRef(null), [picturing, setPicturing] = useState(false);
+  const drawPicture = async ({ dots, names = 1.6 }) => {
+    const k = pictureScale(W, H, dots), out = sheetFor(W * k, H * k), ctx = out.getContext('2d'), t = displayRef.current, th = themeRef.current, was = { zoom: zoomRef.current, pan: panRef.current };
+    setPicturing(true); setZoom(names); setPan({ x: 0, y: 0 }); // names and pins are sized for the zoom they are seen at
+    try {
+      if (!t || activeLayer !== 'terrain') ctx.drawImage(canvasRef.current, 0, 0, out.width, out.height);
+      else {
+        const size = 900, rim = 48, paint = mergedRawPaint(), sh = paint && showHillshade ? paintShading(t, seaLevel) : null; // (each tile is drawn a little larger, so that no edge shows)
+        for (let y = 0; y < out.height; y += size) for (let x = 0; x < out.width; x += size) {
+          const a = Math.max(0, x - rim), b = Math.max(0, y - rim), pxW = Math.min(out.width, x + size + rim) - a, pxH = Math.min(out.height, y + size + rim) - b, w = Math.min(size, out.width - x), h = Math.min(size, out.height - y), tile = sheetFor(pxW, pxH), c = tile.getContext('2d'), rect = { x0: a / k, y0: b / k, x1: (a + pxW) / k, y1: (b + pxH) / k };
+          const detail = renderDetail(c, t, { low: lowOf(), rect, W, H, pxW, pxH, seaLevel, hillshade: showHillshade, color: th.color, shadeAmt: th.shade, depthDarken: th.depthDarken });
+          if (paint) drawPaintDetail(c, paint, t, { rect, pxW, pxH, seaLevel, lookup: biomeLookupRef.current, theme: th, shadeGrid: sh?.shadeGrid || null, flatShade: sh?.flatShade || 1, relief: sh?.relief || 1.8, version: `picture|${paintRevRef.current}|${eraPaint?.key || ''}|${eraLoadedSigRef.current || ''}` });
+          if (beachRef.current) drawBeach(c, t, { ...beachRef.current, rect, W, H, pxW, pxH, seaLevel, theme: th, detail });
+          ctx.drawImage(tile, x - a, y - b, w, h, x, y, w, h); await breathe();
+        }
+        const lines = hasStoredRiversRef.current ? riverLinesRef.current : procRiversRef.current, view = { RW, RH, scale: RENDER_SCALE }; ctx.setTransform(k / RENDER_SCALE, 0, 0, k / RENDER_SCALE, 0, 0);
+        if (showRivers) { drawTributaries(ctx, tributariesFor(t, seaLevel, 3, lines), t, RW, RH, RENDER_SCALE / k, th.river?.color || lines?.[0]?.color || '#3a7ca5'); drawRiverNetwork(ctx, t, lines); }
+        if (showContours) drawContours(ctx, t, seaLevel, view); drawCoastline(ctx, t, seaLevel, view, th.coast); ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (th.glyphs) drawAncientGlyphs(ctx, t, seaLevel, W, H, { x: 0, y: 0, w: W, h: H }, { w: out.width, h: out.height }, biomeAt(rawPaint()), th.glyphs);
+        if (th.paper) drawPaper(ctx, out.width, out.height);
+      }
+      await new Promise((r) => { setTimeout(r, 120); }); await layOver(ctx, layersEl.current, W, H, k);
+    } finally { setPicturing(false); setZoom(was.zoom); setPan(was.pan); }
+    return out;
+  };
+  useEffect(() => { if (!pictureRef) return undefined; const own = { make: drawPicture }; pictureRef.current = own; return () => { if (pictureRef.current === own) pictureRef.current = null; }; });
 
   useEffect(() => { scheduleDetail(); }, [zoom, pan]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1962,6 +1983,7 @@ export default function WorldMapCanvas({ landRef = null, onCoastNames = null, ma
           onWheel={handleWheel}
           style={{ cursor: isPanning ? 'grabbing' : mode === 'review' || mode === 'lore' || tool === 'pan' ? 'grab' : mode === 'edit' ? 'none' : 'default' }} />
         <div
+          ref={layersEl}
           className="absolute"
           style={{
             width: W, height: H,
@@ -1974,7 +1996,7 @@ export default function WorldMapCanvas({ landRef = null, onCoastNames = null, ma
           }}
         >
           <canvas
-            ref={canvasRef}
+            ref={canvasRef} data-ground=""
             width={RW}
             height={RH}
             onMouseDown={handleMouseDown}
@@ -1984,7 +2006,7 @@ export default function WorldMapCanvas({ landRef = null, onCoastNames = null, ma
             style={{ cursor: isPanning ? 'grabbing' : mode === 'review' ? 'grab' : mode === 'lore' ? 'crosshair' : tool === 'pan' ? 'grab' : 'none', width: W, height: H, imageRendering: 'auto', display: 'block', ...EDGE_FADE }}
           />
           <canvas
-            ref={detailCanvasRef}
+            ref={detailCanvasRef} data-ground=""
             className="pointer-events-none absolute"
             // Sized in screen pixels and placed with a transform: left/top are rounded to 1/64 px,
             // which zoomed tens of thousands of times would throw the close-up far off.
@@ -1994,7 +2016,7 @@ export default function WorldMapCanvas({ landRef = null, onCoastNames = null, ma
               : { display: 'none' }}
           />
           <canvas
-            ref={paintCanvasRef}
+            ref={paintCanvasRef} data-ground=""
             width={W}
             height={H}
             className="pointer-events-none absolute inset-0"
@@ -2022,8 +2044,8 @@ export default function WorldMapCanvas({ landRef = null, onCoastNames = null, ma
               barTarget={labelsLayer.editing ? barEl : null} />
           )}
           {roadsLayer && (
-            <RoadsOverlay {...roadsLayer} showRoutes={roadsLayer.showRoutes || activeLayer === 'trade'} width={W} height={H} zoom={zoom} themeId={theme.id}
-              getPath={getRoadPath} snapTo={snapRoadPoint}
+            <RoadsOverlay {...roadsLayer} everything={picturing} showRoutes={roadsLayer.showRoutes || activeLayer === 'trade'} width={W} height={H} zoom={zoom} themeId={theme.id}
+              getPath={getRoadPath} places={roadPlaces} kmPerUnit={kmPerUnit} units={units}
               onAcceptSuggestion={(sg) => roadsLayer.onAcceptSuggestion?.(sg, getRoadPath(sg.from, sg.to, 'dirt') || [sg.from, sg.to])}
               panHandlers={{ onMouseDown: handleMouseDown, onMouseMove: handleMouseMove, onWheel: handleWheel }}
               barTarget={barEl} />

@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import { quietLast } from '@/lib/sea/cards';
-import { Armchair, Box, PersonStanding, Search, Layers, Sparkles, Plus, CheckSquare, Square, Copy, Coins, BookOpen, Languages, Link2, Images, LayoutDashboard, FileText, X, Pencil, Trash2, Briefcase } from 'lucide-react';
+import { Armchair, Box, PersonStanding, Search, Layers, Sparkles, Plus, CheckSquare, Square, Copy, Coins, BookOpen, Languages, Link2, Images, LayoutDashboard, FileText, X, Pencil, Trash2, Briefcase, Users } from 'lucide-react';
 import LoreEntryEditor from '@/components/LoreEntryEditor';
 import { confirmLoreDelete } from '@/lib/confirmLoreDelete';
 import BoardsLibraryView from '@/components/multiversal/BoardsLibraryView';
@@ -29,6 +29,8 @@ import ModelsLibrary from '@/components/models/ModelsLibrary';
 import ImagesLibraryView from '@/components/gallery/ImagesLibraryView';
 import useMultiSelect, { isSelectClick } from '@/hooks/useMultiSelect';
 import SelectionBar from '@/components/SelectionBar';
+import CommunityView from '@/components/community/CommunityView';
+import ShareCardsDialog from '@/components/community/ShareCardsDialog';
 
 // Everything in every universe. One universe has its own library, which looks
 // like its planets' pages: src/pages/UniverseLibrary.jsx.
@@ -46,11 +48,12 @@ export default function MultiversalLibrary() {
   const setSelectedIds = sel.setSelected;
   const [showBulkMigrate, setShowBulkMigrate] = useState(false);
   const [editing, setEditing] = useState(null); // the lore card being edited
+  const [sharing, setSharing] = useState(false); // the chosen cards, given to other people
   const [newOn, setNewOn] = useState(null); // the planet a new lore card is being written for
   // The tab (?view=) and an optional universe (?universe=) live in the address,
   // so a universe's homepage can open the library focused on that universe.
   const [params, setParams] = useSearchParams();
-  const VIEWS = ['lore', 'economy', 'languages', 'boards', 'documents', 'images', 'models'];
+  const VIEWS = ['lore', 'economy', 'languages', 'boards', 'documents', 'images', 'models', 'community'];
   const view = VIEWS.includes(params.get('view')) ? params.get('view') : 'lore';
   const universeFilter = params.get('universe') || '';
   const setParam = (k, v) => setParams((prev) => { const n = new URLSearchParams(prev); if (v) n.set(k, v); else n.delete(k); return n; }, { replace: true });
@@ -158,6 +161,8 @@ export default function MultiversalLibrary() {
                 ? 'Every picture you have added to a lore card, shared across all your universes — reuse any of them on any card.'
                 : view === 'models'
                 ? 'Every 3D model there is, for your characters and for your rooms and maps. Add your own, sort them into categories, and archive what you don’t use.'
+                : view === 'community'
+                ? 'Lore cards that other people chose to share, to read and to bring into your own worlds. Yours stay private unless you share them here.'
                 : view === 'boards'
                 ? 'Every board on every planet: open any of them to arrange and connect your lore.'
                 : view === 'documents'
@@ -230,8 +235,15 @@ export default function MultiversalLibrary() {
                 : { color: 'hsl(var(--muted-foreground))' }}>
               <Box className="h-4 w-4" /> 3D Models
             </button>
+            <button onClick={() => setView('community')}
+              className="flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors"
+              style={view === 'community'
+                ? { background: 'hsl(var(--card))', color: 'hsl(var(--foreground))' }
+                : { color: 'hsl(var(--muted-foreground))' }}>
+              <Users className="h-4 w-4" /> Community
+            </button>
           </div>
-          {view !== 'images' && view !== 'models' && (
+          {view !== 'images' && view !== 'models' && view !== 'community' && (
             <label className="flex items-center gap-2 text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
               Universe
               <select value={universeFilter} onChange={(e) => setUniverseFilter(e.target.value)}
@@ -280,6 +292,9 @@ export default function MultiversalLibrary() {
             <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setShowBulkMigrate(true)}>
               <Copy className="h-3.5 w-3.5" /> Copy to a universe
             </Button>
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSharing(true)}>
+              <Users className="h-3.5 w-3.5" /> Share
+            </Button>
             <Button size="sm" variant="destructive" className="gap-1.5" onClick={() => deleteCards(entries.filter((e) => selectedIds.has(e.id)))}>
               <Trash2 className="h-3.5 w-3.5" /> Delete
             </Button>
@@ -321,6 +336,9 @@ export default function MultiversalLibrary() {
             {loading ? <div className="flex justify-center py-24"><LoadingTale /></div>
               : <ModelsLibrary key={modelArea} area={modelArea} entries={entries} onEntry={(e) => setEntries((l) => l.map((x) => (x.id === e.id ? { ...x, ...e } : x)))} />}
           </>
+        ) : view === 'community' ? (
+          loading ? <div className="flex justify-center py-24"><LoadingTale /></div>
+            : <CommunityView universes={universes} worlds={worlds} entries={sourceEntries} used={cardBodies} onBrought={(made) => setEntries((l) => [...made, ...l])} />
         ) : view === 'images' ? (
           loading ? null : <ImagesLibraryView entries={entries} universes={universes} />
         ) : loading ? (
@@ -447,6 +465,8 @@ export default function MultiversalLibrary() {
           onSave={() => { setEditing(null); loadData(); }}
         />
       )}
+
+      {sharing && <ShareCardsDialog entries={entries.filter((e) => selectedIds.has(e.id))} onClose={() => setSharing(false)} />}
 
       {showBulkMigrate && (
         <BulkMigrateModal

@@ -10,7 +10,7 @@ import { ROAD_STYLES, roadLine } from '@/lib/roadPath';
 import { fieldAt, shoreSteps } from '@/lib/beach';
 import { createBuildings } from './buildings';
 import { createSeaFloor } from './seaFloor';
-import { createRoads } from './roads3d';
+import { createRoads, roadSeen, roadWide } from './roads3d';
 import { PLANTS, plantMaterial } from './plants';
 import { youngOf } from './crops';
 import { GROUND_PARS, createYear, landTakes, yearly } from './yearLook';
@@ -179,7 +179,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
   const ink = (x, cx, cz, SX, SZ, w, only, wets = false) => { // wets: rivers are kept in the picture’s alpha, as running water
     const k = w / SX; x.lineCap = x.lineJoin = 'round';
     for (const l of lines) {
-      if (!only && (!shown[l.layer] || l.layer === 'roads')) continue; /* (roads are laid on the ground: see roads3d) */ if (only && (l.layer === 'borders' || l.layer === 'trade')) continue; const wide = l.wide * (l.layer === 'rivers' ? grow ** 0.8 : grow), pad = wide * 2 + SX * 0.02;
+      if (!only && (!shown[l.layer] || l.layer === 'roads')) continue; /* (roads are laid on the ground: see roads3d) */ if (only && (l.layer === 'borders' || l.layer === 'trade')) continue; const wide = l.fixed ? l.wide : l.wide * (l.layer === 'rivers' ? grow ** 0.8 : grow), pad = wide * 2 + SX * 0.02;
       const path = new Path2D(), below = l.layer === 'rivers' && !only && land.trees.lakes.length > 0; let any = false, on = false; const px = (q) => (q[0] - cx + SX / 2) * k, py = (q) => (q[1] - cz + SZ / 2) * k;
       for (let i = 1; i < l.pts.length; i++) { const a = l.pts[i - 1], b = l.pts[i]; if (Math.max(a[0], b[0]) < cx - SX / 2 - pad || Math.min(a[0], b[0]) > cx + SX / 2 + pad || Math.max(a[1], b[1]) < cz - SZ / 2 - pad || Math.min(a[1], b[1]) > cz + SZ / 2 + pad) { on = false; continue; } if (!on) path.moveTo(px(a), py(a)); on = any = true; if (wets && l.layer === 'rivers' && wide * k > 5) wind(path, a, b, wide, cx, cz, SX / 2 + pad, SZ / 2 + pad, px, py); path.lineTo(px(b), py(b)); }
       if (!any) continue;
@@ -284,14 +284,14 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
     const L = level(); for (let n = Math.min(L, levels.length - 1); n >= 1; n--) { const l = levels[n]; if (l && l.mesh.visible && Math.abs(x - l.cx) < l.S * 0.496 && Math.abs(z - l.cz) < l.S * 0.496) return heightHere(x, z); }
     return Math.max(0, meshUp ? meshUp(x, z) : heightHere(x, z));
   };
-  const ways = createRoads({ layer: layers.roads, drawn: drawnUp, waterAt: (x, z) => (floating ? (inLake(x, z) ? waterAt(x, z) : null) : waterAt(x, z)) }); let wayTurn = 1, wayDone = 0, wayFor = null;
-  const wayDue = () => ways.any && (wayTurn !== wayDone || Math.abs(Math.log(grow / wayFor.grow)) > 0.05 || Math.abs(Math.log(dist / wayFor.dist)) > 0.22 || Math.abs(Math.log(flat / wayFor.flat)) > 0.08 || wayFor.L !== level() || Math.hypot(spot.x - wayFor.spot.x, spot.z - wayFor.spot.z) > dist * 0.5);
-  function* layRoads() { const turn = wayTurn, now = { spot, dist, grow, flat, L: level() }; yield* ways.build(now); if (dead) return; wayFor = now; wayDone = turn; changed = true; }
+  const ways = createRoads({ layer: layers.roads, drawn: drawnUp, waterAt: (x, z) => (floating ? (inLake(x, z) ? waterAt(x, z) : null) : waterAt(x, z)) }); let wayTurn = 1, wayDone = 0, wayFor = null, held = false; const wayLook = () => ({ held, real }); // held: roads are being worked on, so they stay in sight from however far off
+  const wayDue = () => ways.any && (wayTurn !== wayDone || Math.abs(Math.log(grow / wayFor.grow)) > 0.05 || Math.abs(Math.log(dist / wayFor.dist)) > 0.22 || Math.abs(Math.log(flat / wayFor.flat)) > 0.08 || wayFor.held !== held || wayFor.L !== level() || Math.hypot(spot.x - wayFor.spot.x, spot.z - wayFor.spot.z) > dist * 0.5);
+  function* layRoads() { const turn = wayTurn, now = { spot, dist, grow, flat, L: level(), metre: perMetre * real, ...wayLook() }; yield* ways.build(now); if (dead) return; wayFor = now; wayDone = turn; changed = true; }
   // list: [{ points: [[x, z], …] on the table, style, width }] · trying: they are still being drawn or moved, so the trees stay where they are
   const setRoads = (list, trying = false) => {
     ways.set(list); wayTurn++; changed = true; const i = jobs.findIndex((j) => j.key === 'roads'); if (i >= 0) jobs.splice(i, 1); if (trying) return;
     for (let k = lines.length - 1; k >= 0; k--) if (lines[k].layer === 'roads') lines.splice(k, 1);
-    for (const r of list) if (r.points.length > 1) lines.push({ layer: 'roads', wide: 0.1 * (r.width || 1), colours: [], pts: roadLine(r.points, ROAD_STYLES[r.style]?.straight) }); if (forest) { forest = { ...forest, whole: null }; }
+    for (const r of list) if (r.style === 'area') { const l = r.points, zs = l.map((p) => p[1]), z0 = Math.min(...zs), z1 = Math.max(...zs), gap = Math.max((z1 - z0) / 60, 0.06 * real); for (let z = z0 + gap / 2; z < z1; z += gap) { const xs = l.flatMap((a, i) => { const b = l[(i + 1) % l.length]; return a[1] > z !== b[1] > z ? [a[0] + ((z - a[1]) / (b[1] - a[1])) * (b[0] - a[0])] : []; }).sort((a, b) => a - b); for (let i = 1; i < xs.length; i += 2) lines.push({ layer: 'roads', wide: gap, fixed: true, colours: [], pts: [[xs[i - 1], z], [xs[i], z]] }); } } /* (nothing grows on a square) */ else if (r.points.length > 1) lines.push({ layer: 'roads', wide: 0.1 * (r.width || 1), colours: [], pts: roadLine(r.points, ROAD_STYLES[r.style]?.straight) }); if (forest) { forest = { ...forest, whole: null }; }
   };
 
   // ── when a brush changes the land ──
@@ -500,7 +500,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
     return null;
   };
   const work = (ms) => { const end = performance.now() + ms; for (;;) { if (!jobs.length) { const p = plan(); if (!p) return false; queue(p); } const j = jobs[0]; for (;;) { if (j.gen.next().done) { jobs.shift(); break; } if (performance.now() > end) return true; } if (performance.now() > end) return true; } };
-  const shift = () => { size.value = grow; squash.value = flat; lean.value = flat * exaggeration; lies.value = flat; for (const l of levels) if (l) seatOf(l.cx, l.y0 * flat, l.cz, l.seat); group.scale.y = flat; caves.place(); buildings.fit(grow, flat); for (const k of ['trade', 'rivers', 'borders']) layers[k].visible = shown[k] !== false && grow >= 0.98; layers.roads.visible = shown.roads !== false; };
+  const shift = () => { size.value = grow; squash.value = flat; lean.value = flat * exaggeration; lies.value = flat; for (const l of levels) if (l) seatOf(l.cx, l.y0 * flat, l.cz, l.seat); group.scale.y = flat; caves.place(); buildings.fit(grow, flat); for (const k of ['trade', 'rivers', 'borders']) layers[k].visible = shown[k] !== false && grow >= 0.98; layers.roads.visible = shown.roads !== false; ways.see(roadSeen(dist, wayLook())); };
 
   caves.read(land.trees.caves); dug = caves.any; setRoads(roadsAtFirst); shift(); work(open ? 6 : 4000); fit();
   // ── the season ── look: see createYear, or null for none · → whether anything looks different
@@ -515,7 +515,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
   let still = 0, dressed = 0; // since when the eye has been at rest, and when a place was last drawn finer
   const seaFloor = createSeaFloor({ layer: layers.places, near: { metre: M1, get flat() { return flat; }, waterIn, get depth() { return level(); } }, basins: buildings.sea, buildings: () => buildings.all.values(), salt: land.map.id, onChange: () => { changed = true; } });
   return {
-    treesNear, waters, land, toCell, span: Math.max(W, D), seaFloor, get depth() { return level(); }, pools, setRoads, bridge: (x, z) => ways.deck(x, z),
+    treesNear, waters, land, toCell, span: Math.max(W, D), seaFloor, get depth() { return level(); }, pools, setRoads, holdRoads(on) { if (held === !!on) return; held = !!on; shift(); changed = true; }, roadWide: () => roadWide(grow, dist, wayLook()), bridge: (x, z) => ways.deck(x, z),
     // is there water to be seen moving around the spot being looked at?
     get wavy() { const l = levels[Math.min(level(), levels.length - 1)]; if (!l) return !!water; return l.runs || (wetness ? (l.wet ??= l.U.some((v) => v <= 0)) : true); },
     year, setYear, counts, wild, closest, metre: perMetre * real, real, from: FROM, setScenery(f) { scenery = f || (() => []); }, ghost: show1, heightHere, waterAt, inLake, waterIn, sink, heightBefore, hold, buildings, touch, caves, carve, clearAgain() { forest = forest && { ...forest, whole: null }; }, flatAt, get flat() { return flat; }, get grow() { return grow; }, get busy() { return jobs.length > 0; }, meshes: () => [...levels.filter((l) => l?.mesh.visible).map((l) => l.mesh).reverse(), ground],

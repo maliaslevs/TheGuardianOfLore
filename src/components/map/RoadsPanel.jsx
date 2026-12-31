@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { PenLine, Trash2, ChevronDown, ChevronRight, Plus, Sparkles, MousePointerClick, Route as RouteIcon } from 'lucide-react';
+import { PenLine, Trash2, ChevronDown, ChevronRight, Plus, Sparkles, MousePointerClick, PaintBucket, Route as RouteIcon } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import EraRangeFields from '@/components/map/EraRangeFields';
-import { curveRoad, roadCurve, roadLine, ROAD_STYLES } from '@/lib/roadPath';
+import { curveRoad, isArea, isRing, onlyWays, roadCurve, roadLine, ROAD_STYLES } from '@/lib/roadPath';
 import RoadCurve from '@/components/map/RoadCurve';
+import RoadSurface from '@/components/map/RoadSurface';
+import { canPave } from '@/lib/roadSurface';
+import { areaSize, pointsOf } from '@/lib/roadLinks';
 import { parseList } from '@/hooks/useRoads';
 import { formatDistance } from '@/lib/mapScale';
 import TradeRoutesToggle from '@/components/map/TradeRoutesToggle';
@@ -34,12 +37,13 @@ function NameInput({ value, placeholder, onSave }) {
 // Sidebar for the Roads tab: draw and style roads, and build trade routes
 // out of them. Everything has an era range, so networks change over history.
 export default function RoadsPanel({
-  worldId, eraName, eras, kmPerUnit, units, roads, routes,
+  worldId, eraName, eras, kmPerUnit, units, roads: laid, routes,
   drawStyle, onDrawStyle, drawing, onDraw,
   selectedRoadId, onSelectRoad, onUpdateRoad, onDeleteRoad,
   onAddRoute, onUpdateRoute, onDeleteRoute, pickingRouteId, onPickRoads,
   suggestionCount, suggesting, onSuggest, showRoutes = true, onShowRoutes, toolsOnTop = false,
 }) {
+  const roads = onlyWays(laid), squares = laid.filter(isArea);
   const [openRoad, setOpenRoad] = useState(null);
   const [openRoute, setOpenRoute] = useState(null);
   const [goods, setGoods] = useState([]);
@@ -82,7 +86,7 @@ export default function RoadsPanel({
                     {open ? <ChevronDown className="h-3 w-3" style={muted} /> : <ChevronRight className="h-3 w-3" style={muted} />}
                   </button>
                   <div className="flex min-w-0 flex-1" onFocus={() => onSelectRoad(r.id)} onClick={() => onSelectRoad(r.id)}>
-                    <NameInput value={r.name} placeholder={ROAD_STYLES[r.style]?.label || 'Road'} onSave={(name) => onUpdateRoad(r.id, { name })} />
+                    <NameInput value={r.name} placeholder={isRing(way) ? 'Ring road' : ROAD_STYLES[r.style]?.label || 'Road'} onSave={(name) => onUpdateRoad(r.id, { name })} />
                   </div>
                   {len > 0 && <span className="shrink-0 text-[10px] tabular-nums" style={muted}>{formatDistance(len, units)}</span>}
                   <button onClick={() => onDeleteRoad(r.id)} className="rounded p-1 hover:bg-[hsl(var(--background))]" title="Delete road">
@@ -95,6 +99,7 @@ export default function RoadsPanel({
                       className="w-full rounded border bg-transparent px-1 py-1 text-xs" style={{ ...border, ...fg }}>
                       {Object.entries(ROAD_STYLES).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}
                     </select>
+                    {canPave(r.style) && <div className="text-[11px]" style={fg}><RoadSurface label="Paved with" columns={3} value={{ surface: r.surface, color: r.color }} onChange={(patch, trying) => onUpdateRoad(r.id, patch, trying)} /></div>}
                     <label className="block text-[11px]" style={muted}>
                       <span className="flex justify-between"><span>Thickness</span><span>{Math.round((r.width || 1) * 100)}%</span></span>
                       <input type="range" min={0.5} max={3} step={0.1} value={r.width || 1}
@@ -109,6 +114,28 @@ export default function RoadsPanel({
                       <EraRangeFields eras={eras} fromId={r.founded_era_id} untilId={r.until_era_id} fromLabel="Built" untilLabel="Gone"
                         onChange={({ from, until }) => onUpdateRoad(r.id, { founded_era_id: from, until_era_id: until })} />
                     )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {squares.length > 0 && <h4 className="mb-1 mt-3 text-[11px] font-medium" style={muted}>Paved squares</h4>}
+        <div className="space-y-1">
+          {squares.map((r) => {
+            const open = selectedRoadId === r.id, size = areaSize(pointsOf(r)) * (kmPerUnit || 0) ** 2 * 1e6, ft = units === 'mi'; // (square metres)
+            return (
+              <div key={r.id} className="rounded" style={open ? { background: 'hsl(var(--muted))', boxShadow: 'inset 2px 0 0 hsl(var(--primary))' } : {}}>
+                <div className="flex items-center gap-1">
+                  <button onClick={() => onSelectRoad(open ? null : r.id)} aria-expanded={open} className="rounded p-0.5" title="What it is paved with">{open ? <ChevronDown className="h-3 w-3" style={muted} /> : <ChevronRight className="h-3 w-3" style={muted} />}</button>
+                  <PaintBucket className="h-3 w-3 shrink-0" style={muted} /><NameInput value={r.name} placeholder="Paved square" onSave={(name) => onUpdateRoad(r.id, { name })} />
+                  <button onClick={() => onDeleteRoad(r.id)} className="rounded p-1 hover:bg-[hsl(var(--background))]" title="Delete square"><Trash2 className="h-3 w-3" style={muted} /></button>
+                </div>
+                {open && (
+                  <div className="space-y-2 px-1 pb-2 pt-1 text-[11px]" style={fg}>
+                    <RoadSurface label="Paved with" columns={3} value={{ surface: r.surface, color: r.color }} onChange={(patch, trying) => onUpdateRoad(r.id, patch, trying)} />
+                    {size > 0 && <p style={muted}>{Math.round(ft ? size * 10.764 : size).toLocaleString()} square {ft ? 'feet' : 'metres'} · it keeps to the roads round it</p>}
+                    {eras.length > 0 && <EraRangeFields eras={eras} fromId={r.founded_era_id} untilId={r.until_era_id} fromLabel="Built" untilLabel="Gone" onChange={({ from, until }) => onUpdateRoad(r.id, { founded_era_id: from, until_era_id: until })} />}
                   </div>
                 )}
               </div>

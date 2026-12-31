@@ -1,3 +1,4 @@
+import { ToastAction } from '@/components/ui/toast';
 import wheelTurn, { isZoom, turnBy, wheelOn } from '@/lib/wheelTurn';
 import LoadingTale from '@/components/LoadingTale';
 import { alongRuler, labelSpot, ringOf, rulerText } from '@/lib/rulers';
@@ -12,10 +13,12 @@ import { OrbitControls } from '@/lib/orbitControls';
 import { ArrowLeft, BoxSelect, Building2, DoorOpen, Fish, Footprints, Hand, Layers, Maximize, Minus, Mountain, MousePointer2, Orbit, Paintbrush, Pause, PawPrint, Pencil, Play, Plus, Route, Ruler, Send, Ship, Trees, Users, X } from 'lucide-react';
 import RoadDrawPanel from '@/components/map/RoadDrawPanel';
 import RoadPoints from '@/components/map/RoadPoints';
-import { ROAD_STYLES, curveRoad, movedPoint, neatRoad, onRoad, pulledPoint, roadBends, roadLine } from '@/lib/roadPath';
+import { ROAD_STYLES, curveRoad, isArea, isRing, neatRoad, onRoad, onlyWays, pulledPoint, roadBends, roadLine } from '@/lib/roadPath';
+import { enclosed, followed, jointAt, moveJoint, pointsOf, ringMoved, ringWithout, snapRoad } from '@/lib/roadLinks';
+import { canPave } from '@/lib/roadSurface';
+import { inPoly } from '@/lib/floorplanGeom';
 import { useNextCurve } from '@/components/map/RoadCurve';
 import { readPoints } from '@/lib/landscape/tableMap';
-import { roadWide } from '@/lib/landscape/roads3d';
 import { base44 } from '@/api/base44Client';
 import { loadLand, riverLines } from '@/lib/landscape/land';
 import { createEditor } from '@/lib/landscape/landEditor';
@@ -98,7 +101,7 @@ const TOOLS = [
   { id: 'travel', label: 'Travel', icon: Send, hint: 'Click anywhere to go down to that spot' },
   { id: 'walk', label: 'Walk', icon: Footprints, hint: 'W A S D walks, Shift runs · drag to look · walk into a door to go in · E fishes by the water' },
   { id: 'build', label: 'Build', icon: Building2, hint: 'Choose a building, town or kingdom, then click where it stands' },
-  { id: 'roads', label: 'Roads', icon: Route, hint: 'Click a road to see its points and move them · or draw a new one, point by point · drag to move the map' },
+  { id: 'roads', label: 'Roads', icon: Route, hint: 'Click a road to see its points and move them · draw new ones, make roundabouts or pave squares from the list on the right · drag to move the map' },
   { id: 'measure', label: 'Measure', icon: Ruler, hint: 'Click to measure · drag to move the map · right-drag to turn it' },
   { id: 'land', label: 'Land', icon: Mountain, hint: 'Sculpt, paint and plant the land' },
 ];
@@ -118,7 +121,7 @@ const BRUSH = { sculpt: { tool: 'raise', size: 40, strength: 0.03, hardness: 0.3
 const RANK = { kingdom: 0, city: 1, town: 2, hamlet: 3, floorplan: 4 }, LONE = { id: 'crystal', name: 'Teleportation crystal', crystal: true };
 
 // The map as a model on a table. Your view, layers and tool are remembered.
-export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, world = null, universe = null, onRulers, measuring = false, onMeasure, peakKm, onPeak, beach = null, beachKind = '', onBeach, maps = [], pins = [], labels: written = [], roads = [], routes = [], showRoutes = true, onShowRoutes, territories = [], borderStyle = null, onBorderStyle, riverEras = null, eraPaint = null, biomeLookup = null, kmPerUnit = 1, units = 'mi', floatHeight = 0, worldPins = [], onBuildOpen, onPin, onEdit, onFlat, onOpenMap, onNewBuilding, onPlaceBuilding, onPinChange, onPinsChange, houses = null, onRemoveBuilding, biomeSet = null, onMapChange, onPaintRecolour, onLandBusy, onEnterBuilding, leadsTo, arriving = null, onArrived, onBaseMap, ownRoom = false, putHere = null, onPutHere, onTeleport, onAddRoad, onUpdateRoad, onDeleteRoad, roadStyle = 'dirt', onRoadStyle, onRealm, ocean = null }) { // ocean: the sea as painted on the globe, { src, theme, lands: the landmasses there }
+export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, world = null, universe = null, onRulers, measuring = false, onMeasure, peakKm, onPeak, beach = null, beachKind = '', onBeach, maps = [], pins = [], labels: written = [], roads = [], routes = [], showRoutes = true, onShowRoutes, territories = [], borderStyle = null, onBorderStyle, riverEras = null, eraPaint = null, biomeLookup = null, kmPerUnit = 1, units = 'mi', floatHeight = 0, worldPins = [], onBuildOpen, onPin, onEdit, onFlat, onOpenMap, onNewBuilding, onPlaceBuilding, onPinChange, onPinsChange, houses = null, onRemoveBuilding, biomeSet = null, onMapChange, onPaintRecolour, onLandBusy, onEnterBuilding, leadsTo, arriving = null, onArrived, onBaseMap, ownRoom = false, putHere = null, onPutHere, onTeleport, onAddRoad, onUpdateRoad, onDeleteRoad, onAddRoundabout, roadHabits = null, roadStyle = 'dirt', onRoadStyle, onRealm, ocean = null }) { // ocean: the sea as painted on the globe, { src, theme, lands: the landmasses there }
   const above = useRef({}), divedTo = useRef(dive); above.current = { onSpace, northAt, onLanded }; // the globe this land is on (see globeDive.js)
   useMarkSpot('map3d'); const mount = useRef(null), core = useRef(null), tags = useRef(new Map()), needle = useRef(null);
   const [ready, setReady] = useState(false), [seaOpen, setSeaOpen] = useState(false);
@@ -144,9 +147,10 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const [road, setRoad] = useState(null); // the road being drawn: its points, in map units
   const [bent, setBent] = useState(null); // the road whose points are being moved: { id, pts }
   const [atPoint, setAtPoint] = useState(null); // which of its points was touched last
+  const [act, setAct] = useState(null), [ringDots, setRingDots] = useState(36), [square, setSquare] = useState(null), knot = useRef(null); // what a click does: 'ring' makes a roundabout, 'fill' paves what roads enclose · the square chosen · the roads that move along with the point being dragged
   const [saved, setSaved] = useState(null); // a road on its way to being saved, so that it does not vanish meanwhile
   const onto = useRef(null); // the road that is being drawn further, if it isn't a new one
-  const setTool = (t) => { setToolRaw(t); if (t !== 'roads') { setRoad(null); setBent(null); setAtPoint(null); onto.current = null; } if (t !== 'select') { setSeveral(false); setGroup([]); } if (t !== 'build') { setPlacing(null); setHouse(null); setRing(null); } store('gol-map3d-tool', t); };
+  const setTool = (t) => { setToolRaw(t); if (t !== 'roads') { setRoad(null); setBent(null); setAct(null); setSquare(null); setRingAt(null); setAtPoint(null); onto.current = null; } if (t !== 'select') { setSeveral(false); setGroup([]); } if (t !== 'build') { setPlacing(null); setHouse(null); setRing(null); } store('gol-map3d-tool', t); };
   const [buildTab, setBuildTab] = useState('places'), [house, setHouse] = useState(null), [way, setWay] = useState(() => ({ ...HOUSE_WAY, ...load('gol-map3d-houses', {}) })), laid = useRef([]), [laidN, setLaidN] = useState(0); // ready-made houses: the kind being placed, how, and those placed just now
   const [ring, setRing] = useState(null), [ringAt, setRingAt] = useState(null), metres = kmPerUnit * 1000; // a border being drawn: { pts, closed }, and where the pointer is
   const pickTool = (t) => { if (t === 'build' || t === 'measure' || brushing(t)) { choose(null); setPortal(null); } if (brushing(t)) store('gol-map3d-land', t); for (const k of ['trees', 'roads']) if (t === k && !shown[k]) keepShown((n) => ({ ...n, [k]: true })); setTool(t); };
@@ -169,9 +173,10 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const bending = (at) => (nextCurve.own === null ? at : [...at, nextCurve.own]); // a new point, as curved as asked for
   const handles = useMemo(() => { // the points of that road, and the places between them where it can be bent
     const pts = bent?.pts || road; if (!pts) return []; const kind = roadBends(pts, ROAD_STYLES[roadKind]?.straight);
-    return [...pts.map((at, i) => ({ key: `h${i}`, i, at })), ...(kind.pts.length === pts.length ? pts.slice(1).map((_, i) => ({ key: `hm${i + 1}`, i: i + 1, between: true, at: onRoad(kind, i, 0.5) })) : [])];
+    return [...pts.slice(0, isRing(pts) ? -1 : undefined).map((at, i) => ({ key: `h${i}`, i, at })), ...(kind.pts.length === pts.length ? pts.slice(1).map((_, i) => ({ key: `hm${i + 1}`, i: i + 1, between: true, at: onRoad(kind, i, 0.5) })) : [])];
   }, [road, bent, roadKind]);
-  const rulers = [...measure.rulers, ...measure.drafts, ...(ring?.pts.length ? [{ id: 'border', pts: ring.closed || !ringAt ? ring.pts : [...ring.pts, ringAt], closed: ring.closed, bare: true }] : []), ...(road?.length || bent ? [{ id: 'road', pts: roadLine(bent ? bent.pts : ringAt ? [...road, bending(ringAt)] : road, ROAD_STYLES[roadKind]?.straight, 28), bare: true, thin: true }] : [])], rulerSig = JSON.stringify(rulers), before = useRef(measuring);
+  const ringSize = act === 'ring' && ringAt?.[2] ? ringDots / ringAt[2] : 0, ringShown = ringSize ? Array.from({ length: 49 }, (_, i) => [ringAt[0] + Math.cos((i / 24) * Math.PI) * ringSize, ringAt[1] + Math.sin((i / 24) * Math.PI) * ringSize]) : null; // (a third number: how many dots a map unit is there)
+  const rulers = [...measure.rulers, ...measure.drafts, ...(ring?.pts.length ? [{ id: 'border', pts: ring.closed || !ringAt ? ring.pts : [...ring.pts, ringAt], closed: ring.closed, bare: true }] : []), ...(road?.length || bent ? [{ id: 'road', pts: roadLine(bent ? bent.pts : ringAt ? [...road, bending(ringAt)] : road, ROAD_STYLES[roadKind]?.straight, 28), bare: true, thin: true }] : ringShown ? [{ id: 'road', pts: ringShown, bare: true, thin: true }] : [])], rulerSig = JSON.stringify(rulers), before = useRef(measuring);
   useEffect(() => { onMeasure?.(tool === 'measure'); }, [tool]);
   useEffect(() => { if (before.current === measuring) return; before.current = measuring; if (measuring !== (tool === 'measure')) pickTool(measuring ? 'measure' : 'pan'); }, [measuring]);
   const live = useRef({}); live.current = { spotting: life.spotting, beach, ring, rulers, handles, measure, tool, onPin, pins, kmPerUnit, units, placing, brush, eraPaint, named, labels, several, group, kidPins, chosen, kindOf: (p) => placeKind(planOf(p)) };
@@ -251,7 +256,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       if (!s.built) return; const { placing: plan } = live.current; if (live.current.spotting && s.folk?.click(e)) return;
       if (live.current.tool === 'measure') { const p = s.mapSpot(e); if (p) live.current.measure.click(p, ((camera.position.distanceTo(controls.target) * 2 * Math.tan((camera.fov * Math.PI) / 360)) / el.clientHeight / TABLE_WIDTH) * (map.width || 800) * 5); return; }
       if (live.current.ring && !live.current.ring.closed) { live.current.corner(e); return; }
-      if (live.current.tool === 'roads') { if (live.current.road) live.current.roadPoint(e); else live.current.pickRoad(e); return; }
+      if (live.current.tool === 'roads') { if (live.current.road) live.current.roadPoint(e); else if (live.current.act) live.current.roadAct(e); else live.current.pickRoad(e); return; }
       const ground = s.ground(e); if (plan) { if (ground) live.current.putDown(ground.point.x, ground.point.z); return; }
       if (live.current.tool === 'travel') { if (ground) s.travel(ground.point); return; }
       if (s.folk?.click(e) || s.wild?.click(e)) return;
@@ -322,7 +327,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     s.endStroke = (undo) => { const k = s.stroke; s.stroke = null; digger.end(); if (!k?.begun) return; s.built.near.hold(false); const done = undo ? s.editor.cancel() : s.editor.end(); drawn(done, true); live.current.strokeDone(done, !undo, k.own); };
     s.visit = (id) => { const { buildings, closest, from: far } = s.built.near, b = buildings.all.get(id); if (!b) { const form = s.landforms?.all.get(id); if (form) { const { across } = form.shape, far2 = Math.max(closest, across * form.size * Math.max(1, form.high) * 4.2 * s.built.near.metre), t = new THREE.Vector3(form.x, s.built.near.heightHere(form.x, form.z) * s.built.near.flatAt(far2), form.z), o = form.shape.face ? new THREE.Vector3(Math.sin(form.yaw), 0, Math.cos(form.yaw)) : camera.position.clone().sub(controls.target).setY(0).normalize(); s.go(t.clone().addScaledVector(o.lengthSq() ? o : o.set(0, 0, 1), far2 * 0.88).add(new THREE.Vector3(0, far2 * 0.48, 0)), t); return; } const c = s.crystals?.all.get(id); if (c) { const t = new THREE.Vector3(c.x, s.built.near.heightHere(c.x, c.z) * s.built.near.flatAt(closest), c.z), o = camera.position.clone().sub(controls.target).setY(0).normalize(), far2 = Math.max(closest, 22 * s.built.near.metre); s.go(t.clone().addScaledVector(o.lengthSq() ? o : o.set(0, 0, 1), far2 * 0.88).add(new THREE.Vector3(0, far2 * 0.48, 0)), t); } return; } const d = buildings.standOff(id, closest, far), back = camera.position.clone().sub(controls.target).setY(0).normalize(); if (!back.lengthSq()) back.set(0, 0, 1); const t = new THREE.Vector3(b.x, b.y * s.built.near.flatAt(d), b.z); s.go(t.clone().addScaledVector(back, d * 0.88).add(new THREE.Vector3(0, d * 0.48, 0)), t); };
     const leave = () => { live.current.measure.point(null); if (!s.stroke) { s.aimAt = null; hoop.visible = ball.visible = post.visible = false; s.built?.near.ghost(null); wake(); } };
-    let ghostAt = null; const hover = (e) => { if (s.walk) { s.walk.move(e); return; } if (s.drag) { dragging(e); return; } if (live.current.brush && (e.isPrimary || !s.stroke)) { if (s.stroke && Math.hypot(e.clientX - s.aimAt.clientX, e.clientY - s.aimAt.clientY) > 0.5) s.stroke.trail.push(e); s.aimAt = e; s.aimed = true; wake(); } if (live.current.tool === 'measure' && s.built && !e.buttons && e.pointerType !== 'touch') live.current.measure.point(s.mapSpot(e)); if (((live.current.ring && !live.current.ring.closed) || (live.current.tool === 'roads' && live.current.road)) && s.built && !e.buttons && e.pointerType !== 'touch') setRingAt(s.mapSpot(e)); if (live.current.placing && e.pointerType !== 'touch') { ghostAt = e; wake(); } };
+    let ghostAt = null; const hover = (e) => { if (s.walk) { s.walk.move(e); return; } if (s.drag) { dragging(e); return; } if (live.current.brush && (e.isPrimary || !s.stroke)) { if (s.stroke && Math.hypot(e.clientX - s.aimAt.clientX, e.clientY - s.aimAt.clientY) > 0.5) s.stroke.trail.push(e); s.aimAt = e; s.aimed = true; wake(); } if (live.current.tool === 'measure' && s.built && !e.buttons && e.pointerType !== 'touch') live.current.measure.point(s.mapSpot(e)); if (((live.current.ring && !live.current.ring.closed) || (live.current.tool === 'roads' && (live.current.road || live.current.act === 'ring'))) && s.built && !e.buttons && e.pointerType !== 'touch') setRingAt(live.current.tool === 'roads' ? live.current.roadSpot(e) : s.mapSpot(e)); if (live.current.placing && e.pointerType !== 'touch') { ghostAt = e; wake(); } };
     ears.add('pointermove', hover);
     // down to a spot, seeing about so many metres
     s.down = (x, z, wide) => { const { near } = s.built, back = camera.position.clone().sub(controls.target).setY(0).normalize(), far = Math.max(near.closest * 1.5, wide * near.metre), t = new THREE.Vector3(x, near.heightHere(x, z) * near.flatAt(far), z); if (!back.lengthSq()) back.set(0, 0, 1); s.go(t.clone().addScaledVector(back, far * 0.66).add(new THREE.Vector3(0, far * 0.75, 0)), t); };
@@ -689,37 +694,54 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   }, [!!ring, ring?.closed]);
   live.current.corner = corner;
   // a road, point by point
-  const roadPoint = (e) => { const s = core.current, at = s.mapSpot(e); if (!at) return; setAtPoint(null); setRoad((r) => { if (!r) return r; const last = r[r.length - 1]; if (last) { const [x, y] = s.onScreen(...last); if (Math.hypot(x - e.clientX, y - e.clientY) < 4) return r; } return [...r, bending(at)]; }); };
+  const streets = onlyWays(roads), dotsAt = (at) => { const s = core.current, a = s.onScreen(...at), b = s.onScreen(at[0] + 1, at[1]); return Math.max(1e-3, Math.hypot(b[0] - a[0], b[1] - a[1])); }; // (how large a map unit looks there)
+  const snapped = (at, skip = [], more = []) => snapRoad(streets, at, 13 / dotsAt(at), { skip, more: [...pins.map((p) => [p.x, p.y]), ...more] }) || at; // onto places and other roads: that is how roads are joined
+  const roadSpot = (e) => { const at = core.current?.mapSpot(e); if (!at) return null; if (act === 'ring') { const q = snapped(at); return [q[0], q[1], dotsAt(at)]; } return snapped(at, onto.current ? [onto.current] : [], road?.length > 2 ? [road[0]] : []); };
+  const roadPoint = (e) => { const s = core.current, at = roadSpot(e); if (!at) return; setAtPoint(null); if (road?.length > 2 && Math.hypot(at[0] - road[0][0], at[1] - road[0][1]) < 1e-9) { finishRoad([...road, [...road[0]]]); return; } /* (round, back to where it began) */ setRoad((r) => { if (!r) return r; const last = r[r.length - 1]; if (last) { const [x, y] = s.onScreen(...last); if (Math.hypot(x - e.clientX, y - e.clientY) < 4 || (last[0] === at[0] && last[1] === at[1])) return r; } return [...r, bending(at)]; }); };
+  const sayRoad = (title, description, more = {}) => toast({ title, description, ...more });
+  const roadAct = async (e) => {
+    const at = roadSpot(e); if (!at) return;
+    if (act === 'ring') { const r = ringDots / at[2]; setAct(null); setRingAt(null); try { const { road: made, joined, undo } = await onAddRoundabout([at[0], at[1]], r, roadHabits?.skin); setBent({ id: made.id, pts: pointsOf(made) }); sayRoad('Roundabout made', joined ? `${joined} road${joined === 1 ? ' now ends' : 's now end'} on it. Choose “Pave between roads” to fill its middle.` : 'Draw roads up to it to join them.', { action: <ToastAction altText="Undo" onClick={() => { setBent(null); undo().catch(console.error); }}>Undo</ToastAction> }); } catch (err) { console.error(err); sayRoad('The roundabout was not saved', 'Please try again.', { variant: 'destructive' }); } return; }
+    const old = squareAt(at); if (old) { setSquare(old.id); setAct(null); return; } const dots = dotsAt(at), l = enclosed(streets, at, 8 / dots) || enclosed(streets, at, 20 / dots); if (!l) { sayRoad('Nothing encloses this spot', 'Click between roads that go all the way round it. Where one stops short, drag its end onto the next: they join by themselves.'); return; }
+    setAct(null); try { const rec = await onAddRoad({ points: l, style: 'area', ...roadHabits?.skin }); setSquare(rec.id); } catch (err) { console.error(err); sayRoad('The square was not saved', 'Please try again.', { variant: 'destructive' }); }
+  };
+  const squareAt = (at) => roads.find((r) => isArea(r) && inPoly(at, pointsOf(r)));
   const endRoad = () => { setRoad(null); setRingAt(null); setAtPoint(null); onto.current = null; };
-  const finishRoad = async () => { const pts = road, id = onto.current; if (!pts || pts.length < 2) return; if (id) { endRoad(); setBent({ id, pts: neatRoad(pts) }); await onUpdateRoad(id, { points: neatRoad(pts) }); return; } const made = { points: neatRoad(pts), style: roadStyle }; setSaved(made); endRoad(); try { const r = await onAddRoad(made); if (r?.id) setBent((b) => b || (live.current.road ? null : { id: r.id, pts: made.points })); } catch (err) { console.error(err); setRoad((r) => r || pts); toast({ title: 'The road was not saved', description: 'It is still here: press Finish to try again.', variant: 'destructive' }); } finally { setSaved(null); } }; // (its points stay in sight, to be put right)
+  const finishRoad = async (whole) => { const pts = Array.isArray(whole) ? whole : road, id = onto.current; if (!pts || pts.length < 2) return; if (id) { endRoad(); setBent({ id, pts: neatRoad(pts) }); await onUpdateRoad(id, { points: neatRoad(pts) }); return; } const made = { points: neatRoad(pts), style: roadStyle, ...(canPave(roadStyle) ? roadHabits?.skin : null) }; setSaved(made); endRoad(); try { const r = await onAddRoad(made); if (r?.id) setBent((b) => b || (live.current.road ? null : { id: r.id, pts: made.points })); } catch (err) { console.error(err); setRoad((r) => r || pts); toast({ title: 'The road was not saved', description: 'It is still here: press Finish to try again.', variant: 'destructive' }); } finally { setSaved(null); } }; // (its points stay in sight, to be put right)
   // a road that is there already: its points can be moved, and more of them put in
-  const openRoad = (id) => { const r = roads.find((q) => q.id === id); endRoad(); setBent(r ? { id, pts: readPoints(r.points) } : null); };
+  const openRoad = (id) => { const r = roads.find((q) => q.id === id); endRoad(); setAct(null); setSquare(r && isArea(r) ? id : null); setBent(r && !isArea(r) ? { id, pts: readPoints(r.points) } : null); };
   const pickRoad = (e) => {
     const s = core.current; let best = null, near = 14; const far = (p, a, b) => { const x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(p[0] - a[0] - x * t, p[1] - a[1] - y * t); };
     const at = s.mapSpot(e); if (!at) return; const one = s.onScreen(...at), two = s.onScreen(at[0] + 1, at[1]), px = Math.max(1e-3, Math.hypot(two[0] - one[0], two[1] - one[1])); // (how large a map unit looks there)
-    const half = (roadWide(s.built.near.grow, s.camera.position.distanceTo(s.controls.target)) / 2) * ((map.width || 800) / TABLE_WIDTH) * px;
-    for (const r of roads) { const l = roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight); for (let i = 1; i < l.length; i++) { const d = far(at, l[i - 1], l[i]) * px - half * (r.width || 1); if (d < near) { near = d; best = r.id; } } }
-    openRoad(best);
+    const half = (s.built.near.roadWide() / 2) * ((map.width || 800) / TABLE_WIDTH) * px;
+    for (const r of streets) { const l = roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight); for (let i = 1; i < l.length; i++) { const d = far(at, l[i - 1], l[i]) * px - half * (r.width || 1); if (d < near) { near = d; best = r.id; } } }
+    openRoad(best || squareAt(at)?.id || null);
   };
   const setPoints = (change) => (road ? setRoad((r) => r && change(r)) : setBent((b) => b && { ...b, pts: change(b.pts) }));
   // h: a point, or the place between two where another can be pulled out · → which point it is from now on
-  const movePoint = (h, e, begun) => { const at = core.current?.mapSpot(e); if (!at) return null; const i = h.i, add = h.between && !begun; setPoints((p) => (add ? [...p.slice(0, i), pulledPoint(p, i, at, straightWay), ...p.slice(i)] : p.map((q, k) => (k === i ? movedPoint(q, at) : q)))); setAtPoint(i); return i; };
-  const dropPoint = () => { const { bent: b } = live.current; if (b) onUpdateRoad(b.id, { points: neatRoad(b.pts) }); };
+  const movePoint = (h, e, begun) => {
+    const spot = core.current?.mapSpot(e); if (!spot) return null; const i = h.i, add = h.between && !begun, pts = live.current.bent?.pts || live.current.road, own = live.current.bent?.id || onto.current;
+    if (!begun) knot.current = !h.between && own && roadHabits?.together !== false ? jointAt(streets.filter((r) => r.id !== own), pts[i]) : []; const at = snapped(spot, [own, ...knot.current.map((j) => j.id)].filter(Boolean));
+    setPoints((p) => (add ? [...p.slice(0, i), pulledPoint(p, i, at, straightWay), ...p.slice(i)] : ringMoved(p, i, at))); if (bent) setBent((b) => b && { ...b, others: moveJoint(streets, knot.current, at) }); setAtPoint(i); return i;
+  };
+  const dropPoint = () => { const { bent: b } = live.current; if (b) { onUpdateRoad(b.id, { points: neatRoad(b.pts) }, false, (b.others || []).map((o) => ({ ...o, points: neatRoad(o.points) }))); setBent((q) => q && { id: q.id, pts: q.pts }); } };
   const bendRoad = (c, i, trying) => { if (!bent) return; const pts = curveRoad(bent.pts, c, i); setPoints(() => pts); if (!trying) onUpdateRoad(bent.id, { points: neatRoad(pts) }); };
   const curveNext = (c) => { nextCurve.set(c); if (road) setRoad((r) => r && curveRoad(r, c)); };
-  const removePoint = (i) => { const pts = road || bent?.pts; if (i === null || !pts?.[i] || (bent && pts.length < 3)) return; const left = pts.filter((_, k) => k !== i); setPoints(() => left); setAtPoint(null); if (bent) onUpdateRoad(bent.id, { points: neatRoad(left) }); };
-  Object.assign(live.current, { road, bent, roadPoint, pickRoad, finishRoad });
-  const onRoads = tool === 'roads' && (!!road || !!bent);
+  const removePoint = (i) => { const pts = road || bent?.pts; if (i === null || !pts?.[i] || (bent && pts.length < 3)) return; const left = ringWithout(pts, i); setPoints(() => left); setAtPoint(null); if (bent) onUpdateRoad(bent.id, { points: neatRoad(left) }); };
+  Object.assign(live.current, { road, bent, roadPoint, pickRoad, finishRoad, act, roadAct, roadSpot });
+  const onRoads = tool === 'roads' && (!!road || !!bent || !!act || !!square);
   useEffect(() => {
     if (!onRoads) return undefined;
-    const key = (e) => { if (typing(e)) return; const { road: r } = live.current; if (e.key === 'Enter' && r) { e.preventDefault(); live.current.finishRoad(); } else if (e.key === 'Escape') { endRoad(); setBent(null); } else if (r && e.key === 'Backspace' && !e.target.closest?.('[data-road-point]')) { e.preventDefault(); setRoad((q) => q && q.slice(0, -1)); } };
+    const key = (e) => { if (typing(e)) return; const { road: r } = live.current; if (e.key === 'Enter' && r) { e.preventDefault(); live.current.finishRoad(); } else if (e.key === 'Escape') { endRoad(); setBent(null); setAct(null); setSquare(null); } else if (r && e.key === 'Backspace' && !e.target.closest?.('[data-road-point]')) { e.preventDefault(); setRoad((q) => q && q.slice(0, -1)); } };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
   }, [onRoads]);
   useEffect(() => { if (bent && !roads.some((r) => r.id === bent.id)) { setBent(null); setAtPoint(null); } }, [roads, bent]); // (it was deleted, or belongs to another era)
   // roads change while the land stays as it is; the one being drawn or moved shows at once
-  const laidSig = JSON.stringify(roads.map((r) => [r.id, r.points, r.width, r.style])), laidOf = useRef(null), trying = JSON.stringify([road, bent, roadKind, saved]);
+  const laidSig = JSON.stringify(roads.map((r) => [r.id, r.points, r.width, r.style, r.surface, r.color])), laidOf = useRef(null), trying = JSON.stringify([road, bent, roadKind, saved, road && roadHabits?.skin]);
+  useEffect(() => { const s = core.current; if (!ready || !s?.built) return; s.built.near.holdRoads(tool === 'roads'); s.wake(); s.dirty = 4; }, [ready, tool === 'roads']); // while one works on them they stay in sight, however far off
   useEffect(() => {
-    const s = core.current; if (!ready || !s?.built) return; const list = roads.filter((r) => r.id !== bent?.id && !(road && r.id === onto.current)); if (road?.length > 1) list.push({ points: road, style: roadKind }); if (bent) list.push({ ...roads.find((r) => r.id === bent.id), points: bent.pts });
+    const s = core.current; if (!ready || !s?.built) return; const list = roads.filter((r) => r.id !== bent?.id && !(road && r.id === onto.current)); const skin = canPave(roadKind) ? roadHabits?.skin : null; if (road?.length > 1) list.push({ ...(onto.current ? roads.find((r) => r.id === onto.current) : skin), points: road, style: roadKind });
+    if (bent) { list.push({ ...roads.find((r) => r.id === bent.id), points: bent.pts }); for (const o of bent.others || []) { const k = list.findIndex((r) => r.id === o.id); if (k >= 0) list[k] = { ...list[k], points: o.points }; } for (const f of roads.some(isArea) ? followed(roads, list) : []) { const k = list.findIndex((r) => r.id === f.id); if (k >= 0) list[k] = { ...list[k], points: f.points }; } } // (squares show their new edges at once)
     if (saved) list.push(saved); const now = `${laidSig}|${trying}`, first = laidOf.current?.built !== s.built; if (!first && laidOf.current.now === now) return; const settled = first || laidOf.current.sig !== laidSig; laidOf.current = { built: s.built, now, sig: laidSig }; s.built.setRoads(list, !settled); s.wake(); s.dirty = 4;
   }, [ready, laidSig, trying]); // eslint-disable-line react-hooks/exhaustive-deps
   // a town whose houses are only part of its drawing, or that has nothing on its map yet
@@ -853,7 +875,8 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
         onRecolour={onPaintRecolour && (async (biomeId, lookup, toColor) => { await saver.done(); await onPaintRecolour({ biomeId, lookup, toColor }); setReload((n) => n + 1); })}
         canUndo={steps.undo} canRedo={steps.redo} onUndo={() => back('undo')} onRedo={() => back('redo')} onMiddle={inMiddle} onClose={() => setTool('pan')} />}
       {tool === 'roads' && onAddRoad && <RoadDrawPanel draft={road} further={!!onto.current} style={roadStyle} onStyle={onRoadStyle} onStart={() => { setBent(null); setAtPoint(null); setRoad([]); }} onBack={() => setRoad((r) => r.slice(0, -1))} onFinish={finishRoad} onCancel={endRoad} open={bent?.id || null} onOpen={openRoad} way={bent?.pts || []} onBend={bendRoad} curve={nextCurve.shown} onCurve={curveNext} points={bent?.pts.length || 0} chosen={atPoint} onRemovePoint={() => removePoint(atPoint)}
-        onFurther={() => { const b = bent; setBent(null); setAtPoint(null); onto.current = b.id; setRoad(b.pts); }} roads={roads} onUpdate={onUpdateRoad} onDelete={onDeleteRoad} onClose={() => setTool('pan')} />}
+        onFurther={() => { const b = bent; setBent(null); setAtPoint(null); onto.current = b.id; setRoad(b.pts); }} roads={roads} onUpdate={onUpdateRoad} onDelete={onDeleteRoad} onClose={() => setTool('pan')}
+        act={act} onAct={onAddRoundabout ? (k) => { endRoad(); setBent(null); setSquare(null); setAct((a) => (a === k ? null : k)); } : null} ringDots={ringDots} onRingDots={setRingDots} ringWide={ringSize ? formatDistance(ringSize * 2 * kmPerUnit, units) : ''} square={square} habits={roadHabits} joined={bent && atPoint !== null && bent.pts[atPoint] ? jointAt(streets, bent.pts[atPoint]).filter((j) => j.id !== bent.id).length : 0} />}
       {tool === 'measure' && <MeasurePanel measure={measure} peakKm={peakKm} onPeak={onPeak} kmPerUnit={kmPerUnit} units={units} onClose={() => setTool('pan')} className="top-16" />}
       <MapDock items={TOOLS.filter((t) => (t.id !== 'build' || onPlaceBuilding) && (t.id !== 'land' || onMapChange) && (t.id !== 'roads' || onAddRoad))} value={brushing(tool) ? 'land' : tool} onChange={(t) => pickTool(t === 'land' ? (brushing(tool) ? tool : load('gol-map3d-land', 'sculpt')) : t)} />
     </div>

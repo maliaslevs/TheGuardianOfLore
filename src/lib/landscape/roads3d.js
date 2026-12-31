@@ -1,14 +1,21 @@
 import * as THREE from 'three';
-import { ROAD_STYLES, onRoad, roadBends } from '@/lib/roadPath';
+import { ROAD_STYLES, isArea, onRoad, roadBends } from '@/lib/roadPath';
+import { darker, surfaceOf } from '@/lib/roadSurface';
+import { finishOf, patternOf } from '@/lib/room/finishes';
 import { hash } from './land';
 
 // The roads of the 3D map: strips laid on the ground as it is drawn, through every point they were drawn with.
 // They keep sharp edges however near one comes, run over bare rock like over grass, and cross water on a bridge.
 //   layer: what they are put into · drawn(x, z): how high the ground lies there as it is drawn · waterAt(x, z): how high the water is, or null
-//   Lengths are table units; WIDE is what a road of width 1 measures (from afar it is drawn wider, to stay in sight).
-const WIDE = 0.12, ACROSS = [-1, -0.64, 0, 0.64, 1], MOST = 3600, { max, min, hypot } = Math;
-// How wide a road of width 1 is drawn: its true width near by. From further off it would be a thread that nobody finds on pale ground, so it stays a good few dots wide.
-export const roadWide = (grow, dist) => max(WIDE * grow, min(dist * 0.011, 0.1 + dist * 0.0036));
+//   Lengths are table units; WIDE is what a road of width 1 measures where everything is as large as life is on a table.
+// Paved roads and squares are laid with the very patterns of the rooms (see room/finishes), measured over the ground and not
+// along each road: so whatever meets at a crossing, a roundabout or a square runs on without a seam.
+const WIDE = 0.12, ACROSS = [-1, -0.64, 0, 0.64, 1], KERBED = [-1, -0.88, 0, 0.88, 1], MOST = 3600, { max, min, hypot } = Math;
+// How wide a road of width 1 is drawn. Like the buildings, roads have their true size: they come into view as one comes nearer, and go again (see roadSeen).
+//   held: roads are being worked on, so that they stay a good few dots wide from however far off · real: how small life is on this table
+export const roadWide = (grow, dist, { held = true, real = 1 } = {}) => (held ? max(WIDE * grow, min(dist * 0.011, 0.1 + dist * 0.0036)) : max(WIDE * real, dist * 0.0016));
+// How much of them is to be seen from there, 0–1: nothing while they would be thinner than a hair
+export const roadSeen = (dist, { held = true, real = 1 } = {}) => { if (held) return 1; const dots = (WIDE * real * 1350) / dist, t = max(0, min(1, (dots - 0.4) / 1.3)); return t * t * (3 - 2 * t); };
 export const SPANS = { dirt: 1, paved: 1.12, sea: 1.1, canal: 1.15 };
 
 // Seamless pictures: across the road from left to right, along it from top to bottom. (No anisotropy: at the size of a walker it frays every edge.)
@@ -33,21 +40,33 @@ const PICTURES = {
   }),
   planks: () => canvas(128, 256, (x, w, h) => { const n = 14; for (let j = 0; j < n; j++) { const k = hash(j, 4) * 34; x.fillStyle = `rgb(${142 + k},${108 + k * 0.85},${70 + k * 0.6})`; x.fillRect(0, (j * h) / n, w, h / n); x.fillStyle = 'rgba(50,32,16,.75)'; x.fillRect(0, (j * h) / n, w, 2); } x.fillStyle = 'rgba(70,46,24,.85)'; x.fillRect(0, 0, 9, h); x.fillRect(w - 9, 0, 9, h); }),
 };
+const kerb = () => canvas(32, 256, (x, w, h) => { x.fillStyle = '#77726a'; x.fillRect(0, 0, w, h); for (let j = 0; j < 5; j++) { const k = 206 + hash(j, 3) * 44; x.fillStyle = `rgb(${k},${k - 3},${k - 9})`; x.beginPath(); x.roundRect(1, (j * h) / 5 + 2, w - 2, h / 5 - 4, 5); x.fill(); } specks(x, w, h, 90, 'rgba(60,54,44,.16)', 'rgba(255,250,235,.16)', 2); });
 const TILE = { dirt: 2, paved: 2, sea: 3.4, canal: 2, planks: 2 }; // how long a picture is, in widths of the road
 
 export function createRoads({ layer, drawn, waterAt }) {
   let list = [], meshes = [], spans = []; const mats = {};
-  const matOf = (k) => (mats[k] ||= new THREE.MeshStandardMaterial({ map: PICTURES[k](), roughness: k === 'canal' ? 0.35 : 0.95, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
+  const laid = { transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }; let seen = 1, edge = null;
+  // 'on|cobbles|#b3aa9b': a surface in its colour · 'by|#b3aa9b': the kerb beside it
+  const surfaceMat = (k) => { const [what, a, b] = k.split('|'); if (what === 'by') return new THREE.MeshStandardMaterial({ map: (edge ||= kerb()), color: a, roughness: 0.95, ...laid }); const map = patternOf(a), deep = finishOf(a)?.[3] || 0; return new THREE.MeshStandardMaterial({ map, bumpMap: deep ? map : null, bumpScale: deep || 1, color: b, roughness: a === 'plating' ? 0.42 : a === 'marble' ? 0.35 : 0.92, metalness: a === 'plating' ? 0.5 : 0, ...laid }); };
+  const matOf = (k) => (mats[k] ||= k.includes('|') ? surfaceMat(k) : new THREE.MeshStandardMaterial({ map: PICTURES[k](), roughness: k === 'canal' ? 0.35 : 0.95, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
   let wall = null; const wallMat = () => (wall ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
 
   // The strips for the eye at `dist` from `spot`: finely cut where it looks, coarser further off. Nothing changes until all of it is ready.
-  //   grow: how much larger than life roads are drawn · flat: how flat the land is drawn
-  function* build({ spot, dist, grow, flat }) {
+  //   grow: how much larger than life trees are drawn · flat: how flat the land is drawn · held, real: see roadWide · metre: how long one is on this table
+  function* build({ spot, dist, grow, flat, held = true, real = 1, metre = WIDE / 6 }) {
     const heaps = {}, bridges = [], side = { v: [], c: [], ix: [] }; let since = 0;
+    // a paved strip: its middle, and the kerbs on either side, which are stones set along the road
+    const lay = (top, by, rows, along, uvAt) => {
+      const a = top.v.length / 3; for (const row of rows) for (const e of [1, 2, 3]) { const [x, y, z] = row[e]; top.v.push(x - O[0], y - O[1], z - O[2]); top.uv.push(...uvAt(x, z)); }
+      const b = by.v.length / 3; rows.forEach((row, q) => { for (const [e, u] of [[0, 0], [1, 1], [3, 1], [4, 0]]) { const [x, y, z] = row[e]; by.v.push(x - O[0], y - O[1], z - O[2]); by.uv.push(u, along[q]); } });
+      for (let q = 1; q < rows.length; q++) { for (const e of [0, 1]) { const o = a + q * 3 + e; top.top.push(o - 3, o - 2, o, o - 2, o + 1, o); } for (const e of [0, 2]) { const o = b + q * 4 + e; by.rim.push(o - 4, o - 3, o, o - 3, o + 1, o); } }
+    };
     const O = [spot.x, drawn(spot.x, spot.z), spot.z]; // (everything is measured from where the eye looks: so far from the middle of the map, a step on foot would otherwise be lost in the rounding)
-    const heap = (k) => (heaps[k] ||= { v: [], uv: [], rim: [], top: [] });
+    const heap = (k) => (heaps[k] ||= { v: [], uv: [], rim: [], top: [] }), one = roadWide(grow, dist, { held, real }), fold = 2 ** Math.max(0, Math.round(Math.log2(one / (WIDE * real)))); // (drawn larger than life, its stones are too)
+    const over2 = (k) => { const T = (finishOf(k)?.[2] || 1) * metre * fold, a = Math.round(O[0] / T), b = Math.round(O[2] / T); return (x, z) => [x / T - a, b - z / T]; }; // where a spot of ground is in a pattern
     for (const r of list) {
-      const style = SPANS[r.style] ? r.style : 'dirt', half = (roadWide(grow, dist) * SPANS[style] * (Number(r.width) || 1)) / 2, wide = half * 2, away = (p) => max(dist, hypot(p[0] - spot.x, p[1] - spot.z)), over = style === 'dirt' || style === 'paved'; if (r.bends.pts.length < 2) continue;
+      if (r.ring) continue;
+      const skin = surfaceOf(r), rows5 = skin ? KERBED : ACROSS, laidAt = skin && over2(skin.k); const style = SPANS[r.style] ? r.style : 'dirt', half = ((style === 'sea' ? roadWide(grow, dist) : one) * SPANS[style] * (Number(r.width) || 1)) / 2, wide = half * 2, away = (p) => max(dist, hypot(p[0] - spot.x, p[1] - spot.z)), over = style === 'dirt' || style === 'paved'; if (r.bends.pts.length < 2) continue;
       const line = []; let left = MOST;
       for (let i = 0; i < r.bends.pts.length - 1; i++) { // every point it was drawn with is one of these
         const a = r.bends.pts[i], b = r.bends.pts[i + 1], L = hypot(b[0] - a[0], b[1] - a[1]); let t = 0;
@@ -56,8 +75,8 @@ export function createRoads({ layer, drawn, waterAt }) {
       line.push(r.bends.pts[r.bends.pts.length - 1]); const n = line.length, far = [0], wet = [], out = []; for (let i = 1; i < n; i++) far[i] = far[i - 1] + hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
       let here = 0, best = Infinity; line.forEach((p, i) => { const d = hypot(p[0] - spot.x, p[1] - spot.z); if (d < best) { best = d; here = far[i]; } });
       for (let i = 0; i < n; i++) {
-        const p = line[i], a = line[max(0, i - 1)], b = line[min(n - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l, up = min(wide * 0.22, wide * 0.03 + away(p) * 0.0022) / flat;
-        wet[i] = waterAt(p[0], p[1]); out[i] = ACROSS.map((s) => { const x = p[0] + nx * half * s, z = p[1] + nz * half * s; return [x, max(drawn(x, z), wet[i] ?? 0) + up, z]; });
+        const p = line[i], a = line[r.bends.ring && !i ? n - 2 : max(0, i - 1)], b = line[r.bends.ring && i === n - 1 ? 1 : min(n - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l, up = min(wide * 0.22, wide * 0.03 + away(p) * 0.0022) / flat;
+        wet[i] = waterAt(p[0], p[1]); out[i] = rows5.map((s) => { const x = p[0] + nx * half * s, z = p[1] + nz * half * s; return [x, max(drawn(x, z), wet[i] ?? 0) + up, z]; });
         if (++since % 40 === 0) yield;
       }
       const more = out.map(() => [0, 0, 0, 0, 0]); // rock that would come through between two of these rows lifts them both
@@ -71,7 +90,8 @@ export function createRoads({ layer, drawn, waterAt }) {
       const rows = out.map((row, i) => (high[i] === null ? row : row.map(([x, y, z]) => [x, max(y, high[i]), z])));
       // (what lies over water is made of something else; the pieces share the row where they meet)
       for (let i = 0; i < n;) {
-        const deck = wet[i] !== null && over; let j = i; while (j + 1 < n && (wet[j + 1] !== null && over) === deck) j++; const last = min(n - 1, j + 1), kind = deck && style === 'dirt' ? 'planks' : style, turns = Math.round(here / wide / TILE[kind]), h = heap(kind), at = h.v.length / 3;
+        const deck = wet[i] !== null && over; let j = i; while (j + 1 < n && (wet[j + 1] !== null && over) === deck) j++; const last = min(n - 1, j + 1), kind = deck && style === 'dirt' ? 'planks' : style, turns = Math.round(here / wide / TILE[kind]), h = heap(skin ? `on|${skin.k}|${skin.c}` : kind), at = h.v.length / 3;
+        if (skin) lay(h, heap(`by|${darker(skin.c, 0.72)}`), rows.slice(i, last + 1), far.slice(i, last + 1).map((d) => (d - far[i]) / wide / 1.1), laidAt); else
         for (let q = i; q <= last; q++) { rows[q].forEach(([x, y, z], e) => { h.v.push(x - O[0], y - O[1], z - O[2]); h.uv.push((ACROSS[e] + 1) / 2, far[q] / wide / TILE[kind] - turns); }); if (q > i) for (let e = 0; e < 4; e++) { const o = at + (q - i) * 5 + e, t = e === 0 || e === 3 ? h.rim : h.top; t.push(o - 5, o - 4, o, o - 4, o + 1, o); } }
         if (deck) { const from = max(0, i - 1), [cr, cg, cb] = style === 'paved' ? [0.42, 0.4, 0.36] : [0.24, 0.16, 0.09]; for (const e of [0, 4]) { const v0 = side.v.length / 3; for (let q = from; q <= last; q++) { const [x, y, z] = rows[q][e], low = min(wet[q] ?? y, y) - (wide * 0.02) / flat; side.v.push(x - O[0], low - O[1], z - O[2], x - O[0], y + (wide * 0.1) / flat - O[1], z - O[2]); side.c.push(cr * 0.6, cg * 0.6, cb * 0.6, cr, cg, cb); if (q > from) { const o = v0 + (q - from) * 2; side.ix.push(o - 2, o - 1, o, o - 1, o + 1, o); } } } }
         i = last === j ? n : j + 1;
@@ -79,22 +99,51 @@ export function createRoads({ layer, drawn, waterAt }) {
       for (let i = 1; i < n; i++) if (over && (wet[i] !== null || wet[i - 1] !== null)) bridges.push([line[i - 1], line[i], rows[i - 1][2][1], rows[i][2][1], half]);
       yield;
     }
-    const next = [], add = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.receiveShadow = true; m.position.set(...O); next.push(m); return m; };
+    // where a road ends on another, a round piece fills what two square ends would leave open
+    for (const c of caps) {
+      const skin = c.skin, half = (one * SPANS[c.style] * c.width) / 2, d = max(dist, hypot(c.at[0] - spot.x, c.at[1] - spot.z)), up = (half * 0.06 + d * 0.0022) / flat; if (half < d * 0.0006 || waterAt(...c.at) !== null) continue;
+      const N = 20, inner = skin ? KERBED[3] : 1, high = (x, z) => max(drawn(x, z), waterAt(x, z) ?? 0) + up, uvAt = skin && over2(skin.k), h = heap(skin ? `on|${skin.k}|${skin.c}` : `cap|${c.style}`), a = h.v.length / 3, put = (g, x, z, uv) => { g.v.push(x - O[0], high(x, z) - O[1], z - O[2]); g.uv.push(...uv); };
+      put(h, c.at[0], c.at[1], skin ? uvAt(...c.at) : [0.5, 0]); for (const f of [0.5, 1]) for (let k = 0; k <= N; k++) { const t = (k / N) * Math.PI * 2, x = c.at[0] + Math.cos(t) * half * inner * f, z = c.at[1] + Math.sin(t) * half * inner * f; put(h, x, z, skin ? uvAt(x, z) : [0.5 - f / 2, (k / N) * 1.6]); if (k) { const o = a + 1 + k + (f === 1 ? N + 1 : 0); if (f === 0.5) h.top.push(a, o, o - 1); else h.top.push(o - 1 - N - 1, o, o - 1, o - 1 - N - 1, o - N - 1, o); } }
+      if (skin) { const by = heap(`by|${darker(skin.c, 0.72)}`), b = by.v.length / 3; for (let k = 0; k <= N; k++) { const t = (k / N) * Math.PI * 2; for (const [f, u] of [[1, 0], [inner, 1]]) put(by, c.at[0] + Math.cos(t) * half * f, c.at[1] + Math.sin(t) * half * f, [u, (k / N) * 2.8]); if (k) { const o = b + k * 2; by.rim.push(o - 2, o - 1, o, o - 1, o + 1, o); } } }
+      yield;
+    }
+    for (const r of list) { if (r.ring) yield* pave(r, { heap, O, spot, dist, flat, one, uvAt: over2(surfaceOf(r).k) }); }
+    const next = [], add = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.receiveShadow = true; m.position.set(...O); m.userData.lane = mat === mats.sea; next.push(m); return m; };
     Object.entries(heaps).forEach(([k, h]) => {
       const rim = new THREE.BufferGeometry(), top = new THREE.BufferGeometry(), pos = new THREE.Float32BufferAttribute(h.v, 3), uv = new THREE.Float32BufferAttribute(h.uv, 2); rim.setAttribute('position', pos); rim.setAttribute('uv', uv); rim.setIndex([...h.rim, ...h.top]); rim.computeVertexNormals(); const nor = rim.attributes.normal; rim.setIndex(h.rim);
-      for (const [a, v] of Object.entries({ position: pos, uv, normal: nor })) top.setAttribute(a, v); top.setIndex(h.top); add(rim, matOf(k), 9); add(top, matOf(k), 10); // (the verges lie under the middle of every road, so that crossings are open)
+      for (const [a, v] of Object.entries({ position: pos, uv, normal: nor })) top.setAttribute(a, v); top.setIndex(h.top); const paved = k[0] === 'o' && k[2] === '|', order = k.startsWith('cap|') ? 9.2 : k.startsWith('sq') ? 9.5 : paved ? 10.5 : 10, mat = matOf(k.replace(/^cap\|/, '').replace(/^sq/, 'on')); if (h.rim.length) add(rim, mat, 9); if (h.top.length) add(top, mat, order); // (the verges lie under the middle of every road, so that crossings are open)
     });
     if (side.ix.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(side.v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(side.c, 3)); g.setIndex(side.ix); g.computeVertexNormals(); add(g, wallMat(), 0).castShadow = true; }
-    yield; for (const m of meshes) { layer.remove(m); m.geometry.dispose(); } meshes = next; spans = bridges; for (const m of meshes) layer.add(m);
+    yield; for (const m of meshes) { layer.remove(m); m.geometry.dispose(); } meshes = next; spans = bridges; for (const m of meshes) layer.add(m); this.see(seen);
   }
 
+  // A square: its outline cut into small enough pieces to lie on the ground. All pieces are cut along the same lines, so no gap opens between them.
+  function* pave(r, { heap, O, spot, dist, flat, one, uvAt }) {
+    const skin = surfaceOf(r), h = heap(`sq|${skin.k}|${skin.c}`), xs = r.ring.map((p) => p[0]), zs = r.ring.map((p) => p[1]), x0 = min(...xs), x1 = max(...xs), z0 = min(...zs), z1 = max(...zs), off = max(dist, hypot(max(x0 - spot.x, 0, spot.x - x1), max(z0 - spot.z, 0, spot.z - z1))), long = max(x1 - x0, z1 - z0), step = max(long / 70, min(0.18, max(one * 0.45, off * 0.007)));
+    let tris = []; try { const l = r.ring.map((p) => new THREE.Vector2(...p)); if (THREE.ShapeUtils.isClockWise(l)) l.reverse(); tris = THREE.ShapeUtils.triangulateShape(l, []).map((t) => t.map((i) => [l[i].x, l[i].y])); } catch { return; }
+    const slice = (poly, k, at, keep) => { const out = []; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], da = (a[k] - at) * keep, db = (b[k] - at) * keep; if (da >= 0) out.push(a); if ((da > 0 && db < 0) || (da < 0 && db > 0)) { const t = da / (da - db), c = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; c[k] = at; out.push(c); } } return out; };
+    const cut = (poly, k) => { const lo = Math.floor(min(...poly.map((p) => p[k])) / step), hi = Math.ceil(max(...poly.map((p) => p[k])) / step), out = []; let rest = poly; for (let i = lo + 1; i < hi && rest.length > 2; i++) { const part = slice(rest, k, i * step, -1); if (part.length > 2) out.push(part); rest = slice(rest, k, i * step, 1); } if (rest.length > 2) out.push(rest); return out; };
+    const known = new Map(), first = h.v.length / 3, up = (d) => (one * 0.03 + d * 0.0022) / flat; let since = 0; const corner = ([x, z]) => { const key = `${Math.round(x / step * 1e4)},${Math.round(z / step * 1e4)}`; let i = known.get(key); if (i === undefined) { i = h.v.length / 3; known.set(key, i); h.v.push(x - O[0], max(drawn(x, z), waterAt(x, z) ?? 0) + up(max(dist, hypot(x - spot.x, z - spot.z))) - O[1], z - O[2]); h.uv.push(...uvAt(x, z)); } return i; };
+    const at = (i, k) => h.v[i * 3 + k] + O[k], from = h.top.length; for (const t of tris) for (const col of cut(t, 0)) for (const poly of cut(col, 1)) { const c = poly.map(corner); for (let i = 2; i < c.length; i++) if (c[0] !== c[i - 1] && c[i - 1] !== c[i] && c[0] !== c[i]) h.top.push(c[0], c[i], c[i - 1]); if (++since % 30 === 0) yield; }
+    const more = new Map(); for (let q = from; q < h.top.length; q += 3) { const [a, b, c] = [h.top[q], h.top[q + 1], h.top[q + 2]], mid = (k) => (at(a, k) + at(b, k) + at(c, k)) / 3, lift = drawn(mid(0), mid(2)) + (one * 0.03) / flat - mid(1); if (lift > 0) for (const i of [a, b, c]) more.set(i, max(more.get(i) || 0, lift)); if (++since % 60 === 0) yield; } // ground that would come through lifts what lies on it
+    for (const [i, y] of more) if (i >= first) h.v[i * 3 + 1] += y; yield;
+  }
+  let caps = [];
+  const joints = () => { // [{ at, style, skin, width }]: where a road ends on a point of another
+    const ends = new Map(), key = (p) => `${Math.round(p[0] * 1e5)},${Math.round(p[1] * 1e5)}`, met = new Map(); caps = [];
+    for (const r of list) { if (r.ring || r.style === 'sea' || r.style === 'canal') continue; const l = r.bends.pts; l.forEach((p, i) => { const k = key(p); if (r.bends.ring && i === l.length - 1) return; if (!met.has(k)) met.set(k, []); met.get(k).push(r); if (!r.bends.ring && (i === 0 || i === l.length - 1)) ends.set(k, p); }); }
+    for (const [k, at] of ends) { const all = met.get(k); if (all.length < 2) continue; for (const how of [(r) => !!surfaceOf(r), (r) => !surfaceOf(r)]) { const some = all.filter(how).sort((a, b) => (Number(b.width) || 1) - (Number(a.width) || 1)); if (some.length > 1) caps.push({ at, style: SPANS[some[0].style] ? some[0].style : 'dirt', skin: surfaceOf(some[0]), width: Number(some[0].width) || 1 }); } }
+  };
+
   return {
+    // how much of them shows, 0–1 (sea lanes are marks on a chart: they always do)
+    see(k) { seen = k; for (const m of meshes) { if (m.userData.lane) continue; m.visible = k > 0.01; } for (const [key, m] of Object.entries(mats)) if (key !== 'sea') m.opacity = k; if (wall) { wall.transparent = k < 1; wall.opacity = k; } },
     build, get any() { return list.length > 0 || meshes.length > 0; },
-    // roads: [{ points: [[x, z], …], style, width }]
-    set(roads) { list = roads.map((r) => ({ ...r, bends: roadBends(r.points, ROAD_STYLES[r.style]?.straight) })).filter((r) => r.bends.pts.length > 1 && ![r.bends.into || [], r.bends.out || []].flat(2).some((v) => !Number.isFinite(v))); }, // (one that is damaged must not take the others with it)
+    // roads: [{ points: [[x, z], …], style, width, surface, color }]
+    set(roads) { list = roads.map((r) => (isArea(r) ? { ...r, ring: r.points } : { ...r, bends: roadBends(r.points, ROAD_STYLES[r.style]?.straight) })).filter((r) => (r.ring ? r.ring.length > 2 && r.ring.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])) : r.bends.pts.length > 1 && ![r.bends.into || [], r.bends.out || []].flat(2).some((v) => !Number.isFinite(v)))); joints(); }, // (one that is damaged must not take the others with it)
     // how high the boards of a bridge lie there, or null
     deck(x, z) { let y = null; for (const [a, b, ya, yb, half] of spans) { const dx = b[0] - a[0], dz = b[1] - a[1], l = dx * dx + dz * dz || 1e-12, t = max(0, min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l)); if (hypot(x - a[0] - dx * t, z - a[1] - dz * t) < half) y = max(y ?? -9, ya + (yb - ya) * t); } return y; },
     get meshes() { return meshes; },
-    dispose() { for (const m of meshes) { layer.remove(m); m.geometry.dispose(); } meshes = []; for (const m of Object.values(mats)) { m.map.dispose(); m.dispose(); } wall?.dispose(); },
+    dispose() { for (const m of meshes) { layer.remove(m); m.geometry.dispose(); } meshes = []; for (const [k, m] of Object.entries(mats)) { if (!k.includes('|')) m.map.dispose(); m.dispose(); } edge?.dispose(); wall?.dispose(); },
   };
 }

@@ -118,7 +118,7 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
     const pts = roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight).map(([x, y]) => onMap(x, y)); if (pts.length < 2) continue;
     const wide = 0.05 * (r.width || 1) * (3.6 + r.nth * 2.4); keepLine(pts, 'trade', wide * 2, [r.color], { smooth: false }); drape(pts, wide, r.color, layers.trade, { smooth: false, opacity: 0.95, order: Math.max(1, 8 - r.nth) });
   }
-  const laid = (list) => list.map((r) => ({ style: r.style, width: r.width || 1, points: readPoints(r.points).map((p) => { const [gx, gy] = land.cell(p[0], p[1]); return movedPoint(p, [(gx / (cols - 1) - 0.5) * W, (gy / (rows - 1) - 0.5) * D]); }) })); // (roads, on the table: see roads3d)
+  const laid = (list) => list.map((r) => ({ style: r.style, width: r.width || 1, surface: r.surface, color: r.color, points: readPoints(r.points).map((p) => { const [gx, gy] = land.cell(p[0], p[1]); return movedPoint(p, [(gx / (cols - 1) - 0.5) * W, (gy / (rows - 1) - 0.5) * D]); }) })); // (roads, on the table: see roads3d)
   const meshUp = (x, z) => { // the ground of the whole map as it is drawn; where its two triangles differ, the higher
     const u = Math.max(0, Math.min(SX - 1e-6, (x / W + 0.5) * SX)), v = Math.max(0, Math.min(SY - 1e-6, (z / D + 0.5) * SY)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * (SX + 1) + i, y00 = p.getY(q), y10 = p.getY(q + 1), y01 = p.getY(q + SX + 1), y11 = p.getY(q + SX + 2);
     return Math.max(a + b < 1 ? y00 + (y10 - y00) * a + (y01 - y00) * b : y11 + (y01 - y11) * (1 - a) + (y10 - y11) * (1 - b), a > b ? y00 + (y10 - y00) * a + (y11 - y10) * b : y00 + (y01 - y00) * b + (y11 - y01) * a);

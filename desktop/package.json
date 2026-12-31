@@ -1,7 +1,7 @@
 {
   "name": "guardian-of-lore",
   "productName": "The Guardian of Lore",
-  "version": "0.0.17",
+  "version": "0.0.18",
   "description": "Build and explore your worlds, on your own computer.",
   "author": "The Guardian of Lore",
   "private": true,
@@ -17,7 +17,7 @@
   "scripts": {
     "content": "node scripts/content.mjs",
     "start": "electron .",
-    "test": "node test/library.test.mjs && node test/app.test.mjs && node test/starter.test.mjs && node test/hall.test.mjs && node test/windows.test.mjs",
+    "test": "node test/library.test.mjs && node test/app.test.mjs && node test/starter.test.mjs && node test/hall.test.mjs && node test/cards.test.mjs && node test/windows.test.mjs",
     "pack": "npm run content && electron-builder --publish never"
   },
   "build": {

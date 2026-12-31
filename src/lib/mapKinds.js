@@ -44,5 +44,8 @@ export function switchableKinds(m) {
   return [];
 }
 
+// A place with streets and houses, whose buildings belong to it
+export const isSettlement = (m) => ['city', 'town', 'hamlet'].includes(mapKind(m));
+
 // map_kind for a new sub-map made with a sub-map "kind" (region / city / town / hamlet).
 export const subMapKind = (kind) => ({ region: 'kingdom', city: 'city', town: 'town', hamlet: 'hamlet' }[kind] || 'town');

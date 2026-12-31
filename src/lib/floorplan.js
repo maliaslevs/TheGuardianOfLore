@@ -13,6 +13,7 @@
 // Walls are drawn freely, straight or curved; every area they close in is a
 // room (see floorplanGeom.js). cols × rows is the size of the sheet.
 // Version 1 plans (rooms painted on squares) are turned into walls on load.
+import { copyPools, drawPools, mapPool, movePool, poolBox, poolsIn, readPools, savedPools } from '@/lib/pools';
 import { settleDock } from './docks';
 import { fenceColour, fenceOf, fenceOwn, isFence } from '@/lib/fences';
 import {
@@ -399,6 +400,7 @@ export function parsePlan(str, type) {
       rooms: (f.rooms || []).map((r) => ({ id: r.id, name: r.name || '', floor: r.floor || 'stone', ...(r.floor_color ? { floor_color: r.floor_color } : {}), ...(r.open ? { open: true } : {}), ...(r.void ? { void: true } : {}), ...(r.lore_id ? { lore_id: r.lore_id } : {}), ...(r.look && typeof r.look === 'object' ? { look: r.look } : {}), ...(r.set ? { set: r.set } : {}), at: r.at, walls: r.walls || [] })),
       items: [...new Map((f.items || []).map((it, k) => [it.id || k, { ...it }])).values()], // (never the same one twice)
       rulers: (f.rulers || []).filter((r) => r?.id && r.pts?.length > 1),
+      pools: readPools(f.pools),
     };
     return refreshFloor(floor, def, false);
   });
@@ -422,7 +424,7 @@ export function serializePlan(plan) {
       })),
       rooms: f.rooms.map((r) => ({ id: r.id, name: r.name, floor: r.floor, ...(r.floor_color ? { floor_color: r.floor_color } : {}), ...(r.open ? { open: true } : {}), ...(r.void ? { void: true } : {}), ...(r.lore_id ? { lore_id: r.lore_id } : {}), ...(r.look && Object.keys(r.look).length ? { look: r.look } : {}), ...(r.set ? { set: r.set } : {}), at: r.at, walls: r.walls })),
       items: (f.items || []).map((it) => ({ ...it, x: r3(it.x), y: r3(it.y) })),
-      ...(f.rulers?.length ? { rulers: f.rulers } : {}),
+      ...(f.rulers?.length ? { rulers: f.rulers } : {}), ...(f.pools?.length ? { pools: savedPools(f.pools) } : {}),
     })),
   });
   return text.length > PLAIN ? JSON.stringify({ kind: 'floorplan', v: 2, ...own, z: zip(text) }) : text;
@@ -448,7 +450,7 @@ export const clonePlan = (plan) => ({
     walls: f.walls.map((w) => ({ ...w, c: w.c ? [...w.c] : null, style: { ...w.style }, openings: (w.openings || []).map((o) => ({ ...o })) })),
     rooms: f.rooms.map((r) => ({ ...r, walls: [...(r.walls || [])], at: r.at ? [...r.at] : r.at })),
     items: (f.items || []).map((it) => ({ ...it })),
-    rulers: [...(f.rulers || [])],
+    rulers: [...(f.rulers || [])], pools: copyPools(f.pools),
   })),
 });
 
@@ -470,6 +472,7 @@ function drawnExtent(plan) {
     for (const n of f.nodes) take(n.x, n.y);
     for (const w of f.walls) if (w.c) take(w.c[0], w.c[1]);
     for (const it of f.items || []) { const r = Math.max(it.w || 1, it.h || 1) / 2; take(it.x - r, it.y - r); take(it.x + r, it.y + r); }
+    for (const p of f.pools || []) { const [a, b, c, d] = poolBox(p); take(a, b); take(c, d); }
   }
   return x0 === Infinity ? null : [x0, y0, x1, y1];
 }
@@ -495,6 +498,7 @@ export function growToFit(plan, margin = SHEET_MARGIN) {
       for (const w of f.walls) if (w.c) w.c = [w.c[0] + dx, w.c[1] + dy];
       for (const r of f.rooms) if (r.at) r.at = [r.at[0] + dx, r.at[1] + dy];
       for (const it of f.items || []) { it.x += dx; it.y += dy; }
+      for (const p of f.pools || []) movePool(p, dx, dy);
       if (f.rulers?.length) f.rulers = f.rulers.map((r) => ({ ...r, pts: r.pts.map(([x, y]) => [r3(x + dx), r3(y + dy)]) }));
       refreshFloor(f, 'stone', false);
     }
@@ -513,6 +517,7 @@ export function resizePlan(plan, cols, rows) {
     for (const w of f.walls) if (w.c) w.c = [w.c[0] + ox, w.c[1] + oy];
     for (const r of f.rooms) if (r.at) r.at = [r.at[0] + ox, r.at[1] + oy];
     for (const it of f.items || []) { it.x += ox; it.y += oy; }
+    for (const p of f.pools || []) movePool(p, ox, oy);
     refreshFloor(f, 'stone', false);
   }
   plan.cols = cols; plan.rows = rows;
@@ -1044,6 +1049,7 @@ export function drawPlan(ctx, plan, floor, c, opts = {}) {
     else for (let y = Math.max(vy, Math.floor(y0)); y < Math.min(vy1, Math.ceil(y1)); y++) for (let x = Math.max(vx, Math.floor(x0)); x < Math.min(vx1, Math.ceil(x1)); x++) drawSurface(ctx, room?.floor || 'stone', x, y, c, m);
     ctx.restore();
   }
+  drawPools(ctx, floor.pools, c, plan.unit_label === 'm' ? plan.unit : plan.unit * 0.3048, pal);
   if (opts.grid !== false) {
     ctx.strokeStyle = pal.grid || PAPER_GRID;
     ctx.lineWidth = 1;
@@ -1080,7 +1086,7 @@ export function drawPlan(ctx, plan, floor, c, opts = {}) {
   const like = (it, far) => (opts.type ? themeHues(stairTheme(plan, floor, it, opts.type, far)) : null); // (stairs are made like the room they lead to)
   for (const it of opts.arrivals || []) drawItem(ctx, it, c, { faded: true, label: it.arrivalLabel, hues: like({ ...it, to: it.dir }, true) });
   for (const it of layered(floor.items || [])) drawItem(ctx, it, c, { label: it.label, linked: !!it.lore_id, floorCol: floorUnder(floor, it), hues: like(it) });
-  if (opts.labels !== false) drawLabels(ctx, floor, faces, c, pal);
+  if (opts.labels !== false) drawLabels(ctx, floor, faces, c, pal, opts.names);
 }
 
 // The mark on rooms and objects linked to a lore card: a little book.
@@ -1096,8 +1102,8 @@ export function loreMark(ctx, x, y, r) {
   ctx.restore();
 }
 
-function drawLabels(ctx, floor, faces, c, pal = PLAN_STYLES[0]) {
-  const size = Math.max(10, Math.min(24, c * 0.62));
+function drawLabels(ctx, floor, faces, c, pal = PLAN_STYLES[0], most = 24) {
+  const size = Math.max(10, Math.min(most, c * 0.62));
   ctx.font = `600 ${size}px Georgia, "Times New Roman", serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -1146,6 +1152,7 @@ export function rotateGroup(floor, group, deg) {
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
   const turn = ([x, y]) => [cx + (x - cx) * cos - (y - cy) * sin, cy + (x - cx) * sin + (y - cy) * cos];
+  for (const p of poolsIn(floor, group.roomIds)) mapPool(p, turn);
   for (const n of floor.nodes) if (group.nodeIds.has(n.id)) [n.x, n.y] = turn([n.x, n.y]);
   for (const w of floor.walls) if (group.wallIds.has(w.id) && w.c) w.c = turn(w.c);
   for (const it of floor.items || []) if (group.itemIds.has(it.id)) { [it.x, it.y] = turn([it.x, it.y]); it.rot = (((it.rot || 0) + deg) % 360 + 360) % 360; }
@@ -1258,6 +1265,7 @@ export function copyGroup(from, group, to, dx, dy, { rename = (n) => n, defaultF
   const items = (from.items || []).filter((it) => group.itemIds.has(it.id)).map((it) => { const id = newId(); itemIds.set(it.id, id); return { ...deep(it), id, x: it.x + dx, y: it.y + dy }; });
   for (const it of items) if (it.d3?.on) { const i = itemIds.get(it.d3.on.i); if (i) Object.assign(it.d3.on, { i, x: it.d3.on.x + dx, y: it.d3.on.y + dy }); else delete it.d3.on; } // what hung on something hangs on its copy
   to.items = [...(to.items || []), ...items];
+  const pools = copyPools(poolsIn(from, group.roomIds)); for (const p of pools) { p.id = newId(); movePool(p, dx, dy); } if (pools.length) to.pools = [...(to.pools || []), ...pools];
   refreshFloor(to, defaultFloor);
   const ids = [];
   for (const room of from.rooms) {
@@ -1294,6 +1302,12 @@ export function renderPlanPreview(plan, maxSide = 320) {
   const ctx = canvas.getContext('2d'); ctx.translate(-x0 * c, -y0 * c);
   drawPlan(ctx, plan, floor, c, { grid: false, labels: false });
   return canvas;
+}
+
+// One floor as a picture `dots` along its longer side, with the names of its rooms
+export function renderFloor(plan, floor, dots) {
+  const [x0, y0, x1, y1] = drawnExtent(plan)?.map((v, i) => (i < 2 ? Math.floor(v - 2) : Math.ceil(v + 2))) || planSheet(plan), w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0), c = Math.min(dots / Math.max(w, h), 160), canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * c)); canvas.height = Math.max(1, Math.round(h * c)); const ctx = canvas.getContext('2d'); ctx.translate(-x0 * c, -y0 * c); drawPlan(ctx, plan, floor, c, { grid: false, names: 400 }); return canvas;
 }
 
 export { wallPoints };

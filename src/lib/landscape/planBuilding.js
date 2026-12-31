@@ -28,6 +28,7 @@ import { vehicleIn, vehicleOf } from '@/lib/vehicles';
 import { dressVehicle } from './vehicleParts';
 import { isBerth, onPiles, ownBoards, ownStone, plainEdge } from '@/lib/docks';
 import { SEA_LEVEL, dressDock } from './dockParts';
+import { poolLine, poolMiddle, widerPool } from '@/lib/pools';
 import { realHue, realShape } from './realShapes';
 import { mapLevel, creased, finerMoved, rocky } from '@/lib/room/finer';
 import { SHOP_HIGH, SHOP_ROUND } from '@/lib/shopItems';
@@ -108,16 +109,16 @@ export function planBuilding(canvasData, type = 'other', given = null, fine = fa
   const tiers = storeysOf(plan, type), eaveOf = (r) => (r.room?.id ? tiers.eave(r.room) : HIGH), ownOf = (r) => (r.room?.id ? tiers.own(r.room) : HIGH); // as high as the rooms are inside
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const storeys = levels.map((level) => {
-    const floors = plan.floors.filter((f) => f.level === level && f.walls.length), rooms = [], walls = [], items = [], glazed = new Set();
+    const floors = plan.floors.filter((f) => f.level === level && f.walls.length), rooms = [], walls = [], items = [], pools = [], glazed = new Set();
     for (const f of floors) {
       const nodes = new Map(f.nodes.map((n) => [n.id, n])), byId = new Map(f.rooms.map((r) => [r.id, r]));
       const here = f._faces.rooms.map((face) => { const room = byId.get(face.roomId) || {}, xs = face.poly.map((p) => p[0]), ys = face.poly.map((p) => p[1]); return { face, room, floor: f.id, open: !!room.open || !!given?.bare?.has(room.id), box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }; });
       for (const h of here) { h.over = h.room.id && !h.room.open ? roofOver(f, h.room.id) : null; h.look = h.over ? lookOver(f, h.room, type) : planDesign(type, h.room.look); h.bare = !h.open && letsSky(h.look); } glassWalls(f).forEach((id) => glazed.add(id));
       rooms.push(...here);
       for (const w of f.walls) { let sm = wallSamples(w, nodes); if (sm.length < 2) continue; const every = (k) => sm.filter((_, i) => i % k === 0 || i === sm.length - 1), rough = sm.length > 12 ? every(4) : sm; if (rough !== sm) sm = fine ? every(2) : rough; rough.forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }); const round = here.find((r) => r.face.holes?.some((h) => h.walls.has(w.id))); walls.push({ w, sm, outer: f._faces.outer.has(w.id) && !(round && !round.open), rooms: here.filter((r) => r === round || r.face.walls.has(w.id)) }); } // (round: the room it stands in the middle of)
-      items.push(...f.items);
+      items.push(...f.items); pools.push(...(f.pools || []));
     }
-    return { level, name: floors[0].name, rooms, walls, items, glazed };
+    return { level, name: floors[0].name, rooms, walls, items, pools, glazed };
   });
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, X = (x) => (x - cx) * M, Z = (y) => (y - cy) * M, width = Math.max(1, (x1 - x0) * M), depth = Math.max(1, (y1 - y0) * M), body = Math.max(width, depth), lift = type !== 'vehicle' ? 0 : veh ? veh.lift : 0.6, sunk = type !== 'vehicle' ? Math.max(1.2, body * 0.22) : veh?.on === 'water' ? Math.max(0.5, lift + 0.9) : Math.min(0.42, Math.max(0.12, lift * 0.45)); let extent = body; // a vehicle stands on its wheels, not on the ground
 
@@ -209,6 +210,7 @@ export function planBuilding(canvasData, type = 'other', given = null, fine = fa
     }
     shut(); if (low && type === 'vehicle' && st.walls.some((q) => q.w.style?.dash !== 'none')) for (const r of st.rooms) slab('trim', r.face, -sunk + 0.02, '#2b2d30'); // its underside
     for (const r of st.rooms) if (!isBerth(type, r.room)) slab(r.open ? 'trim' : 'inside', r.face, base + (low ? 0.24 : 0.02), r.open && !r.room.floor_color ? (ownBoards(type, r.room) ? as('wood', roomSurface(r.room).line) : ownStone(type, r.room) ? as('stone', roomSurface(r.room).line) : roomSurface(r.room).line) : roomSurface(r.room).color);
+    for (const p of st.pools) { const o = st.rooms.find((r) => within(r, ...poolMiddle(p))); if (o && (o.open || o.bare)) { const poly = poolLine(p, 5), top = base + (low ? 0.24 : 0.02), high = p.edge === 'raised' ? 0.42 : 0.03; slab('trim', { poly: widerPool(poly, 0.26 / M) }, top + high, as('stone', p.edge === 'rocks' ? '#8f887c' : '#cfc8ba')); slab('trim', { poly }, top + high + 0.02, p.water); } }
     for (const it of st.items) { // furniture under the roof, gardens in the open
       const def = itemDef(it.kind), x = X(it.x), z = Z(it.y), w = (it.w || def.w || 1) * M, d = (it.h || def.h || 1) * M, turn = ((it.rot || 0) * Math.PI) / 180, wet = type === 'dock' && low && st.rooms.some((r) => isBerth(type, r.room) && within(r, it.x, it.y)), y = wet ? SEA_LEVEL : base + (low ? 0.24 : 0.02) + levelAt(st.items, M, it), out = !st.rooms.some((r) => !r.open && within(r, it.x, it.y)), to = out ? 'trim' : 'inside', under = it.d3?.fl && st.rooms.find((r) => r.room && within(r, it.x, it.y)), like = isThemed(it.kind) ? stairTheme(plan, plan.floors.find((f) => f.items?.includes(it)), it, type) : null, col = (under && roomSurface(under.room).color) || it.color || (like && !like.own && like.tread.c) || def.col || '#a08a6a';
       if (out && over(i, it.x, it.y)) continue; if (HANGING.has(it.kind) || (isShip(type) && it.kind === 'mast') || it.kind === 'burner') continue; if (it.kind === 'decor' && (!(it.d3?.t > 0.2) || it.d3.y > 0.3)) continue; // small things, and things on walls and tables

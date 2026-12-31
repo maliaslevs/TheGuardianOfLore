@@ -51,7 +51,7 @@ export function createBeast({ it: first, body, room, ways, alive, onReady, onFai
   };
   const free = (x, z, y, from) => { // (where it is too narrow already, it may still go where there is more room)
     const me = room.me, d = hypot(me.x - x, me.z - z); if (d < R + 0.32 && d < hypot(me.x - from.x, me.z - from.z) && Math.abs(room.state().y - y) < 1.5) return false; // (not onto your feet)
-    const hall = room.ship.free, less = hall ? 0.6 : 1, t = inWay(x, z, y, R, less); return (t < (hall ? 0.01 : 0.03) || t < inWay(from.x, from.z, y, R, less) - 1e-4) && (hall || ways.canStep(from, { x, z }));
+    const hall = room.ship.free, less = hall ? 0.6 : 1, t = inWay(x, z, y, R, less); return (t < (hall ? 0.01 : 0.03) || t < inWay(from.x, from.z, y, R, less) - 1e-4) && (hall || (!room.ship.poolAt?.(x, z) === !room.ship.poolAt?.(from.x, from.z) && ways.canStep(from, { x, z }))); // (what lives in a pool stays in it, and the others stay out)
   };
   const stand = (x, z, y) => inWay(x, z, y, min(1.4, (c.size.z * S()) / 2)) < 0.05;
   const settings = () => { const high = room.ship.high || 2.7, span = max(c.size.x, c.size.z) * S(), roomy = high > 5; return { way: it.wy || 'roam', far: max(0.5, it.fa ?? FAR), home: { x: it.p[0], z: it.p[2], y: it.p[1], yaw: it.r || 0 }, long: c.size.z * S(), sky: span < (roomy ? 5 : 1.5) ? max(0, min(6, high - c.size.y * S() - 0.7)) : 0, hang: min(1.1, high * 0.35) }; };

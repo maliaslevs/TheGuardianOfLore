@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState, useCallback, useReducer } from 'react';
+import { layOver, pictureScale, sheetFor } from '@/lib/mapPicture';
 import { useSaver } from '@/lib/saveHub';
 import { useMarkSpot } from '@/lib/tutorialSpot';
 import { Loader2, ZoomIn, ZoomOut } from 'lucide-react';
@@ -28,7 +29,7 @@ import { promptDialog } from '@/lib/dialogs';
 
 const MAX_UNDO = 50;
 
-export default function TownMapCanvas({ mapData, onMapChange, pins = [], onPinPlace, onPinClick, onPinMove, themeId, mode = 'edit', maps = [], houses = null, metric = false, onOpenMap, onNewBuilding, onPlaceBuilding, onPinsChange, onRemovePin }) {
+export default function TownMapCanvas({ pictureRef = null, mapData, onMapChange, pins = [], onPinPlace, onPinClick, onPinMove, themeId, mode = 'edit', maps = [], houses = null, metric = false, onOpenMap, onNewBuilding, onPlaceBuilding, onPinsChange, onRemovePin }) {
   useMarkSpot('town');
   const W = mapData?.width || 800;
   const H = mapData?.height || 600;
@@ -82,6 +83,15 @@ export default function TownMapCanvas({ mapData, onMapChange, pins = [], onPinPl
     if (box) { const q = [Math.min(box.a[0], box.b[0]), Math.min(box.a[1], box.b[1]), Math.abs(box.a[0] - box.b[0]), Math.abs(box.a[1] - box.b[1])]; ctx.fillStyle = 'rgba(124,196,255,0.14)'; ctx.fillRect(...q); ctx.strokeRect(...q); }
     ctx.setLineDash([]);
   }, [W, H, RS, picked, mode]);
+
+  // The whole town as a picture (see mapPicture)
+  const layersEl = useRef(null);
+  const drawPicture = async ({ dots, names = 1.6 }) => {
+    const k = pictureScale(W, H, dots), out = sheetFor(W * k, H * k), ctx = out.getContext('2d'), layers = layersRef.current, doc = docRef.current, was = zoom; if (!layers || !doc) throw new Error('The town is still loading.');
+    ctx.setTransform(k, 0, 0, k, 0, 0); drawTownScene(ctx, layers, doc); builtRef.current.draw(ctx); drawFinish(ctx, W, H); setZoom(names);
+    try { await new Promise((r) => { setTimeout(r, 120); }); await layOver(ctx, layersEl.current, W, H, k); } finally { setZoom(was); } return out;
+  };
+  useEffect(() => { if (!pictureRef) return undefined; const own = { make: drawPicture }; pictureRef.current = own; return () => { if (pictureRef.current === own) pictureRef.current = null; }; });
 
   const frameRef = useRef(0);
   const render = useCallback(() => {
@@ -375,14 +385,14 @@ export default function TownMapCanvas({ mapData, onMapChange, pins = [], onPinPl
 
       <div className="relative min-w-0 flex-1"><div ref={boxRef} className="absolute inset-0 overflow-auto" style={{ background: '#0a0a12' }}>
         <div style={{ width: W * zoom, height: H * zoom, margin: '16px auto 90px' }}>
-        <div className="relative" style={{ width: W, height: H, transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
-          <canvas ref={canvasRef} width={W * RS} height={H * RS}
+        <div ref={layersEl} className="relative" style={{ width: W, height: H, transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
+          <canvas ref={canvasRef} data-ground="" width={W * RS} height={H * RS}
             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
             onPointerLeave={() => { if (ringRef.current) ringRef.current.style.display = 'none'; ghost.hide(); built.leave(); streets.leave(); }}
             onContextMenu={(e) => e.preventDefault()}
             style={{ width: W, height: H, cursor: mode === 'lore' ? 'crosshair' : mode !== 'edit' ? 'default' : tool === 'select' || tool === 'recolor' || (tool === 'build' && !built.placing) || (tool === 'street' && streets.mode === 'change') ? 'pointer' : tool === 'label' ? 'text' : 'crosshair', touchAction: 'none' }}
             className="absolute inset-0 rounded shadow-2xl" />
-          <canvas ref={ghost.ghostRef} width={W * RS} height={H * RS} className="pointer-events-none absolute inset-0" style={{ width: W, height: H }} />
+          <canvas ref={ghost.ghostRef} data-ground="" width={W * RS} height={H * RS} className="pointer-events-none absolute inset-0" style={{ width: W, height: H }} />
           {(() => {
             // Cut from a territory: the land outside its borders is faded.
             let outline = null;

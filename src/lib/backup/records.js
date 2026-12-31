@@ -8,7 +8,8 @@ import { ownerOf, universeOf } from '@/lib/room/officeRef';
 const SHARED = ['CharacterAsset', 'LoreCategory', 'ResourceCategory', 'RecipeTemplate', 'SpaceTemplate', 'CustomTheme', 'DocumentFormat', 'SavedHouse'];
 // All that a backup holds, in an order where most things come after what they point at.
 // Left out on purpose: MapPart and DocumentPart (pieces of large maps and documents, which are
-// saved whole here), RestoredRecords, User and AppSetting. (A new entity belongs in one of these lists.)
+// saved whole here), RestoredRecords, User and AppSetting, and SharedCard and
+// CommunityReport (the community page: only the server reads those, and each shared card is a copy of a lore card). (A new entity belongs in one of these lists.)
 export const TYPES = ['Universe', ...UNIVERSE_PARTS.map(([t]) => t), ...SHARED];
 const EVERYONES = ['GalaxyTemplate', 'MapTemplate', 'SpaceTemplate', 'WorldTemplate']; // until 27 December 2026 the server also showed other people's…
 const BY_PLANET = ['MapLabel', 'Road', 'TradeRoute']; // …and these too, so they are asked for by planet

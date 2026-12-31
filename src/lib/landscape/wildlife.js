@@ -3,7 +3,7 @@ import { byDetail } from '@/lib/detailSetting';
 import { createHerds } from '@/lib/beasts/herds';
 import { livingCreature } from '@/lib/creature/living';
 import { createRoamer } from '@/lib/creature/roam';
-import { fleesAt, herdsBy, livesOn, nearestHerd, placesIn, rangeOf, sightOf } from '@/lib/creature/wild';
+import { COME, fleesAt, herdsBy, livesOn, nearestHerd, noticesAt, placesIn, rangeOf, sightOf } from '@/lib/creature/wild';
 
 // The herds of a planet's own creatures around the spot being looked at, on the 3D map: which there are is worked out from the place
 // itself (see lib/creature/wild.js), and each one goes its own way (see lib/creature/roam.js). Only those near enough to be seen are there at all.
@@ -35,7 +35,7 @@ export function createWildlife({ near, layer, assetOf }) {
   const place = (q) => { const { walker: w, body } = q; q.at.position.set(w.x * m, (w.y * m) / near.flat, w.z * m); q.at.scale.set(m, m / near.flat, m); body.rotation.set(-w.lean, w.yaw, 0, 'YXZ'); };
   const begin = (q, spot) => {
     const { kind, c } = q, far = 12 + kind.long * 5, shy = fleesAt(kind); q.wide = max(0.15, c.size.x * 0.4);
-    q.walker = createRoamer({ acts: c.acts, usual: (a) => c.usual(a), long: kind.long, seed: spot.seed, way: 'roam', home: { x: spot.x, z: spot.z, yaw: spot.yaw }, far, shy, can: canGo(q), floor: (x, z) => high(x, z), sky: min(70, 8 + kind.long * 6), airy: true, slopes: true, hang: 1.6 }); q.acc = 0; q.n = turn++; q.at.visible = true; place(q);
+    q.walker = createRoamer({ acts: c.acts, usual: (a) => c.usual(a), long: kind.long, seed: spot.seed, way: 'roam', home: { x: spot.x, z: spot.z, yaw: spot.yaw }, far, shy, nosy: noticesAt(kind), comes: Number(spot.key.split('#').pop()) < COME, can: canGo(q), floor: (x, z) => high(x, z), sky: min(70, 8 + kind.long * 6), airy: true, slopes: true, hang: 1.6 }); q.acc = 0; q.n = turn++; q.at.visible = true; place(q);
   };
   const rest = (key) => { const q = here.get(key); if (!q) return; here.delete(key); q.at.visible = false; const l = spare.get(q.kind.id) || []; if (l.length < 4) { l.push(q); spare.set(q.kind.id, l); } else drop(q); };
   const drop = (q) => { q.c.free(); q.at.removeFromParent(); };

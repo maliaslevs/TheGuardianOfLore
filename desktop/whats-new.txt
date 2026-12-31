@@ -1,13 +1,8 @@
-- Creature maker: on a species card, choose "Shaped like a creature", press Customize, then Make a creature. Start from a horse, wolf, dragon, centaur, alien or another of fifteen, and change its body, head, legs, wings, tail, coat and colors. It stands, walks, runs, flies, eats and lies down by itself.
-- Creatures live with you: put your own, or any of 25 animals, in a room, a ship or the Akashic Records. On the 3D map they roam the land in herds.
-- Board any boat on the 3D map and choose what is inside, even a mead hall or a great library.
-- Characters have new faces, lips, hair, clothes and hats. Capes fall over legs and floor. Merfolk are a species of their own.
-- Cooking: gather from plants, keep a pantry on each planet, and cook at any stove.
-- Farms: crops that take turns, ripening times, new animals, barns, and working the land yourself.
-- Colors for the woodwork, trim, stonework, windows and sails of buildings on the map, and for each boat at a dock.
-- The crystal ball in the Akashic Records speaks as the Lore Librarian when AI is on, and any piece of furniture in a room can call the Librarian.
-- 3D Models: download, rename, archive and delete what is in the library.
-- Take the wheel of a bus, train, lorry, car or aeroplane and you sit in the driver's seat.
-- Pause time in one town while the rest of the planet goes on.
-- In winter, garden trees lose their leaves and grass goes under the snow.
-- Fixed: slivers of sky in ceilings and rock walls, dark lines on the sea bed, and old shadows that stayed behind with ray tracing on.
+- Roads can be paved with the same surfaces as floors, chosen from pictures. Dirt tracks look as they did.
+- Join roads: start or end one on another and they meet without a seam. Roundabout turns a crossing into a roundabout, and Pave between fills the space inside connected roads, for market squares.
+- Roads come in and out of view on the 3D map as you zoom, as buildings do.
+- Water in rooms: swimming pools, ponds, hot springs and fountains on any floorplan, with the same curves as roads and walls. Choose the depth, edge, tiles, color and light, and swim in them in 3D.
+- Download any 2D map as a whole picture, PNG or JPEG, floorplans with all their floors too.
+- Floorplans fold away beneath their town in the list on the left.
+- Save lore cards as a file for someone else, and bring in cards that others gave you.
+- Curious creatures come over to look at you on the 3D map, and creatures in herds turn their heads.

@@ -22,7 +22,7 @@ const whole = (s) => { if (typeof s !== 'string' || !s) return false; try { cons
 export function stillThere(q, fl) {
   if (!q) return null;
   if (q.kind === 'opening') return fl.walls.find((w) => w.id === q.wall)?.openings.some((o) => o.id === q.id) ? q : null;
-  const list = { room: fl.rooms, wall: fl.walls, item: fl.items, point: fl.nodes }[q.kind];
+  const list = { room: fl.rooms, wall: fl.walls, item: fl.items, point: fl.nodes, pool: fl.pools }[q.kind];
   return list?.some((x) => x.id === q.id) ? q : null;
 }
 
@@ -32,7 +32,7 @@ export function mergePlans(base, mine, theirs, type) {
   const pick = (x, y, z) => (same(y, x) ? z : y); // mine, unless I left it alone
   const lists = (x = [], y = [], z = [], join) => { const by = (l) => new Map(l.map((q) => [q.id, q])), B = by(x), Y = by(y), Z = by(z), ids = [...new Set([...y, ...z].map((q) => q.id))]; return ids.map((id) => { const v = [B.get(id), Y.get(id), Z.get(id)]; return join && v.every(Boolean) ? join(...v) : pick(...v); }).filter(Boolean); };
   const bare = ({ walls: _w, at: _a, ...r }) => r; // (which walls close a room in is worked out again)
-  const floor = (x, y, z) => { const f = { ...y, name: pick(x.name, y.name, z.name), level: pick(x.level, y.level, z.level), nodes: lists(x.nodes, y.nodes, z.nodes), walls: lists(x.walls, y.walls, z.walls), rooms: lists(x.rooms, y.rooms, z.rooms, (p, q, r) => (same(bare(p), bare(q)) ? { ...q, ...bare(r) } : q)), items: lists(x.items, y.items, z.items), rulers: lists(x.rulers, y.rulers, z.rulers) }, n = new Set(f.nodes.map((q) => q.id)); f.walls = f.walls.filter((w) => n.has(w.a) && n.has(w.b)); return refreshFloor(f, undefined, false); };
+  const floor = (x, y, z) => { const f = { ...y, name: pick(x.name, y.name, z.name), level: pick(x.level, y.level, z.level), nodes: lists(x.nodes, y.nodes, z.nodes), walls: lists(x.walls, y.walls, z.walls), rooms: lists(x.rooms, y.rooms, z.rooms, (p, q, r) => (same(bare(p), bare(q)) ? { ...q, ...bare(r) } : q)), items: lists(x.items, y.items, z.items), rulers: lists(x.rulers, y.rulers, z.rulers), pools: lists(x.pools, y.pools, z.pools) }, n = new Set(f.nodes.map((q) => q.id)); f.walls = f.walls.filter((w) => n.has(w.a) && n.has(w.b)); return refreshFloor(f, undefined, false); };
   const out = { ...m, floors: lists(b.floors, m.floors, t.floors, floor) }; for (const k of ['cols', 'rows', 'unit', 'unit_label', 'style', 'vehicle', 'outer', 'kit']) out[k] = pick(b[k], m[k], t[k]);
   return out.floors.length ? parsePlan(serializePlan(out), type) : m;
 }

@@ -1,0 +1,155 @@
+{
+  "name": "SharedCard",
+  "type": "object",
+  "properties": {
+    "owner_id": {
+      "type": "string",
+      "title": "Who shared it (account ID; never shown to anyone)"
+    },
+    "source_id": {
+      "type": "string",
+      "title": "The card in the sharer's own library, so that sharing it again renews this one"
+    },
+    "pen_name": {
+      "type": "string",
+      "title": "The name it is shared under"
+    },
+    "pen_key": {
+      "type": "string",
+      "title": "The same name in small letters, so that two people don't share under one name"
+    },
+    "note": {
+      "type": "string",
+      "title": "A note from whoever shared it"
+    },
+    "without": {
+      "type": "string",
+      "title": "What the sharer chose to leave out (pictures, look), so that renewing it keeps to that"
+    },
+    "shared_date": {
+      "type": "string",
+      "title": "When it was first shared"
+    },
+    "changed_date": {
+      "type": "string",
+      "title": "When it was last renewed"
+    },
+    "hidden": {
+      "type": "boolean",
+      "default": false,
+      "title": "Not shown: reported by several people, or taken down"
+    },
+    "checked": {
+      "type": "string",
+      "title": "What a moderator decided ('' not looked at, 'fine', 'down')"
+    },
+    "reports": {
+      "type": "number",
+      "default": 0,
+      "title": "How many people reported it"
+    },
+    "excerpt": {
+      "type": "string",
+      "title": "The first words of it, for the list"
+    },
+    "facts": {
+      "type": "string",
+      "title": "A few short fields, for the list (JSON)"
+    },
+    "words": {
+      "type": "string",
+      "title": "What the search looks through"
+    },
+    "thumb": {
+      "type": "string",
+      "title": "A small picture of a species' 3D look, for the list"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "category": {
+      "type": "string",
+      "title": "Category"
+    },
+    "custom_category": {
+      "type": "string",
+      "title": "Custom category name"
+    },
+    "species_subtype": {
+      "type": "string",
+      "title": "Plant or animal"
+    },
+    "is_sentient": {
+      "type": "boolean",
+      "title": "Sentient species"
+    },
+    "structured_fields": {
+      "type": "string",
+      "title": "Fields (JSON)"
+    },
+    "field_types": {
+      "type": "string",
+      "title": "Fields added as a dropdown (JSON)"
+    },
+    "removed_fields": {
+      "type": "string",
+      "title": "Usual fields taken off the card (JSON)"
+    },
+    "ingredients": {
+      "type": "string",
+      "title": "Ingredients (JSON)"
+    },
+    "body": {
+      "type": "string",
+      "title": "Text"
+    },
+    "gallery": {
+      "type": "string",
+      "title": "Pictures (JSON)"
+    },
+    "cover_image": {
+      "type": "string",
+      "title": "Cover picture"
+    },
+    "cover_crop": {
+      "type": "string",
+      "title": "How the cover is framed (JSON)"
+    },
+    "appearance": {
+      "type": "string",
+      "title": "3D look (JSON)"
+    },
+    "citation": {
+      "type": "string",
+      "title": "Citation"
+    }
+  },
+  "required": [
+    "owner_id",
+    "title",
+    "category"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

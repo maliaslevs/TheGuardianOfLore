@@ -7,10 +7,12 @@
     "name": { "type": "string", "title": "Name" },
     "style": {
       "type": "string",
-      "enum": ["dirt", "paved", "sea", "canal"],
+      "enum": ["dirt", "paved", "sea", "canal", "area"],
       "default": "dirt",
-      "title": "Style (dirt track, paved road, sea lane, canal)"
+      "title": "Style (dirt track, paved road, sea lane, canal, or area: a square enclosed by roads, whose points are its outline)"
     },
+    "surface": { "type": "string", "title": "What a paved road or square is laid with (a pattern, empty = cobblestones)" },
+    "color": { "type": "string", "title": "Its colour (#rrggbb, empty = the usual one for its surface)" },
     "width": { "type": "number", "default": 1, "title": "Thickness (1 = normal)" },
     "points": { "type": "string", "title": "Path (JSON [[x, y], ...] in map units)" },
     "founded_era_id": { "type": "string", "title": "Built in era (empty = always)" },

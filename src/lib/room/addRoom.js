@@ -1,3 +1,4 @@
+import { poolsIn } from '@/lib/pools';
 import { clonePlan, growToFit, openingBase, openingKind, openingSpan, parsePlan, refreshFloor, roomItems, serializePlan, sAtT, tAtS, wallLength, wallSamples } from '@/lib/floorplan';
 import { DEFAULT_WALL_STYLE, addWall, deleteRoomWalls, inPoly, moveNodes, newId, nodeMap, roomFaceAt } from '@/lib/floorplanGeom';
 import { boxOf, fitOut, hits, stepAside } from './fitOut';
@@ -163,6 +164,7 @@ export function removeRoom(plan0, floorId, id, stay = '') {
   const plan = clonePlan(plan0), floor = plan.floors.find((f) => f.id === floorId), room = floor?.rooms.find((r) => r.id === id); if (!room) return { error: 'That room is no longer there.' };
   const gone = new Set(roomItems(floor, room).map((it) => it.id)), shared = floor.walls.filter((w) => { const q = facesWith(floor, w.id).map((x) => x.roomId); return q.length > 1 && q.includes(id); }), left = (r) => floor.walls.filter((w) => faceOf(floor, r)?.walls.has(w.id) && !shared.includes(w)).some((w) => (w.openings || []).some((o) => !isPane(o)));
   for (const w of shared) { const to = facesWith(floor, w.id).map((x) => x.roomId).find((x) => x !== id); if (left(to)) w.openings = (w.openings || []).filter((o) => isPane(o) || o.id === stay); }
+  const wet = new Set(poolsIn(floor, new Set([id]))); floor.pools = (floor.pools || []).filter((p) => !wet.has(p));
   deleteRoomWalls(floor, room, floor._faces); floor.items = floor.items.filter((it) => !gone.has(it.id)); floor.rooms = floor.rooms.filter((r) => r.id !== id); refreshFloor(floor, room.floor); return { plan };
 }
 // What stands in a room, put in anew: another kind of room, or the same again

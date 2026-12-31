@@ -12,7 +12,8 @@ export const cardPlanets = (worlds, universeId, used = new Set()) => worlds
 
 // A new lore card from the Multiversal Library: where it belongs. Picking the
 // planet opens the normal card editor there (onPick gets the planet).
-export default function NewCardPlaceModal({ universes, worlds, universeId = '', used, onClose, onPick }) {
+// The community page asks the same question with its own title.
+export default function NewCardPlaceModal({ universes, worlds, universeId = '', used, title = 'New Lore Card', question = 'Which planet is it from?', onClose, onPick }) {
   const [chosen, setChosen] = useState(universeId || (universes.length === 1 ? universes[0].id : ''));
   const planets = chosen ? cardPlanets(worlds, chosen, used) : [];
   const muted = { color: 'hsl(var(--muted-foreground))' };
@@ -23,11 +24,11 @@ export default function NewCardPlaceModal({ universes, worlds, universeId = '', 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <div role="dialog" aria-label="New lore card" className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border shadow-2xl" style={{ background: 'hsl(var(--card))', borderColor: 'hsl(var(--border))' }}>
+      <div role="dialog" aria-label={title} className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-2xl border shadow-2xl" style={{ background: 'hsl(var(--card))', borderColor: 'hsl(var(--border))' }}>
         <div className="flex items-center justify-between border-b px-6 py-4" style={{ borderColor: 'hsl(var(--border))' }}>
           <div>
-            <h2 className="text-lg font-bold" style={{ color: 'hsl(var(--card-foreground))' }}>New Lore Card</h2>
-            <p className="mt-0.5 text-sm" style={muted}>Which planet is it from?</p>
+            <h2 className="text-lg font-bold" style={{ color: 'hsl(var(--card-foreground))' }}>{title}</h2>
+            <p className="mt-0.5 text-sm" style={muted}>{question}</p>
           </div>
           <Button variant="ghost" size="icon" onClick={onClose}><X className="h-5 w-5" /></Button>
         </div>

@@ -4,7 +4,7 @@ import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
   DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent,
 } from '@/components/ui/dropdown-menu';
-import { KIND_INFO, SUB_GROUPS, mapKind, switchableKinds } from '@/lib/mapKinds';
+import { KIND_INFO, SUB_GROUPS, isSettlement, mapKind, switchableKinds } from '@/lib/mapKinds';
 
 const muted = { color: 'hsl(var(--muted-foreground))' };
 const DRAG_TYPE = 'application/x-gol-map';
@@ -58,6 +58,27 @@ function MapRow({ m, active, depth = 0, icon: Icon, present = true, caret = null
       {dropLine === 'after' && <div className="absolute inset-x-1 -bottom-0.5 h-0.5 rounded" style={{ background: 'hsl(var(--primary))' }} />}
     </div>
   );
+}
+
+// The rows of one kind of place. The floorplans of a city or town fold away beneath it; the arrow remembers how it was left.
+function SubRows({ list, inside, activeId, closed, onToggleClosed, icon, rowCommon }) {
+  return list.map((x) => {
+    const own = inside.filter((f) => f.parent_map_id === x.id), key = `in:${x.id}`, open = !closed[key], active = activeId === x.id;
+    const caret = own.length > 0 && (
+      <button onClick={() => onToggleClosed?.(key)} aria-expanded={open} className="shrink-0 rounded p-1" title={open ? 'Hide its floorplans' : `Show its floorplans (${own.length})`} aria-label={open ? `Hide the floorplans of ${x.name}` : `Show the floorplans of ${x.name}`}
+        style={{ color: active ? 'hsl(var(--primary-foreground))' : 'hsl(var(--muted-foreground))' }}>{open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}</button>);
+    return (
+      <div key={x.id}>
+        <MapRow m={x} active={active} icon={KIND_INFO[mapKind(x)]?.icon || icon} caret={caret || null} {...rowCommon} />
+        {caret && open && (
+          <div className="ml-4 space-y-0.5 border-l pl-1" style={{ borderColor: 'hsl(var(--sidebar-border))' }}>
+            {own.map((f) => <MapRow key={f.id} m={f} active={activeId === f.id} icon={KIND_INFO.floorplan.icon} {...rowCommon} />)}
+          </div>
+        )}
+        {caret && !open && own.some((f) => f.id === activeId) && <p className="ml-6 truncate text-[10px]" style={muted}>{own.find((f) => f.id === activeId).name} is open</p>}
+      </div>
+    );
+  });
 }
 
 // One folding group in the Map Studio's list of maps (Landmasses, Islands): a
@@ -119,7 +140,7 @@ export default function MapGroup({
         <div className="space-y-1">
           {maps.length === 0 && <p className="px-2 py-1.5 text-xs" style={muted}>None yet{onDropMap ? ' (drag one here)' : ''}</p>}
           {maps.map((m) => {
-            const subs = subMapsOf(m);
+            const subs = subMapsOf(m), inside = subs.filter((x) => mapKind(x) === 'floorplan' && subs.some((t) => t.id === x.parent_map_id && isSettlement(t))); // (those of a town are listed beneath it)
             const isOpen = !!expanded[m.id];
             const active = activeId === m.id;
             const caret = subs.length ? (
@@ -136,7 +157,7 @@ export default function MapGroup({
                 {isOpen && subs.length > 0 && (
                   <div className="ml-4 mt-1 space-y-1 border-l pl-1.5" style={{ borderColor: 'hsl(var(--sidebar-border))' }}>
                     {SUB_GROUPS.map((g) => {
-                      const list = subs.filter((x) => g.kinds.includes(mapKind(x)));
+                      const list = subs.filter((x) => g.kinds.includes(mapKind(x)) && !inside.includes(x));
                       if (!list.length) return null;
                       const key = `${m.id}:${g.key}`;
                       return (
@@ -144,9 +165,7 @@ export default function MapGroup({
                           <button onClick={() => onToggleClosed?.(key)} className="flex items-center gap-1 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wider" style={muted}>
                             {closed[key] ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />} {g.label} ({list.length})
                           </button>
-                          {!closed[key] && list.map((x) => (
-                            <MapRow key={x.id} m={x} active={activeId === x.id} icon={KIND_INFO[mapKind(x)]?.icon || g.icon} {...rowCommon} />
-                          ))}
+                          {!closed[key] && <SubRows list={list} inside={inside} activeId={activeId} closed={closed} onToggleClosed={onToggleClosed} icon={g.icon} rowCommon={rowCommon} />}
                         </div>
                       );
                     })}

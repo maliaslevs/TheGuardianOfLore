@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
 import SidebarRailToggle from '@/components/SidebarRailToggle';
-import { Globe2, Pencil, Trash2, BookMarked } from 'lucide-react';
+import { Globe2, Pencil, Trash2, BookMarked, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import LoreEntryEditor from '@/components/LoreEntryEditor';
 import AutoLinkedBody from '@/components/AutoLinkedBody';
@@ -38,6 +38,7 @@ import { findMentionsOf } from '@/lib/mentions';
 import { confirmDialog } from '@/lib/dialogs';
 import { deleteLoreCards, mapPresence } from '@/lib/loreDelete';
 import CharacterChat from '@/components/ai/CharacterChat';
+import ShareCardsDialog from '@/components/community/ShareCardsDialog';
 import { useAIExtra } from '@/lib/aiSettings';
 import useLocationGeo from '@/hooks/useLocationGeo';
 import LocationMaps from '@/components/location/LocationMaps';
@@ -64,6 +65,7 @@ export default function LoreEntryDetail() {
   const [universeEvents, setUniverseEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showEditor, setShowEditor] = useState(() => new URLSearchParams(window.location.search).has('edit')); // (a book in a room opens its editor straight away)
+  const [sharing, setSharing] = useState(false);
   const navigate = useNavigate();
   usePageLabel(entry?.title);
   const { setThemeName, setCustomAccent } = useTheme();
@@ -216,6 +218,9 @@ export default function LoreEntryDetail() {
               <Button variant="outline" size="sm" onClick={() => setShowEditor(true)} className="gap-1">
                 <Pencil className="h-3 w-3" /> Edit
               </Button>
+              <Button variant="outline" size="sm" onClick={() => setSharing(true)} className="gap-1" title="Give this card to other people">
+                <Users className="h-3 w-3" /> Share
+              </Button>
               <Button variant="outline" size="sm" onClick={handleDelete} className="text-red-500 gap-1">
                 <Trash2 className="h-3 w-3" /> Delete
               </Button>
@@ -336,6 +341,7 @@ export default function LoreEntryDetail() {
         </div>
         )}
       </main>
+      {sharing && <ShareCardsDialog entries={[entry]} onClose={() => setSharing(false)} />}
     </div>
   );
 }

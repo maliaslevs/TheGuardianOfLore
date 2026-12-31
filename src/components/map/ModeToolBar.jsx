@@ -1,6 +1,10 @@
 import React from 'react';
-import { MousePointer2, PenLine, Magnet, Eye, EyeOff, Type, Plus, Sparkles, Route } from 'lucide-react';
+import { MousePointer2, PenLine, Magnet, Eye, EyeOff, Type, Plus, Sparkles, Route, CircleDot, PaintBucket, ChevronDown } from 'lucide-react';
 import { ROAD_STYLES } from '@/lib/roadPath';
+import { surfaceName, surfaceOf } from '@/lib/roadSurface';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import PatternSwatch from '@/components/room/PatternSwatch';
+import RoadSurface from '@/components/map/RoadSurface';
 
 const muted = { color: 'hsl(var(--muted-foreground))' };
 const on = { background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' };
@@ -30,6 +34,18 @@ function Toggle({ active, onClick, icon: Icon, label, title }) {
   );
 }
 
+// What the next paved road or square is laid with
+function SurfaceMenu({ value, onChange }) {
+  const now = surfaceOf({ style: 'paved', ...value });
+  return (
+    <Popover>
+      <PopoverTrigger asChild><button className={btn} style={{ background: 'hsl(var(--muted))', ...muted }} title="What new paved roads and squares are laid with">
+        <span className="relative block h-5 w-8 overflow-hidden rounded" style={{ background: now.c }}><PatternSwatch k={now.k} className="absolute inset-0 h-full w-full object-cover mix-blend-multiply" /></span> {surfaceName(now.k)} <ChevronDown className="h-3 w-3" /></button></PopoverTrigger>
+      <PopoverContent className="max-h-[60vh] w-80 overflow-y-auto text-xs" align="start"><RoadSurface label="Paved with" value={value} onChange={onChange} /></PopoverContent>
+    </Popover>
+  );
+}
+
 const Hint = ({ children }) => <span className="text-xs" style={muted}>{children}</span>;
 
 // The top bar of the Borders, Roads and Labels modes: their tools sit here,
@@ -55,14 +71,17 @@ export default function ModeToolBar({ mode, borders, roads, labels }) {
 
       {mode === 'roads' && roads && (
         <>
-          <Tray value={roads.tool === 'draw' ? 'draw' : 'select'} onChange={(k) => roads.onTool(k)} items={[
+          <Tray value={['draw', 'ring', 'fill'].includes(roads.tool) ? roads.tool : 'select'} onChange={(k) => roads.onTool(k)} items={[
             { k: 'select', label: 'Select', icon: MousePointer2, title: 'Click a road to select it' },
-            { k: 'draw', label: 'Draw road', icon: PenLine, title: 'Draw a new road (it follows the terrain)' },
+            { k: 'draw', label: 'Draw road', icon: PenLine, title: 'Draw a new road (it follows the terrain). Start or end it on another road to join them' },
+            { k: 'ring', label: 'Roundabout', icon: CircleDot, title: 'Turn a crossing into a roundabout, or make a round road anywhere' },
+            { k: 'fill', label: 'Pave between', icon: PaintBucket, title: 'Pave the ground between roads that go all the way round it: a market square, or the middle of a roundabout' },
           ]} />
           <select value={roads.style} onChange={(e) => roads.onStyle(e.target.value)} title="Kind of road to draw"
             className="h-8 rounded-md border px-2 text-xs" style={{ borderColor: 'hsl(var(--border))', background: 'hsl(var(--background))', color: 'hsl(var(--foreground))' }}>
             {Object.entries(ROAD_STYLES).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}
           </select>
+          {roads.habits && (roads.style === 'paved' || roads.tool === 'fill' || roads.tool === 'ring') && <SurfaceMenu value={roads.habits.skin} onChange={roads.habits.setSkin} />}
           <Toggle onClick={roads.onAddRoute} icon={Plus} label="Trade route" title="New trade route: then pick the roads it uses" />
           <Toggle active={roads.suggesting} onClick={roads.onSuggest} icon={Sparkles}
             label={roads.suggesting ? `Hide suggestions (${roads.suggestionCount})` : 'Suggest routes'}

@@ -13,9 +13,11 @@ export const LANDS = [
   ['shore', 'Beaches', ['beach']],
   ['strange', 'Volcanic and blighted land', ['volcanic', 'lava', 'ashWaste', 'fungal', 'blight']],
 ];
-export const NERVES = [['bold', 'Lets you come close'], ['wary', 'Keeps its distance'], ['shy', 'Runs off when you come near']];
+export const NERVES = [['bold', 'Lets you come close'], ['wary', 'Keeps its distance'], ['shy', 'Runs off when you come near'], ['curious', 'Comes over to look at you']];
 // how near you may come before one of them makes off, metres (0: it doesn't)
-export const fleesAt = (kind) => (kind.nerve === 'bold' ? 0 : kind.nerve === 'shy' ? 20 + kind.long * 3 : 6 + kind.long * 1.6);
+export const fleesAt = (kind) => (kind.nerve === 'bold' || kind.nerve === 'curious' ? 0 : kind.nerve === 'shy' ? 20 + kind.long * 3 : 6 + kind.long * 1.6);
+// from how far a curious one comes to look at you, metres (0: it doesn't), and how many of a herd do; the others look up from where they are
+export const noticesAt = (kind) => (kind.nerve === 'curious' ? 18 + kind.long * 5 : 0), COME = 4;
 export const OFTEN = [[1, 'Rare'], [2, 'Here and there'], [3, 'Common']];
 const NAMES = new Set(LANDS.map(([k]) => k)), OF = new Map(); LANDS.forEach(([k, , ids]) => ids.forEach((id) => OF.set(id, [...(OF.get(id) || []), k])));
 const WORDS = [['grass', /grass|plain|prairie|steppe|savanna|meadow|farm|heath|lowland|field/i], ['forest', /forest|wood|taiga|grove|autumn|blossom/i], ['jungle', /jungle|rain ?forest|tropic|bamboo/i], ['desert', /desert|dune|badland|arid|salt flat/i], ['snow', /snow|ice|icy|tundra|glaci|arctic|polar|frozen/i], ['mountain', /mountain|alpine|highland|peak|cliff|hill/i], ['wet', /swamp|marsh|wetland|\bbog|mangrove|\bfen\b|river ?bank/i], ['shore', /beach|coast|shore/i], ['strange', /volcan|lava|\bash\b|fung|blight|corrupt/i]];

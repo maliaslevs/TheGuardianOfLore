@@ -17,6 +17,12 @@ import LabelsPanel from '@/components/map/LabelsPanel';
 import CoastNames from '@/components/map/CoastNames';
 import useCoastNames from '@/hooks/useCoastNames';
 import useMapLabels from '@/hooks/useMapLabels';
+import useRoadHabits from '@/hooks/useRoadHabits';
+import { isArea } from '@/lib/roadPath';
+import { enclosed, pointsOf } from '@/lib/roadLinks';
+import { canPave } from '@/lib/roadSurface';
+import { inPoly } from '@/lib/floorplanGeom';
+import MapPictureDialog from '@/components/map/MapPictureDialog';
 import useRoads, { parseList } from '@/hooks/useRoads';
 import { getVehicleType, VEHICLE_ICONS, VEHICLE_SPEEDS } from '@/lib/tradeRoutes';
 import { parseBorderStyle } from '@/components/map/TerritoryLayer';
@@ -49,7 +55,7 @@ import { hrefOf, linkOf, OUT } from '@/lib/doorLinks';
 import { LorePinModal } from '@/components/LorePinModal';
 import LorePinEditor from '@/components/LorePinEditor';
 import LoreEntryEditor from '@/components/LoreEntryEditor';
-import { Globe2, Eye, Plane, Plus, MapPin, Move, Mountain, Bookmark, Library, Link2, Settings2, Paintbrush, MoreHorizontal, Maximize2, Minimize2, ImagePlus } from 'lucide-react';
+import { Download, Globe2, Eye, Plane, Plus, MapPin, Move, Mountain, Bookmark, Library, Link2, Settings2, Paintbrush, MoreHorizontal, Maximize2, Minimize2, ImagePlus } from 'lucide-react';
 import { saveMapToLibrary } from '@/lib/mapSnapshot';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -66,7 +72,7 @@ import MapTemplateGallery from '@/components/MapTemplateGallery';
 import GlobeMapAdder from '@/components/map/GlobeMapAdder';
 import ReliefToggle from '@/components/map/ReliefToggle';
 import MapGroup from '@/components/map/MapGroup';
-import { mapKind, subMapKind, LOOSE_GROUP, TOP_GROUPS } from '@/lib/mapKinds';
+import { mapKind, isSettlement, subMapKind, LOOSE_GROUP, TOP_GROUPS } from '@/lib/mapKinds';
 import { landformById, landformState, LANDFORM_SIZE } from '@/lib/landforms';
 import { renamePlace, isPlaceCard } from '@/lib/placeSync';
 import PinCardChooser from '@/components/map/PinCardChooser';
@@ -156,7 +162,7 @@ function MapStudio() {
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [newFloorplan, setNewFloorplan] = useState(null); // { parentId, pin? } while naming a new floorplan
   const [showSaveTemplate, setShowSaveTemplate] = useState(false);
-  const mapAreaRef = useRef(null);
+  const mapAreaRef = useRef(null), pictureRef = useRef(null), [picture, setPicture] = useState(false); // downloading the map as a picture
   const saveToImages = async () => {
     try {
       await saveMapToLibrary(mapAreaRef.current, activeMap, world);
@@ -1336,7 +1342,20 @@ function MapStudio() {
   const mapH = activeMap?.height || 600;
   const worldTradeRoutes = useWorldTradeRoutes(id, activeMap?.id, pins, mapW, mapH, world?.evolution_level_id, evolutionLevels, world?.enable_trade !== false);
   // Saved roads and trade routes for this map, filtered to the era being viewed.
-  const roadsData = useRoads(id, activeMap?.id, timeline.existsIn, eraId);
+  const roadsData = useRoads(id, activeMap?.id, timeline.existsIn, eraId), roadHabits = useRoadHabits();
+  const makeRoundabout = async (at, r) => {
+    try {
+      const { road, joined, undo } = await roadsData.addRoundabout(at, r, roadHabits.skin); setRoadTool('select'); setSelectedRoadId(road.id);
+      toast({ title: 'Roundabout made', description: joined ? `${joined} road${joined === 1 ? ' now ends' : 's now end'} on it. “Pave between” fills its middle.` : 'Draw roads up to it to join them.', action: <ToastAction altText="Undo" onClick={() => { setSelectedRoadId(null); undo().catch(console.error); }}>Undo</ToastAction> });
+    } catch (err) { console.error(err); toast({ title: 'The roundabout was not saved', description: 'Please try again.', variant: 'destructive' }); }
+  };
+  // Paves what the roads enclose around that spot
+  const paveBetween = async (at, zoom) => {
+    const old = roadsData.eraRoads.find((r) => isArea(r) && inPoly(at, pointsOf(r))); if (old) { setRoadTool('select'); setSelectedRoadId(old.id); return; }
+    const outline = enclosed(roadsData.eraWays, at, 8 / zoom) || enclosed(roadsData.eraWays, at, 20 / zoom);
+    if (!outline) { toast({ title: 'Nothing encloses this spot', description: 'Click between roads that go all the way round it. Where one stops short, drag its end onto the next: they join by themselves.' }); return; }
+    try { const rec = await roadsData.addRoad({ points: outline, style: 'area', ...roadHabits.skin }); setRoadTool('select'); setSelectedRoadId(rec.id); } catch (err) { console.error(err); toast({ title: 'The square was not saved', description: 'Please try again.', variant: 'destructive' }); }
+  };
   // rivers flow in the eras they're set to (see WorldMapCanvas)
   const riverEras = useMemo(() => ({ eras: timeline.sorted, eraId, existsIn: timeline.existsIn }), [timeline, eraId]);
   const mapLabels = useMapLabels(id, activeMap?.id, timeline.existsIn, eraId, !!activeMap?.id);
@@ -1351,12 +1370,12 @@ function MapStudio() {
   // The old automatic routes are now only suggestions: settlement pairs not yet joined by a road.
   const routeSuggestions = useMemo(() => {
     const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 10;
-    const ends = roadsData.eraRoads.map((r) => parseList(r.points)).filter((p) => p.length >= 2).map((p) => [p[0], p[p.length - 1]]);
+    const ends = roadsData.eraWays.map((r) => parseList(r.points)).filter((p) => p.length >= 2).map((p) => [p[0], p[p.length - 1]]);
     return worldTradeRoutes
       .map((r) => ({ key: [r.fromId, r.toId].sort().join('|'), from: [r.fromX, r.fromY], to: [r.toX, r.toY], fromName: r.fromName, toName: r.toName, fromId: r.fromId, toId: r.toId }))
       .filter((sg) => !ignoredSuggestions.includes(sg.key))
       .filter((sg) => !ends.some(([a, b]) => (near(a, sg.from) && near(b, sg.to)) || (near(a, sg.to) && near(b, sg.from))));
-  }, [worldTradeRoutes, roadsData.eraRoads, ignoredSuggestions]);
+  }, [worldTradeRoutes, roadsData.eraWays, ignoredSuggestions]);
   const acceptSuggestion = async (sg, points) => {
     try {
       const road = await roadsData.addRoad({ points, style: 'dirt', name: `${sg.fromName}–${sg.toName} Road` });
@@ -1658,6 +1677,7 @@ function MapStudio() {
     && rootLandmass(maps, m.id)?.id === land.id);
   // Kingdoms, towns and buildings whose landmass is gone.
   const looseMaps = maps.filter(m => { const root = rootLandmass(maps, m.id); return root && root.scale_type !== 'world' && root.scale_type !== 'continent'; });
+  const insideLoose = (m) => mapKind(m) === 'floorplan' && looseMaps.some(t => t.id === m.parent_map_id && isSettlement(t));
   // Sub-maps listed are only those of the landmass being viewed (or the one the open sub-map belongs to).
   const currentLandmassId = activeMap ? rootLandmass(maps, activeMap.id)?.id : null;
   const isFloorplanMap = mapKind(activeMap) === 'floorplan';
@@ -1674,6 +1694,8 @@ function MapStudio() {
   const pickRoute = roadsData.routes.find((t) => t.id === pickingRouteId) || null;
 
   const landMode = (m) => { setContinentMode(m); if (m !== 'review') setReliefView('2d'); setSelectedTerritoryId(null); setSelectedRoadId(null); setRoadTool('select'); setPickingRouteId(null); setSelectedLabelId(null); setLabelTool('select'); if (m !== 'borders') setDrawingBorder(false); if (m !== 'review') setReliefView('2d'); };
+
+  const canPicture = studioMode === 'continents' && !!activeMap && (reliefView === '2d' || flatMap), openPicture = () => { if (!isFloorplanMap) landMode('review'); setPicture(true); }; // (nothing chosen or half drawn gets into it)
 
   return (
     <div className="flex h-screen flex-col" style={{ background: 'hsl(var(--background))' }}>
@@ -1729,9 +1751,11 @@ function MapStudio() {
           <Button variant="outline" size="sm" onClick={() => setShowMapPicker(true)} className={aboard ? 'hidden' : 'gap-1'}>
             <Plus className="h-3 w-3" /> New Map
           </Button>
+          {canPicture && <Button variant="outline" size="sm" className="px-2" onClick={openPicture} title="Download the whole map as a picture (PNG or JPEG)" aria-label="Download the whole map as a picture"><Download className="h-3.5 w-3.5" /></Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="px-2" title="More" aria-label="More"><MoreHorizontal className="h-3.5 w-3.5" /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {canPicture && <DropdownMenuItem onSelect={openPicture}><Download className="mr-2 h-3.5 w-3.5" /> Download as a picture (PNG or JPEG)</DropdownMenuItem>}
               {studioMode === 'continents' && activeMap && <DropdownMenuItem onSelect={saveToImages}><ImagePlus className="mr-2 h-3.5 w-3.5" /> Save to Images</DropdownMenuItem>}
               {studioMode === 'continents' && activeMap && !isFloorplanMap && <DropdownMenuItem onSelect={() => setShowSaveTemplate(true)}><Bookmark className="mr-2 h-3.5 w-3.5" /> Save as a template</DropdownMenuItem>}
               {studioMode === 'continents' && activeMap && !isFloorplanMap && <DropdownMenuItem onSelect={() => setShowTemplateGallery(true)}><Library className="mr-2 h-3.5 w-3.5" /> Templates</DropdownMenuItem>}
@@ -1763,7 +1787,7 @@ function MapStudio() {
                   closed={groupsClosed} onToggleClosed={toggleGroup} onDropMap={handleDropMap} />
               ))}
               {looseMaps.length > 0 && (
-                <MapGroup group={LOOSE_GROUP} maps={looseMaps} open={!groupsClosed.loose} onToggle={() => toggleGroup('loose')}
+                <MapGroup group={LOOSE_GROUP} maps={looseMaps.filter(m => !insideLoose(m))} subMapsOf={(t) => looseMaps.filter(m => m.parent_map_id === t.id && insideLoose(m))} expanded={expandedLands} onToggleExpand={(lid) => setExpandedLands(prev => ({ ...prev, [lid]: !prev[lid] }))} closed={groupsClosed} onToggleClosed={toggleGroup} open={!groupsClosed.loose} onToggle={() => toggleGroup('loose')}
                   activeId={activeMap?.id} onSelect={handleSelectMap} onRename={handleRenameMap} onSetKind={handleSetMapKind} onDelete={handleDeleteMap} />
               )}
               {continents.length === 0 && <p className="px-2 py-1 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>Add a landmass or an island with +</p>}
@@ -1912,7 +1936,7 @@ function MapStudio() {
                 showBorders: borderStyle.showBorders !== false, showLabels: borderStyle.showLabels !== false, onDisplay: handleBorderStyle,
               }}
               roads={{
-                tool: roadTool, style: roadStyle, onStyle: setRoadStyle,
+                tool: roadTool, style: roadStyle, onStyle: setRoadStyle, habits: roadHabits,
                 onTool: (k) => { setReliefView('2d'); setSelectedRoadId(null); setPickingRouteId(null); setRoadTool(k); },
                 onAddRoute: async () => {
                   const n = roadsData.eraRoutes.length;
@@ -1990,7 +2014,7 @@ function MapStudio() {
           ) : studioMode === 'continents' && reliefView === '3d' && activeMap && !flatMap ? (
             <Map3D key={activeMap.id} map={activeMap} dive={crossing?.to === 'land' && crossing.id === activeMap.id ? crossing : null} onLanded={crossed('land')}
               onSpace={onGlobe ? goUp : undefined} northAt={(x, y) => northOf(onGlobe, x, y)} world={world} universe={universe} onRulers={handleRulers} measuring={continentMode === 'measure'} peakKm={world?.peak_height_km || undefined} onPeak={handleSavePeak} {...beachProps} onMeasure={(on) => setContinentMode((m) => (on ? 'measure' : m === 'measure' ? 'review' : m))} maps={maps} riverEras={riverEras} floatHeight={isFloating(activeMap) ? floatLevel(activeMap, timeline.lookup(eraId)).relief3d : 0}
-              pins={eraPins} labels={mapLabels.eraLabels} roads={roadsData.eraRoads} routes={roadsData.eraRoutes} onAddRoad={roadsData.addRoad} onUpdateRoad={roadsData.updateRoad} onDeleteRoad={(rid) => { if (rid === selectedRoadId) setSelectedRoadId(null); roadsData.deleteRoad(rid); }} roadStyle={roadStyle} onRoadStyle={setRoadStyle} showRoutes={showTradeRoutes} onShowRoutes={toggleTradeRoutes} territories={activeTerritories} borderStyle={borderStyle} onBorderStyle={handleBorderStyle}
+              pins={eraPins} labels={mapLabels.eraLabels} roads={roadsData.eraRoads} routes={roadsData.eraRoutes} onAddRoad={roadsData.addRoad} onAddRoundabout={roadsData.addRoundabout} roadHabits={roadHabits} onUpdateRoad={roadsData.updateRoad} onDeleteRoad={(rid) => { if (rid === selectedRoadId) setSelectedRoadId(null); roadsData.deleteRoad(rid); }} roadStyle={roadStyle} onRoadStyle={setRoadStyle} showRoutes={showTradeRoutes} onShowRoutes={toggleTradeRoutes} territories={activeTerritories} borderStyle={borderStyle} onBorderStyle={handleBorderStyle}
               eraPaint={eraPaint} biomeLookup={biomeSet.lookup} kmPerUnit={kmPerUnit} units={units}
               onPin={(pin) => (pin.portal_to || pin.lore_entry_id || pin.linked_map_id ? handleReviewPinClick(pin) : handlePinClick(pin))}
               worldPins={worldPins} onBuildOpen={loadWorldPins} onOpenMap={handleOpenMap} onNewBuilding={createFloorplanMap} onPlaceBuilding={handlePlaceBuilding} onPinChange={handleBuildingChange} onPinsChange={handleBuildingsChange} onRemoveBuilding={handleDeletePin} houses={placeBorders} onRealm={makeKingdom}
@@ -2008,7 +2032,7 @@ function MapStudio() {
             // never opened empty: that could be drawn on and saved over the real one
             <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm"><p>Part of this map did not load, so it is not shown. Nothing has been lost.</p><button className="rounded-md px-3 py-1.5 font-medium" style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }} onClick={() => window.location.reload()}>Load it again</button></div>
           ) : isFloorplanMap ? (
-            <FloorplanCanvas map={activeMap} parent={maps.find(m => m.id === activeMap.parent_map_id)}
+            <FloorplanCanvas pictureRef={pictureRef} map={activeMap} parent={maps.find(m => m.id === activeMap.parent_map_id)}
               onSave={(data) => handleMapChange(data, {}, activeMap.id, { quiet: true })}
               onRemote={(data) => { const id = activeMap.id; setActiveMap(prev => (prev?.id === id ? { ...prev, canvas_data: data } : prev)); setMaps(prev => prev.map(m => (m.id === id ? { ...m, canvas_data: data } : m))); }}
               onUpdateMap={(patch) => handleUpdateMapFields(activeMap.id, patch)}
@@ -2024,10 +2048,10 @@ function MapStudio() {
                 base44.entities.WorldMap.update(mapId, { preview_url: url }).catch(() => {});
               }} />
           ) : isTownMap ? (
-            <TownMapCanvas mapData={activeMap} onMapChange={handleMapChange} pins={eraPins} onPinPlace={handlePinPlace} mode={canvasMode} onPinClick={canvasMode === 'review' ? handleReviewPinClick : handlePinClick} onPinMove={handlePinMove} themeId={mapTheme?.id}
+            <TownMapCanvas pictureRef={pictureRef} mapData={activeMap} onMapChange={handleMapChange} pins={eraPins} onPinPlace={handlePinPlace} mode={canvasMode} onPinClick={canvasMode === 'review' ? handleReviewPinClick : handlePinClick} onPinMove={handlePinMove} themeId={mapTheme?.id}
               maps={maps} houses={placeBorders} metric={units === 'km'} onOpenMap={handleOpenMap} onNewBuilding={createFloorplanMap} onPlaceBuilding={handlePlaceBuilding} onPinsChange={handleBuildingsChange} onRemovePin={handleDeletePin} />
           ) : (
-            <WorldMapCanvas mapData={activeMap} onRulers={handleRulers} measuring={continentMode === 'measure'} peakKm={world?.peak_height_km || undefined} onPeak={handleSavePeak} {...beachProps} onMeasureClose={() => setContinentMode('review')} riverEras={riverEras} onMapChange={handleMapChange} pins={bordersMode ? NO_ROUTES : eraPins} onPinPlace={handlePinPlace} mode={canvasMode} onPinClick={canvasMode === 'review' ? handleReviewPinClick : handlePinClick} onPinMove={handlePinMove} tradeRoutes={NO_ROUTES} universeId={world?.universe_id}
+            <WorldMapCanvas pictureRef={pictureRef} mapData={activeMap} onRulers={handleRulers} measuring={continentMode === 'measure'} peakKm={world?.peak_height_km || undefined} onPeak={handleSavePeak} {...beachProps} onMeasureClose={() => setContinentMode('review')} riverEras={riverEras} onMapChange={handleMapChange} pins={bordersMode ? NO_ROUTES : eraPins} onPinPlace={handlePinPlace} mode={canvasMode} onPinClick={canvasMode === 'review' ? handleReviewPinClick : handlePinClick} onPinMove={handlePinMove} tradeRoutes={NO_ROUTES} universeId={world?.universe_id}
               maps={maps} onEnterSubMap={handleEnterSubMap} onCreateSubMap={handleCreateSubMapAt} onPinsChange={setPins}
               areaKind={areaKind} onAreaKind={setAreaKind} onSubMapsChange={handleSubMapsShifted}
               onZoomOut={activeMap?.parent_map_id ? handleZoomOutToParent : undefined}
@@ -2076,10 +2100,11 @@ function MapStudio() {
                 vehicleIcon: VEHICLE_ICONS[vehicle] || '🐎', speed: VEHICLE_SPEEDS[vehicle] || 0.3,
                 editing: roadsMode, tool: roadTool,
                 selectedRoadId, onSelectRoad: setSelectedRoadId,
-                onRoadEdit: (rid, pts, trying) => roadsData.updateRoad(rid, { points: pts }, trying),
+                onRoadEdit: (rid, pts, trying, others) => roadsData.updateRoad(rid, { points: pts }, trying, others),
+                together: roadHabits.together, onTogether: roadHabits.setTogether, onRoundabout: makeRoundabout, onFill: paveBetween,
                 drawStyle: roadStyle, followTerrain, onToggleFollow: () => setFollowTerrain(v => !v),
                 onRoadDrawn: async (pts) => {
-                  const rec = await roadsData.addRoad({ points: pts, style: roadStyle });
+                  const rec = await roadsData.addRoad({ points: pts, style: roadStyle, ...(canPave(roadStyle) ? roadHabits.skin : null) });
                   setRoadTool('select'); setSelectedRoadId(rec.id);
                 },
                 onCancelDraw: () => setRoadTool('select'),
@@ -2231,6 +2256,7 @@ function MapStudio() {
       {namePrompt && (
         <NameDialog label={namePrompt.label} initialValue={namePrompt.initialValue} submitLabel={namePrompt.submitLabel} onSubmit={closeNamePrompt} onCancel={() => closeNamePrompt(null)} />
       )}
+      {picture && activeMap && <MapPictureDialog map={activeMap} maker={pictureRef} onClose={() => setPicture(false)} />}
     </div>
   );
 }

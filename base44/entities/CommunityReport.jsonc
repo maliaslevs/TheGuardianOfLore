@@ -1,0 +1,44 @@
+{
+  "name": "CommunityReport",
+  "type": "object",
+  "properties": {
+    "card_id": {
+      "type": "string",
+      "title": "The shared card it is about"
+    },
+    "reporter_id": {
+      "type": "string",
+      "title": "Who reported it (account ID; never shown to whoever shared it)"
+    },
+    "why": {
+      "type": "string",
+      "title": "What is wrong with it"
+    }
+  },
+  "required": [
+    "card_id",
+    "reporter_id"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

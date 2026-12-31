@@ -38,7 +38,7 @@ export const mostHere = () => byDetail(5, 9, 14);
 export function createIndoorFolk({ room, parent, area, assets = () => [] }) {
   const root = new THREE.Group(); root.name = 'indoor folk'; parent.add(root); const folk = new Map(); let ways = null, dead = false, making = false, rest = 0, turn = 0, steps = 0, taken = new Set(), clockT = 0;
   const D = () => room.decor, ground = (x, z, it) => D()?.ground?.(x, z, it) || 0;
-  const open = (x, z) => { if (!area.inside(x, z)) return false; const c = room.clear(x, z); return hypot(c.x - x, c.z - z) < 0.03; };
+  const open = (x, z) => { if (!area.inside(x, z) || room.ship?.poolAt?.(x, z)) return false; const c = room.clear(x, z); return hypot(c.x - x, c.z - z) < 0.03; };
   const paths = () => (ways ||= createWays({ solid: [], streets: [], box: area.box.map((v, i) => (v / U) + (i < 2 ? 6 : -6)) }, { wet: (x, y) => !open(x * U, y * U), most: 60000 })); // (its cells are never finer than one of its units)
   const stand = (x, z) => { const [a, b] = paths().stand(x / U, z / U); return [a * U, b * U]; };
   const sightly = (w, a, b) => { const l = hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l * 2); for (let i = 1; i < n; i++) if (!w.open(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) return false; return true; };

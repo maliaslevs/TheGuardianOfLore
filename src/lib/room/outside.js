@@ -3,6 +3,7 @@ import { coverById, groundColour, hash, soft } from '@/lib/landscape/land';
 import { PLANTS, plantMaterial, scatter } from '@/lib/landscape/plants';
 import { seeded } from './builder';
 import { rolling, swell, waterMaterial } from './sail';
+import { dug } from './digs';
 import { HOURS, airOf } from '@/lib/sky';
 import { skyColours, skyDome } from '@/lib/skyDome';
 import { createFall } from '@/lib/landscape/falling';
@@ -38,7 +39,7 @@ const LAKE = [78, 124, 152];
 
 // indoors: how much soft daylight finds its way in · afloat: out on the water, with the coast all round · wake: under way
 // round: windows on every side, so there is land all round and the sun goes from east to west · bare: the room itself is out in the open
-export function createOutside({ world, moons = [], indoors = 1, reach = 9, afloat = false, wake = false, round = false, clear: cleared = reach, bare = false } = {}) {
+export function createOutside({ world, moons = [], indoors = 1, reach = 9, afloat = false, wake = false, round = false, clear: cleared = reach, bare = false, digs = null } = {}) {
   const group = new THREE.Group(), scenery = new THREE.Group(), heavens = new THREE.Group(); group.add(scenery, heavens);
   const u = skyColours();
   const sky = skyDome(u); heavens.add(sky);
@@ -51,7 +52,7 @@ export function createOutside({ world, moons = [], indoors = 1, reach = 9, afloa
   moons.slice(0, 3).forEach((m, i) => { const r = 58 - i * 14, a = [-0.45, 0.62, 0.1][i], e = [0.42, 0.55, 0.72][i]; const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 72, 44), new THREE.MeshLambertMaterial({ color: m.planet_color || '#d9d6cc', emissive: new THREE.Color(m.planet_color || '#d9d6cc').lerp(new THREE.Color('#fff'), 0.35), emissiveIntensity: 0.55, fog: false, transparent: true })); ball.renderOrder = -9; aloft.push([ball.material, 1]); ball.position.set(Math.sin(a) * 2000, e * 1100, -Math.cos(a) * 2000); heavens.add(ball); });
   if (world?.has_ring) { const ring = new THREE.Mesh(new THREE.RingGeometry(1750, 2150, 160), new THREE.MeshBasicMaterial({ color: world.ring_color || '#C4B5A0', transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, fog: false })); ring.position.set(500, -900, -2300); ring.rotation.set(-0.12, 0.1, 0.12); ring.renderOrder = -9; aloft.push([ring.material, 0.3]); heavens.add(ring); }
 
-  const seaMat = waterMaterial(u, wake), glassMat = paneMaterial(), year = createYear(), wood = year.plants(plantMaterial(true)), brick = year.solid(wallMaterial()), blades = year.blades(grassMaterial()); // year: what the season does to it all
+  const seaMat = dug(waterMaterial(u, wake), digs), glassMat = paneMaterial(), year = createYear(), wood = year.plants(plantMaterial(true)), brick = year.solid(wallMaterial()), blades = dug(year.blades(grassMaterial()), digs); // year: what the season does to it all
   const grain = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), rnd = seeded(5); x.fillStyle = '#e6e6e6'; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 9000; i++) { const v = 150 + rnd() * 105; x.fillStyle = `rgba(${v},${v},${v},.5)`; x.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2, 1 + rnd() * 4); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const clear = () => { scenery.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); if (o.userData.own) o.material.dispose(); }); scenery.clear(); };
   let design = null, soft0 = 1, way = [0, -1]; // way: the way −z is on the map · soft0: the light of the sky, without any lightning
@@ -87,7 +88,7 @@ export function createOutside({ world, moons = [], indoors = 1, reach = 9, afloa
       const c = new THREE.Color();
       at3.forEach(([x, z], k) => { const i = Math.floor(k / (M + 1)), q = Math.min(N, i + 1) * (M + 1) + (k % (M + 1)), [x2, z2] = at3[q], steep = Math.abs(v[q * 3 + 1] - v[k * 3 + 1]) / (Math.hypot(x2 - x, z2 - z) || 1), lake = Math.hypot(x, z) > yard * 1.5 && lakeAt(...cellAt(x, z)), [r, g, b] = lake ? LAKE : groundColour(land, ...cellAt(x, z), steep * 1.15); c.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace); col.push(c.r, c.g, c.b); });
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(ix); geo.computeVertexNormals();
-      const earth = new THREE.Mesh(geo, crisp(year.ground(new THREE.MeshLambertMaterial({ vertexColors: true, map: grain })))); earth.userData.own = true; scenery.add(earth);
+      const earth = new THREE.Mesh(geo, dug(crisp(year.ground(new THREE.MeshLambertMaterial({ vertexColors: true, map: grain }))), digs)); earth.userData.own = true; scenery.add(earth);
       const water = new THREE.Mesh(new THREE.CircleGeometry(2700, 64), seaMat); water.rotation.x = -Math.PI / 2; scenery.add(water);
 
       // buildings: the town around it, and the next towns along
