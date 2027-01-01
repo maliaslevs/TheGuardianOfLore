@@ -38,6 +38,12 @@ export default function usePlaceBorders({ worldId, map, setMaps, setPins, setWor
       const pin = await base44.entities.MapPin.create(fields), swap = (l) => (l.some((p) => p.id === id) ? l.map((p) => (p.id === id ? pin : p)) : l); both(swap); return pin;
     } catch (err) { both((l) => l.filter((p) => p.id !== id)); wrong('The house was not placed', err); return null; }
   };
+  // What was put down while walking about on the 3D map (see landscape/outdoorDecor.js): one pin for each spot. look: '' takes it away. → its id, or null
+  const decorate = async ({ id, x, y, look }) => {
+    if (!look) { if (id) { await base44.entities.MapPin.delete(id).catch((err) => { if ((err?.status || err?.response?.status) !== 404) throw err; }); both((l) => l.filter((p) => p.id !== id)); } return null; }
+    if (!id) { const pin = await base44.entities.MapPin.create({ map_id: map.id, world_id: worldId, x, y, label: '', building_look: look, ...era }); both((l) => [...l, { ...pin, building_look: look }]); return pin.id; }
+    const back = await base44.entities.MapPin.update(id, { building_look: look }); if (back && 'id' in back && back.building_look !== look) throw new Error('building_look not kept'); both((l) => l.map((p) => (p.id === id ? { ...p, building_look: look } : p))); return id;
+  };
   // Many at once, on one map: [{ x, y, look }] → their pins, in the same order, or null
   const addMany = async (list, mapId) => {
     const t = Date.now(), fields = list.map(({ x, y, look }) => ({ map_id: mapId, world_id: worldId, x, y, label: '', building_look: JSON.stringify(look), ...era })), tmp = fields.map((f) => ({ id: `tmp-${t}-${count.current++}`, ...f })), ids = new Set(tmp.map((p) => p.id)), made = [], here = mapId === map.id;
@@ -189,5 +195,5 @@ export default function usePlaceBorders({ worldId, map, setMaps, setPins, setWor
       setWorldPins((l) => [...l.filter((p) => p.id !== pin.id && !by.has(p.id)), ...now]); setPins((l) => [...l.filter((p) => p.id !== pin.id && !by.has(p.id)), ...now]); return true;
     } catch (err) { let safe = !!back; if (back) await back().catch((e2) => { safe = false; console.error(e2); }); wrong('The border was not taken away', err, safe ? 'Everything is where it was. Please try again.' : 'Please reload the page and look before trying again.'); return false; }
   };
-  return { add: addHouse, addMany, remove: removeHouses, toPlan: houseToPlan, inside: boatInside, border: makePlace, reborder: drawBorder, widen, wall: setWall, unborder: dissolvePlace, join: joinPlace, leave: leavePlace, real: makeReal, huesOf, save: (m, look) => askSaveHouse({ map: m, look, universeId }) };
+  return { add: addHouse, addMany, decorate, remove: removeHouses, toPlan: houseToPlan, inside: boatInside, border: makePlace, reborder: drawBorder, widen, wall: setWall, unborder: dissolvePlace, join: joinPlace, leave: leavePlace, real: makeReal, huesOf, save: (m, look) => askSaveHouse({ map: m, look, universeId }) };
 }

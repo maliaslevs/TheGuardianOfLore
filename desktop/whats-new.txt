@@ -1,7 +1,5 @@
-- Great walls and fences: the new Walls tool on the 3D map draws a great wall, city wall, wall of ice, hedge, palisade or fence anywhere on the land. Gates open where roads cross it.
-- Towns can be much larger, up to two miles across. More room on every side, under Border on a town's map, makes the map larger without moving anything.
-- Give a town a border right on the 3D map, or change the one it has. It can have a wall, a hedge, a fence, or nothing at all.
-- Walls and borders of towns and kingdoms stay open along the sea.
-- Floorplans taken off a map are kept, and are easy to put back.
-- Undo and redo for everything done to roads, on both maps.
-- Choose the color of a document's title on its spine.
+- All the lands of a planet lie together on the 3D map, with the open sea between them. Sea lanes can run from one land to another, and towns, cities and kingdoms can stand out at sea, on the sea bed.
+- Decorate out of doors: while walking on the 3D map, put furniture, lamps, statues, plants, pictures and your own 3D models on the ground, on house walls or under the sea. They stay on the map.
+- Steps lead up to every outside door that lies above the ground, and paving and footings reach down to the land.
+- Roads, shores and water show faintly behind a floorplan that stands on a map. The new Place tool drags, nudges or turns the building along them.
+- Pressing E while swimming fast catches the fish, and no longer opens the 2D editor.

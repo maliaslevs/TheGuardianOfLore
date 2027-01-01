@@ -48,7 +48,7 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
   const lakeOver = (gx, gy) => { const l = land.lake(gx, gy); return l && lift(land.up(gx, gy), gx, gy) + land.roughAt(gx, gy, 2) * LIFT * exaggeration < l.at * LIFT * exaggeration + 0.02 ? l : null; }; // the lake whose water covers this
   const heightAt = (x, z) => { const y = dry(x, z), l = y > 0 && land.lake(...toCell(x, z)); return l ? Math.max(y, l.at * LIFT * exaggeration + 0.02) : y; };
   const dry = (x, z) => { let y = bare(x, z); if (y > 0) for (const q of pads) { const d = Math.hypot(x - q.x, z - q.z) / q.r; if (d < 2) { const k = d < 1 ? 1 : 1 - (d - 1) * (d - 1) * (3 - 2 * (d - 1)); y += (q.y - y) * k; } } return y; };
-  const onMap = (mx, my) => { const [gx, gy] = land.cell(mx, my), x = (gx / (cols - 1) - 0.5) * W, z = (gy / (rows - 1) - 0.5) * D; return new THREE.Vector3(x, Math.max(0, heightAt(x, z)), z); };
+  const onMap = (mx, my) => { const [gx, gy] = land.cell(mx, my), x = (gx / (cols - 1) - 0.5) * W, z = (gy / (rows - 1) - 0.5) * D; return new THREE.Vector3(x, Math.abs(x) > W / 2 || Math.abs(z) > D / 2 ? 0 : Math.max(0, heightAt(x, z)), z); }; // (past the edge lies the open sea: see world3d/around)
 
   let round = null; if (floating) { const steps = skySteps(land); let q = steps.next(); while (!q.done) q = steps.next(); round = q.value; }
   const sky = floating ? (gx, gy) => round.at(gx, gy) : null, groundAt = floating ? (x, z) => Math.max(0, heightAt(x, z)) : heightAt; // (a floating island's lakes lie level)
@@ -93,9 +93,9 @@ export async function buildTableMap(land, { exaggeration = 1, floatHeight = 0, p
     // the cut edge of the model
     const v = [], idx = [], edge = [];
     for (let i = 0; i <= SX; i++) edge.push([i, SY]); for (let j = SY - 1; j >= 0; j--) edge.push([SX, j]); for (let i = SX - 1; i >= 0; i--) edge.push([i, 0]); for (let j = 1; j <= SY; j++) edge.push([0, j]);
-    edge.forEach(([i, j], n) => { const q = j * (SX + 1) + i, x = p.getX(q), z = p.getZ(q); v.push(x, Math.max(0, p.getY(q)), z, x, -DEEP, z); if (n) { const a = n * 2; idx.push(a - 2, a - 1, a, a, a - 1, a + 1); } });
+    edge.forEach(([i, j], n) => { const q = j * (SX + 1) + i, x = p.getX(q), z = p.getZ(q); v.push(x, p.getY(q) > 0 ? p.getY(q) : -0.02, z, x, -DEEP, z); /* (a little under the water, or it would show as a line where the open sea goes on: see world3d/around) */ if (n) { const a = n * 2; idx.push(a - 2, a - 1, a, a, a - 1, a + 1); } });
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); sg.setIndex(idx); sg.computeVertexNormals();
-    group.add(new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: '#8d7c5a', roughness: 1, side: THREE.DoubleSide })));
+    const cut = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: '#8d7c5a', roughness: 1, side: THREE.DoubleSide })); cut.name = 'cut'; group.add(cut);
   }
 
   // ribbons laid over the ground; close up the same lines are painted on it instead

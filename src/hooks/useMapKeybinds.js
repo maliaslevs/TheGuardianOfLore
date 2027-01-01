@@ -29,6 +29,11 @@ export default function useMapKeybinds() {
   return binds;
 }
 
+// While somebody walks or swims on the 3D map every key belongs to them: Shift+E while swimming fast is a fish to catch, not the 2D editor.
+//   → call it to give the keys back
+let walkers = 0;
+export function holdMapHotkeys() { let on = true; walkers++; return () => { if (on) { on = false; walkers--; } }; }
+
 // Runs the handler for whichever action the pressed key is bound to.
 // Handlers left undefined are ignored, so the key stays free for others.
 export function useMapHotkeys(handlers) {
@@ -37,6 +42,7 @@ export function useMapHotkeys(handlers) {
   ref.current = handlers;
   useEffect(() => {
     const onKey = (e) => {
+      if (walkers) return;
       if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       const combo = eventToCombo(e);
       if (!combo) return;

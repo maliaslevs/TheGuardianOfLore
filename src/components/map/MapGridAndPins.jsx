@@ -1,12 +1,12 @@
 import React, { useMemo } from 'react';
 import HouseDots from './HouseDots';
-import { isHousePin } from '@/lib/housePins';
+import { isDecorPin, isHousePin } from '@/lib/housePins';
 import PinMarker from './PinMarker';
 import PinTerritoryOutlines from './PinTerritoryOutlines';
 
 // Lore pins (and their territory outlines) drawn over the studio map.
 export default function MapGridAndPins({ showPins, pins, maps = [], width: W, height: H, zoom = 1, onPinClick, onPinMove, themeId = 'atlas' }) {
-  const houses = useMemo(() => pins.filter(isHousePin), [pins]);
+  const houses = useMemo(() => pins.filter((p) => isHousePin(p) && !isDecorPin(p)), [pins]);
   if (!showPins) return null;
   return (
     <>

@@ -365,13 +365,13 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
   // ── raised floors ──
   const stages = () => items.filter(isStage), deckOf = (t) => stageShape(t.q, t.w, t.d, t.hi, t.st), under = (t, x, z) => { const a = t.r || 0, s = t.s || 1, dx = (x - t.p[0]) / s, dz = (z - t.p[2]) / s; return [dx * Math.cos(a) - dz * Math.sin(a), dx * Math.sin(a) + dz * Math.cos(a)]; };
   // how high the floor is at a point; but: something standing there, which is not to count itself or what is on it
-  const ground = (x, z, but) => { let y = 0; for (const t of stages()) { if (but && (t.i === but.i || t.p[1] > but.p[1] + 0.01)) continue; const h = stageHeight(deckOf(t), ...under(t, x, z)); if (h !== null) y = Math.max(y, t.p[1] + h * (t.s || 1)); } return y; };
+  const ground = (x, z, but) => { let y = ship.floorAt?.(x, z) ?? 0; for (const t of stages()) { if (but && (t.i === but.i || t.p[1] > but.p[1] + 0.01)) continue; const h = stageHeight(deckOf(t), ...under(t, x, z)); if (h !== null) y = Math.max(y, t.p[1] + h * (t.s || 1)); } return y; };
   // can you walk from one point to the next? Not up a ledge, nor through a railing
   const canStep = (a, b) => { const all = stages(); if (!all.length) return true; if (ground(b.x, b.z) - ground(a.x, a.z) > CLIMB) return false; return !all.some((t) => t.ra && throughRail(deckOf(t), under(t, a.x, a.z), under(t, b.x, b.z))); };
   // furniture where a stage has been put stands on it
   const lifted = (id) => { const t = itemOf(id); if (!isStage(t)) return; const L = deckOf(t), top = t.p[1] + L.H * (t.s || 1), its = new Set([id, ...riders(t).map((x) => x.i)]); for (const { i } of [...items]) { const x = itemOf(i), put = putOf(x); if (its.has(i) || (put !== 'stand' && put !== 'flat') || Math.abs(x.p[1] - lift(x) - t.p[1]) > 0.06 || !onDeck(L, ...under(t, x.p[0], x.p[2])) || (isStage(x) && x.w * x.d * (x.s || 1) ** 2 >= t.w * t.d * (t.s || 1) ** 2)) continue; const up = riders(x), to = { ...x, p: [x.p[0], r3(top + lift(x) + (put === 'flat' ? 0.004 : 0)), x.p[2]] }; its.add(i); up.forEach((q) => its.add(q.i)); live(to); carry(x, to, up); } };
   const blocks = () => { ship.decorBlocks = items.flatMap((it) => {
-    const n = nodes.get(it.i), solid = it.k === 'plan' ? about(it).solid : undefined; if (it.k === CREATURE) return n?.man?.there ? [n.man.block] : []; if (it.k === PERSON) return !n?.box || satOn(it) || (n.box.max.y - n.box.min.y) * (it.s || 1) < 0.35 ? [] : [{ x: it.p[0], z: it.p[2], r: 0.36 * (it.s || 1) }]; if (it.k === 'plan' && isPathed(it.q)) { const k = it.s || 1, c = Math.cos(it.r || 0), s = Math.sin(it.r || 0); return stairBlocks(it, (ship.high || 2.7) / k).map((q) => ({ x: it.p[0] + (q.x * c + q.z * s) * k, z: it.p[2] + (q.z * c - q.x * s) * k, r: q.r * k })); } if (!n?.box || solid === 0 || putOf(it) !== 'stand' || it.p[1] - (stages().length ? ground(it.p[0], it.p[2], it) : 0) > 0.5 || (n.own && (n.own.blocks.length || !change(it)?.p))) return [];
+    const n = nodes.get(it.i), solid = it.k === 'plan' ? about(it).solid : undefined; if (it.k === CREATURE) return n?.man?.there ? [n.man.block] : []; if (it.k === PERSON) return !n?.box || satOn(it) || (n.box.max.y - n.box.min.y) * (it.s || 1) < 0.35 ? [] : [{ x: it.p[0], z: it.p[2], r: 0.36 * (it.s || 1) }]; if (it.k === 'plan' && isPathed(it.q)) { const k = it.s || 1, c = Math.cos(it.r || 0), s = Math.sin(it.r || 0); return stairBlocks(it, (ship.high || 2.7) / k).map((q) => ({ x: it.p[0] + (q.x * c + q.z * s) * k, z: it.p[2] + (q.z * c - q.x * s) * k, r: q.r * k })); } if (!n?.box || solid === 0 || putOf(it) !== 'stand' || it.p[1] - (ship.floorAt || stages().length ? ground(it.p[0], it.p[2], it) : 0) > 0.5 || (n.own && (n.own.blocks.length || !change(it)?.p))) return [];
     const k = it.s || 1, s = n.box.getSize(V(0, 0, 0)).multiplyScalar(k); if (solid > 0) return [{ x: it.p[0], z: it.p[2], r: solid * k + 0.2 }]; if (solid !== true && (s.y < 0.35 || Math.max(s.x, s.z) < 0.25)) return [];
     const long = Math.max(s.x, s.z) / Math.max(0.1, Math.min(s.x, s.z)); if ((it.k === 'plan' || it.k === MAP_TABLE) && (long > 1.3 || Math.max(s.x, s.z) > 1.5)) { const c = n.box.getCenter(V(0, 0, 0)).setY(0).multiplyScalar(k).applyAxisAngle(UP, it.r || 0); return [{ x: it.p[0] + c.x, z: it.p[2] + c.z, w: s.x / 2 + 0.2, d: s.z / 2 + 0.2, a: it.r || 0 }]; }
     return [{ x: it.p[0], z: it.p[2], r: Math.min(0.9, Math.max(s.x, s.z) / 2 + 0.12) }]; }); };
@@ -380,7 +380,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
   const shine = () => { // every lamp gives light, from where it is; with very many, those side by side do so together
     const real = !!ship.lampsAre, white = new THREE.Color('#fff'), k0 = Number(design?.bright) || 1; // real: a room with no light but what its lamps give
     let lit = items.filter((it) => about(it).light && nodes.has(it.i) && !outNow(it)).map((it) => { const P = about(it), [x, y, z, k] = P.light; return { p: V(x, y * (it.sy || 1), z).applyMatrix4(nodes.get(it.i).node.matrixWorld), k: k * Math.min(2.5, it.s || 1), c: new THREE.Color(P.tint ? tintOf(it, P) : P.main === 'glow' ? it.c || tones.glow : (it.k !== 'plan' && (it.cs?.flame || it.cs?.light || it.cs?.glow)) || tones.light).lerp(white, 0.2) }; });
-    const glows = [...nodes.values()].flatMap((n) => n.twin?.lights || []).sort((a, b) => b.distance - a.distance); glows.forEach((l, i) => { l.userData.on = i < 3; l.visible = i < 3; });
+    const glows = [...nodes.values()].flatMap((n) => n.twin?.lights || []).sort((a, b) => b.distance - a.distance); if (room.dim) { glows.forEach((l) => { l.userData.on = l.visible = false; }); return; } /* (out on the map lamps glow, but light nothing else: there are far too many things to light) */ glows.forEach((l, i) => { l.userData.on = i < 3; l.visible = i < 3; });
     const dark = new Set([...nodes.values()].filter((n) => n.twin?.out).flatMap((n) => n.twin.lights)), warm = glows.slice(0, 3).filter((l) => !dark.has(l)).length;
     if (real) { const all = lit.reduce((n, l) => n + l.k, 0) + warm * 2.4, c = new THREE.Color(0, 0, 0); lit.forEach((l) => c.add(l.c.clone().multiplyScalar(l.k / (all || 1)))); if (warm) c.add(new THREE.Color(tones.light).multiplyScalar((warm * 2.4) / all)); ship.lampsAre(all, c); }
     if (ship.lampsBeyond) lit.push(...ship.lampsBeyond.map((l) => ({ p: V(...l.p), k: l.k, c: new THREE.Color(l.c).lerp(white, 0.2) })));
@@ -481,7 +481,8 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
       const old = !F && from !== it && outline(from), had = old ? 0.004 + (feeler(from, old[0])(from.p[0], from.p[2], 0)?.deep || 0) : 0.004; let left = 0; // (what was made to touch the wall, like a curtain, may go on doing so)
       for (let pass = 0; pass < (F ? 3 : 10); pass++) { const q = feel(x, z, had); left = q ? q.deep - had : 0; if (!q || (F && q.deep > 0.6)) break; x += q.n.x * (q.deep - had + 0.007); z += q.n.z * (q.deep - had + 0.007); } if (!F && left > 0.05) fits = false;
     }
-    if (Math.hypot(x - it.p[0], z - it.p[2]) < 0.0015) return { it, fits }; if (list && putOf(it) === 'stand') { const g = below(x, y - lift(it) + 0.12, z, list); if (g) y = g.y + lift(it); } return { it: { ...it, p: [r3(x), r3(y), r3(z)] }, fits };
+    if (ship.floorAt && solid) { const o = V(it.p[0], y + 0.4, it.p[2]), d = V(x - o.x, 0, z - o.z), l = d.length(); if (l > 0.01 && solid.cast(o, d.normalize(), l)) return { it, fits: false }; } // (the walls of a house are thin from out here: not through one)
+    if (Math.hypot(x - it.p[0], z - it.p[2]) < 0.0015) return { it, fits }; if (list && putOf(it) === 'stand') { const g = below(x, y - lift(it) + 0.12, z, list); if (g) y = g.y + lift({ ...it, p: [x, g.y + (it.h || 0), z] }); } return { it: { ...it, p: [r3(x), r3(y), r3(z)] }, fits };
   };
   // After a change (turned, bigger): out of the walls, or as much of the change as there is room for
   const within = (was, to, how) => {
@@ -539,12 +540,15 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
     if (put === 'flat') return pack({ p: p.add(V(0, 0.004, 0)) }, it); const near = p.y < 0.4 && snug(p, it); if (near) return pack(near, it); const q = clear(p.clone(), it, list), y = below(q.x, p.y + 0.12, q.z, list); if (y) q.y = y.y; return pack({ p: q }, it);
   };
   const tall = (it) => [...nodes].filter(([id, n]) => id !== it.i && itemOf(id) && putOf(itemOf(id)) === 'stand' && n.box && (n.box.max.y - n.box.min.y) * n.node.scale.y > 1).map(([, n]) => n); // too big to hang things on
-  const lift = (it) => (putOf(it) === 'stand' ? it.h || 0 : putOf(it) === 'hang' ? -(it.h || 0) : 0);
-  const pack = ({ p, r }, it) => ({ ...it, p: [r3(p.x), r3(p.y + lift(it)), r3(p.z)], ...(r === undefined ? {} : { r: r3(r) }) });
+  // out of doors: how far it goes into the slope it stands on, so that no side of it hangs in the air
+  const sag = (it) => { if (!ship.floorAt) return 0; const [x, y, z] = it.p, f = ship.floorAt(x, z); if (y - (it.h || 0) > f + 0.03) return 0; const b = sizeOf(it), w = Math.min(1.5, b.x * 0.42), d = Math.min(1.5, b.z * 0.42), c = Math.cos(it.r || 0), n = Math.sin(it.r || 0); let low = f; for (const [i, j] of [[w, d], [w, -d], [-w, d], [-w, -d]]) low = Math.min(low, ship.floorAt(x + i * c + j * n, z + j * c - i * n)); return Math.min(0.5, f - low); };
+  const lift = (it) => (putOf(it) === 'stand' ? (it.h || 0) - sag(it) : putOf(it) === 'hang' ? -(it.h || 0) : 0);
+  const pack = ({ p, r }, it) => ({ ...it, p: [r3(p.x), r3(p.y + lift({ ...it, ...(r === undefined ? {} : { r }), p: [p.x, p.y + (putOf(it) === 'stand' ? it.h || 0 : 0), p.z] })), r3(p.z)], ...(r === undefined ? {} : { r: r3(r) }) });
   // Is there wall behind all of a piece? (not a window, a corner or a gap)
   const held = (q, sz, list) => { const n = V(Math.sin(q.r), 0, Math.cos(q.r)), side = V(0, 1, 0).cross(n); return [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]].every(([u, v]) => { const h = first(V(...q.p).addScaledVector(side, u * sz.x * 0.46).addScaledVector(n, 0.3).add(V(0, v * sz.y * 0.46, 0)), n.clone().negate(), 0.55, list); return h && h.d > 0.22 && Math.abs(h.n.y) < 0.8; }); };
   // Put a piece back where it can stand after the room has changed shape.
   const settle = (it) => {
+    if (ship.floorAt) { const g = putOf(it) !== 'wall' && putOf(it) !== 'hang' && below(it.p[0], it.p[1] - lift(it) + 1, it.p[2], solids(it)); return g ? pack({ p: g }, it) : it; } // (out of doors there are no walls to look for)
     const list = [...solids(it)], put = putOf(it), [x, y, z] = it.p, flat = V(x, 0, z), far = flat.length(), d = far > 0.01 ? flat.clone().normalize() : V(0, 0, -1);
     if (put === 'wall') { it = unhung(it); // the nearest bit of wall that way round, or of window if it was on one
       const n = V(Math.sin(it.r || 0), 0, Math.cos(it.r || 0)); if (paneAt(V(x, y, z).addScaledVector(n, 0.1), n.clone().negate(), 0.2)) return it;
@@ -636,7 +640,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
     add(it) { api.set([...toSave(), it], design); if (isStage(it)) { lifted(it.i); api.set(toSave(), design); } choose(it.i); commit(`add:${it.i}`); },
     // several pieces pasted together, p: where they are from the middle of them. The largest goes in front of you, the others round it as they were.
     addAll(list) {
-      const big = (it) => (putOf(it) === 'stand' && !it.on && !it.sat ? 100 : 1) * (it.w || 0.5) * (it.d || 0.5) * (it.s || 1), lead = list.reduce((a, b) => (big(b) > big(a) ? b : a)), { on: _on, ...free } = lead, at = api.place(free);
+      const big = (it) => (putOf(it) === 'stand' && !it.on && !it.sat ? 100 : 1) * (it.w || 0.5) * (it.d || 0.5) * (it.s || 1), lead = list.reduce((a, b) => (big(b) > big(a) ? b : a)), { on: _on, ...free } = lead, at = api.place(free); if (!at) return [];
       const turn = putOf(lead) === 'wall' ? 0 : Math.round(((at.r || 0) - (lead.r || 0)) / (Math.PI / 2)) * (Math.PI / 2), c = Math.cos(turn), s = Math.sin(turn), floor = putOf(lead) === 'stand' && !lead.h ? at.p[1] - (lead.p[1] || 0) : 0, first1 = putOf(lead) === 'wall' ? at : { ...at, r: r3((lead.r || 0) + turn) };
       const put = [first1, ...list.filter((x) => x !== lead).map((x) => { const dx = x.p[0] - lead.p[0], dz = x.p[2] - lead.p[2]; return { ...x, p: [r3(at.p[0] + dx * c + dz * s), r3(x.p[1] + floor), r3(at.p[2] - dx * s + dz * c)], r: r3((x.r || 0) + turn) }; })];
       api.set([...toSave(), ...put], design); room.ship.group.updateMatrixWorld(true);
@@ -651,6 +655,8 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
     },
     // how high it is as it is made, in metres, and how high it can be: { base, most, hearth: only the part below its chimney, top: where that ends }
     tallness(id) { const it = itemOf(id), n = nodes.get(id); if (!n?.raw || !canStretch(it)) return null; const s = it.s || 1, high = ship.high || ship.over?.(Array(6).fill([it.p[0], it.p[2]]), Math.max(0, it.p[1]), 0) || 2.7; if (it.k === 'plan' && HEARTHS[it.q]) { const H = hearthTop(it, roomAt(it, ship)) * s, base = HEARTHS[it.q].cut * s; return { base, most: Math.max(base, H - 0.15), hearth: true, top: H }; } const base = (n.raw.max.y - n.raw.min.y) * s; return base < 0.02 ? null : { base, most: Math.max(base * 1.5, putOf(it) === 'stand' && !ship.open ? Math.max(0.3, high - Math.max(0, it.p[1])) : base * 3) }; },
+    raised: (x, z) => { let y = null; for (const t of stages()) { const h = stageHeight(deckOf(t), ...under(t, x, z)); if (h !== null) y = Math.max(y ?? -1e9, t.p[1] + h * (t.s || 1)); } return y; }, // how high the raised floor there is, if there is one
+    afresh() { solid = panes = null; }, // what surrounds the pieces has changed
     ground, canStep, deckAt(ray) { let best = null; for (const t of stages()) { const n = nodes.get(t.i), h = n?.box && touch(n, ray.origin, ray.direction, best ? best.d : 60); if (h && h.n.y > 0.55) best = h; } return best; }, // where a line meets a raised floor
     // the parts of a piece that have a colour, for swatchesOf in hues.js; what has no parts of its own is asked of the room's paint
     hues(it) {
@@ -662,7 +668,7 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
     place(it) {
       if (it.sat) it = risen(it); // (a copy of someone who sits stands beside them)
       if (it.q === WINDING) { const me = room.state(), a = winding(it, [me.x - Math.sin(me.yaw) * 2.5, me.z - Math.cos(me.yaw) * 2.5]); if (a) return a; }
-      const n = make(it); nodes.set(it.i, n); stand(n, it); const put = putOf(it), me = room.state(), up = me.y || 0, eye = V(me.x, up + (me.eye || 1.5), me.z), sz = sizeOf(it), wide = Math.max(sz.x, sz.z) / 2, list = Object.assign([...solids(it)], { hearths: true }); let best = null;
+      const n = make(it); nodes.set(it.i, n); stand(n, it); const put = putOf(it), me = room.state(), up = me.y || 0, eye = V(me.x, up + (me.eye || 1.5) + (me.over || 0), me.z), sz = sizeOf(it), wide = Math.max(sz.x, sz.z) / 2, list = Object.assign([...solids(it)], { hearths: true }); let best = null;
       const boxes = items.filter((x) => putOf(x) === put && nodes.has(x.i)).map((x) => { const q = sizeOf(x); return { p: V(...x.p), r: Math.max(q.x, q.z) / 2, h: q.y, t: x.r || 0, w: q.x / 2, d: q.z / 2 }; }), apart = (o, q) => { const x = q.x - o.p.x, z = q.z - o.p.z, c = Math.cos(o.t), s = Math.sin(o.t); return Math.hypot(Math.max(0, Math.abs(x * c - z * s) - o.w), Math.max(0, Math.abs(x * s + z * c) - o.d)); };
       const free = (q) => !boxes.some((o) => (put === 'wall' ? Math.hypot(o.p.x - q.x, o.p.z - q.z) < o.r + wide + 0.05 && Math.abs(o.p.y - q.y) < (o.h + sz.y) / 2 + 0.05 
         : apart(o, q) < wide && (put !== 'stand' || Math.abs(o.p.y - q.y) < 0.2)));
@@ -684,9 +690,10 @@ export function createDecor({ room, theme, look = theme, scope = 'world' }) {
         for (const [q] of list2) { const o = { x: q.x, z: q.z, r: q.r, w: sz.x / 2, d: sz.z / 2 }; if (taken.some((t) => meets(o, t)) || meets(o, { x: me.x, z: me.z, r: 0, w: 0.4, d: 0.4 })) continue; best = { ...it, p: [r3(q.x), 0, r3(q.z)], r: r3(q.r) }; against = true; break; }
       }
       if (!best && put !== 'wall') for (const far of sz.y > 1.4 && put === 'stand' ? [3.1, 3.7, 2.6, 4.4, 2.1] : [2.2, 2.8, 1.7, 3.5, 4.4]) for (const a of [0.12, 0.35, -0.1, 0.58, -0.3, 0.85, 1.3, -0.6]) { // on the floor in front of you
-        if (best) break; const d = far + Math.min(0.8, wide * 0.7), x = me.x - Math.sin(me.yaw + a) * d, z = me.z - Math.cos(me.yaw + a) * d, g = below(x, up + 1.5, z, list); if (!g || g.y > up + 0.2 || !free(g) || !seen(V(x, g.y + 0.5, z)) || (put === 'stand' && ship.blocks.some((c) => Math.hypot(c.x - x, c.z - z) < c.r - 0.25 + wide))) continue;
+        if (best) break; const d = far + Math.min(0.8, wide * 0.7) + Math.min(18, (me.over || 0) * 2) /* (swimming high over the bed: further on, where it is in view) */, x = me.x - Math.sin(me.yaw + a) * d, z = me.z - Math.cos(me.yaw + a) * d, g = below(x, up + 1.5, z, list); if (!g || g.y > up + (ship.floorAt ? 1.3 : 0.2) || !free(g) || !seen(V(x, g.y + 0.5, z)) || (put === 'stand' && ship.blocks.some((c) => Math.hypot(c.x - x, c.z - z) < c.r - 0.25 + wide))) continue;
         if (put === 'hang') { const c = first(V(x, 1.6, z), V(0, 1, 0), 24, list); if (c) best = pack({ p: c.p }, it); } else best = pack({ p: put === 'flat' ? g.add(V(0, 0.004, 0)) : clear(g, it, list) }, it);
       }
+      if (!best && ship.floorAt && (put === 'wall' || put === 'hang')) { drop1(it.i); return null; } // (nothing to hang it on)
       if (!best) best = settle({ ...it, p: [me.x - Math.sin(me.yaw) * 1.6, put === 'wall' ? 1.6 : up + 0.2, me.z - Math.cos(me.yaw) * 1.6].map(r3) });
       if (best.on) { const H = itemOf(best.on), dx = (H.p[0] - best.p[0]) * Math.cos(best.r) - (H.p[2] - best.p[2]) * Math.sin(best.r), mid = reseat(best, dx, 0); if (mid.on && free(V(...mid.p))) best = mid; } // in the middle of the chimney
       if (put !== 'wall' && !against) best = { ...best, r: r3(Math.atan2(me.x - best.p[0], me.z - best.p[2])) }; best = fit(best, best, list).it; drop1(it.i); return best; // facing you

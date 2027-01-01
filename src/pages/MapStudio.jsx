@@ -956,6 +956,28 @@ function MapStudio() {
       return pin;
     } catch (err) { console.error(err); toast({ title: `${map.name} was not placed`, description: 'Please try again.', variant: 'destructive' }); return null; }
   };
+  // From the 3D map of one land to somewhere past its edge: the map of the land there, or of a stretch of open sea, made now.
+  //   spot: { on, x, y } or { lat, lng, clear: radians of sea about it } · map: what is to stand there, as it was turned in `look`
+  const [afar, setAfar] = useState(null), going = useRef(false);
+  const handlePlaceAfar = async (spot, map = null, look = null) => {
+    if (going.current) return; going.current = true;
+    try {
+      let land = spot.on && maps.find((m) => m.id === spot.on), { x, y } = spot; const radius = world?.planet_radius_km > 0 ? world.planet_radius_km : 6371;
+      if (!land) {
+        const name = map ? `Sea of ${map.name}` : await askName('Name this stretch of sea', { submitLabel: 'Open it' }); if (!name) return;
+        toast({ title: `Opening ${name}…`, description: 'This stretch of sea gets a map of its own, listed with your landmasses.' });
+        land = await (await import('@/lib/openSea')).makeSea({ worldId: id, name, lat: spot.lat, lng: spot.lng, clear: spot.clear, radius, kingdom: !map || standsAs(map) === 'kingdom', theme: activeMap?.map_theme });
+        setMaps((prev) => [...prev, land]); x = (land.width || 800) / 2; y = (land.height || 600) / 2;
+      }
+      const W = land.width || 800, H = land.height || 600, deep = (40 * H) / W, tx = (x / W - 0.5) * 40, tz = (y / H - 0.5) * deep, far = 14; // (as the 3D map counts: see TABLE_WIDTH)
+      try { localStorage.setItem(`gol-map3d-view:${land.id}`, JSON.stringify({ p: [tx, far * 0.8, tz + far * 0.6], t: [tx, 0, tz] })); } catch { /* storage unavailable */ }
+      setActiveMap(land); setShowPinEditor(false); setSelectedPin(null); setStudioMode('continents'); setContinentMode('review'); setReliefView('3d'); setPins([]); await loadPins(land.id); setAfar(map ? { on: land.id, map, x, y, look } : null);
+    } catch (err) { console.error(err); toast({ title: 'That map did not open', description: 'Nothing was changed. Please try again in a moment.', variant: 'destructive' }); } finally { going.current = false; }
+  };
+  useEffect(() => { // (once that map is the open one)
+    if (!afar || activeMap?.id !== afar.on) return; setAfar(null);
+    handlePlaceBuilding(afar.map, { x: afar.x, y: afar.y }).then(async (pin) => { if (!pin) return; if (afar.look) await handleBuildingChange(pin, { building_look: typeof afar.look === 'string' ? afar.look : JSON.stringify(afar.look) }); toast({ title: `${afar.map.name} stands on ${activeMap.name}`, description: 'Zoom in to see it. You can move it with Select.' }); });
+  }, [afar, activeMap?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // From the list of maps: opens the map it belongs on, ready to be put down with one click
   const handlePutOnMap = (map) => {
     const inside = new Set([map.id, ...mapsInside(map.id).map(m => m.id)]), kind = standsAs(map), fits = (m) => { if (!m || inside.has(m.id)) return false; const k = standsAs(m); return !k || k === 'kingdom' ? k !== kind : k !== 'floorplan' && kind === 'floorplan'; };
@@ -2046,7 +2068,7 @@ function MapStudio() {
               pins={eraPins} labels={mapLabels.eraLabels} roads={roadsData.eraRoads} walls={roadsData.eraWalls} routes={roadsData.eraRoutes} onAddRoad={roadsData.addRoad} onAddRoundabout={roadsData.addRoundabout} roadHabits={roadHabits} roadHistory={roadsData.history} onUpdateRoad={roadsData.updateRoad} onDeleteRoad={(rid) => { if (rid === selectedRoadId) setSelectedRoadId(null); roadsData.deleteRoad(rid); }} roadStyle={roadStyle} onRoadStyle={setRoadStyle} showRoutes={showTradeRoutes} onShowRoutes={toggleTradeRoutes} territories={activeTerritories} borderStyle={borderStyle} onBorderStyle={handleBorderStyle}
               eraPaint={eraPaint} biomeLookup={biomeSet.lookup} kmPerUnit={kmPerUnit} units={units}
               onPin={(pin) => (pin.portal_to || pin.lore_entry_id || pin.linked_map_id ? handleReviewPinClick(pin) : handlePinClick(pin))}
-              worldPins={worldPins} onBuildOpen={loadWorldPins} onOpenMap={handleOpenMap} onNewBuilding={createFloorplanMap} onPlaceBuilding={handlePlaceBuilding} onPinChange={handleBuildingChange} onPinsChange={handleBuildingsChange} onRemoveBuilding={handleDeletePin} houses={placeBorders} onRealm={makeKingdom}
+              worldPins={worldPins} onBuildOpen={loadWorldPins} onOpenMap={handleOpenMap} onNewBuilding={createFloorplanMap} onPlaceBuilding={handlePlaceBuilding} onPlaceAfar={handlePlaceAfar} paintOf={explorePaint} eraKey={eraId || ''} onPinChange={handleBuildingChange} onPinsChange={handleBuildingsChange} onRemoveBuilding={handleDeletePin} houses={placeBorders} onRealm={makeKingdom}
               biomeSet={biomeSet} onMapChange={handleMapChange} onPaintRecolour={handlePaintRecolour} onLandBusy={(busy) => setLandSaving(busy ? activeMap.id : null)} onBaseMap={() => setEraId('')}
               lookBefore={lookOf} ownRoom={ownRoom} putHere={putting ? maps.find(m => m.id === putting) || null : null} onPutHere={() => { setPutting(''); window.history.replaceState(window.history.state, '', `${window.location.pathname}?map=${activeMap.id}`); }}
               arriving={arriving?.on === activeMap.id ? arriving : null} onArrived={() => { setArriving(null); window.history.replaceState(window.history.state, '', `${window.location.pathname}?map=${activeMap.id}`); }}
@@ -2067,6 +2089,7 @@ function MapStudio() {
               onUpdateMap={(patch) => handleUpdateMapFields(activeMap.id, patch)}
               onBack={activeMap.parent_map_id ? handleZoomOutToParent : undefined}
               universeId={world?.universe_id} world={world} continentName={rootLandmass(maps, activeMap.id)?.name || ''}
+              maps={maps} pins={worldPins} onPlace={handleBuildingChange}
               onOpenCard={async (cardId) => {
                 try { setPinEntry(await base44.entities.LoreEntry.get(cardId)); }
                 catch (err) { console.error(err); toast({ title: 'Could not open the card', description: 'It may have been deleted.', variant: 'destructive' }); }

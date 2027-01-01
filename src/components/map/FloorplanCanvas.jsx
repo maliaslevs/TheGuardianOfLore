@@ -1,5 +1,7 @@
 import wheelTurn, { isZoom, turnBy, wheelOn } from '@/lib/wheelTurn';
 import { breathe, stack } from '@/lib/mapPicture';
+import usePlanGround from '@/hooks/usePlanGround';
+import PlanGroundPanel from '@/components/map/PlanGroundPanel';
 import DoorLinkDialog from '@/components/room/DoorLinkDialog';
 import ToolMenu from '@/components/ui/tool-menu';
 import { useMarkSpot } from '@/lib/tutorialSpot';
@@ -10,13 +12,14 @@ import { canLink, hrefOf, linkOf, OUT, roomLabel, sidesOf } from '@/lib/doorLink
 import OfficeHere from '@/components/map/OfficeHere';
 import useKeyPan from '@/hooks/useKeyPan';
 import { highOf, metresOf } from '@/lib/room/planLook';
+import { planMiddle } from '@/lib/landscape/planBuilding';
 import { highOver, roofOver } from '@/lib/room/sharedRoof';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/components/ui/use-toast';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ClipboardPaste, CopyPlus, Plus, Scissors,
   BoxSelect, MousePointer2, Square, Circle, Copy, Eraser, Building2, Fence, Mountain, Ship, BookOpen, Unlink, Hand, Undo2, Redo2, Trash2, ChevronLeft, Maximize, Eye, Pencil,
-  ArrowUpToLine, ArrowDownToLine, PenLine, Spline, DoorOpen, Armchair, RotateCw, RotateCcw, CircleDot, ChevronDown, Ruler, View, SlidersHorizontal, FlipHorizontal2, FlipVertical2,
+  ArrowUpToLine, ArrowDownToLine, MapPin, PenLine, Spline, DoorOpen, Armchair, RotateCw, RotateCcw, CircleDot, ChevronDown, Ruler, View, SlidersHorizontal, FlipHorizontal2, FlipVertical2,
   BookmarkPlus, Waves,
 } from 'lucide-react';
 import {
@@ -113,6 +116,7 @@ const TOOLS = [
   { k: 'pool', label: 'Water', icon: Waves, key: 'p', hint: 'Click from point to point round a pool, then click the first point again (or double-click, or press Enter) to close it; or drag out a rectangle or an oval. Click a pool to choose it: drag its points to reshape it, a “+” to add one, or the water to move it. Hold Alt to place points off the grid. Its curves, depth, tiles, edge and water are in the panel on the right.' },
   { k: 'erase', label: 'Erase', icon: Eraser, key: 'e', hint: 'Click a wall to remove it (rooms on both sides join), or drag a box to remove every wall inside it. To remove a whole room, select it and press Delete.' },
   { k: 'ruler', label: 'Ruler', icon: Ruler, key: 'm', hint: 'Click to measure from point to point (each click adds a leg; double-click or Enter to finish), or drag for a single line. It snaps to corners, walls and the grid; hold Alt to measure freely. Rulers stay on the plan until you delete them with the cross beside them.' },
+  { k: 'place', label: 'Place', icon: MapPin, key: 'g', hint: 'Drag to move the whole building over the land it stands on, along a road, a shore or a canal. Arrow keys move it a little, with Shift further; [ and ] turn it. Its place on the map changes with it.' },
   { k: 'pan', label: 'Pan', icon: Hand, key: 'h', hint: 'Drag to move around (or hold Space, or drag with the middle button). Scroll to zoom.' },
 ];
 
@@ -228,7 +232,7 @@ function ObjectPicker({ value, onChange }) {
 // other fields. parent: the map it belongs to (for the Back button).
 // onOpenCard(id) opens a lore card; onPreview(mapId, dataUrl) keeps the
 // small picture boards show; universeId and continentName fill in new cards.
-export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave, onRemote, onUpdateMap, onBack, onOpenCard, onPreview, universeId, world = null, continentName = '' }) {
+export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave, onRemote, onUpdateMap, onBack, onOpenCard, onPreview, universeId, world = null, continentName = '', maps = null, pins = null, onPlace = null }) { // maps, pins: all of this planet's · onPlace(pin, patch): it was moved on the map it stands on
   useMarkSpot('floorplan'); const [linking, setLinking] = useState(null); // a door being linked to one somewhere else
   const navigate = useNavigate();
   const wrapRef = useRef(null);
@@ -241,7 +245,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
   const histRef = useRef({ list: [], index: -1 });
   const saveTimer = useRef(0);
   const spaceRef = useRef(false);
-  const needFit = useRef(true);
+  const needFit = useRef(true), redrawRef = useRef(null);
   const [, force] = useReducer((n) => n + 1, 0);
   const [floorId, setFloorId] = useState(null);
   // Its floors as a picture (see mapPicture)
@@ -343,6 +347,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
     navigate(`/world/${map.world_id}/room/${map.id}?floor=${curFloor().id}&room=${r.id}`);
   };
   const scheduleSave = () => {
+    ground.settle();
     clearTimeout(saveTimer.current);
     setSaveState('saving');
     saveTimer.current = setTimeout(() => { saveTimer.current = 0; sendSave(serializePlan(planRef.current), onSave); queueRef.current.then(makePreview); }, saveWait(knownRef.current)); // (the picture after the plan, so it never brings the old one back)
@@ -393,11 +398,11 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
     h.list = h.list.slice(0, h.index + 1);
     h.list.push(clonePlan(planRef.current));
     if (h.list.length > MAX_UNDO) h.list.shift();
-    h.index = h.list.length - 1;
+    h.index = h.list.length - 1; ground.note(h.list[h.index]);
   };
   // Change the plan: fn edits it in place; the walls are tidied, rooms found
   // again, and the change remembered and saved. (fn may give the ids of things it moved.)
-  const spunTimer = useRef(null), spunDone = () => { if (!spunTimer.current) return; clearTimeout(spunTimer.current); spunTimer.current = null; turnFrom.current = null; remember(); }; // a chosen object turned with the wheel: one step to undo, once it rests
+  const spunTimer = useRef(null), spunDone = () => { ground.rest(); if (!spunTimer.current) return; clearTimeout(spunTimer.current); spunTimer.current = null; turnFrom.current = null; remember(); }; // a chosen object turned with the wheel: one step to undo, once it rests
   const change = (fn, { tidy = true } = {}) => {
     spunDone();
     const p = planRef.current, before = histRef.current.list[histRef.current.index];
@@ -410,7 +415,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
     if (sx || sy) {
       const v = viewRef.current;
       v.ox -= sx * v.c; v.oy -= sy * v.c;
-      pools.shift(sx, sy);
+      pools.shift(sx, sy); ground.shift(sx, sy);
       const ch = chainRef.current;
       const mv = (q) => (q ? [q[0] + sx, q[1] + sy] : q);
       if (ch) chainRef.current = { ...ch, first: mv(ch.first), last: mv(ch.last), end: mv(ch.end), pts: (ch.pts || []).map(mv) };
@@ -418,7 +423,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
     // more than can be saved: taken back at once, so nothing is lost later
     const now = serializePlan(p).length;
     if (now > PLAN_FULL && before && now > serializePlan(before).length) {
-      planRef.current = clonePlan(before); chainRef.current = null; setSel(null); if (sx || sy) { viewRef.current.ox += sx * viewRef.current.c; viewRef.current.oy += sy * viewRef.current.c; } scheduleSave(); force();
+      planRef.current = clonePlan(before); chainRef.current = null; setSel(null); if (sx || sy) { viewRef.current.ox += sx * viewRef.current.c; viewRef.current.oy += sy * viewRef.current.c; ground.shift(-sx, -sy); } scheduleSave(); force();
       toast({ title: 'This floorplan is full', description: 'The last change was taken back, because there is no storage left for it. Take something out, or carry on in another floorplan.', variant: 'destructive' });
       return;
     }
@@ -434,7 +439,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
     const i = h.index + step;
     if (i < 0 || i >= h.list.length) return;
     h.index = i;
-    planRef.current = clonePlan(h.list[i]);
+    planRef.current = clonePlan(h.list[i]); ground.back(h.list[i]);
     if (!planRef.current.floors.some((f) => f.id === floorId)) setFloorId(planRef.current.floors[0].id);
     chainRef.current = null;
     setSel(null);
@@ -473,11 +478,14 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
     const fl = p.floors.find((f) => f.id === floorId) || p.floors.find((f) => f.level === 0) || p.floors[0];
     setFloorId(fl.id);
     setSel((q) => (fl.id === floorId ? stillThere(q, fl) : null));
-    force(); if (!dirty) onRemote?.(s); return true;
+    force(); if (!dirty) { ground.again(); onRemote?.(s); } return true;
   });
 
+  // The land it stands on, faintly under the plan, and moving the building over it
+  const ground = usePlanGround({ map, maps, pins, world, planRef, type: type.key, onPlace, redraw: () => redrawRef.current?.(), remember: () => remember() });
+
   const pools = usePoolTool({ floor: () => curFloor(), change: (...a) => change(...a), redraw: () => redraw(), sel, setSel, view: viewRef, step: (p) => whole(p), metres: () => metresOf(planRef.current), newId });
-  const setTool = (k) => { chainRef.current = null; pools.cancel(); setStamp(null); setOpenCopy(null); setMidPick(false); setToolState(k); };
+  const setTool = (k) => { if (k === 'place') { if (!ground.pin) return; ground.setShown(true); setSel(null); } chainRef.current = null; pools.cancel(); setStamp(null); setOpenCopy(null); setMidPick(false); setToolState(k); };
 
   // ── view ──
   const fit = () => {
@@ -725,6 +733,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
     ctx.fillStyle = '#efe6d2';
     const sh = planSheet(p); ctx.fillRect(sh[0] * c, sh[1] * c, (sh[2] - sh[0]) * c, (sh[3] - sh[1]) * c);
     ctx.restore();
+    ground.draw(ctx, c, { much: 0.35, paper: getComputedStyle(el).backgroundColor }); // beyond the sheet
     // The floor below shows faintly, to line up walls and stairs.
     const sorted = [...p.floors].sort((a, b) => a.level - b.level);
     const under = sorted[sorted.indexOf(fl) - 1], over = sorted[sorted.indexOf(fl) + 1];
@@ -737,7 +746,8 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
     ];
     const bld = sel?.kind === 'building' ? buildingOf(fl, sel.id) : null;
     const multiRooms = sel?.kind === 'multi' ? new Set(sel.rooms) : null;
-    drawPlan(ctx, p, fl, c, { type: type.key, grid: showGrid, below, above, arrivals, selectedRoom: sel?.kind === 'room' ? sel.id : null, selectedRooms: bld?.roomIds || multiRooms, guides: editing });
+    drawPlan(ctx, p, fl, c, { type: type.key, grid: showGrid, below, above, arrivals, selectedRoom: sel?.kind === 'room' ? sel.id : null, selectedRooms: bld?.roomIds || multiRooms, guides: editing, ground: (paper) => ground.draw(ctx, c, { paper }) });
+    if (editing && tool === 'place') ground.draw(ctx, c, { much: 0.3 }); // over the rooms too, to see what it would cover
     if (bld) {
       const [bx0, by0, bx1, by1] = bld.box;
       ctx.save(); ctx.strokeStyle = BLUE; ctx.lineWidth = 1.5; ctx.setLineDash([7, 4]);
@@ -947,7 +957,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
       ctx.strokeStyle = m.snap.node || m.snap.wall ? '#16a34a' : BLUE; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(sx * c, sy * c, m.snap.node || m.snap.wall ? 6 : 4, 0, Math.PI * 2); ctx.stroke();
     }
-  }, [floorId, showBelow, showAbove, showGrid, sel, editing, tool, shape, newStyle, caveWalls, openKind, itemKind, viewRuler, stamp, openCopy, pools.shape, pools.kind, pools.curve]);
+  }, [floorId, showBelow, showAbove, showGrid, sel, editing, tool, shape, newStyle, caveWalls, openKind, itemKind, viewRuler, stamp, openCopy, pools.shape, pools.kind, pools.curve, ground.shown, ground.ready]);
 
   const frame = useRef(0);
   const redraw = useCallback(() => {
@@ -955,9 +965,9 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
     frame.current = requestAnimationFrame(draw);
   }, [draw]);
   // W A S D / arrow keys move the plan (Shift: faster); tool shortcuts and nudging a selection keep their keys while editing
-  const redrawRef = useRef(redraw); redrawRef.current = redraw;
+  redrawRef.current = redraw;
   const keyPan = useCallback((f) => { const v = viewRef.current, n = f({ x: v.ox, y: v.oy }); v.ox = n.x; v.oy = n.y; redrawRef.current(); }, []);
-  useKeyPan(keyPan, (k) => editing && (TOOLS.some((t) => t.key === k) || (k.startsWith('arrow') && ['room', 'building', 'multi', 'wall', 'item', 'pool'].includes(sel?.kind) && !chainRef.current)));
+  useKeyPan(keyPan, (k) => editing && (TOOLS.some((t) => t.key === k) || (k.startsWith('arrow') && tool === 'place') || (k.startsWith('arrow') && ['room', 'building', 'multi', 'wall', 'item', 'pool'].includes(sel?.kind) && !chainRef.current)));
   useLayoutEffect(() => { if (needFit.current) fit(); redraw(); });
   useEffect(() => {
     const el = wrapRef.current;
@@ -1098,6 +1108,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
       return;
     }
     if (tool === 'pool' && editing && e.button === 0 && !spaceRef.current) { pools.down(p, e); return; }
+    if (tool === 'place' && editing && e.button === 0 && !spaceRef.current) { const v = viewRef.current; dragRef.current = { kind: 'ground', sx: e.clientX, sy: e.clientY, ox: v.ox, oy: v.oy, from: ground.grab(), moved: false }; return; }
     const panning = e.button === 1 || spaceRef.current || tool === 'pan' || !editing;
     if (panning) {
       const v = viewRef.current;
@@ -1257,6 +1268,9 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
       return;
     }
     if (!d && pools.move(p, e)) return;
+    if (d?.kind === 'ground') { // the building goes with the mouse; the land stays where it is on the screen
+      const dx = e.clientX - d.sx, dy = e.clientY - d.sy, v = viewRef.current; if (!d.moved && Math.hypot(dx, dy) < 3) return; d.moved = true; v.ox = d.ox + dx; v.oy = d.oy + dy; ground.slide([dx / v.c, dy / v.c], d.from); redraw(); return;
+    }
     if (!d) {
       let doorAt = null;
       if (tool === 'door' && !hitOpening(p)) {
@@ -1382,6 +1396,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
     dragRef.current = null;
     if (tool !== 'object') guidesRef.current = null;
     if (!d) return;
+    if (d.kind === 'ground') { if (d.moved) ground.done(); return; }
     if (d.kind === 'ruler') {
       const r = rulerRef.current;
       if (!r) return;
@@ -1699,6 +1714,8 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
     }
     setSel(null);
   };
+  // a small step over the land: 10 cm or 4 inches, with Shift a metre or 3 feet
+  const stepPlace = ([x, y], far) => { const v = viewRef.current, by = (far ? 1 : 0.1) * (planRef.current.unit_label === 'm' ? 1 : far ? 0.9144 : 1.016) / metresOf(planRef.current); v.ox += x * by * v.c; v.oy += y * by * v.c; ground.slide([x * by, y * by]); ground.done(true); redraw(); };
   useEffect(() => {
     const down = (e) => {
       if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
@@ -1711,6 +1728,9 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
         if (e.key === 'Escape') { clearRuler(); return; }
         if (e.key === 'Enter') { const r = rulerRef.current; if (r.pts.length > 1) keepRuler(); return; }
       }
+      const step = editing && tool === 'place' && !mod && !e.altKey && { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], spin = editing && tool === 'place' && !mod && { '[': -1, '{': -15, ']': 1, '}': 15 }[e.key];
+      if (step) { e.preventDefault(); stepPlace(step, e.shiftKey); return; }
+      if (spin) { e.preventDefault(); ground.turnTo(ground.turn + spin); return; }
       const go = editing && ['room', 'building', 'multi', 'wall', 'item'].includes(sel?.kind) && !chainRef.current && !e.altKey && !mod && { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (go) { e.preventDefault(); const far = e.shiftKey ? 5 : snapOn ? 0.5 : 0.1; nudge(go[0] * far, go[1] * far); return; }
       if (mod && editing && e.key.toLowerCase() === 'a') { e.preventDefault(); const fl = curFloor(), roomed = new Set(fl.rooms.flatMap((x) => x.walls || [])), inRooms = new Set(fl.rooms.flatMap((x) => roomItems(fl, x).map((q) => q.id))); setTool('select'); setSel(filled({ kind: 'multi', rooms: fl.rooms.map((x) => x.id), walls: fl.walls.filter((w) => !roomed.has(w.id)).map((w) => w.id), items: (fl.items || []).filter((x) => !inRooms.has(x.id)).map((x) => x.id) })); return; }
@@ -1884,7 +1904,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
   const resize = async () => {
     const txt = await promptDialog({ title: 'Sheet size in squares (width × height)', message: `Up to ${MAX_SIDE.toLocaleString()} × ${MAX_SIDE.toLocaleString()}. The drawing stays in the middle. The sheet also grows by itself as you draw past its edge.`, defaultValue: `${plan.cols} × ${plan.rows}` });
     const m = txt && txt.match(/(\d+)\D+(\d+)/);
-    if (m) { change((p) => resizePlan(p, +m[1], +m[2]), { tidy: false }); fit(); }
+    if (m) { change((p) => { const was = planMiddle(p, type.key).at; resizePlan(p, +m[1], +m[2]); const now = planMiddle(p, type.key).at; ground.shift(now[0] - was[0], now[1] - was[1]); }, { tidy: false }); fit(); }
   };
   const at = histRef.current.list[histRef.current.index]; if (editing && (fillRef.current.at !== at || !at)) fillRef.current = { at, part: Math.round(planFill(plan) * 100) }; const fullness = fillRef.current.part;
   const toolInfo = TOOLS.find((t) => t.k === tool);
@@ -1938,7 +1958,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
           ]} />
           {editing && (
             <div className="flex flex-wrap gap-1 rounded-lg p-1" style={{ background: 'hsl(var(--muted))' }}>
-              {TOOLS.map(({ k, label, icon: Icon, key }) => sub(k, label, Icon, tool === k, () => setTool(k), `${label} (${key.toUpperCase()})`))}
+              {TOOLS.filter((t) => t.k !== 'place' || ground.pin).map(({ k, label, icon: Icon, key }) => sub(k, label, Icon, tool === k, () => setTool(k), `${label} (${key.toUpperCase()})`))}
             </div>
           )}
         </div>
@@ -1992,8 +2012,8 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
         </div>
         <div ref={wrapRef} className="relative min-h-0 flex-1 overflow-hidden" style={{ background: 'hsl(var(--muted))' }}>
           <canvas ref={canvasRef} className="absolute inset-0 touch-none"
-            style={{ cursor: dragRef.current?.kind === 'pan' ? 'grabbing' : (editing ? tool === 'ruler' : viewRuler) ? 'crosshair' : (!editing || tool === 'pan') ? 'grab' : tool === 'select' ? 'default' : 'crosshair' }}
-            onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { dragRef.current = null; redraw(); }}
+            style={{ cursor: dragRef.current?.kind === 'pan' ? 'grabbing' : (editing ? tool === 'ruler' : viewRuler) ? 'crosshair' : (!editing || tool === 'pan') ? 'grab' : tool === 'place' ? 'move' : tool === 'select' ? 'default' : 'crosshair' }}
+            onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { if (dragRef.current?.kind === 'ground' && dragRef.current.moved) ground.done(); dragRef.current = null; redraw(); }}
             onPointerLeave={() => { if (!dragRef.current) { mouseRef.current = null; redraw(); } }}
             onDoubleClick={onDoubleClick} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()} />
           {midPick && editing && tool === 'select' && (
@@ -2091,6 +2111,7 @@ export default function FloorplanCanvas({ pictureRef = null, map, parent, onSave
         <label className="-mt-3 mb-4 flex items-center gap-2 text-xs" style={muted}>
           <input type="checkbox" checked={showAbove} onChange={(e) => setShowAbove(e.target.checked)} /> Show the floor above faintly
         </label>
+        <PlanGroundPanel ground={ground} editing={editing} placing={editing && tool === 'place'} onPlacing={(v) => setTool(v ? 'place' : 'select')} border={border} muted={muted} fg={fg} />
         {editing && stuckIn().length > 0 && (
           <button onClick={unstick} className="-mt-2 mb-4 w-full rounded-md border px-2 py-1.5 text-left text-xs hover:bg-[hsl(var(--muted))]" style={{ ...border, ...fg }} title="Each one moves to the nearest place where it fits">
             {stuckIn().length} {stuckIn().length === 1 ? 'thing goes' : 'things go'} through a wall. <span className="underline">Move {stuckIn().length === 1 ? 'it' : 'them'} clear</span>

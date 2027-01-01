@@ -10,7 +10,7 @@ import MeasurePanel from '@/components/map/MeasurePanel';
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from '@/lib/orbitControls';
-import { BrickWall, ArrowLeft, BoxSelect, Building2, DoorOpen, Fish, Footprints, Hand, Layers, Maximize, Minus, Mountain, MousePointer2, Orbit, Paintbrush, Pause, PawPrint, Pencil, Play, Plus, Route, Ruler, Send, Ship, Trees, Users, X } from 'lucide-react';
+import { Armchair, BrickWall, ArrowLeft, BoxSelect, Building2, DoorOpen, Fish, Footprints, Globe2, Hand, Layers, Maximize, Minus, Mountain, MousePointer2, Orbit, Paintbrush, Pause, PawPrint, Pencil, Play, Plus, Route, Ruler, Send, Ship, Trees, Users, X } from 'lucide-react';
 import RoadDrawPanel from '@/components/map/RoadDrawPanel';
 import WallPanel from '@/components/map/WallPanel';
 import { undoKey } from '@/components/map/UndoRoads';
@@ -29,7 +29,7 @@ import { createEditor } from '@/lib/landscape/landEditor';
 import useLandSave from '@/hooks/useLandSave';
 import { useSaver } from '@/lib/saveHub';
 import { Link, useNavigate } from 'react-router-dom';
-import { useMapHotkeys } from '@/hooks/useMapKeybinds';
+import { holdMapHotkeys, useMapHotkeys } from '@/hooks/useMapKeybinds';
 import { BUILTIN_BIOMES } from '@/lib/biomes';
 import { toast } from '@/components/ui/use-toast';
 import { scaleCliff, USUAL_CLIFF } from '@/lib/cliffHeight';
@@ -49,6 +49,8 @@ import { housesSig, insideSig, isSettlement, KIND_WORD, lookInside, placeAt, pla
 import { houseShell, shellMap } from '@/lib/landscape/houseShells';
 import { footprint } from '@/lib/landscape/buildingArt';
 import { isHousePin } from '@/lib/housePins';
+import useOutdoorDecor from './useOutdoorDecor';
+import useAround, { AbroadBar } from './useAround';
 import { useOwnVersion } from '@/hooks/useOwnHouses';
 import { parseTownDoc, townEdge } from '@/lib/town/townDoc';
 import { drawnHouses, isBlank } from '@/lib/town/realHouses';
@@ -92,10 +94,12 @@ import DetailSetting from '@/components/DetailSetting';
 import { setMapSky } from '@/lib/grain/glass';
 import { followWaters } from '@/lib/sea/ours';
 import useWildlife from '@/components/life/useWildlife';
+import { lanesCut } from '@/lib/openSea';
 import BoatCard, { Aboard } from '@/components/map/BoatCard';
 import useBoarding from '@/components/map/useBoarding';
 import { wayIn, wholeCraft } from '@/lib/boats';
 
+const OutdoorDecor = lazy(() => import('./OutdoorDecor'));
 const SeaLifeDialog = lazy(() => import('@/components/species/SeaLifeDialog'));
 
 const TOOLS = [
@@ -116,9 +120,9 @@ const BRUSHES = [
   { id: 'paint', label: 'Paint', icon: Paintbrush, hint: 'Drag to paint · right-drag turns · W A S D moves' },
   { id: 'trees', label: 'Trees', icon: Trees, hint: 'Drag to plant · right-drag turns · W A S D moves' },
 ];
-const LAYERS = [['places', 'Places and pins'], ['labels', 'Labels'], ['roads', 'Roads'], ['walls', 'Walls and fences'], ['trade', 'Trade routes'], ['borders', 'Borders'], ['names', 'Kingdom names'], ['rivers', 'Rivers'], ['trees', 'Trees'], ['landforms', 'Landforms'], ['folk', 'Townspeople and farms'], ['wild', 'Wild creatures']];
+const LAYERS = [['places', 'Places and pins'], ['labels', 'Labels'], ['roads', 'Roads'], ['walls', 'Walls and fences'], ['trade', 'Trade routes'], ['borders', 'Borders'], ['names', 'Kingdom names'], ['rivers', 'Rivers'], ['trees', 'Trees'], ['landforms', 'Landforms'], ['folk', 'Townspeople and farms'], ['wild', 'Wild creatures'], ['around', 'Other lands and the open sea']];
 const YEAR = { seasons: true, days: true, falling: true }; // what the clock may change: the land, the light seen from above, what falls from the sky
-const SHOWN = { places: true, labels: true, roads: true, walls: true, rivers: true, trees: true, landforms: true, folk: true, wild: true };
+const SHOWN = { places: true, labels: true, roads: true, walls: true, rivers: true, trees: true, landforms: true, folk: true, wild: true, around: true };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
 const typing = (e) => e.target?.closest?.('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]') || e.metaKey || e.ctrlKey || e.altKey;
@@ -127,7 +131,7 @@ const BRUSH = { sculpt: { tool: 'raise', size: 40, strength: 0.03, hardness: 0.3
 const RANK = { kingdom: 0, city: 1, town: 2, hamlet: 3, floorplan: 4 }, LONE = { id: 'crystal', name: 'Teleportation crystal', crystal: true };
 
 // The map as a model on a table. Your view, layers and tool are remembered.
-export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, world = null, universe = null, onRulers, measuring = false, onMeasure, peakKm, onPeak, beach = null, beachKind = '', onBeach, maps = [], pins = [], labels: written = [], roads = [], walls = [], routes = [], showRoutes = true, onShowRoutes, territories = [], borderStyle = null, onBorderStyle, riverEras = null, eraPaint = null, biomeLookup = null, kmPerUnit = 1, units = 'mi', floatHeight = 0, worldPins = [], onBuildOpen, onPin, onEdit, onFlat, onOpenMap, onNewBuilding, onPlaceBuilding, onPinChange, onPinsChange, houses = null, onRemoveBuilding, biomeSet = null, onMapChange, onPaintRecolour, onLandBusy, onEnterBuilding, leadsTo, arriving = null, onArrived, onBaseMap, ownRoom = false, putHere = null, onPutHere, lookBefore = null, onTeleport, onAddRoad, onUpdateRoad, onDeleteRoad, onAddRoundabout, roadHistory = null, roadHabits = null, roadStyle = 'dirt', onRoadStyle, onRealm, ocean = null }) { // ocean: the sea as painted on the globe, { src, theme, lands: the landmasses there }
+export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, world = null, universe = null, onRulers, measuring = false, onMeasure, peakKm, onPeak, beach = null, beachKind = '', onBeach, maps = [], pins = [], labels: written = [], roads = [], walls = [], routes = [], showRoutes = true, onShowRoutes, territories = [], borderStyle = null, onBorderStyle, riverEras = null, eraPaint = null, biomeLookup = null, kmPerUnit = 1, units = 'mi', floatHeight = 0, worldPins = [], onBuildOpen, onPin, onEdit, onFlat, onOpenMap, onNewBuilding, onPlaceBuilding, onPinChange, onPinsChange, houses = null, onRemoveBuilding, biomeSet = null, onMapChange, onPaintRecolour, onLandBusy, onEnterBuilding, leadsTo, arriving = null, onArrived, onPlaceAfar = null, paintOf = null, eraKey = '', onBaseMap, ownRoom = false, putHere = null, onPutHere, lookBefore = null, onTeleport, onAddRoad, onUpdateRoad, onDeleteRoad, onAddRoundabout, roadHistory = null, roadHabits = null, roadStyle = 'dirt', onRoadStyle, onRealm, ocean = null }) { // ocean: the sea as painted on the globe, { src, theme, lands: the landmasses there }
   const above = useRef({}), divedTo = useRef(dive); above.current = { onSpace, northAt, onLanded }; // the globe this land is on (see globeDive.js)
   useMarkSpot('map3d'); const mount = useRef(null), core = useRef(null), tags = useRef(new Map()), needle = useRef(null);
   const [ready, setReady] = useState(false), [seaOpen, setSeaOpen] = useState(false);
@@ -220,8 +224,8 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     const TAN = Math.tan((camera.fov * Math.PI) / 360), tall = () => Math.abs(s.built.onMap(0, map.height || 600).z - s.built.onMap(0, 0).z) || 30;
     const over = (t, d, az, lean = 0.02) => new THREE.Vector3(Math.sin(az) * Math.sin(lean), Math.cos(lean), Math.cos(az) * Math.sin(lean)).multiplyScalar(d).add(t);
     s.land = (a) => { const t = s.built.onMap(a.x, a.y).setY(0), d = Math.max(s.built.near.closest * 4, Math.min(72, (a.share * tall()) / (2 * TAN))); s.leaning = { d, last: null }; s.leaveAt = Math.max(d, (0.7 * tall()) / (2 * TAN)) * 1.12; return [over(t, d, a.az), t]; };
-    s.leaveAt = 90; s.canLeave = () => !!above.current.onSpace && !live.current.ring?.town && !s.walk && !s.stroke && !s.drag && !live.current.placing && !live.current.several && ['pan', 'orbit', 'select', 'travel'].includes(live.current.tool);
-    s.leave = () => { if (s.leaving) return; const t = controls.target, clampTo = (v, m) => Math.max(0, Math.min(m, v)), at = s.built.fromTable(t.x, t.z), x = clampTo(at[0], map.width || 800), y = clampTo(at[1], map.height || 600), d = camera.position.distanceTo(t); s.leaving = { x, y, share: (d * 2 * TAN) / tall() }; s.leaning = null; controls.enabled = false; s.go(over(t, d, above.current.northAt?.(x, y) || 0), t.clone()); };
+    s.leaveAt = 90; s.farthest = () => Math.max(s.leaveAt, s.around?.shown ? s.around.wide * 1.3 : 0); s.canLeave = () => !!above.current.onSpace && !live.current.ring?.town && !s.walk && !s.stroke && !s.drag && !live.current.placing && !live.current.several && ['pan', 'orbit', 'select', 'travel'].includes(live.current.tool);
+    s.leave = () => { if (s.leaving) return; const t = controls.target, clampTo = (v, m) => Math.max(0, Math.min(m, v)), at = s.built.fromTable(t.x, t.z), x = clampTo(at[0], map.width || 800), y = clampTo(at[1], map.height || 600), d = camera.position.distanceTo(t); s.leaving = { x, y, share: Math.min(s.around?.shown ? 3 : 99, (d * 2 * TAN) / tall()) }; s.leaning = null; controls.enabled = false; s.go(over(t, d, above.current.northAt?.(x, y) || 0), t.clone()); };
     const lean = (d) => { const q = s.leaning, now = controls.getPolarAngle(); if (s.trip || s.walk || (q.last !== null && Math.abs(now - q.last) > 0.01)) { s.leaning = null; return; } // turned by hand: leave it so
       const k = Math.max(0, Math.min(1, Math.log(q.d / d) / Math.log(8))), want = 0.02 + 0.93 * k * k * (3 - 2 * k); q.last = want; if (Math.abs(want - now) < 1e-4) return; camera.position.copy(over(controls.target, d, controls.getAzimuthalAngle(), want)); camera.lookAt(controls.target); wake(); };
     const size = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); wake(); };
@@ -229,7 +233,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
 
     const ray = new THREE.Raycaster(), at = new THREE.Vector2(); let press = null;
     const down = (e) => {
-      if (s.walk) { s.walk.down(e); return; }
+      if (s.walk) { if (!s.outdoor?.down(e)) s.walk.down(e); return; }
       press = [e.clientX, e.clientY]; s.trip = null; const { brush } = live.current;
       if (live.current.several) {
         if (s.drag) { if (e.pointerId !== s.drag.id) dropDrag(); return; } if (e.button || !s.built || (e.pointerType === 'touch' && !e.isPrimary)) return; // (two fingers move the map)
@@ -256,7 +260,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       s.built.near.buildings.all.forEach((b) => { if (b.ghost || b.owner) return; q.set(b.x, b.y * flat + (b.model.height * b.s) / 2, b.z).project(camera); const x = r.left + ((q.x + 1) / 2) * r.width, y = r.top + ((1 - q.y) / 2) * r.height; if (q.z < 1 && x >= Math.min(d.x, e.clientX) && x <= Math.max(d.x, e.clientX) && y >= Math.min(d.y, e.clientY) && y <= Math.max(d.y, e.clientY)) got.push(b.id); }); live.current.addAll(got);
     };
     const up = (e) => {
-      if (s.walk) { s.walk.up(e); return; }
+      if (s.walk) { if (!s.outdoor?.up(e)) s.walk.up(e); return; }
       if (s.drag) { letGo(e); return; }
       if (s.stroke) { if (e.pointerId === s.stroke.id) { if (e.type !== 'pointercancel' && s.built && s.editor) { if (s.stroke.trail.length || !s.stroke.begun) s.brushWork(performance.now()); } // (what the last frame has not seen yet)
         s.endStroke(e.type === 'pointercancel'); } return; } if (brushing(live.current.tool)) return;
@@ -265,8 +269,8 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       if (live.current.tool === 'measure') { const p = s.mapSpot(e); if (p) live.current.measure.click(p, ((camera.position.distanceTo(controls.target) * 2 * Math.tan((camera.fov * Math.PI) / 360)) / el.clientHeight / TABLE_WIDTH) * (map.width || 800) * 5); return; }
       if (live.current.ring && !live.current.ring.closed) { live.current.corner(e); return; } if (live.current.ring?.town) return; // (a border is being changed: only its corners are touched)
       if (laysLines(live.current.tool)) { if (live.current.road) live.current.roadPoint(e); else if (live.current.act) live.current.roadAct(e); else live.current.pickRoad(e); return; }
-      const ground = s.ground(e); if (plan) { if (ground) live.current.putDown(ground.point.x, ground.point.z); return; }
-      if (live.current.tool === 'travel') { if (ground) s.travel(ground.point); return; }
+      const ground = s.ground(e); const afar = ground ? null : s.beyond(e); if (plan) { if (ground) live.current.putDown(ground.point.x, ground.point.z); else if (afar) live.current.putAfar(afar.x, afar.z); return; }
+      if (live.current.tool === 'travel') { if (ground) s.travel(ground.point); else if (afar) s.travel(new THREE.Vector3(afar.x, 0, afar.z), 12); return; }
       if (s.folk?.click(e) || s.wild?.click(e)) return;
       const gemHit = s.gemHit(e); if (gemHit) { live.current.pickCrystal(gemHit); return; }
       const form = s.formHit(e), hit = s.hit(e); if (form && (!hit || !s.lastHit || form.distance < s.lastHit.distanceTo(ray.ray.origin))) { live.current.pickForm(form.id); return; }
@@ -294,7 +298,9 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       for (let t = a + step; t < far; t += step) { if (over(t) < 0) { b = t; break; } a = t; } if (b < far) for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (over(m) < 0) b = m; else a = m; }
       const x = eye.x + way.x * b, z = eye.z + way.z * b; return Math.abs(x) > TABLE_WIDTH / 2 || Math.abs(z) > s.built.depth / 2 ? null : { x, z };
     };
-    s.mapSpot = (e) => { const c = s.aim(e); return c && s.built.fromTable(c.x, c.z); }; // the same, in the map's own units
+    // past the edge of the map: where the pointer meets the open sea or another land there
+    s.beyond = (e) => { if (!s.around?.shown || s.walk) return null; const { origin: o, direction: d } = s.rayAt(e), t = -o.y / d.y; if (!(t > 0)) return null; const x = o.x + d.x * t, z = o.z + d.z * t; return s.around.within(x, z) || Math.hypot(x, z) > s.around.out.rim ? null : { x, z }; };
+    s.mapSpot = (e, far = false) => { const c = s.aim(e) || (far ? s.beyond(e) : null); return c && s.built.fromTable(c.x, c.z); }; // the same, in the map's own units · far: past its edge too
     const twice = () => { if (live.current.tool === 'measure') live.current.measure.keep(); else if (laysLines(live.current.tool) && live.current.road) live.current.finishRoad(); }; ears.add('dblclick', twice);
     // Shift smooths with any sculpting brush, Alt does the opposite
     const inView = (share) => camera.position.distanceTo(controls.target) * share * ((map.width || 800) / TABLE_WIDTH); // a share of what is in view, in map units: how finely a cliff follows the hand
@@ -335,23 +341,23 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     s.endStroke = (undo) => { const k = s.stroke; s.stroke = null; digger.end(); if (!k?.begun) return; s.built.near.hold(false); const done = undo ? s.editor.cancel() : s.editor.end(); drawn(done, true); live.current.strokeDone(done, !undo, k.own); };
     s.visit = (id) => { const { buildings, closest, from: far } = s.built.near, b = buildings.all.get(id); if (!b) { const form = s.landforms?.all.get(id); if (form) { const { across } = form.shape, far2 = Math.max(closest, across * form.size * Math.max(1, form.high) * 4.2 * s.built.near.metre), t = new THREE.Vector3(form.x, s.built.near.heightHere(form.x, form.z) * s.built.near.flatAt(far2), form.z), o = form.shape.face ? new THREE.Vector3(Math.sin(form.yaw), 0, Math.cos(form.yaw)) : camera.position.clone().sub(controls.target).setY(0).normalize(); s.go(t.clone().addScaledVector(o.lengthSq() ? o : o.set(0, 0, 1), far2 * 0.88).add(new THREE.Vector3(0, far2 * 0.48, 0)), t); return; } const c = s.crystals?.all.get(id); if (c) { const t = new THREE.Vector3(c.x, s.built.near.heightHere(c.x, c.z) * s.built.near.flatAt(closest), c.z), o = camera.position.clone().sub(controls.target).setY(0).normalize(), far2 = Math.max(closest, 22 * s.built.near.metre); s.go(t.clone().addScaledVector(o.lengthSq() ? o : o.set(0, 0, 1), far2 * 0.88).add(new THREE.Vector3(0, far2 * 0.48, 0)), t); } return; } const d = buildings.standOff(id, closest, far), back = camera.position.clone().sub(controls.target).setY(0).normalize(); if (!back.lengthSq()) back.set(0, 0, 1); const t = new THREE.Vector3(b.x, b.y * s.built.near.flatAt(d), b.z); s.go(t.clone().addScaledVector(back, d * 0.88).add(new THREE.Vector3(0, d * 0.48, 0)), t); };
     const leave = () => { live.current.measure.point(null); if (!s.stroke) { s.aimAt = null; hoop.visible = ball.visible = post.visible = false; s.built?.near.ghost(null); wake(); } };
-    let ghostAt = null; const hover = (e) => { if (s.walk) { s.walk.move(e); return; } if (s.drag) { dragging(e); return; } if (live.current.brush && (e.isPrimary || !s.stroke)) { if (s.stroke && Math.hypot(e.clientX - s.aimAt.clientX, e.clientY - s.aimAt.clientY) > 0.5) s.stroke.trail.push(e); s.aimAt = e; s.aimed = true; wake(); } if (live.current.tool === 'measure' && s.built && !e.buttons && e.pointerType !== 'touch') live.current.measure.point(s.mapSpot(e)); if (((live.current.ring && !live.current.ring.closed) || (live.current.tool === 'roads' && (live.current.road || live.current.act === 'ring'))) && s.built && !e.buttons && e.pointerType !== 'touch') setRingAt(live.current.tool === 'roads' ? live.current.roadSpot(e) : s.mapSpot(e)); if (live.current.placing && e.pointerType !== 'touch') { ghostAt = e; wake(); } };
+    let ghostAt = null; const hover = (e) => { if (s.walk) { if (!s.outdoor?.move(e)) s.walk.move(e); return; } if (s.drag) { dragging(e); return; } if (live.current.brush && (e.isPrimary || !s.stroke)) { if (s.stroke && Math.hypot(e.clientX - s.aimAt.clientX, e.clientY - s.aimAt.clientY) > 0.5) s.stroke.trail.push(e); s.aimAt = e; s.aimed = true; wake(); } if (live.current.tool === 'measure' && s.built && !e.buttons && e.pointerType !== 'touch') live.current.measure.point(s.mapSpot(e)); if (((live.current.ring && !live.current.ring.closed) || (live.current.tool === 'roads' && (live.current.road || live.current.act === 'ring'))) && s.built && !e.buttons && e.pointerType !== 'touch') setRingAt(live.current.tool === 'roads' ? live.current.roadSpot(e) : s.mapSpot(e)); if (live.current.placing && e.pointerType !== 'touch') { ghostAt = e; wake(); } };
     ears.add('pointermove', hover);
     // down to a spot, seeing about so many metres
     s.down = (x, z, wide) => { const { near } = s.built, back = camera.position.clone().sub(controls.target).setY(0).normalize(), far = Math.max(near.closest * 1.5, wide * near.metre), t = new THREE.Vector3(x, near.heightHere(x, z) * near.flatAt(far), z); if (!back.lengthSq()) back.set(0, 0, 1); s.go(t.clone().addScaledVector(back, far * 0.66).add(new THREE.Vector3(0, far * 0.75, 0)), t); };
     s.high = () => !s.trip && camera.position.distanceTo(controls.target) > 2600 * s.built.near.metre;
     s.onScreen = (x, y) => { const p = s.built.onMap(x, y), r = renderer.domElement.getBoundingClientRect(); p.y = s.built.near.heightHere(p.x, p.z) * s.built.near.flat; p.project(camera); return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height]; };
-    s.travel = (pt) => { const back = camera.position.clone().sub(controls.target).setY(0).normalize(), far = Math.max(controls.minDistance * 2, Math.min(3.4, camera.position.distanceTo(controls.target) * 0.3)), y = Math.max(0, pt.y), pos = pt.clone().addScaledVector(back, far); pos.y = y + far * 0.45; s.go(pos, new THREE.Vector3(pt.x, y, pt.z)); };
+    s.travel = (pt, least = 0) => { const back = camera.position.clone().sub(controls.target).setY(0).normalize(), far = Math.max(least, controls.minDistance * 2, Math.min(3.4, camera.position.distanceTo(controls.target) * 0.3)), y = Math.max(0, pt.y), pos = pt.clone().addScaledVector(back, far); pos.y = y + far * 0.45; s.go(pos, new THREE.Vector3(pt.x, y, pt.z)); };
     ears.add('pointerdown', down); for (const k of ['pointerup', 'pointercancel']) ears.add(k, up); ears.add('pointerleave', leave);
     const KEYS = { w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
     // A building being moved or put down turns with the wheel (a pinch, or Ctrl or ⌘ with the wheel, still zooms)
     const turning = wheelTurn(), onChosen = wheelOn(), wheel = (e) => {
-      if (s.walk) { s.walk.wheel(e); return; } if (isZoom(e) || !s.built) return; const d = s.drag, held = d?.begun && d.was; if (!held && !(live.current.placing && !live.current.placing.map.crystal && !(live.current.placing.house && s.high()))) { if (d || live.current.placing || !live.current.canSpin() || !onChosen(e, () => live.current.isChosen(s.hit(e), s.lastKid))) return; e.preventDefault(); e.stopImmediatePropagation(); const by = turning(e); if (by) live.current.spinChosen(by); return; } // (the chosen one, with the pointer on it)
+      if (s.walk) { if (s.outdoor?.wheel(e, turning)) { e.preventDefault(); e.stopImmediatePropagation(); } else s.walk.wheel(e); return; } if (isZoom(e) || !s.built) return; const d = s.drag, held = d?.begun && d.was; if (!held && !(live.current.placing && !live.current.placing.map.crystal && !(live.current.placing.house && s.high()))) { if (d || live.current.placing || !live.current.canSpin() || !onChosen(e, () => live.current.isChosen(s.hit(e), s.lastKid))) return; e.preventDefault(); e.stopImmediatePropagation(); const by = turning(e); if (by) live.current.spinChosen(by); return; } // (the chosen one, with the pointer on it)
       e.preventDefault(); e.stopImmediatePropagation(); const by = turning(e); if (!by) return; if (!held) { live.current.spin(by); return; }
       const all = s.built.near.buildings, l = [...d.was.values()], mid = (k) => (Math.min(...l.map((q) => q[k])) + Math.max(...l.map((q) => q[k]))) / 2, cx = mid(0), cz = mid(1), a = (by * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a); d.looks ||= new Map([...d.was.keys()].map((id) => [id, all.all.get(id).look])); d.spun = (d.spun || 0) + by;
       d.was.forEach((q, id) => { const x = q[0] - cx, z = q[1] - cz; d.was.set(id, [cx + x * c - z * n, cz + x * n + z * c]); const b = all.all.get(id); all.set(id, { look: { ...b.look, turn: turnBy(b.look.turn, by) } }); }); moveTo(...(d.by || [0, 0]));
     }; ears.add('wheel', wheel, { passive: false, capture: true });
-    const kd = (e) => { s.fast = e.shiftKey; if (s.walk) { if (!typing(e) && s.walk.key(e)) e.preventDefault(); return; } const k = e.key.toLowerCase(); if (typing(e) || !(KEYS[k] || k === 'q' || k === 'e') || (k.startsWith('arrow') && live.current.several && live.current.group.length)) return; e.preventDefault(); s.held.add(k); s.trip = null; }, ku = (e) => { s.fast = e.shiftKey; s.walk?.keyup(e); s.held.delete(e.key.toLowerCase()); }, blur = () => { s.walk?.letGo(); s.held.clear(); };
+    const kd = (e) => { s.fast = e.shiftKey; if (s.walk) { if (!typing(e) && (s.outdoor?.key(e) || (!(s.outdoor?.busy && (e.key === 'Enter' || e.key.toLowerCase() === 'e')) && s.walk.key(e)))) e.preventDefault(); return; } const k = e.key.toLowerCase(); if (typing(e) || !(KEYS[k] || k === 'q' || k === 'e') || (k.startsWith('arrow') && live.current.several && live.current.group.length)) return; e.preventDefault(); s.held.add(k); s.trip = null; }, ku = (e) => { s.fast = e.shiftKey; s.walk?.keyup(e); s.held.delete(e.key.toLowerCase()); }, blur = () => { s.walk?.letGo(); s.held.clear(); };
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku); window.addEventListener('blur', blur);
 
     let raf, last = performance.now(), saveAt = 0; const v = new THREE.Vector3(), side = new THREE.Vector3();
@@ -363,26 +369,28 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
         const far = camera.position.distanceTo(controls.target) * dt * (s.fast ? 4 : 1.6); camera.getWorldDirection(v).setY(0).normalize(); side.set(-v.z, 0, v.x);
         s.held.forEach((k) => { if (KEYS[k]) { const m = side.clone().multiplyScalar(KEYS[k][0] * far).addScaledVector(v, -KEYS[k][1] * far); camera.position.add(m); controls.target.add(m); } else { const o = camera.position.clone().sub(controls.target).applyAxisAngle(camera.up, (k === 'q' ? 1 : -1) * dt * 1.2); camera.position.copy(controls.target).add(o); } }); wake();
       }
-      const half = TABLE_WIDTH * 0.6; controls.target.set(Math.max(-half, Math.min(half, controls.target.x)), controls.target.y, Math.max(-half, Math.min(half, controls.target.z)));
+      const half = s.around?.shown ? s.around.out.rim : TABLE_WIDTH * 0.6; controls.maxDistance = Math.max(95, s.around?.shown ? s.around.wide * 1.45 : 0); controls.target.set(Math.max(-half, Math.min(half, controls.target.x)), controls.target.y, Math.max(-half, Math.min(half, controls.target.z)));
       controls.update();
       if (s.built) {
-        const { near } = s.built, t = controls.target; let d = camera.position.distanceTo(t); controls.minDistance = near.closest;
+        const { near } = s.built, t = controls.target; let d = camera.position.distanceTo(t); const abroad = s.around?.shown && !s.around.within(t.x, t.z); controls.minDistance = abroad ? 3 : near.closest; /* (other lands are only seen from afar here: each has a map of its own) */
         if (s.leaving && !s.trip) { const going = s.leaving; s.leaving = null; s.leaveAt = Infinity; above.current.onSpace?.({ id: map.id, name: map.name, ...going, shot: takeShot(renderer, scene, camera, null) }); return; }
-        if (!s.trip && !s.leaving && d > s.leaveAt && d > (s.wasFar ?? d) + d * 1e-4 && s.canLeave()) s.leave(); s.wasFar = d;
+        if (!s.trip && !s.leaving && d > s.farthest() && d > (s.wasFar ?? d) + d * 1e-4 && s.canLeave()) s.leave(); s.wasFar = d;
         if (s.leaning) lean(d);
         // close by, look at the ground itself: keep the point you turn about on it, and your eye above it
         if (!s.trip && !s.stroke) { const want = (near.caves.any && d < 4 ? near.caves.stand(t.x, t.z, t.y / near.flat, (d * 0.15) / near.flat, 0)?.[0] ?? near.heightHere(t.x, t.z) : near.heightHere(t.x, t.z)) * near.flat * Math.max(0, Math.min(1, (18 - d) / 10)), gap = want - t.y, dy = gap * (Math.abs(gap) > d * 0.5 ? 1 : 0.35); if (d < 18 && Math.abs(dy) > d * 0.0004) { t.y += dy; camera.position.y += dy; wake(); } }
         const o = camera.position, floor = () => near.heightHere(o.x, o.z) * near.flat + Math.min(0.3, d * 0.09);
         const within = near.caves.any && o.y < floor() && near.caves.inside(o.x, o.y / near.flat, o.z); near.caves.lamp.value = within ? d : 0; if (within) { const low = near.caves.stand(o.x, o.z, o.y / near.flat, (d * 0.3) / near.flat, 0)?.[0]; if (low !== undefined && o.y < low * near.flat + d * 0.03) { o.y = low * near.flat + d * 0.04; camera.lookAt(t); wake(); } }
         if (!floatHeight && !within && o.y < floor()) { for (let i = 0; i < 6 && o.y < floor(); i++) { o.y = floor() + d * 0.02; o.sub(t).setLength(d).add(t); } if (o.y < floor()) o.y = floor(); camera.lookAt(t); wake(); } // up the hillside, no further away
-        d = camera.position.distanceTo(t); const n = Math.min(0.1, d * 0.03); if (Math.abs(n - camera.near) > camera.near * 0.05) { camera.near = n; camera.updateProjectionMatrix(); }
+        d = camera.position.distanceTo(t); const n = Math.max(Math.min(0.1, d * 0.03), d > 20 ? d * 0.005 : 0), end = s.around?.shown ? Math.max(300, Math.min(s.around.out.rim * 2.6 + d * 1.5, d * 30)) : 300; if (Math.abs(n - camera.near) > camera.near * 0.05 || Math.abs(end - camera.far) > camera.far * 0.05) { camera.near = n; camera.far = end; camera.updateProjectionMatrix(); }
         const more = near.look(t.x, t.z, d); if (more) wake(); shade(d, t, more && now - (s.shadeAt || 0) > 250 && (s.shadeAt = now)); if (s.wasBusy && !more) shade(d, t, true); if (s.landforms && s.landforms.place((s.wasBusy && !more) || (more && now - (s.seatedAt || 0) > 600 && (s.seatedAt = now)) ? 'ground' : false)) { renderer.shadowMap.needsUpdate = true; wake(); } s.wasBusy = more;
       }
-      if (ghostAt && s.built && live.current.placing) { const hit = s.ground(ghostAt); if (hit) { const { x, z } = hit.point, id = (!live.current.placing.kid && live.current.placing.pin?.id) || 'ghost'; s.built.near.buildings.set(id, { x, z }); s.ghostSpot = { x, z }; s.spots.set(`p${id}`, new THREE.Vector3(x, s.built.near.heightHere(x, z), z)); } } ghostAt = null;
+      if (ghostAt && s.built && live.current.placing) { const hit = s.ground(ghostAt); if (hit) { const { x, z } = hit.point, id = (!live.current.placing.kid && live.current.placing.pin?.id) || 'ghost'; s.built.near.buildings.set(id, { x, z }); s.ghostSpot = { x, z }; s.spots.set(`p${id}`, new THREE.Vector3(x, s.built.near.heightHere(x, z), z)); } else { const q = s.beyond(ghostAt); if (q && !live.current.placing.pin) s.spots.set('pghost', new THREE.Vector3(q.x, 0, q.z)); } } ghostAt = null;
       if (s.built && s.editor && live.current.brush && (s.stroke || s.aimed || s.dirty > 0)) { s.aimed = false; if (s.stroke) wake(); s.brushWork(now); } else if (!live.current.brush && hoop.visible) ringAt(null);
       paint(now);
     };
     const paint = (now) => {
+      if (s.built) { s.around?.frame(s.built.near.flat, s.built.near.sunk || !!s.walk?.under); const cut = s.built.cut ||= s.built.group.getObjectByName('cut') || {}; cut.visible = !(s.around?.shown && camera.position.distanceTo(controls.target) > 90); } // (from so far off, the edge it was cut along would show through the sea)
+      s.outdoor?.frame(Math.min(0.08, (now - (s.outdoorAt || now)) / 1000), now, still()); s.outdoorAt = now;
       if (s.landforms?.group.visible && !still()) { const on = s.landforms.lively(camera.position, renderer.domElement.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360))); if (on.size) { s.dirty = Math.max(1, s.dirty); s.landforms.stir(now / 1000, on); } } // smoke, steam and spray
       if (s.folk?.frame(now)) s.dirty = Math.max(1, s.dirty);
       if (s.wild?.frame(now)) s.dirty = Math.max(1, s.dirty); // the creatures that roam the land
@@ -401,7 +409,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
         const tag = tags.current.get(id); if (!tag) return; const pin = id[0] === 'p', key = id.slice(1), b = pin && near?.buildings.all.get(key), gem = pin && !b && s.crystals?.all.get(key), form = pin && !b && !gem && s.landforms?.group.visible && s.landforms.top(key); let big = 0;
         if (b) { const roof = near.buildings.top(key); v.set(roof.x, roof.y, roof.z); big = Math.max(b.model.height, b.model.extent * 0.7) * b.s; } else if (gem) { v.set(gem.x, near.heightHere(gem.x, gem.z) * near.flat + 3.3 * near.metre, gem.z); big = 3 * near.metre; } else if (form) { v.set(form.x, form.y, form.z); big = form.big; } else { v.copy(pt); v.y = v.y * (near?.flat ?? 1) + (pin ? 0.004 : 0.12) * (near?.grow ?? 1); if (id[0] === 'h' && near) v.y = near.heightHere(v.x, v.z) * near.flat; }
         const away = v.distanceTo(camera.position), lost = s.walk && (!pin || Math.hypot(v.x - camera.position.x, v.z - camera.position.z) > 1200 * near.metre);
-        v.project(camera); let off = lost || v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1; const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
+        v.project(camera); let off = lost || (s.around?.shown && (id[0] === 'a' && key === map.id ? dist < 110 : dist > 110 && !'ath'.includes(id[0]) && key !== 'ghost')) || v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1; const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
         if (pin && !off) at2.set(key, [x, y]); if (!off && b?.owner) { const o = at2.get(b.owner.id); if (!s.walk && o && Math.hypot(o[0] - x, o[1] - y) < 42) off = true; } // a kingdom's own places, once there is room for them
         const vis = off ? 'hidden' : 'visible'; if (tag.style.visibility !== vis) tag.style.visibility = vis; if (off) return; tag.style.transform = `translate(${x}px, ${y}px)`; if (!pin) return;
         // once a place is large enough to see, its pin gives way; a name that would lie over another waits until you point at it
@@ -419,7 +427,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     raf = requestAnimationFrame(frame);
     if (import.meta.env.DEV) s.frame = frame;
     return () => {
-      cancelAnimationFrame(raf); s.walk?.stop(); deaf.abort(); if (s.built && !s.walk) store(`gol-map3d-view:${map.id}`, { p: camera.position.toArray(), t: controls.target.toArray() });
+      cancelAnimationFrame(raf); s.outdoor?.dispose(); s.outdoor = null; s.walk?.stop(); deaf.abort(); if (s.built && !s.walk) store(`gol-map3d-view:${map.id}`, { p: camera.position.toArray(), t: controls.target.toArray() });
       sky.dispose(); hoop.geometry.dispose(); hoop.material.dispose(); ball.geometry.dispose(); ball.material.dispose(); post.geometry.dispose(); post.material.dispose(); ro.disconnect(); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', blur);
       controls.dispose(); s.built?.dispose(); sun.shadow.map?.dispose(); renderer.dispose(); renderer.domElement.remove(); renderer.forceContextLoss(); core.current = null;
     };
@@ -434,6 +442,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const standSig = useMemo(() => pins.filter((p) => !isHousePin(p)).map((p) => { const m = planOf(p); return [p.id, p.x, p.y, p.linked_map_id, m && [placeKind(m), (m.canvas_data || '').length, m.building_type, m.updated_date, parseLook(p.building_look).size, ...(placeKind(m) === 'floorplan' ? [] : [insideSig(hold(m, p))])]]; }), [pins, byId, worldPins, territories]);
   const holds = pins.some((p) => { const m = planOf(p); return m && placeKind(m) !== 'floorplan'; }); useEffect(() => { if (holds) onBuildOpen?.(); }, [holds, onBuildOpen]); // what stands inside them
   const seaPlace = useMemo(() => (ocean?.src && !floatHeight ? rootOf(map, maps, ocean.lands) : null), [ocean?.src, ocean?.lands, map, maps, floatHeight]), seaSig = seaPlace && [ocean.theme, ...['globe_lat', 'globe_lng', 'globe_rotation', 'globe_scale'].map((k) => seaPlace.root[k]), seaPlace.at(0, 0), seaPlace.at(1, 1)], [seaCame, setSeaCame] = useState(0);
+  const around = useAround({ core, ready, map, maps, ocean, floats: !!floatHeight, shown: view.around, paintOf, eraKey, riverEras, biomeLookup, height, worldPins, onNeedPins: onBuildOpen, retag: () => live.current.retag?.() }); // the open sea and the other landmasses in it
   const landSig = `${map.id}|${landVersion}|${eraPaint?.key || ''}|${reload}`, sig = JSON.stringify([landSig, riverEras?.eraId, standSig, trades.map((r) => [r.points, r.color, r.nth]), territories.map((t) => [t.id, t.points, t.color]), lines3.lineWidth, lines3.lineOpacity, height, floatHeight, kmPerUnit, beach, fineness, seaSig]);
   useEffect(() => { const s = core.current; if (!s) return; s.renderer.setPixelRatio(sharpness()); s.wake(); }, [fineness]);
   useEffect(() => {
@@ -537,7 +546,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const doorTo = useMemo(() => (door?.door && leadsTo?.(door.map.id, door.door)) || null, [door]); // a door linked to one somewhere else
   useEffect(() => {
     const s = core.current; if (!ready || !s?.built || tool !== 'walk') return undefined; const { camera, controls } = s, all = s.built.near.buildings.all;
-    const labelOf = (b) => live.current.pins.find((p) => p.id === b.id)?.label || b.map.name, enter = (w) => { if (!live.current.enter?.(w)) s.walk?.free(); };
+    const labelOf = (b) => live.current.pins.find((p) => p.id === b.id)?.label || b.map.name, enter = (w) => { if (s.outdoor?.busy || !live.current.enter?.(w)) s.walk?.free(); }; // (no walking in by mistake while decorating)
     const eye = camera.position.clone(), aim = controls.target.clone(), chosenNow = live.current.chosen; s.trip = null; s.held.clear(); controls.enabled = false; const walk = createWalk(s, { door: setDoor, enter, name: labelOf, crystal: (id) => { setGem(id); if (!id) setPortal(null); }, use: (id) => setPortal(id), under: () => {}, water: setWater, ...tails.current, ...fishing.on, ...farming.on }, still()); s.walk = walk;
     s.built.near.look(aim.x, aim.z, Math.max(s.built.near.closest, 40 * s.built.near.metre)); // true size, before finding a spot beside something
     const from0 = came.current && all.get(came.current.pin); if (from0) s.built.near.look(from0.x, from0.z, Math.max(s.built.near.closest, 40 * s.built.near.metre)); // (the ground there too)
@@ -551,14 +560,17 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     const tell = () => setNear(walk.list()); tell(); const t = setInterval(tell, 1500); s.renderer.domElement.style.cursor = 'grab'; s.dirty = 4;
     return () => { clearInterval(t); clearInterval(clear); clearInterval(seek); s.walk = null; setPortal(null); const { x, z, yaw } = walk.me; if (live.current.tool === 'walk') s.walkedTo = { ...walk.me }; if (!s.renderer.domElement.isConnected || !s.built) { walk.stop(); return; } const y = s.built.near.heightHere(x, z) * s.built.near.flat, d = Math.max(s.built.near.closest * 1.5, 90 * s.built.near.metre); walk.stop(); controls.enabled = true; controls.target.set(x, y, z); camera.position.set(x + Math.sin(yaw) * d * 0.85, y + d * 0.5, z + Math.cos(yaw) * d * 0.85); controls.update(); s.renderer.domElement.style.cursor = ''; s.dirty = 4; };
   }, [ready, tool]);
+  useEffect(() => (tool === 'walk' ? holdMapHotkeys() : undefined), [tool]); // (Shift+E and the like are for whoever walks, not for the studio)
+  const outdoors = useOutdoorDecor({ core, ready, walking: tool === 'walk' && ready, pins, houses, still: still() }); // furniture put down out of doors
   // who you walk about as (the same as in the rooms)
   const as = useWalkAs(), asNow = useRef(as); asNow.current = as; useEyesKey(as, tool === 'walk' && ready); const whose = useMemo(() => ({ world: world?.id, universe: world?.universe_id }), [world?.id, world?.universe_id]);
   useEffect(() => { const walk = core.current?.walk; if (!walk) return undefined; tails.current.ashore = shoreOf(asNow.current.who); walk.walkAs(as.a ? (parent) => createWalker({ parent, a: asNow.current.a, assets: asNow.current.assets, blob: true, onReady: () => core.current?.wake(), onFail: (why) => toast({ title: asNow.current.name, description: why }) }) : null); return () => walk.walkAs(null); }, [ready, tool, as.look, !!as.a]);
   useEffect(() => { core.current?.walk?.follow(as.behind); }, [ready, tool, as.behind]);
 
   // ── shaping and painting ──
-  const placeTags = () => { const s = core.current; if (!s?.built) return; const { named: n, labels: ls } = live.current; s.spots = new Map([...[...n].sort((p, q) => (RANK[live.current.kindOf(p)] ?? 5) - (RANK[live.current.kindOf(q)] ?? 5)).map((p) => [`p${p.id}`, s.built.onMap(p.x, p.y)]), ...live.current.kidPins.map((k) => [`p${k.id}`, new THREE.Vector3()]), ...ls.map((l) => [`l${l.id}`, s.built.onMap(l.x, l.y)]), ]); placeRulers(); };
+  const placeTags = () => { const s = core.current; if (!s?.built) return; const { named: n, labels: ls } = live.current; s.spots = new Map([...[...n].sort((p, q) => (RANK[live.current.kindOf(p)] ?? 5) - (RANK[live.current.kindOf(q)] ?? 5)).map((p) => [`p${p.id}`, s.built.onMap(p.x, p.y)]), ...live.current.kidPins.map((k) => [`p${k.id}`, new THREE.Vector3()]), ...ls.map((l) => [`l${l.id}`, s.built.onMap(l.x, l.y)]), ...live.current.afar() ]); placeRulers(); };
   const placeRulers = () => { const s = core.current; if (!s?.built) return; for (const k of [...s.spots.keys()]) if (k[0] === 'r' || k[0] === 'h') s.spots.delete(k); live.current.handles.forEach((h) => s.spots.set(h.key, s.built.onMap(...h.at))); live.current.rulers.forEach((r) => { if (!r.bare) s.spots.set(`r${r.id}`, s.built.onMap(...labelSpot(r))); }); s.rulers = new Map(live.current.rulers.map((r) => [r.id, alongRuler(ringOf(r), (map.width || 800) / 160).map((p) => { const q = s.built.onMap(...p); if (r.id === 'border' || r.id === 'road') q.y = s.built.near.heightHere(q.x, q.z); return q; })])); s.dirty = Math.max(2, s.dirty); };
+  Object.assign(live.current, { retag: () => placeTags(), afar: around.marks });
   useEffect(placeRulers, [ready, rulerSig, handles]);
   const edgeTold = useRef(false);
   const strokeDone = (done, kept = true, own = false) => {
@@ -624,7 +636,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const putDown = async (x, z) => {
     const s = core.current, at = s?.built?.fromTable(x, z); if (!at || !placing) return; const turned = spun.current, look = turned || placing.look, { map: m, pin: moved } = placing; if (placing.house && s.high()) { s.down(x, z, 260); return; } const p = { x: Math.max(0, Math.min(map.width || 800, at[0])), y: Math.max(0, Math.min(map.height || 600, at[1])) };
     if (placeKind(m) !== 'floorplan' && !isCrystal(moved) && s.built.near.inLake(x, z)) { toast({ title: 'That is a lake', description: `${moved?.label || m.name} needs dry land to stand on.` }); return; }
-    if (placeKind(m) !== 'floorplan' && s.built.near.heightHere(x, z) < 0.0005 && (placeKind(m) === 'kingdom' || floatHeight || !s.built.near.buildings.sunkAt(moved?.id || 'ghost'))) { toast({ title: 'That is open water', description: placeKind(m) === 'kingdom' || floatHeight ? `${moved?.label || m.name} needs dry land to stand on.` : `${moved?.label || m.name} needs dry land to stand on, or open sea all round it to lie at the bottom of.` }); return; }
+    if (placeKind(m) !== 'floorplan' && s.built.near.heightHere(x, z) < 0.0005 && (floatHeight || !s.built.near.buildings.sunkAt(moved?.id || 'ghost'))) { toast({ title: 'That is open water', description: floatHeight ? `${moved?.label || m.name} needs dry land to stand on.` : `${moved?.label || m.name} needs dry land to stand on, or open sea all round it to lie at the bottom of.` }); return; }
     const host = placeKind(m) === 'floorplan' && !isCrystal(moved) && houses && placeAt(p.x, p.y, pins, byId, metres); // inside a border it belongs to that place
     if (placing.house) {
       const q = host ? { x: host.x, y: host.y, mapId: host.map.id, look: lookInside(look, host) } : { ...p, look }; laid.current.push(houses.add(q)); setLaidN(laid.current.length);
@@ -639,6 +651,12 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
     if (!moved && placeKind(m) === 'kingdom') await saver.done(); // its map is cut from the land as it is now
     if (moved) { onPinChange?.(moved, { ...p, ...(turned ? { building_look: JSON.stringify(turned) } : {}) }); return; } const made = await onPlaceBuilding?.(m, p, host || null); if (made && turned) onPinsChange?.([{ id: made.id, building_look: JSON.stringify(host ? lookInside(turned, host) : turned) }]); if (made && host) { buildings()?.remove('ghost'); choose(host.pin.id); } else if (made && m.crystal) { setTool('pan'); setPortal(made.id); } else if (made) choose(made.id); else { buildings()?.remove('ghost'); redrawn(); }
   };
+  // past the edge of the map: on another land, or in the open sea, which gets a map of its own there
+  const putAfar = (x, z) => {
+    if (!placing) return; const { map: m, pin: moved } = placing; if (!onPlaceAfar || placing.house || moved || m.crystal) { toast({ title: 'That is past the edge of this map', description: `${placing.house ? 'Houses are' : moved ? `${moved.label || m.name} can only be moved` : 'This is'} put down on the map that is open. Move there and press the button at the bottom to open the map of that place.` }); return; }
+    const look = spun.current || placing.look; buildings()?.remove('ghost'); setPlacing(null); saver.done().then(() => onPlaceAfar(around.at(x, z), m, look || null)).catch(console.error);
+  };
+  live.current.putAfar = putAfar;
   // several at once: where they stood and stand is kept, to undo
   const placed = useMemo(() => pins.filter((p) => planOf(p) && !p.id.startsWith('tmp-')), [pins, byId]), waiting = useRef(null), past = useRef({ list: [], at: 0 }), [trail, setTrail] = useState({ undo: false, redo: false });
   const told = () => setTrail({ undo: past.current.at > 0, redo: past.current.at < past.current.list.length });
@@ -741,9 +759,10 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   });
   // a road, point by point
   const streets = onWalls ? walls : onlyWays(roads), dotsAt = (at) => { const s = core.current, a = s.onScreen(...at), b = s.onScreen(at[0] + 1, at[1]); return Math.max(1e-3, Math.hypot(b[0] - a[0], b[1] - a[1])); }; // (how large a map unit looks there)
-  const snapped = (at, skip = [], more = []) => snapRoad(streets, at, 13 / dotsAt(at), { skip, more: [...pins.map((p) => [p.x, p.y]), ...more] }) || at; // onto places and other roads: that is how roads are joined
-  const roadSpot = (e) => { const at = core.current?.mapSpot(e); if (!at) return null; if (act === 'ring') { const q = snapped(at); return [q[0], q[1], dotsAt(at)]; } return snapped(at, onto.current ? [onto.current] : [], road?.length > 2 ? [road[0]] : []); };
-  const roadPoint = (e) => { const s = core.current, at = roadSpot(e); if (!at) return; setAtPoint(null); if (road?.length > 2 && Math.hypot(at[0] - road[0][0], at[1] - road[0][1]) < 1e-9) { finishRoad([...road, [...road[0]]]); return; } /* (round, back to where it began) */ setRoad((r) => { if (!r) return r; const last = r[r.length - 1]; if (last) { const [x, y] = s.onScreen(...last); if (Math.hypot(x - e.clientX, y - e.clientY) < 4 || (last[0] === at[0] && last[1] === at[1])) return r; } return [...r, bending(at)]; }); };
+  const snapped = (at, skip = [], more = []) => snapRoad(streets, at, 13 / dotsAt(at), { skip, more: [...pins.map((p) => [p.x, p.y]), ...(seaWay ? around.spots : []), ...more] }) || at; // onto places and other roads: that is how roads are joined
+  const seaWay = !onWalls && !act && roadKind === 'sea'; // (only a sea lane may leave the map)
+  const roadSpot = (e) => { const at = core.current?.mapSpot(e, seaWay); if (!at) return null; if (act === 'ring') { const q = snapped(at); return [q[0], q[1], dotsAt(at)]; } return snapped(at, onto.current ? [onto.current] : [], road?.length > 2 ? [road[0]] : []); };
+  const roadPoint = (e) => { const s = core.current, at = roadSpot(e); if (!at) { if (!seaWay && s.beyond(e)) sayRoad(onWalls ? 'Walls end where the map does' : 'Only a sea lane can leave this map', onWalls ? 'Open the map of the other land to build there.' : 'Choose “Sea lane” in the list on the right to draw across the open sea.'); return; } setAtPoint(null); if (road?.length > 2 && Math.hypot(at[0] - road[0][0], at[1] - road[0][1]) < 1e-9) { finishRoad([...road, [...road[0]]]); return; } /* (round, back to where it began) */ setRoad((r) => { if (!r) return r; const last = r[r.length - 1]; if (last) { const [x, y] = s.onScreen(...last); if (Math.hypot(x - e.clientX, y - e.clientY) < 4 || (last[0] === at[0] && last[1] === at[1])) return r; } return [...r, bending(at)]; }); };
   const sayRoad = (title, description, more = {}) => toast({ title, description, ...more });
   const roadAct = async (e) => {
     const at = roadSpot(e); if (!at) return;
@@ -758,7 +777,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const openRoad = (id) => { const r = mine.find((q) => q.id === id); endRoad(); setAct(null); setSquare(r && isArea(r) ? id : null); setBent(r && !isArea(r) ? { id, pts: readPoints(r.points) } : null); };
   const pickRoad = (e) => {
     const s = core.current; let best = null, near = 14; const far = (p, a, b) => { const x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); return Math.hypot(p[0] - a[0] - x * t, p[1] - a[1] - y * t); };
-    const at = s.mapSpot(e); if (!at) return; const one = s.onScreen(...at), two = s.onScreen(at[0] + 1, at[1]), px = Math.max(1e-3, Math.hypot(two[0] - one[0], two[1] - one[1])); // (how large a map unit looks there)
+    const at = s.mapSpot(e, true); if (!at) return; const one = s.onScreen(...at), two = s.onScreen(at[0] + 1, at[1]), px = Math.max(1e-3, Math.hypot(two[0] - one[0], two[1] - one[1])); // (how large a map unit looks there)
     const half = (s.built.near.roadWide() / 2) * ((map.width || 800) / TABLE_WIDTH) * px;
     for (const r of streets) { const l = roadLine(readPoints(r.points), ROAD_STYLES[r.style]?.straight); for (let i = 1; i < l.length; i++) { const d = far(at, l[i - 1], l[i]) * px - half * (r.width || 1); if (d < near) { near = d; best = r.id; } } }
     openRoad(best || squareAt(at)?.id || null);
@@ -766,7 +785,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   const setPoints = (change) => (road ? setRoad((r) => r && change(r)) : setBent((b) => b && { ...b, pts: change(b.pts) }));
   // h: a point, or the place between two where another can be pulled out · → which point it is from now on
   const movePoint = (h, e, begun) => {
-    const spot = core.current?.mapSpot(e); if (!spot) return null; const i = h.i, add = h.between && !begun, pts = live.current.bent?.pts || live.current.road, own = live.current.bent?.id || onto.current;
+    const spot = core.current?.mapSpot(e, seaWay); if (!spot) return null; const i = h.i, add = h.between && !begun, pts = live.current.bent?.pts || live.current.road, own = live.current.bent?.id || onto.current;
     if (!begun) knot.current = !h.between && own && roadHabits?.together !== false ? jointAt(streets.filter((r) => r.id !== own), pts[i]) : []; const at = snapped(spot, [own, ...knot.current.map((j) => j.id)].filter(Boolean));
     setPoints((p) => (add ? [...p.slice(0, i), pulledPoint(p, i, at, straightWay), ...p.slice(i)] : ringMoved(p, i, at))); if (bent) setBent((b) => b && { ...b, others: moveJoint(streets, knot.current, at) }); setAtPoint(i); return i;
   };
@@ -793,12 +812,13 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   }, [onRoads]);
   useEffect(() => { if (bent && !mine.some((r) => r.id === bent.id)) { setBent(null); setAtPoint(null); } }, [mine, bent]); // (it was deleted, or belongs to another era)
   // roads change while the land stays as it is; the one being drawn or moved shows at once
-  const laidSig = JSON.stringify(roads.map((r) => [r.id, r.points, r.width, r.style, r.surface, r.color])), laidOf = useRef(null), trying = onWalls ? '' : JSON.stringify([road, bent, roadKind, saved, road && roadHabits?.skin]);
+  const roadsHere = useMemo(() => (around.on ? roads : lanesCut(roads, map)), [around.on, roads, map.width, map.height]); // eslint-disable-line react-hooks/exhaustive-deps -- without the open sea around it, sea lanes end at the edge of the map
+  const laidSig = JSON.stringify([...roadsHere, ...around.lanes].map((r) => [r.id, r.points, r.width, r.style, r.surface, r.color])), laidOf = useRef(null), trying = onWalls ? '' : JSON.stringify([road, bent, roadKind, saved, road && roadHabits?.skin]);
   useEffect(() => { const s = core.current; if (!ready || !s?.built) return; s.built.near.holdRoads(tool === 'roads'); s.wake(); s.dirty = 4; }, [ready, tool === 'roads']); // while one works on them they stay in sight, however far off
   useEffect(() => {
-    const s = core.current; if (!ready || !s?.built) return; if (onWalls) { if (laidOf.current?.built !== s.built || laidOf.current.sig !== laidSig || laidOf.current.now !== `${laidSig}|`) { laidOf.current = { built: s.built, now: `${laidSig}|`, sig: laidSig }; s.built.setRoads(roads, false); s.wake(); s.dirty = 4; } return; } const list = roads.filter((r) => r.id !== bent?.id && !(road && r.id === onto.current)); const skin = canPave(roadKind) ? roadHabits?.skin : null; if (road?.length > 1) list.push({ ...(onto.current ? roads.find((r) => r.id === onto.current) : skin), points: road, style: roadKind });
+    const s = core.current; if (!ready || !s?.built) return; if (onWalls) { if (laidOf.current?.built !== s.built || laidOf.current.sig !== laidSig || laidOf.current.now !== `${laidSig}|`) { laidOf.current = { built: s.built, now: `${laidSig}|`, sig: laidSig }; s.built.setRoads([...roadsHere, ...around.lanes], false); s.wake(); s.dirty = 4; } return; } const list = roadsHere.filter((r) => { const id = String(r.id).split('~')[0]; return id !== bent?.id && !(road && id === onto.current); }); const skin = canPave(roadKind) ? roadHabits?.skin : null; if (road?.length > 1) list.push({ ...(onto.current ? roads.find((r) => r.id === onto.current) : skin), points: road, style: roadKind });
     if (bent) { list.push({ ...roads.find((r) => r.id === bent.id), points: bent.pts }); for (const o of bent.others || []) { const k = list.findIndex((r) => r.id === o.id); if (k >= 0) list[k] = { ...list[k], points: o.points }; } for (const f of roads.some(isArea) ? followed(roads, list) : []) { const k = list.findIndex((r) => r.id === f.id); if (k >= 0) list[k] = { ...list[k], points: f.points }; } } // (squares show their new edges at once)
-    if (saved) list.push(saved); const now = `${laidSig}|${trying}`, first = laidOf.current?.built !== s.built; if (!first && laidOf.current.now === now) return; const settled = first || laidOf.current.sig !== laidSig; laidOf.current = { built: s.built, now, sig: laidSig }; s.built.setRoads(list, !settled); s.wake(); s.dirty = 4;
+    if (saved) list.push(saved); list.push(...around.lanes); const now = `${laidSig}|${trying}`, first = laidOf.current?.built !== s.built; if (!first && laidOf.current.now === now) return; const settled = first || laidOf.current.sig !== laidSig; laidOf.current = { built: s.built, now, sig: laidSig }; s.built.setRoads(list, !settled); s.wake(); s.dirty = 4;
   }, [ready, laidSig, trying]); // eslint-disable-line react-hooks/exhaustive-deps
   // great walls and fences: the same for them
   const wallSig = JSON.stringify(walls.map((r) => [r.id, r.points, r.width, r.surface, r.color])), wallsOf = useRef(null), wallTry = onWalls ? JSON.stringify([road, bent, saved, road && wallLook]) : '';
@@ -826,7 +846,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
   useEffect(() => { const b = buildings(); if (!b) return; pins.forEach((p) => { if (planOf(p) && !(p.id === chosen && saving.current)) b.set(p.id, { look: p.building_look }); }); if (chosen) b.set(chosen, { storey }); if (kidKey && !kidSaving.current) b.set(kidKey, { look: kidPin.building_look }); b.mark(ring?.town ? [] : several ? group : kidKey ? [chosen, kidKey] : chosen); if (waiting.current) waiting.current.at.forEach((q, id) => b.set(id, { x: q.x, z: q.z })); if (ring?.town) b.all.get(ring.town)?.band.forEach((m) => { m.visible = false; }); redrawn(); }, [ready, pins, worldPins, chosen, kidKey, storey, several, group, ring?.town]); // (while a border is changed its old line is hidden)
   const placeOf = (m) => { const here = pins.find((p) => p.linked_map_id === m.id), away = !here && worldPins.find((p) => p.linked_map_id === m.id && p.map_id !== map.id); return { here, where: away && maps.find((q) => q.id === away.map_id)?.name }; };
 
-  const zoom = (k) => { const s = core.current; if (!s) return; if (k > 1 && s.built && s.canLeave() && s.camera.position.distanceTo(s.controls.target) * k > s.leaveAt) { s.leave(); return; } const o = s.camera.position.clone().sub(s.controls.target); s.go(s.controls.target.clone().add(o.setLength(Math.max(s.controls.minDistance, Math.min(95, o.length() * k)))), s.controls.target.clone()); };
+  const zoom = (k) => { const s = core.current; if (!s) return; if (k > 1 && s.built && s.canLeave() && s.camera.position.distanceTo(s.controls.target) * k > s.farthest()) { s.leave(); return; } const o = s.camera.position.clone().sub(s.controls.target); s.go(s.controls.target.clone().add(o.setLength(Math.max(s.controls.minDistance, Math.min(s.controls.maxDistance, o.length() * k)))), s.controls.target.clone()); };
   const north = () => { const s = core.current; if (!s) return; if (s.walk) { s.walk.north(); return; } const o = s.camera.position.clone().sub(s.controls.target); s.go(s.controls.target.clone().add(new THREE.Vector3(0, o.y, Math.hypot(o.x, o.z))), s.controls.target.clone()); };
   const round = 'flex h-9 w-9 items-center justify-center rounded-lg hover:bg-[hsl(var(--muted))]';
   if (failed) return <div className="flex h-full items-center justify-center p-8 text-center text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}><div>The 3D map can’t be shown on this device.<br /><button className="mt-3 underline" onClick={onFlat}>Open the 2D map</button></div></div>;
@@ -842,6 +862,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
               {onRulers && !r.draft && <button onClick={() => measure.remove(r.id)} title="Delete this ruler" aria-label={`Delete this ruler${text ? ` (${text})` : ''}`} className="pointer-events-auto -mr-1 rounded-full px-1 leading-none hover:bg-white/20">✕</button>}</span>
           </span>); })}
         {handles.length > 0 && <RoadPoints handles={handles} tags={tags} chosen={atPoint} drawing={!!road} onChoose={setAtPoint} {...(ring ? { words: BORDER, onMove: moveCorner, onDrop: () => {}, onRemove: dropCorner } : { ...(onWalls && { words: WALL }), onMove: movePoint, onDrop: dropPoint, onRemove: removePoint })} onFinish={finishRoad} onWheel={(e) => core.current?.wheelOn(e.nativeEvent)} />}
+        {tool !== 'walk' && around.tags(tags, laysLines(tool) || !!placing || !!ring || brushing(tool))}
         {labels.map((l) => (
           <span key={l.id} ref={(n) => { if (n) tags.current.set(`l${l.id}`, n); else tags.current.delete(`l${l.id}`); }} className="absolute left-0 top-0" style={{ visibility: 'hidden' }}>
             <span className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap font-semibold" style={{ fontSize: Math.max(12, Math.min(26, (l.size || 16) * 0.95)), fontFamily: l.font || 'Georgia, serif', fontStyle: l.italic ? 'italic' : 'normal', letterSpacing: `${l.spacing || 0}em`, color: l.color || '#1f2937', opacity: l.opacity ?? 1, textTransform: l.text_case === 'upper' ? 'uppercase' : undefined, textShadow: l.halo === false ? undefined : `0 0 4px ${l.halo_color || '#fff'}, 0 0 4px ${l.halo_color || '#fff'}, 0 0 7px ${l.halo_color || '#fff'}` }}>{l.text}</span>
@@ -886,12 +907,14 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
         <button onClick={() => zoom(0.5)} className={round} title="Zoom in" aria-label="Zoom in"><Plus className="h-4 w-4" /></button>
         <button onClick={() => zoom(2)} className={round} title="Zoom out" aria-label="Zoom out"><Minus className="h-4 w-4" /></button>
         <button onClick={() => { const s = core.current; if (s) s.go(...s.fit()); }} className={round} title="See the whole map" aria-label="See the whole map"><Maximize className="h-4 w-4" /></button>
+        {around.on && <button onClick={around.seeAll} className={round} title="See all landmasses and the sea between them" aria-label="See all landmasses and the sea between them"><Globe2 className="h-4 w-4" /></button>}
       </div>}
       <div className="pointer-events-none absolute bottom-4 left-4 hidden space-y-2 md:block max-w-[calc(50%-13.5rem)]">
         {tool !== 'walk' && <p className="w-fit rounded-lg px-3 py-1.5 text-xs" style={dockStyle}>{several ? 'Drag a box to choose · drag a building to move them all · right-drag turns · W A S D moves' : ring?.closed ? 'Drag a corner or a small dot · drag to move the map' : ring ? 'Click corner by corner · Enter closes the border · drag to move the map' : placing?.house ? 'Click to place · scroll or R turns it · Esc stops · drag to move the map' : [...TOOLS, ...BRUSHES].find((t) => t.id === tool)?.hint}{placing && !placing.map.crystal ? `${placing.house ? '' : ' · scroll turns it'} · pinch, or ${/Mac/.test(navigator.platform || '') ? '⌘' : 'Ctrl'} + scroll, zooms` : several ? ' · scroll zooms, or turns what you are dragging' : ' · scroll zooms'}</p>}
         {bar && <div className="w-max rounded-lg px-3 py-1.5 text-xs" style={dockStyle}>{bar.label}<div className="mt-1 h-1.5 border-x-2 border-b-2 border-current" style={{ width: bar.px }} /></div>}
       </div>
-      {tool === 'walk' && ready && (
+      {tool === 'walk' && ready && outdoors.open && <Suspense fallback={null}><OutdoorDecor o={outdoors} home={whose} /></Suspense>}
+      {tool === 'walk' && ready && !outdoors.open && (
         <div className="pointer-events-none absolute inset-x-4 bottom-24 z-10 flex flex-col items-center gap-2 [&>*]:pointer-events-auto">
           {door && !fishing.busy && <button onClick={() => { if (!live.current.enter(door)) core.current?.walk?.free(); }} className="flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold" style={{ ...dockStyle, background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}>{door.boat ? <Ship className="h-4 w-4" /> : <DoorOpen className="h-4 w-4" />} {door.boat ? `Go aboard the ${door.name}` : doorTo ? `Go through to ${doorTo}` : `Go into ${door.name}`} <span className="opacity-70">(E)</span></button>}
           {gem && !door && !portal && <button onClick={() => setPortal(gem)} className="flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold" style={{ ...dockStyle, background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}><CrystalGlyph size={18} color={crystalColour(pins.find((p) => p.id === gem))} /> Use the crystal <span className="opacity-70">(E)</span></button>}
@@ -900,7 +923,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
           <FishingBar f={fishing} keyed={!door || fishing.busy} onUse={() => core.current?.walk?.fish()} metric={units === 'km'} style={dockStyle} />
           {!fishing.busy && <FarmingBar f={farming} aside={!!life.open} style={dockStyle} />}
           {!fishing.busy && <SwimBar w={water} units={units} onRise={(k) => core.current?.walk?.rise(k)} style={dockStyle} />}
-          <div className={fishing.busy || farming.doing ? 'hidden' : 'flex flex-wrap items-center justify-center gap-2'}><WalkAs as={as} home={whose} btn="flex h-10 items-center gap-2 rounded-xl px-3 text-xs font-medium" style={dockStyle} up /><CatchBag f={fishing} metric={units === 'km'} worldId={world?.id} btn="flex h-10 items-center gap-2 rounded-xl px-3 text-xs font-medium" style={dockStyle} />
+          <div className={fishing.busy || farming.doing ? 'hidden' : 'flex flex-wrap items-center justify-center gap-2'}>{outdoors.can && <button onClick={outdoors.start} disabled={outdoors.busy} title="Put furniture, plants, pictures and your own 3D models down here, as in the rooms" className="flex h-10 items-center gap-2 rounded-xl px-3 text-xs font-medium disabled:opacity-60" style={dockStyle}><Armchair className="h-4 w-4" /> Decorate</button>}<WalkAs as={as} home={whose} btn="flex h-10 items-center gap-2 rounded-xl px-3 text-xs font-medium" style={dockStyle} up /><CatchBag f={fishing} metric={units === 'km'} worldId={world?.id} btn="flex h-10 items-center gap-2 rounded-xl px-3 text-xs font-medium" style={dockStyle} />
           {near.length > 0 && <label className="flex h-10 items-center gap-2 rounded-xl px-3 text-xs" style={dockStyle}>Walk to<select value="" onChange={(e) => { core.current?.walk?.walkTo(e.target.value); e.target.blur(); }} className="h-7 max-w-52 rounded-md border px-1" style={{ background: 'hsl(var(--popover))', borderColor: 'hsl(var(--border))' }}><option value="">a place…</option>{near.map((n) => <option key={n.id} value={n.id}>{n.name} · {n.far < 1000 ? (units === 'km' ? `${Math.round(n.far / 5) * 5} m` : `${Math.round((n.far * 3.281) / 10) * 10} ft`) : `${+(n.far / (units === 'km' ? 1000 : 1609)).toFixed(1)} ${units === 'km' ? 'km' : 'mi'}`}</option>)}</select></label>}</div>
         </div>
       )}
@@ -911,6 +934,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
           <button onClick={cancel} className="rounded-md border px-2 py-1 hover:bg-[hsl(var(--muted))]" style={{ borderColor: 'hsl(var(--border))' }}>{placing.house ? 'Done' : 'Cancel'}</button>
         </div>
       )}
+      {around.here && ready && tool !== 'walk' && !placing && !several && !ring && !laysLines(tool) && tool !== 'measure' && !brushing(tool) && !(pin && plan) && <AbroadBar here={around.here} style={dockStyle} onOpen={onPlaceAfar && ((spot) => saver.done().then(() => onPlaceAfar(spot)).catch(console.error))} onBack={() => { const s = core.current; s.go(...s.fit()); }} />}
       {portalPin && !placing && !several && <CrystalPanel name={nameOfPin(portalPin)} color={crystalColour(portalPin)} places={ways} walking={tool === 'walk'} onGo={teleport} onClose={() => setPortal(null)}
         {...(tool === 'walk' ? {} : { onWalk: () => { core.current.walkFrom = portal; setPortal(null); setTool('walk'); }, ...(planOf(portalPin) ? {} : { onMove: onPinChange && (() => { setPortal(null); setTool('build'); setPlacing({ map: LONE, pin: portalPin }); }), onEdit: () => onPin?.(portalPin) }) })} onColour={onPinChange && ((color) => onPinChange(portalPin, { color }))} />}
       {seaOpen && <Suspense fallback={null}><SeaLifeDialog world={world} onClose={() => setSeaOpen(false)} /></Suspense>}
@@ -948,7 +972,7 @@ export default function Map3D({ dive = null, onLanded, onSpace, northAt, map, wo
       {onWalls && onAddRoad && <WallPanel draft={road} further={!!onto.current} look={wallLook} onLook={lookWall} onStart={() => { setBent(null); setAtPoint(null); setRoad([]); }} onBack={() => setRoad((r) => r.slice(0, -1))} onFinish={finishRoad} onCancel={endRoad} open={bent?.id || null} onOpen={openRoad} way={bent?.pts || []} onBend={bendRoad} curve={nextCurve.shown} onCurve={curveNext} points={bent?.pts.length || 0} chosen={atPoint} onRemovePoint={() => removePoint(atPoint)}
         onFurther={() => { const b = bent; setBent(null); setAtPoint(null); onto.current = b.id; setRoad(b.pts); }} walls={walls} onUpdate={onUpdateRoad} onDelete={onDeleteRoad} onClose={() => setTool('pan')} units={units} history={roadsBack} />}
       {tool === 'measure' && <MeasurePanel measure={measure} peakKm={peakKm} onPeak={onPeak} kmPerUnit={kmPerUnit} units={units} onClose={() => setTool('pan')} className="top-16" />}
-      <MapDock items={TOOLS.filter((t) => (t.id !== 'build' || onPlaceBuilding) && (t.id !== 'land' || onMapChange) && (!laysLines(t.id) || onAddRoad))} value={brushing(tool) ? 'land' : tool} onChange={(t) => pickTool(t === 'land' ? (brushing(tool) ? tool : load('gol-map3d-land', 'sculpt')) : t)} />
+      {!outdoors.open && <MapDock items={TOOLS.filter((t) => (t.id !== 'build' || onPlaceBuilding) && (t.id !== 'land' || onMapChange) && (!laysLines(t.id) || onAddRoad))} value={brushing(tool) ? 'land' : tool} onChange={(t) => pickTool(t === 'land' ? (brushing(tool) ? tool : load('gol-map3d-land', 'sculpt')) : t)} />}
     </div>
   );
 }

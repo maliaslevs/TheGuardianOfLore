@@ -1008,6 +1008,7 @@ export function drawPlan(ctx, plan, floor, c, opts = {}) {
       }
     }
   }
+  opts.ground?.(pal.paper); // the land it stands on (see planGround)
   const wallColour = (st) => (pal.wall && (pal.wallAll || !st.color || st.color === DEFAULT_WALL_STYLE.color) ? pal.wall : st.color);
   for (const faint of [opts.below, opts.above]) {
     if (!faint) continue;

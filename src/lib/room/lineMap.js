@@ -57,8 +57,8 @@ function outlineOf(stamp) {
   const { canvas, box, key } = spriteOf(stamp), had = traced.get(key); if (had) return had; const n = Math.max(16, Math.min(72, Math.round(box * 0.9))), c = sheetOf(n, n), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(canvas, 0, 0, n, n);
   const d = x.getImageData(0, 0, n, n).data, p = (i) => ((i + 0.5) / n - 0.5) * box, path = ringsOf(shoreOf((i, j) => d[(j * n + i) * 4 + 3] / 255 - 0.45, n, n, 1), p, p); if (traced.size > 900) traced.clear(); traced.set(key, path); return path;
 }
-// houses: [{ x, y, turn, w, d }] the buildings pinned on it, in map units
-export async function townInk(map, houses, box, pal) {
+// its water (wet), its streets and squares (ways), what stands on it and its wall, as shapes in the town's own units
+export async function townShapes(map) {
   const W = map.width || 800, H = map.height || 600, doc = parseTownDoc(map.canvas_data, map.seed || map.id), { terrain, strokes } = await loadTownGround(map), q = Math.min(1.25, 1100 / Math.max(W, H)), cw = Math.round(W * q), ch = Math.round(H * q);
   const mask = () => { const c = sheetOf(cw, ch), x = c.getContext('2d', { willReadFrequently: true }); x.scale(q, q); x.lineCap = x.lineJoin = 'round'; return x; }, water = mask(), paved = mask();
   if (terrain) { const { cols, rows, seaLevel } = terrain, hm = smoothGrid(terrain.heightmap, cols, rows, 2), c = sheetOf(cols, rows), x = c.getContext('2d'), img = x.createImageData(cols, rows); for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) img.data[(j * cols + i) * 4 + 3] = hm[j][i] < seaLevel ? 255 : 0; x.putImageData(img, 0, 0); water.imageSmoothingQuality = 'high'; water.drawImage(c, 0, 0, W, H); }
@@ -66,7 +66,13 @@ export async function townInk(map, houses, box, pal) {
     x.globalCompositeOperation = mine ? 'source-over' : 'destination-out'; x.lineWidth = s.s * 0.92; x.beginPath(); x.moveTo(s.p[0], s.p[1]); if (s.p.length < 4) x.lineTo(s.p[0] + 0.01, s.p[1]); for (let i = 2; i < s.p.length; i += 2) x.lineTo(s.p[i], s.p[i + 1]); x.stroke();
   }
   await breathe(); const [wet, ways] = [water, paved].map((x) => { const d = x.getImageData(0, 0, cw, ch).data; return ringsOf(shoreOf((i, j) => d[(j * cw + i) * 4 + 3] / 255 - 0.5, cw, ch, 1), (i) => (i + 0.5) / q, (j) => (j + 0.5) / q); });
-  const stamps = [...doc.stamps].filter((s) => s.stampId !== 'label' && findAsset(s.stampId)).sort((a, b) => layerOf(a) - layerOf(b)), signs = doc.stamps.filter((s) => s.stampId === 'label' && s.text), wall = wallOf(doc), ring = wall && wallParts(doc).pieces, k = box.w / W; stamps.forEach(outlineOf);
+  const stamps = [...doc.stamps].filter((s) => s.stampId !== 'label' && findAsset(s.stampId)).sort((a, b) => layerOf(a) - layerOf(b)), signs = doc.stamps.filter((s) => s.stampId === 'label' && s.text), wall = wallOf(doc), ring = wall && wallParts(doc).pieces; stamps.forEach(outlineOf);
+  return { W, H, doc, wet, ways, stamps, signs, wall, ring };
+}
+export const outlineFor = (stamp) => outlineOf(stamp), isBuilt = (stamp) => layerOf(stamp) === 1;
+// houses: [{ x, y, turn, w, d }] the buildings pinned on it, in map units
+export async function townInk(map, houses, box, pal) {
+  const { W, H, doc, wet, ways, stamps, signs, wall, ring } = await townShapes(map), k = box.w / W;
   return (x, w, f) => {
     const t = f / k; x.save(); x.translate(box.x, box.y); x.scale(k, k); x.lineJoin = x.lineCap = 'round'; x.strokeStyle = pal.ink; x.fillStyle = pal.land; x.fillRect(0, 0, W, H);
     x.fillStyle = pal.sea; x.fill(wet, 'evenodd'); x.lineWidth = 2 * t; x.stroke(wet); x.fillStyle = pal.paper; x.fill(ways, 'evenodd'); x.globalAlpha = 0.6; x.lineWidth = 1.2 * t; x.stroke(ways); x.globalAlpha = 1;

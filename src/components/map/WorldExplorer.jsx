@@ -15,6 +15,7 @@ import { useDetail } from '@/lib/detailSetting';
 import { ensureFont } from '@/lib/fonts';
 import { isHousePin } from '@/lib/housePins';
 import { landformById } from '@/lib/landforms';
+import { lanesCut } from '@/lib/openSea';
 import { routeLines } from '@/lib/landscape/mapLines';
 import { placeKind } from '@/lib/landscape/places3d';
 import { scaleBar, toUnit } from '@/lib/mapScale';
@@ -62,7 +63,7 @@ export default function WorldExplorer({ world, universe, maps, allMaps, territor
     const ways = Promise.all([base44.entities.Road.filter({ world_id: wid }, 'name', 5000), base44.entities.TradeRoute.filter({ world_id: wid }, 'name', 5000)]).then(([roads, routes]) => { const r = roads.filter(now); return { roads: r, trades: routeLines(routes.filter(now), r) }; });
     const linesOf = async (map) => {
       const [{ roads, trades }, rivers] = await Promise.all([ways, base44.entities.River.filter({ continent_id: map.id })]), { territories: ts, pins: ps } = live.current;
-      return { rivers: rivers.filter((r) => !r.hidden && now(r)), roads: roads.filter((r) => r.map_id === map.id), trades: trades.filter((t) => t.map_id === map.id), borders: ts.filter((t) => t.map_id === map.id), pins: ps.filter((p) => p.map_id === map.id).map((p) => (landformById(p.landform) && !isCrystal(p) && !isHousePin(p) ? p : { ...p, landform: '' })) };
+      return { rivers: rivers.filter((r) => !r.hidden && now(r)), roads: lanesCut(roads.filter((r) => r.map_id === map.id), map), trades: trades.filter((t) => t.map_id === map.id), borders: ts.filter((t) => t.map_id === map.id), pins: ps.filter((p) => p.map_id === map.id).map((p) => (landformById(p.landform) && !isCrystal(p) && !isHousePin(p) ? p : { ...p, landform: '' })) };
     };
     try {
       const old = load(viewKey), l = live.current;

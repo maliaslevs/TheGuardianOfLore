@@ -28,7 +28,19 @@ import { OUT, RUNNING, WAVE_PARS, newWaters, outOf, waveCalm } from './waterLook
 export const TREE = 0.27, TREE_KM = 0.013;
 const TRUE_KM = 1.6; // from how far trees are drawn at their true size
 const FROM = 14, RATIO = 3, GRID = 160, FIRST = 256, DENSE = 320, FINE = 512, QUICK = 112, GAP = 0.2, MOST_TREES = [11000, 4000, 2500], MOST_DRAWN = [3.2e6, 9e5, 5e5], MOST_CLOSE = 1e6; // (MOST_DRAWN: triangles · MOST_CLOSE: of them, in the trees right by the eye)
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (k) => k * k * (3 - 2 * k);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), closestTo = (kmPerTable) => clamp(0.035 / kmPerTable, 0.0004, 1.6), ease = (k) => k * k * (3 - 2 * k);
+
+// how many times the ground is drawn finer, and the smallest bay in a cliff its squares can show, in map units
+export const deepestOf = (W, kmPerTable) => Math.max(0, Math.floor(Math.log(W / (1.5 * closestTo(kmPerTable))) / Math.log(RATIO))), finestBay = (width, n) => (4 * width) / RATIO ** n / GRID;
+
+// A river winds a little between the points it was drawn with, as closely as can be seen: each spot on its way from a to b
+// that lies within rx, rz of (cx, cz) is given to `add`. (The floorplans draw the same bends: see planGround.)
+export function winding(a, b, wide, cx, cz, rx, rz, add) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), n = Math.floor(L / (wide * 0.45)); if (n < 2) return; let t0 = 0, t1 = 1;
+  for (const [p, q, c, r] of [[a[0], dx, cx, rx], [a[1], dz, cz, rz]]) { if (Math.abs(q) < 1e-12) continue; const u = (c - r - p) / q, v = (c + r - p) / q; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+  const i0 = Math.max(1, Math.floor(t0 * n)), i1 = Math.min(n - 1, Math.ceil(t1 * n)); if (i1 - i0 > 4000) return;
+  for (let i = i0; i <= i1; i++) { const t = i / n, x = a[0] + dx * t, z = a[1] + dz * t, off = ((soft(x / wide / 2.6 + 5, z / wide / 2.6) - 0.5) * 0.8 + (soft(x / wide + 9, z / wide) - 0.5) * 0.28) * wide * Math.min(1, i / 4, (n - i) / 4); add(x - (dz / L) * off, z + (dx / L) * off); }
+}
 
 // A small tile of specks that keeps the ground crisp however near it is.
 function speckle() {
@@ -40,23 +52,23 @@ function speckle() {
 export function closeUp({ land, W, D, group, layers, ground, water, floating, lift, pads, towns, lines, toCell, exaggeration, kmPerTable, perMetre, unit, repaintBase, rockMap, bend = null, sky = null, under = null, round = null, open = null, hue = null, roads: roadsAtFirst = [], walls: wallsAtFirst = [], meshUp = null }) { // roads: see setRoads · meshUp(x, z): how high the whole map’s own ground is drawn · bend: gives the whole map's own ground its new shape · open: on a planet, not a table · hue: the painted colour of the sea (see tableMap for both) · sky, under, round: round and beneath a floating island (see underside)
   const { cols } = land;
   const real = Math.min(1, TREE_KM / kmPerTable / TREE); // how small a tree is at its true size
-  const closest = clamp(0.035 / kmPerTable, 0.0004, 1.6);
+  const closest = closestTo(kmPerTable);
   // Trees and roads are signs from afar, larger than life; from a few kilometres off they are their true size, like the buildings.
   const TRUE = Math.min(TRUE_KM / kmPerTable, FROM * 0.5), growAt = (d) => real ** clamp(1 - Math.log(d / TRUE) / Math.log(FROM / TRUE), 0, 1);
   // Hills are drawn high from afar, or a wide map would look like a sheet of paper; beside true-size buildings they come down to a believable height.
   const LOW = Math.min(0.12, 16 / (4.6 * kmPerTable)), SINK = Math.max(0.2, Math.log(LOW) / Math.log(TRUE / FROM)), flatAt = open?.flat || ((d) => clamp((d / FROM) ** SINK, LOW, 1));
-  const deepest = Math.max(0, Math.floor(Math.log(W / (1.5 * closest)) / Math.log(RATIO)));
+  const deepest = deepestOf(W, kmPerTable);
   const levels = [], jobs = [], year = createYear(); // (year: what the season does to the look of it all, see yearLook)
   let grow = 1, flat = 1, dist = 99, spot = { x: 0, z: 0 }, shown = { trade: true, roads: true, rivers: true, borders: true }, dead = false, changed = false;
 
   // ── the lie of the land, as finely as it is looked at ──
   // (small bumps break up the shoreline; the gentler the shore, the smaller they are, or it would be all puddles)
   const gridOf = (n, cx, cz) => { if (n === 1) return FIRST; const S = W / RATIO ** n, k = (land.map.width || 800) / W, x = (cx + W / 2) * k, y = ((cz + D / 2) / D) * (land.map.height || 600), r = (S * k) / 2; return holdsFine(land.trees.fine, x - r, y - r, x + r, y + r, (S * k * 2) / GRID) ? DENSE : GRID; }; // how many corners across: more on the first square, which shows whole mountains at once, and where something was shaped finer than the land's grid
-  const finest = (n) => (4 * (land.map.width || 800)) / RATIO ** n / GRID; // the smallest bay in a cliff that a square can show
+  const finest = (n) => finestBay(land.map.width || 800, n); // the smallest bay in a cliff that a square can show
   const fineUp = (gx, gy, near) => { const up = land.base(gx, gy, finest(near - 1)), k = land.bumpy(gx, gy, up); return up + land.finer(gx, gy) + (k > 0 ? land.bumps(gx, gy, near) * k : 0); };
   // Places stand on levelled ground, as high as the land around them is drawn: at the mean of what is there, bumps and all.
   // Lakes above the sea (see lakes) lie flat over their beds. wetUp: how high a spot is above the water, below 0 under it: the sea, or the lake that is there.
-  const TALL = LIFT * exaggeration, lakeY = (l) => l.at * TALL + 0.02, lakeAt = (x, z) => land.lake(...toCell(x, z)); // (0.02: see lift in tableMap)
+  const TALL = LIFT * exaggeration, lakeY = (l) => l.at * TALL + 0.02, lakeAt = (x, z) => (Math.abs(x) > W / 2 || Math.abs(z) > D / 2 ? null : land.lake(...toCell(x, z))); // (0.02: see lift in tableMap)
   const wetUp = (x, z, near, up) => { if (!(up > 0)) return up; const l = lakeAt(x, z); return l ? Math.min(up, (bedOf(x, z, near, up) - lakeY(l)) / TALL) : up; };
   const inLake = (x, z) => { const l = lakeAt(x, z); return !!l && bedOf(x, z, level() + 1) < lakeY(l) ? l : null; };
   // the surface of the water there, before the hills are flattened: 0 for the sea; null on dry land
@@ -169,13 +181,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
   if (under) hangRock(under.material, lies);
   const basePits = newPits(), baseHole = holed(ground.material, false, false, newSeat(), basePits), seaHole = water && holed(water.material, false, true), baseMap = ground.material.map, basePlain = document.createElement('canvas'); basePlain.width = baseMap.image.width; basePlain.height = baseMap.image.height; basePlain.getContext('2d').drawImage(baseMap.image, 0, 0);
 
-  // a river winds a little between the points it was drawn with, as closely as can be seen
-  const wind = (path, a, b, wide, cx, cz, rx, rz, px, py) => {
-    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), n = Math.floor(L / (wide * 0.45)); if (n < 2) return; let t0 = 0, t1 = 1;
-    for (const [p, q, c, r] of [[a[0], dx, cx, rx], [a[1], dz, cz, rz]]) { if (Math.abs(q) < 1e-12) continue; const u = (c - r - p) / q, v = (c + r - p) / q; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
-    const i0 = Math.max(1, Math.floor(t0 * n)), i1 = Math.min(n - 1, Math.ceil(t1 * n)); if (i1 - i0 > 4000) return;
-    for (let i = i0; i <= i1; i++) { const t = i / n, x = a[0] + dx * t, z = a[1] + dz * t, off = ((soft(x / wide / 2.6 + 5, z / wide / 2.6) - 0.5) * 0.8 + (soft(x / wide + 9, z / wide) - 0.5) * 0.28) * wide * Math.min(1, i / 4, (n - i) / 4); path.lineTo(px([x - (dz / L) * off]), py([0, z + (dx / L) * off])); }
-  };
+  const wind = (path, a, b, wide, cx, cz, rx, rz, px, py) => winding(a, b, wide, cx, cz, rx, rz, (x, z) => path.lineTo(px([x]), py([0, z])));
   // roads, rivers and borders painted on a square of ground `S` wide about (cx, cz)
   const ink = (x, cx, cz, SX, SZ, w, only, wets = false) => { // wets: rivers are kept in the picture’s alpha, as running water
     const k = w / SX; x.lineCap = x.lineJoin = 'round';
@@ -282,6 +288,7 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
 
   // ── roads ── strips on the ground as it is drawn, laid anew once the eye has moved far enough or the ground beneath them has changed
   const drawnUp = (x, z) => {
+    if (Math.abs(x) > W / 2 || Math.abs(z) > D / 2) return 0; // (a sea lane may run on across the open sea)
     const L = level(); for (let n = Math.min(L, levels.length - 1); n >= 1; n--) { const l = levels[n]; if (l && l.mesh.visible && Math.abs(x - l.cx) < l.S * 0.496 && Math.abs(z - l.cz) < l.S * 0.496) return heightHere(x, z); }
     return Math.max(0, meshUp ? meshUp(x, z) : heightHere(x, z));
   };
@@ -526,16 +533,18 @@ diffuseColor.rgb = groundSkin(diffuseColor.rgb, vAt.xz, dFdx(vAt.xz), dFdy(vAt.x
   const seaFloor = createSeaFloor({ layer: layers.places, near: { metre: M1, get flat() { return flat; }, waterIn, get depth() { return level(); } }, basins: buildings.sea, buildings: () => buildings.all.values(), salt: land.map.id, onChange: () => { changed = true; } });
   return {
     treesNear, waters, land, toCell, span: Math.max(W, D), seaFloor, get depth() { return level(); }, pools, setRoads, setWalls, walls, holdWalls(on) { if (wallHeld === !!on) return; wallHeld = !!on; changed = true; }, holdRoads(on) { if (held === !!on) return; held = !!on; shift(); changed = true; }, roadWide: () => roadWide(grow, dist, wayLook()), bridge: (x, z) => ways.deck(x, z),
+    // what one stands on there above the ground itself: steps, the floor of a yard, a road or a square; or null
+    standAt: (x, z) => { const a = buildings.standAt(x, z), b = ways.top(x, z); return a === null ? b : Math.max(a, b ?? -9); },
     // is there water to be seen moving around the spot being looked at?
     get wavy() { const l = levels[Math.min(level(), levels.length - 1)]; if (!l) return !!water; return l.runs || (wetness ? (l.wet ??= l.U.some((v) => v <= 0)) : true); },
-    year, setYear, counts, wild, closest, metre: perMetre * real, real, from: FROM, setScenery(f) { scenery = f || (() => []); }, ghost: show1, heightHere, waterAt, inLake, waterIn, sink, heightBefore, hold, buildings, touch, caves, carve, clearAgain() { forest = forest && { ...forest, whole: null }; }, flatAt, get flat() { return flat; }, get grow() { return grow; }, get busy() { return jobs.length > 0; }, meshes: () => [...levels.filter((l) => l?.mesh.visible).map((l) => l.mesh).reverse(), ground],
+    year, setYear, counts, wild, closest, metre: perMetre * real, real, from: FROM, setScenery(f) { scenery = f || (() => []); }, ghost: show1, heightHere, waterAt, inLake, waterIn, sink, get sunk() { return sunk; }, heightBefore, hold, buildings, touch, caves, carve, clearAgain() { forest = forest && { ...forest, whole: null }; }, flatAt, get flat() { return flat; }, get grow() { return grow; }, get busy() { return jobs.length > 0; }, meshes: () => [...levels.filter((l) => l?.mesh.visible).map((l) => l.mesh).reverse(), ground],
     show(s) { shown = { ...shown, ...s }; layers.trees.visible = s.trees !== false; layers.places.visible = s.places !== false; if (JSON.stringify(shown) !== inkedAs) redrawAll(); shift(); },
     // the eye has moved; true while there is something new to draw
     look(x, z, d) {
       const was = dist, from = spot; dist = d; spot = { x: clamp(x, -W / 2, W / 2), z: clamp(z, -D / 2, D / 2) }; grow = growAt(d); flat = flatAt(d);
       if (Math.abs(was - d) > was * 1e-4) { shift(); if (Math.abs(Math.log(grow / inked)) > 0.13) redrawAll(); } fit();
       const now = performance.now(); if (Math.abs(was - d) > d * 0.002 || Math.hypot(spot.x - from.x, spot.z - from.z) > d * 0.004) still = now; if (lifted && (now - still > 260 || now - dressed > 2500) && now - dressed > 60 && buildings.nearer(spot.x, spot.z, d)) { changed = true; dressed = performance.now(); }
-      const more = work(mould || jobs[0]?.key === 'mould' ? 11 : 8), c = changed; changed = false; return more || c;
+      if (buildings.steps(spot.x, spot.z, d)) changed = true; const more = work(mould || jobs[0]?.key === 'mould' ? 11 : 8), c = changed; changed = false; return more || c;
     },
     dispose() { dead = true; jobs.length = 0; seaFloor.dispose(); ways.dispose(); walls.dispose(); buildings.dispose(); levels.forEach(drop1); caves.dispose(); basePits.dispose(); baseShade?.dispose(); tile.dispose(); year.dispose(); ghost?.dispose(); wood.dispose(); leafy.dispose(); woodShade.dispose(); Object.values(shapes).forEach((g) => g.dispose()); },
   };

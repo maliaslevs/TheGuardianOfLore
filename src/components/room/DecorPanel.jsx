@@ -72,7 +72,7 @@ const ratio = (a) => (a.width && a.height ? Promise.resolve(a.width / a.height) 
 //   cast: only for the characters and creatures in it, who have a tab of their own · pets: goes up when more creatures are known (see useCreatures)
 //   skin: the paint of the room, which holds some of the colours of its pieces (see hues.js); a step to undo is { items, paint: the paint that changed with them, as it was }
 const lives = (x) => x.k === PERSON || x.k === CREATURE;
-export default function DecorPanel({ decor, items, design, theme, sections, docs, people, home, first, others, skin, onPaint, onBanner, onSave, onOver, onClose, style, log, cast = false, pets = 0 }) {
+export default function DecorPanel({ decor, items, design, theme, sections, docs, people, home, first, others, skin, onPaint, onBanner, onSave, onOver, onClose, style, log, cast = false, pets = 0, spot = 'room' }) {
   const metric = useMapSettings().units === 'km', [tab, setTab] = useState('add');
   const [chosen, setChosen] = useState(null);
   const picks = usePicks('things'), want = useRef([]);
@@ -99,7 +99,7 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
   const save = (list, how) => {
     const paint = wet.current, back = paintBack(coat.current, paint), t = performance.now(), same = how !== 'move' && how === last.current.how && t - last.current.at < 1500 && past.current.length > 0, top = past.current[past.current.length - 1]; wet.current = null; last.current = { how, at: t };
     if (!same) { past.current.push({ items: now.current, paint: back }); if (past.current.length > 60) past.current.shift(); } else if (back) top.paint = { ...back, ...top.paint };
-    future.current = []; count(); if (saveRef.current(list, paint) === false) { if (!same) past.current.pop(); count(); decor.set(now.current); setSay('This room has no space for more. Take something out first.'); }
+    future.current = []; count(); if (saveRef.current(list, paint) === false) { if (!same) past.current.pop(); count(); decor.set(now.current); setSay('This ' + spot + ' has no space for more. Take something out first.'); }
   };
   const undo = () => { travel(past, future); setSay('Undone'); }, redo = () => { travel(future, past); setSay('Done again'); };
   const keys = useRef(null), changed = useRef(save); keys.current = { undo, redo, copy: () => take2(false), cut: () => take2(true), paste: () => paste() }; changed.current = save;
@@ -143,10 +143,10 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
   const hue = (parts, hex, id) => { const { patch, paint } = recolour(it, parts, hex, skin), how = `hue ${id}:${it.i}`; wet.current = Object.keys(paint).length ? paint : null; if (Object.keys(patch).length) decor.edit(it.i, patch, how); else if (wet.current) save(now.current, how); wet.current = null; };
   const copied = (ids, all = skin) => { const own = Object.entries(all || {}).flatMap(([k, v]) => { const at = k.indexOf('/'), to = ids.get(k.slice(0, at)); return to ? [[to + k.slice(at), v]] : []; }); return own.length ? Object.fromEntries(own) : null; }; // the paint on some pieces, for copies of them
   const add = (what, name, paint) => { // paint: on its parts, when it is a copy · → true when it is in
-    if (now.current.filter((x) => !isOwn(x)).length >= MOST) { setSay(`A room holds ${MOST} pieces. Take something out first.`); return; }
-    if (what.k === PERSON && now.current.filter((x) => x.k === PERSON).length >= MOST_PEOPLE) { setSay(`A room holds ${MOST_PEOPLE} characters, so it stays smooth. Take someone out first.`); return; }
-    if (what.k === CREATURE && now.current.filter((x) => x.k === CREATURE).length >= MOST_CREATURES) { setSay(`A room holds ${MOST_CREATURES} creatures, so it stays smooth. Take one out first.`); return; }
-    const piece = decor.place({ i: newId(), p: [0, 0, 0], r: 0, s: 1, ...what }); if (theme === 'plan' && what.k === 'plan' && putOf(piece) === 'stand' && !planPiece(piece).back) piece.r = Math.round((Math.round((piece.r || 0) / (Math.PI / 2)) * Math.PI) / 2 * 1000) / 1000; wet.current = paint ? paintAs(paint, piece.i) : null; decor.add(piece); wet.current = null; const is = decor.has(piece.i); if (is) setSay(`Added ${name || nameOf(piece)}. Drag it, or use the arrow keys to move it.`); return is;
+    if (now.current.filter((x) => !isOwn(x)).length >= MOST) { setSay(`A ${spot} holds ${MOST} pieces. Take something out first.`); return; }
+    if (what.k === PERSON && now.current.filter((x) => x.k === PERSON).length >= MOST_PEOPLE) { setSay(`A ${spot} holds ${MOST_PEOPLE} characters, so it stays smooth. Take someone out first.`); return; }
+    if (what.k === CREATURE && now.current.filter((x) => x.k === CREATURE).length >= MOST_CREATURES) { setSay(`A ${spot} holds ${MOST_CREATURES} creatures, so it stays smooth. Take one out first.`); return; }
+    const piece = decor.place({ i: newId(), p: [0, 0, 0], r: 0, s: 1, ...what }); if (!piece) { setSay('That hangs on a wall or from a ceiling, and there is none in front of you. Look at a building and add it again.'); return false; } if (theme === 'plan' && what.k === 'plan' && putOf(piece) === 'stand' && !planPiece(piece).back) piece.r = Math.round((Math.round((piece.r || 0) / (Math.PI / 2)) * Math.PI) / 2 * 1000) / 1000; wet.current = paint ? paintAs(paint, piece.i) : null; decor.add(piece); wet.current = null; const is = decor.has(piece.i); if (is) setSay(`Added ${name || nameOf(piece)}. Drag it, or use the arrow keys to move it.`); return is;
   };
   // ── copying and pasting, here or in another room (see lib/pasteboard.js) ──
   const pasteable = useCopied(), whose = home?.world || '';
@@ -163,8 +163,8 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
     if (!list.length) { setSay(!known.length ? 'That can only stand on the 2D floorplan.' : cast ? 'You copied furniture. Open Decorate to paste it.' : 'You copied a character or a creature. Open Characters & creatures to paste them.'); return; }
     const some = list.length < c.list.length ? ` ${c.list.length - list.length} of what you copied can’t go here.` : '';
     if (list.length === 1) { const { i: _i, p: _p, h, on: _on, ...o } = list[0].o; if (add({ ...o, ...(putOf(o) === 'hang' && h ? { h } : {}) }, nameOf(o), list[0].paint)) { putDown(c); if (some) setSay(`Pasted ${nameOf(o)}.${some}`); } return; }
-    const n = now.current.filter((x) => !isOwn(x)).length; if (n + list.length > MOST) { setSay(`A room holds ${MOST} pieces, and this would be ${n + list.length}. Take something out first.`); return; }
-    const more = (k) => now.current.filter((x) => x.k === k).length + list.filter(({ o }) => o.k === k).length; if (cast && (more(PERSON) > MOST_PEOPLE || more(CREATURE) > MOST_CREATURES)) { setSay(`A room holds ${MOST_PEOPLE} characters and ${MOST_CREATURES} creatures, so it stays smooth. Take someone out first.`); return; }
+    const n = now.current.filter((x) => !isOwn(x)).length; if (n + list.length > MOST) { setSay(`A ${spot} holds ${MOST} pieces, and this would be ${n + list.length}. Take something out first.`); return; }
+    const more = (k) => now.current.filter((x) => x.k === k).length + list.filter(({ o }) => o.k === k).length; if (cast && (more(PERSON) > MOST_PEOPLE || more(CREATURE) > MOST_CREATURES)) { setSay(`A ${spot} holds ${MOST_PEOPLE} characters and ${MOST_CREATURES} creatures, so it stays smooth. Take someone out first.`); return; }
     const paint = Object.assign({}, ...list.map((x) => paintAs(x.paint, x.o.i))); wet.current = Object.keys(paint).length ? paint : null; const ids = decor.addAll(list.map((x) => x.o)); wet.current = null; if (decor.has(ids[0])) { putDown(c); setSay(`Pasted ${list.length} things.${some}`); }
   };
   const hang = async (list) => {
@@ -198,18 +198,18 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
 
   const colour = (k, label, base) => (
     <label key={k} className="flex items-center justify-between gap-2">{label}
-      <span className="flex items-center gap-1.5">{it[k] ? <button type="button" className="underline opacity-80 hover:opacity-100" onClick={() => edit({ [k]: undefined })}>Match room</button> : <span className="opacity-60">matches room</span>}
+      <span className="flex items-center gap-1.5">{it[k] ? <button type="button" className="underline opacity-80 hover:opacity-100" onClick={() => edit({ [k]: undefined })}>{spot === 'room' ? 'Match room' : 'Usual'}</button> : <span className="opacity-60">{spot === 'room' ? 'matches room' : 'usual'}</span>}
         <input type="color" value={it[k] || base || '#b8aa98'} onChange={(e) => edit({ [k]: e.target.value })} className="h-7 w-12 cursor-pointer rounded border border-white/20 bg-transparent" /></span>
     </label>
   );
   const slide = (label, value, min, max, step, onChange, text) => (
     <label className="block"><span className="flex justify-between"><span>{label}</span><span className="opacity-70">{text}</span></span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-0.5 w-full" /></label>
   );
-  const colours = it && <PieceColours key={`hues:${it.i}`} decor={decor} it={it} skin={skin} stir={bad} onHue={hue} />;
+  const colours = it && <PieceColours spot={spot} key={`hues:${it.i}`} decor={decor} it={it} skin={skin} stir={bad} onHue={hue} />;
   const frameTone = it?.k === 'picture' && { gold: tones.gold, thin: tones.metal, glow: tones.glow, pinned: tones.accent }[it.f];
 
   return (
-    <section aria-label={cast ? 'Characters in this room' : 'Decorate this room'} className={EDIT_DOCK} style={style}>
+    <section aria-label={cast ? `Characters in this ${spot}` : `Decorate this ${spot}`} className={EDIT_DOCK} style={style}>
       <EditHead steps={steps} undo={undo} redo={redo} onClose={onClose} />
       <p aria-live="polite" className={say ? 'px-3 pb-2 opacity-90' : 'sr-only'}>{say}</p>
       <div ref={top} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3">
@@ -263,14 +263,14 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
             <div className="grid grid-cols-2 gap-1.5">
               <button className={small} onClick={() => take2(false)} title="Copy it, to paste here, in another room or on a floorplan (⌘C or Ctrl C)"><Copy className="h-3.5 w-3.5" /> Copy</button>
               {!far && <button className={small} onClick={() => take2(true)} title="Take it out here, to paste it somewhere else (⌘X or Ctrl X)"><Scissors className="h-3.5 w-3.5" /> Cut</button>}
-              <button className={small} onClick={() => add(likeIt(it), nameOf(it), paintOf(skin, it.i))} title="Put another one in this room"><Plus className="h-3.5 w-3.5" /> Another one</button>
+              <button className={small} onClick={() => add(likeIt(it), nameOf(it), paintOf(skin, it.i))} title={`Put another one in this ${spot}`}><Plus className="h-3.5 w-3.5" /> Another one</button>
               <button className={small} disabled={!!far} onClick={() => { const n = nameOf(it); decor.remove(it.i); setSay(`${n} taken out. Undo brings it back.`); }}><Trash2 className="h-3.5 w-3.5" /> Take out</button>
             </div>
           </div>
         )}
         {pasteable && <button className={`${small} w-full`} onClick={paste} title="Put in what you copied, here or somewhere else (⌘V or Ctrl V)"><ClipboardPaste className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Paste {copiedName(pasteable)}</span></button>}
         <div className="grid grid-cols-2 gap-1 rounded-lg bg-white/5 p-1">
-          {[['add', 'Add'], ['room', `In this room (${added.length + own.filter((x) => !x.off).length})`]].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={`rounded-md py-1.5 ${tab === k ? 'bg-white/20 font-bold' : 'hover:bg-white/10'}`}>{l}</button>)}
+          {[['add', 'Add'], ['room', `In this ${spot} (${added.length + own.filter((x) => !x.off).length})`]].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={`rounded-md py-1.5 ${tab === k ? 'bg-white/20 font-bold' : 'hover:bg-white/10'}`}>{l}</button>)}
         </div>
         {tab === 'room' ? (
           <>
@@ -299,7 +299,7 @@ export default function DecorPanel({ decor, items, design, theme, sections, docs
           </>
         )}
         <details className="border-t border-white/15 pt-2 opacity-90"><summary className="cursor-pointer">Keys</summary>
-          <p className="mt-1 leading-relaxed">Click furniture to choose it, then drag it; scroll while you drag to turn it (Shift for small steps). With a piece chosen: arrow keys move it (Shift for bigger steps), Q and E turn it, F flips stairs (Shift+F front to back), + and − change its size, Delete takes it out, Esc lets go of it. W A S D still walks. Ctrl or ⌘ with C copies it, with X cuts it and with V pastes it, in this room or any other; with Z undoes.</p></details>
+          <p className="mt-1 leading-relaxed">Click furniture to choose it, then drag it; scroll while you drag to turn it (Shift for small steps). With a piece chosen: arrow keys move it (Shift for bigger steps), Q and E turn it, F flips stairs (Shift+F front to back), + and − change its size, Delete takes it out, Esc lets go of it. W A S D still walks. Ctrl or ⌘ with C copies it, with X cuts it and with V pastes it, in this {spot} or any other; with Z undoes.</p></details>
       </div>
       <ImagePickerDialog open={!!picker} onClose={() => setPicker(null)} onPick={hang} />
     </section>
