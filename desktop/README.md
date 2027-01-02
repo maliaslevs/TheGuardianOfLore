@@ -29,6 +29,6 @@ Linux `~/.config/The Guardian of Lore`. Removing the program leaves it there.
 ## Updates
 
 `updates.json` names the repository whose latest release launchers look at. A release holds the installers, `update.json`
-and `guardian-app-<version>.zip`; launchers fetch only the zip (about 7 MB). A change in `main/` or `launcher/` needs a new
+and `guardian-app-<version>.zip`; launchers fetch only the zip (about 11 MB). A change in `main/` or `launcher/` needs a new
 installer: raise `SHELL` in `main/updates.js` when the app depends on it, and older launchers send people to the download
 page instead.

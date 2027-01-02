@@ -12,6 +12,8 @@ export const LORE_CARD_CATEGORIES = [
   { value: 'magic_system', label: 'Magic System' },
   { value: 'recipe', label: 'Food Recipe' },
   { value: 'spell', label: 'Spell / Ritual Recipe' },
+  { value: 'illness', label: 'Illness & Disease' },
+  { value: 'curse', label: 'Curse' },
 ];
 
 // The same kinds as filters above a list of cards, several of each.
@@ -28,6 +30,8 @@ export const LORE_FILTERS = [
   { value: 'magic_system', label: 'Magic Systems' },
   { value: 'recipe', label: 'Food Recipes' },
   { value: 'spell', label: 'Spell & Ritual Recipes' },
+  { value: 'illness', label: 'Illnesses' },
+  { value: 'curse', label: 'Curses' },
 ];
 
 // Not a kind of lore card: a field drawing from 'planet' lists the planets
@@ -42,7 +46,7 @@ export const CURRENCY_SOURCE = { value: 'currency', label: 'Currencies (the econ
 // And 'career': the careers in the Resource Banks (Careers tab).
 export const CAREER_SOURCE = { value: 'career', label: 'Careers (the economy)' };
 
-export const CATEGORY_PLURALS = { planet: 'planets', character: 'characters', location: 'locations', faction: 'factions', artifact: 'artifacts', event: 'events', religion: 'religions', deity: 'deities', species: 'species', magic_system: 'magic systems', recipe: 'recipes', spell: 'spells', language: 'languages', trade: 'trade products', currency: 'currencies', career: 'careers' };
+export const CATEGORY_PLURALS = { planet: 'planets', character: 'characters', location: 'locations', faction: 'factions', artifact: 'artifacts', event: 'events', religion: 'religions', deity: 'deities', species: 'species', magic_system: 'magic systems', recipe: 'recipes', spell: 'spells', illness: 'illnesses', curse: 'curses', language: 'languages', trade: 'trade products', currency: 'currencies', career: 'careers' };
 
 // "locations", or a category of your own by its name ('custom:Ships' → "Ships").
 export const sourceName = (key) => (key?.startsWith('custom:') ? key.slice(7) : CATEGORY_PLURALS[key] || key);

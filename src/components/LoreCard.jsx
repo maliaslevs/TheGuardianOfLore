@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { isDateField, formatLoreDate } from '@/lib/loreDates';
 import { withoutTaxonomy } from '@/lib/loreTemplates';
 import { parseSections } from '@/lib/longTextFields';
-import { MapPin, Users, Sword, Gem, Scroll, ScrollText, Church, Leaf, Wand2, Copy, Check, Sun, Images, UtensilsCrossed, Sparkles } from 'lucide-react';
+import { MapPin, Users, Sword, Gem, Scroll, ScrollText, Church, Leaf, Wand2, Copy, Check, Sun, Images, UtensilsCrossed, Sparkles, Thermometer, Skull } from 'lucide-react';
 import { gallery } from '@/lib/imageLibrary';
 import SelectBox from '@/components/SelectBox';
 import { cardPicture, pictureStyle } from '@/lib/cardPicture';
@@ -20,6 +20,8 @@ const CATEGORY_ICONS = {
   magic_system: Wand2,
   recipe: UtensilsCrossed,
   spell: Sparkles,
+  illness: Thermometer,
+  curse: Skull,
   custom: Scroll,
 };
 
@@ -36,6 +38,8 @@ const CATEGORY_COLORS = {
   magic_system: '#6366f1',
   recipe: '#ea580c',
   spell: '#9333ea',
+  illness: '#65a30d',
+  curse: '#be185d',
   custom: '#6b7280',
 };
 

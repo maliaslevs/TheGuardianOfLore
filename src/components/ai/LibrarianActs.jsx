@@ -10,14 +10,14 @@ const BUTTON = { make_card: 'Make this card', link_cards: 'Link them', fill_deta
 const muted = { color: 'hsl(var(--muted-foreground))' };
 
 // The changes the Librarian proposes in one answer. Nothing is written until its button is pressed.
+// state, onState(change): what became of each, by position: { busy, done, skipped, error } (kept with the conversation, so that nothing is done twice)
 // `kb`: the library · `said`: what the writer has said in this conversation · `made`: cards made in this conversation · onMade(card), onUndone(card id), onChanged()
-export default function LibrarianActs({ acts, kb, said = '', made, live, worldId, universeId, onMade, onUndone, onChanged }) {
-  const [state, setState] = useState({}); // by position: { busy, done, skipped, error }
+export default function LibrarianActs({ state, onState, acts, kb, said = '', made, live, worldId, universeId, onMade, onUndone, onChanged }) {
   const [planet, setPlanet] = useState({});
   const planets = kb?.items.filter((it) => it.kind === 'planet') || [];
   const cards = [...made, ...(kb?.items || []).filter((it) => it.kind === 'lore' && !it.foreign)];
   const known = useMemo(() => `${said}\n${(kb?.items || []).filter((it) => !it.foreign).map((it) => `${it.title}\n${it.text}`).join('\n')}`.toLowerCase(), [said, kb]);
-  const put = (i, s) => setState((all) => ({ ...all, [i]: s }));
+  const put = (i, s) => onState((all) => ({ ...all, [i]: s }));
   const widOf = (a, i) => planet[i] ?? (planets.find((p) => p.title.toLowerCase() === a.planet.toLowerCase())?.id || worldId || (planets.length === 1 ? planets[0].id : ''));
 
   const timely = (a) => a.do === 'set_time' || a.do === 'free_time';

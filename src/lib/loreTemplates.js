@@ -34,6 +34,10 @@ export const CATEGORY_DEFAULTS = {
   // A spell or ritual: its components are kept in their own list (reagents and
   // other resources); the method or incantation is long text.
   spell: { 'Magic System': '', School: '', 'Casting Time': '', Duration: '', Range: '', Effect: '', 'Cost / Toll': '', Caster: '', 'Method / Incantation': JSON.stringify({ sections: [{ title: '', text: '' }] }) },
+  // An illness, ordinary or magical, in people, animals or plants.
+  illness: { Type: '', Symptoms: '', 'How It Spreads': '', Cause: '', Affects: '', 'Known Sufferers': '', 'Where It Is Found': '', Severity: '', Duration: '', Status: '', Cure: '', Treatment: '', Prevention: '', 'Course of the Illness': JSON.stringify({ sections: [{ title: '', text: '' }] }) },
+  // A curse: what lies on someone or something until it is broken (the spell or ritual that lays it has a card of its own).
+  curse: { Type: '', Effect: '', Afflicted: '', 'Signs of the Curse': '', 'Cast By': '', 'Laid Through': '', 'Reason for the Curse': '', Trigger: '', 'Passes To': '', Duration: '', Status: '', 'Magic System': '', 'Broken By': '', 'How It Is Broken': JSON.stringify({ sections: [{ title: '', text: '' }] }) },
   custom: {},
 };
 

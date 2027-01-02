@@ -1,5 +1,7 @@
-- All the lands of a planet lie together on the 3D map, with the open sea between them. Sea lanes can run from one land to another, and towns, cities and kingdoms can stand out at sea, on the sea bed.
-- Decorate out of doors: while walking on the 3D map, put furniture, lamps, statues, plants, pictures and your own 3D models on the ground, on house walls or under the sea. They stay on the map.
-- Steps lead up to every outside door that lies above the ground, and paving and footings reach down to the land.
-- Roads, shores and water show faintly behind a floorplan that stands on a map. The new Place tool drags, nudges or turns the building along them.
-- Pressing E while swimming fast catches the fish, and no longer opens the 2D editor.
+- Spell check knows your languages: in documents, words from any language in the same universe no longer count as mistakes. Highlight them to see what they mean.
+- Two new kinds of lore card, Illnesses and Curses, each with fields of its own.
+- The Lore Librarian keeps answering when you close it or open another page, and a note tells you when the answer is there. You can stop it, or start a new conversation.
+- While the Librarian thinks, it tells you about how long the answer will still take, going by its last answers on your computer.
+- Choose the colors of the Librarian's smoke and words.
+- Checking the connection to Ollama only looks whether the AI is ready, without starting it. The app asks you first when a model looks too big for your computer's memory.
+- The tutorial is up to date with the app, and has better advice on which free AI suits your computer.

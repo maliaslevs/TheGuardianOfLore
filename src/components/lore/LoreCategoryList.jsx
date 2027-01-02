@@ -1,11 +1,11 @@
 import React, { useMemo } from 'react';
-import { BookOpen, ScrollText, Church, Leaf, Wand2, Sun, UtensilsCrossed, Sparkles } from 'lucide-react';
+import { BookOpen, ScrollText, Church, Leaf, Wand2, Sun, UtensilsCrossed, Sparkles, Thermometer, Skull } from 'lucide-react';
 import { RailHeading, RailChoice } from '@/components/AppRail';
 import CustomCategoryChips from '@/components/lore/CustomCategoryChips';
 import { matchesCategory } from '@/hooks/useLoreCategories';
 import { LORE_FILTERS } from '@/lib/loreCategoryList';
 
-const ICONS = { event: ScrollText, religion: Church, deity: Sun, species: Leaf, magic_system: Wand2, recipe: UtensilsCrossed, spell: Sparkles };
+const ICONS = { event: ScrollText, religion: Church, deity: Sun, species: Leaf, magic_system: Wand2, recipe: UtensilsCrossed, spell: Sparkles, illness: Thermometer, curse: Skull };
 
 // What a category (built in, or one of your own) is called; null if unknown.
 export const loreCategoryLabel = (id) => LORE_FILTERS.find((c) => c.value === id)?.label || (id.startsWith('custom:') ? id.slice(7) : null);

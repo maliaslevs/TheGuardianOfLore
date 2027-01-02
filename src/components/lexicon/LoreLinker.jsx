@@ -16,6 +16,8 @@ const CATEGORY_COLORS = {
   magic_system: '#F97316',
   recipe: '#EA580C',
   spell: '#9333EA',
+  illness: '#65A30D',
+  curse: '#BE185D',
   custom: '#64748B',
 };
 

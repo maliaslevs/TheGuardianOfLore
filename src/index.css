@@ -167,7 +167,7 @@ select:where(*) {
   --foreground: 265 45% 8%; --popover-foreground: 265 45% 8%; --card-foreground: 265 45% 8%; --muted-foreground: 263 35% 21%;
   --primary: 264 58% 30%; --primary-foreground: 0 0% 100%; --destructive: 348 85% 30%; --border: 264 50% 22% / 0.28; --input: 264 50% 22% / 0.28; --ring: 264 58% 30%;
   --muted: 0 0% 100% / 0.38; --card: 0 0% 100% / 0.38; --background: 0 0% 100% / 0.5; --popover: 268 60% 95%;
-  color: hsl(var(--foreground)); color-scheme: light; text-shadow: 0 0 10px rgb(255 255 255 / 0.75);
+  color: hsl(var(--foreground)); color-scheme: light; text-shadow: 0 0 10px var(--mist-halo, rgb(255 255 255 / 0.75));
 }
 .librarian-mist:not(.librarian-dock) { position: fixed; }
 .librarian-mist.librarian-dock { position: relative; z-index: 5; }
@@ -175,10 +175,10 @@ select:where(*) {
 .librarian-cloud { right: 3.25rem; top: 6.25rem; z-index: 50; width: 27.5rem; height: min(39rem, calc(100dvh - 8.5rem)); }
 @media (max-width: 639px) { .librarian-cloud { right: 0.75rem; left: 0.75rem; width: auto; top: auto; bottom: 1rem; height: min(34rem, 62dvh); } }
 .mist-sky { position: absolute; pointer-events: none; }
-.mist-plain { background: radial-gradient(60% 50% at 30% 30%, #d9ccfb, transparent), radial-gradient(60% 50% at 75% 60%, #fbd3e2, transparent), radial-gradient(70% 60% at 40% 85%, #c4ebf1, transparent), #ece4fb; filter: blur(14px); }
+.mist-plain { background: radial-gradient(60% 50% at 30% 30%, var(--mist-1, #d9ccfb), transparent), radial-gradient(60% 50% at 75% 60%, var(--mist-2, #fbd3e2), transparent), radial-gradient(70% 60% at 40% 85%, var(--mist-3, #c4ebf1), transparent), var(--mist-5, #ece4fb); filter: blur(14px); }
 .mist-words button, .mist-words a { text-shadow: none; }
-.mist-fade { mask-image: linear-gradient(transparent, #000 1.4rem, #000 calc(100% - 1.4rem), transparent); scrollbar-width: thin; scrollbar-color: hsl(264 50% 22% / 0.35) transparent; }
-.mist-line { height: 1px; background: linear-gradient(90deg, transparent, hsl(264 50% 22% / 0.45) 18%, hsl(264 50% 22% / 0.45) 82%, transparent); }
+.mist-fade { mask-image: linear-gradient(transparent, #000 1.4rem, #000 calc(100% - 1.4rem), transparent); scrollbar-width: thin; scrollbar-color: hsl(var(--mist-line, 264 50% 22%) / 0.35) transparent; }
+.mist-line { height: 1px; background: linear-gradient(90deg, transparent, hsl(var(--mist-line, 264 50% 22%) / 0.45) 18%, hsl(var(--mist-line, 264 50% 22%) / 0.45) 82%, transparent); }
 .mist-voice { font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; font-size: 1.02rem; line-height: 1.55; }
 @keyframes mist-word { from { opacity: 0; text-shadow: 0 0 18px hsl(280 60% 55%); } }
 @keyframes mist-drift { from { transform: translate(-1.5px, 2.5px); } to { transform: translate(1.5px, -2.5px); } }
@@ -186,14 +186,14 @@ select:where(*) {
 @keyframes mist-think { 0%, 100% { opacity: 0.2; transform: translateY(2px); } 50% { opacity: 0.9; transform: translateY(-3px); } }
 .mist-pick { max-width: 11rem; cursor: pointer; background: transparent; font-weight: 600; color: hsl(var(--foreground)); text-decoration: underline; text-underline-offset: 3px; outline-offset: 2px; }
 .mist-turn { opacity: 0.75; } .mist-turn:hover, .mist-turn[aria-pressed='true'] { opacity: 1; text-decoration: underline; text-underline-offset: 5px; } .mist-turn[aria-pressed='true'] { font-weight: 700; }
-.mist-ask { width: 100%; border-radius: 1rem; padding: 0.3rem 0.6rem; font-size: 0.92rem; font-style: italic; color: hsl(var(--primary)); } .mist-ask:hover { background: radial-gradient(60% 100% at 50% 50%, hsl(0 0% 100% / 0.6), transparent); }
+.mist-ask { width: 100%; border-radius: 1rem; padding: 0.3rem 0.6rem; font-size: 0.92rem; font-style: italic; color: hsl(var(--primary)); } .mist-ask:hover { background: radial-gradient(60% 100% at 50% 50%, var(--mist-lift, hsl(0 0% 100% / 0.6)), transparent); }
 .mist-input { field-sizing: content; max-height: 7.5rem; } .mist-input::placeholder { font-style: italic; color: hsl(var(--muted-foreground)); }
 .mist-word { animation: mist-word 0.9s ease-out backwards; }
 .mist-words { animation: mist-rise 0.9s 0.25s ease-out backwards; }
 .mist-rise { animation: mist-rise 0.7s ease-out backwards; }
 .mist-float { animation: mist-drift 5.5s ease-in-out infinite alternate; }
 .mist-float:hover, .mist-float:focus-within { animation-play-state: paused; }
-.mist-think i { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: hsl(264 58% 30%); filter: blur(1px); animation: mist-think 1.8s ease-in-out infinite; }
+.mist-think i { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: hsl(var(--primary)); filter: blur(1px); animation: mist-think 1.8s ease-in-out infinite; }
 html[data-still] :is(.mist-word, .mist-words, .mist-rise, .mist-float, .mist-think i) { animation: none; }
 
 /* A collapsed left column shrinks to a rail that keeps its own toggle visible */

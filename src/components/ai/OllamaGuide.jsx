@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Copy, ExternalLink, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { onDesktop } from '@/lib/desktop';
-import { DEFAULT_AI_SETTINGS, PROVIDERS, aiRoom, listModels, testConnection } from '@/lib/llm';
+import { DEFAULT_AI_SETTINGS, PROVIDERS, aiRoom, modelsByWeight, testConnection } from '@/lib/llm';
 
 const muted = { color: 'hsl(var(--muted-foreground))' };
 const line = { borderColor: 'hsl(var(--border))' };
@@ -40,18 +40,17 @@ export default function OllamaGuide({ address, onBack, onUse }) {
   const [os, setOs] = useState(mySystem);
   const [model, setModel] = useState(MODELS[1].id);
   const [look, setLook] = useState({}); // { busy, models, reply, error }
-  const [small, setSmall] = useState('');
-  useEffect(() => { let on = true; if (look.ready) aiRoom({ ...DEFAULT_AI_SETTINGS, provider: 'ollama' }, { provider: 'ollama', model, baseUrl: address || PROVIDERS.ollama.baseUrl }).then((r) => on && setSmall(r.small), () => {}); return () => { on = false; }; }, [look.ready, model, address]);
+  const [room, setRoom] = useState({}); // whether the chosen one holds enough, and fits this computer
+  useEffect(() => { let on = true; if (look.ready) aiRoom({ ...DEFAULT_AI_SETTINGS, provider: 'ollama' }, { provider: 'ollama', model, baseUrl: address || PROVIDERS.ollama.baseUrl }).then((r) => on && setRoom(r), () => {}); return () => { on = false; }; }, [look.ready, model, address]);
   const site = window.location.origin, terminal = os === 'windows' ? 'PowerShell (search for it in the Start menu)' : 'Terminal';
 
   const settings = { ...DEFAULT_AI_SETTINGS, enabled: true, provider: 'ollama' }, draft = { provider: 'ollama', model, baseUrl: address || PROVIDERS.ollama.baseUrl };
   const check = async () => {
     setLook({ busy: 'Looking for Ollama…' });
     let models;
-    try { models = await listModels(settings, draft); } catch (err) { console.warn(err); setLook({ error: 'reach' }); return; }
+    try { models = await modelsByWeight(settings, draft); } catch (err) { console.warn(err); setLook({ error: 'reach' }); return; }
     if (!models.length) { setLook({ models, error: 'empty' }); return; }
-    const use = models.includes(model) ? model : models.find((m) => /^gemma4/.test(m)) || models[0];
-    setLook({ models, busy: `Found it. Asking ${use} to say hello (the first time can take a minute)…` });
+    const use = models.includes(model) ? model : models.find((m) => /^gemma4/.test(m)) || models[0]; // (the lightest)
     try { await testConnection(settings, { ...draft, model: use }); setModel(use); setLook({ models, ready: use}); } catch (err) { setLook({ models, error: 'answer', text: err.message }); }
   };
 
@@ -111,11 +110,12 @@ export default function OllamaGuide({ address, onBack, onUse }) {
                 </ul></div>
             )}
             {look.error === 'empty' && <p className="text-xs" style={{ color: 'hsl(var(--destructive))' }}>Ollama is running, but it has no model yet. Do step 2, then check again.</p>}
-            {look.error === 'answer' && <p className="text-xs" style={{ color: 'hsl(var(--destructive))' }}>Ollama is running, but the model didn’t answer: {look.text} A smaller model may help.</p>}
+            {look.error === 'answer' && <p className="text-xs" style={{ color: 'hsl(var(--destructive))' }}>Ollama is running, but this model can’t be used: {look.text}</p>}
             {look.ready && (
               <div className="space-y-2 rounded-md border p-2" style={{ borderColor: 'hsl(var(--primary))' }}>
-                {small && <p className="text-xs" style={{ color: 'hsl(var(--destructive))' }}>{small} can only take in a few pages at once, too little for the Lore Librarian. Choose another, or download gemma4 in step 2.</p>}
-                <p className="flex items-center gap-1 font-medium"><Check className="h-4 w-4" style={{ color: 'hsl(var(--primary))' }} /> It works. {look.ready} answered.</p>
+                {room.heavy && <p className="text-xs" style={{ color: 'hsl(var(--destructive))' }}>{room.heavy.text} A lighter one from step 2 is safer.</p>}
+                {room.small && <p className="text-xs" style={{ color: 'hsl(var(--destructive))' }}>{room.small} can only take in a few pages at once, too little for the Lore Librarian. Choose another, or download a gemma4 in step 2.</p>}
+                <p className="flex items-center gap-1 font-medium"><Check className="h-4 w-4" style={{ color: 'hsl(var(--primary))' }} /> It works. Ollama is running and has {look.ready}.</p>
                 {look.models.length > 1 && <label className="block text-xs">Model to use
                   <select value={model} onChange={(e) => setModel(e.target.value)} className="mt-1 w-full rounded-md border px-2 py-1" style={{ ...line, background: 'hsl(var(--background))' }}>{look.models.map((m) => <option key={m}>{m}</option>)}</select></label>}
                 <Button type="button" size="sm" onClick={() => onUse(model)}>Use it in the app</Button>

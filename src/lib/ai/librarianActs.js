@@ -21,7 +21,7 @@ import { applyTimeAct, readReckon, RECKON_SCHEMA, TIME_ACTS } from '@/lib/ai/lib
 //   set_time, free_time  how fast time passes on a planet or universe (card) compared with another (to); carried out by ai/librarianTime.js
 
 const Lore = base44.entities.LoreEntry;
-const KINDS = ['character', 'location', 'faction', 'artifact', 'event', 'religion', 'deity', 'species', 'magic_system', 'recipe', 'spell'];
+const KINDS = ['character', 'location', 'faction', 'artifact', 'event', 'religion', 'deity', 'species', 'magic_system', 'recipe', 'spell', 'illness', 'curse'];
 const DOES = ['make_card', 'link_cards', 'fill_detail', 'add_text', 'plan_mislead', 'edit_document', 'set_time', 'free_time'];
 const text = (v) => String(v ?? '').trim();
 const same = (a, b) => text(a).toLowerCase() === text(b).toLowerCase();

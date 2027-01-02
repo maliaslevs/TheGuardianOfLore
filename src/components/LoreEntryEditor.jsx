@@ -55,6 +55,8 @@ const TITLE_GUIDE = {
   magic_system: { label: 'Magic System Name', hint: 'e.g. Runebinding' },
   recipe: { label: 'Dish Name', hint: 'e.g. Honeyed Oat Cakes' },
   spell: { label: 'Spell / Ritual Name', hint: 'e.g. Rite of the Silver Moon' },
+  illness: { label: 'Illness Name', hint: 'e.g. The Grey Cough' },
+  curse: { label: 'Curse Name', hint: 'e.g. The Sleepless Crown' },
   custom: { label: 'Title', hint: 'e.g. Name of this entry' },
 };
 

@@ -7,7 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { onDesktop } from '@/lib/desktop';
-import { PROVIDERS, USUAL_PROVIDER, getApiKey, setApiKey, testConnection, listModels, aiRoom } from '@/lib/llm';
+import { PROVIDERS, USUAL_PROVIDER, getApiKey, setApiKey, testConnection, listModels, aiRoom, allowHeavy, memoryHere } from '@/lib/llm';
 import { AI_EXTRAS, useAISettings } from '@/lib/aiSettings';
 import OllamaGuide from '@/components/ai/OllamaGuide';
 
@@ -24,6 +24,7 @@ export default function AISettingsDialog({ open, onOpenChange }) {
   const [status, setStatus] = useState({ busy: false, text: '', error: false });
   const [saving, setSaving] = useState(false);
   const [extras, setExtras] = useState({});
+  const [heavy, setHeavy] = useState(null); // the chosen model may be too big for this computer
   const [guide, setGuide] = useState(false); // showing how to set up Ollama
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export default function AISettingsDialog({ open, onOpenChange }) {
   const draft = { provider, model, baseUrl, ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}) };
 
   const run = async (fn, onOk) => {
-    setStatus({ busy: true, text: '', error: false });
+    setStatus({ busy: true, text: '', error: false }); setHeavy(null);
     try { setStatus({ busy: false, text: onOk(await fn(current, draft)), error: false }); }
     catch (err) { setStatus({ busy: false, text: err.message, error: true }); }
   };
@@ -116,11 +117,11 @@ export default function AISettingsDialog({ open, onOpenChange }) {
                   style={{ borderColor: 'hsl(var(--input))', color: 'hsl(var(--foreground))', background: 'hsl(var(--background))' }}>
                   {Object.entries(PROVIDERS).map(([id, p]) => <option key={id} value={id}>{p.label}</option>)}
                 </select>
-                <p className="text-xs" style={muted}>Which is best? Claude reads the most lore at once and is the most careful; you pay Anthropic for what you use. For a free and private one, choose Ollama with gemma4. Avoid older small models such as nous-hermes2: they can’t hold enough to read your lore.</p>
+                <p className="text-xs" style={muted}>Which is best? Claude reads the most lore at once and is the most careful; you pay Anthropic for what you use. For a free and private one, choose Ollama with a gemma4 that suits your computer’s memory (gemma4:e4b-it-qat for 16 GB). Avoid older small models such as nous-hermes2: they can’t hold enough to read your lore.</p>
                 {provider === 'base44' && <p className="text-xs" style={muted}>Uses the AI included with Base44. No setup needed.</p>}
                 {preset.local && (
                   <p className="text-xs" style={muted}>
-                    Runs on your own computer, no account needed. Download a model (gemma4 is a good one for this app) and keep the app running.
+                    Runs on your own computer, no account needed. Download a model (gemma4:e4b-it-qat is a good one for this app and a computer with 16 GB of memory) and keep the app running.
                     {provider === 'ollama' && <> <button type="button" className="underline" onClick={() => setGuide(true)}>Show me how to set up Ollama</button>.</>}
                     {!onDesktop && ' Works best in Chrome or Edge; Safari blocks web pages from reaching programs on your computer.'}
                   </p>
@@ -152,7 +153,7 @@ export default function AISettingsDialog({ open, onOpenChange }) {
                 <div className="space-y-1.5">
                   <Label htmlFor="ai-model">Model</Label>
                   <div className="flex gap-2">
-                    <Input id="ai-model" list="ai-model-list" value={model} onChange={(e) => setModels({ ...models, [provider]: e.target.value })} placeholder={preset.defaultModel || 'e.g. gemma4'} />
+                    <Input id="ai-model" list="ai-model-list" value={model} onChange={(e) => setModels({ ...models, [provider]: e.target.value })} placeholder={preset.defaultModel || 'e.g. gemma4:e4b-it-qat'} />
                     <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" disabled={status.busy}
                       onClick={() => run(listModels, (list) => { setFound(list); return list.length ? `Found ${list.length} models. Click the model box to pick one.` : 'No models found on this server.'; })}>
                       Find models
@@ -164,11 +165,17 @@ export default function AISettingsDialog({ open, onOpenChange }) {
 
               <div className="flex items-center gap-3">
                 <Button type="button" variant="outline" size="sm" disabled={status.busy}
-                  onClick={() => run(async (...a) => [await testConnection(...a), (await aiRoom(...a)).small], ([reply, small]) => `Connected. The AI replied: "${reply}"${small ? ` But ${small} can only take in a few pages at once, which is too little for the Lore Librarian. Choose one that holds more, such as gemma4.` : ''}`)}>
+                  onClick={() => run(async (...a) => [await testConnection(...a), (await aiRoom(...a)).small], ([there, small]) => { setHeavy(there.heavy); return `${there.text}${small ? ` But ${small} can only take in a few pages at once, which is too little for the Lore Librarian. Choose one that holds more, such as gemma4:e4b-it-qat.` : ''}`; })}>
                   {status.busy ? 'Checking…' : 'Test connection'}
                 </Button>
               </div>
             </>
+          )}
+          {heavy && heavy.model === model.trim() && provider === 'ollama' && (
+            <div role="alert" className="space-y-2 rounded-md border p-2 text-xs" style={{ borderColor: 'hsl(var(--destructive))' }}>
+              <p>{heavy.text} A lighter one, such as {memoryHere() >= 16 ? 'gemma4:e4b-it-qat' : 'llama3.2:3b'}, is safer: the Ollama guide shows how to get it.</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => { allowHeavy(heavy.model); setHeavy(null); setStatus({ busy: false, text: `${heavy.model} may be used on this computer. Save your work before you first ask it something.`, error: false }); }}>Use it anyway</Button>
+            </div>
           )}
           {status.text && <p className="text-xs" style={{ color: status.error ? 'hsl(var(--destructive))' : 'hsl(var(--muted-foreground))' }}>{status.text}</p>}
         </div>

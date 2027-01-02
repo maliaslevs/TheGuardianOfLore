@@ -10,7 +10,7 @@ const scopeHere = () => {
   return m ? `${m[1] === 'world' ? 'world_id' : 'universe_id'}:${m[2]}` : null;
 };
 const plain = (html) => (new DOMParser().parseFromString(html, 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim();
-const KIND = { character: 'Character', location: 'Place', faction: 'Faction', artifact: 'Artifact', event: 'Event', history: 'History', religion: 'Religion', deity: 'Deity', species: 'Species', magic_system: 'Magic', recipe: 'Recipe', spell: 'Spell' };
+const KIND = { character: 'Character', location: 'Place', faction: 'Faction', artifact: 'Artifact', event: 'Event', history: 'History', religion: 'Religion', deity: 'Deity', species: 'Species', magic_system: 'Magic', recipe: 'Recipe', spell: 'Spell', illness: 'Illness', curse: 'Curse' };
 const ID = /^[0-9a-f]{24}$/i;
 // one field's value as words: a date "21-1-1@Era" as "Year 21, 1/1 (Era)", linked cards by their names
 const said = (v, titles) => {

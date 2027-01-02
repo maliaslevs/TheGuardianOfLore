@@ -18,9 +18,9 @@
 ## What it does
 
 **Your lore**
-- **Lore cards** for characters, places, factions, species, artifacts, events, religions, magic systems, recipes, spells and kinds of your own. They link to each other by name.
+- **Lore cards** for characters, places, factions, species, artifacts, events, religions, magic systems, recipes, spells, illnesses, curses and kinds of your own. They link to each other by name.
 - **Timelines** in your planet's own calendar, with eras and storylines.
-- **Languages** with sounds, a lexicon, grammar, scripts and flashcards.
+- **Languages** with sounds, a lexicon, grammar, scripts and flashcards. The spell check in your documents knows their words.
 - **Boards** for planning, with notes, pictures, arrows and family trees.
 - **Documents and spreadsheets**, with page layouts for a printed book.
 - **Economies, careers and taxonomy**: goods, prices, currencies, jobs and the tree of life.
@@ -34,7 +34,7 @@
 - **Control rooms**, such as a spaceship, a medieval tower or a dragon's hoard, where the books, scrolls and maps open your lore.
 - **Day, night and seasons** on every planet.
 
-**The Lore Librarian** is optional and switched off until you set it up. It answers questions about your lore and points out contradictions. It doesn't make up lore for you. Three extra helpers have their own switches: making cards from what you tell it, for you to approve; talking to your characters; and checking your chapters for continuity. It uses an AI program on your own computer (Ollama or LM Studio), or an AI service with your own key.
+**The Lore Librarian** is optional and switched off until you set it up. It answers questions about your lore and points out contradictions. It doesn't make up lore for you. Four extra helpers have their own switches: making changes to your cards, documents and spreadsheets, for you to approve; talking to your characters; checking your chapters for continuity; and checking the misleads you plan for your readers. It uses an AI program on your own computer (Ollama or LM Studio), or an AI service with your own key.
 
 ## Install
 

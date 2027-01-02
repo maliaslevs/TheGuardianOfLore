@@ -7,7 +7,7 @@
 // Asked with { action, … } by src/lib/community/api.js. Answers with what was asked for, or { error } in plain words.
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.71";
 
-const KINDS = ["character", "location", "faction", "artifact", "event", "history", "religion", "deity", "species", "magic_system", "recipe", "spell", "custom"];
+const KINDS = ["character", "location", "faction", "artifact", "event", "history", "religion", "deity", "species", "magic_system", "recipe", "spell", "illness", "curse", "custom"];
 // What of a card is kept, and how long each may be. (The same list as KEPT in pack.js.) Base44 refuses a field of more than
 // 20,000 letters and a record of more than 100 KB, so no lore card is larger than that either.
 const KEPT: Record<string, number> = { title: 200, category: 40, custom_category: 100, species_subtype: 20, structured_fields: 20000, field_types: 20000, removed_fields: 20000, ingredients: 20000, body: 20000, gallery: 20000, cover_image: 4000, cover_crop: 5000, appearance: 20000, citation: 2000 };

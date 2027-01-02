@@ -6,12 +6,12 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { invokeLLM } from '@/lib/llm';
 
-const LORE_CATEGORIES = ['character', 'location', 'faction', 'artifact', 'event', 'religion', 'deity', 'species', 'magic_system', 'recipe', 'spell', 'custom'];
+const LORE_CATEGORIES = ['character', 'location', 'faction', 'artifact', 'event', 'religion', 'deity', 'species', 'magic_system', 'recipe', 'spell', 'illness', 'curse', 'custom'];
 
 const CATEGORY_COLORS = {
   character: '#8b5cf6', location: '#22c55e', faction: '#f59e0b', artifact: '#06b6d4',
   event: '#ec4899', history: '#a78bfa', religion: '#f97316', species: '#10b981',
-  magic_system: '#6366f1', recipe: '#ea580c', spell: '#9333ea', custom: '#6b7280',
+  magic_system: '#6366f1', recipe: '#ea580c', spell: '#9333ea', illness: '#65a30d', curse: '#be185d', custom: '#6b7280',
 };
 
 export default function BookImportModal({ universeId, worlds, onClose, onImported }) {
@@ -51,7 +51,7 @@ export default function BookImportModal({ universeId, worlds, onClose, onImporte
       if (!useFile && !useText) { setError('Please upload a file or paste text first.'); setParsing(false); return; }
       const prompt = `You are parsing a fictional world-building document or book into structured data for a world-building app. Extract two collections:
 
-1. "lore_entries": notable entities from the text — characters, locations, factions, artifacts, species, magic systems, religions, historical notes, and events. For each: "title" (string), "category" (one of: ${LORE_CATEGORIES.join(', ')}), "body" (a rich 1-3 sentence summary).
+1. "lore_entries": notable entities from the text — characters, locations, factions, artifacts, species, magic systems, religions, illnesses, curses, historical notes, and events. For each: "title" (string), "category" (one of: ${LORE_CATEGORIES.join(', ')}), "body" (a rich 1-3 sentence summary).
 
 2. "timeline_events": notable historical/chronological events from the text. For each: "title" (string), "description" (1-2 sentences), "year" (integer, best estimate from the text; use 0 if no year is given), "month" (1-12, default 1), "day" (1-31, default 1).
 

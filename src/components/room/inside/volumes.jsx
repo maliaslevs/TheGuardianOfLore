@@ -71,7 +71,7 @@ const chapter = (key, title, body, more = {}) => ({ key, title, level: 0, body, 
 const Opener = ({ title, note, children }) => <><h2>{title}</h2>{note && <p><i>{note}</i></p>}{children}</>;
 
 const kindOf = (c) => (c.category === 'custom' ? `custom:${(c.custom_category || 'Other').trim()}` : c.category || 'custom:Other'), kindName = (k) => up(k.startsWith('custom:') ? k.slice(7) : CATEGORY_PLURALS[k] || k.replace(/_/g, ' '));
-const ORDER = ['character', 'location', 'faction', 'artifact', 'event', 'religion', 'deity', 'species', 'magic_system', 'recipe', 'spell'];
+const ORDER = ['character', 'location', 'faction', 'artifact', 'event', 'religion', 'deity', 'species', 'magic_system', 'recipe', 'spell', 'illness', 'curse'];
 async function loreShelf(base) {
   const lib = await loadLore(base); lib.stamp = `·${lib.entries.length}`;
   const own = lib.entries.filter((c) => c.title && (!base.world || c.world_id === base.world.id)), volume = (id, title, list, over) => ({ id, title, count: list.length, note: many(list.length, 'card'), open: () => ({ id, title, over, subtitle: base.name, note: many(list.length, 'card'), items: [...list].sort((a, b) => byName(a.title, b.title)).map((c) => cardItem(c, lib)) }) });

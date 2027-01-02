@@ -608,7 +608,7 @@ function Editor({ initialDoc, initialWb, world, worldId }) {
             onBlur={(e) => { if (e.relatedTarget !== input.current && !pointing.current) commit(); }}
             className="min-w-0 flex-1 resize-none bg-transparent py-1.5 pr-2 font-mono text-xs outline-none" style={{ height: draft?.text.includes('\n') && document.activeElement === bar.current ? 64 : 28 }} />
           {link && !draft && <a href={link} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1 px-3 hover:underline" style={{ color: 'hsl(var(--primary))' }}><ExternalLink className="h-3.5 w-3.5" /> Open link</a>}
-          <LibrarianButton open={asking} onToggle={setAsking} className="m-1 !py-0" />
+          <LibrarianButton open={asking} onToggle={setAsking} doc={doc} world={world} worldId={worldId} className="m-1 !py-0" />
         </div>
         <ContextMenu>
           <ContextMenuTrigger asChild>

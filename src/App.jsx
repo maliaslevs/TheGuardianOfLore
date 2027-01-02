@@ -42,6 +42,7 @@ import ResourceDetail from './pages/ResourceDetail';
 import AboutPage from './pages/AboutPage';
 import TutorialGuide from '@/components/TutorialGuide';
 import { SaveCorner } from '@/components/SaveButton';
+import LibrarianNews from '@/components/ai/LibrarianNews';
 import { inComputer } from '@/lib/room/computer';
 // Add page imports here
 
@@ -120,6 +121,7 @@ function App() {
             <GlobalIconTooltip />
             <AuthenticatedApp />
             <SaveCorner />
+            <LibrarianNews />
             {!inComputer && <TutorialGuide />}
           </Router>
           <Toaster />

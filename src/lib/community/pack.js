@@ -10,7 +10,7 @@ import { sanitizeHtml } from '@/lib/sanitizeHtml';
 
 const TEXTS = ['title', 'category', 'custom_category', 'species_subtype', 'structured_fields', 'field_types', 'removed_fields', 'ingredients', 'body', 'gallery', 'cover_image', 'cover_crop', 'appearance', 'citation'];
 export const KEPT = [...TEXTS, 'is_sentient']; // (the same list as in base44/functions/community/entry.ts)
-export const KINDS = ['character', 'location', 'faction', 'artifact', 'event', 'history', 'religion', 'deity', 'species', 'magic_system', 'recipe', 'spell', 'custom'];
+export const KINDS = ['character', 'location', 'faction', 'artifact', 'event', 'history', 'religion', 'deity', 'species', 'magic_system', 'recipe', 'spell', 'illness', 'curse', 'custom'];
 const read = (s, or) => { try { const v = JSON.parse(s || ''); return v ?? or; } catch { return or; } };
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 

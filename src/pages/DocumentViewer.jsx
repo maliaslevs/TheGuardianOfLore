@@ -354,7 +354,7 @@ export default function DocumentViewer() {
           <button title="Zoom in" onClick={() => setZoom((z) => Math.min(3, +(z + 0.15).toFixed(2)))} className={btn}><ZoomIn className="h-4 w-4" /></button>
 
           <div className="ml-auto flex items-center gap-1">
-            <LibrarianButton open={asking} onToggle={setAsking} className="mr-2" />
+            <LibrarianButton open={asking} onToggle={setAsking} doc={doc} world={world} worldId={id} className="mr-2" />
             <span className="mr-1 text-xs tabular-nums" style={muted}>Page {sizes.length ? current + 1 : 0} of {sizes.length}</span>
             <ToolMenu label="This page" icon={FileText} align="end" disabled={!pdf || !!busy} title="Turn, move, add to or delete the page you are on" items={[
               { label: 'Turn left', icon: RotateCcw, run: () => rotate(-1) }, { label: 'Turn right', icon: RotateCw, run: () => rotate(1) }, '-',

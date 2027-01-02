@@ -74,7 +74,8 @@ export default function MisleadsBoard({ scope, api, focus = '', live, onShow, pl
     setRun({ note: 'Opening the books…', done: 0, total: 0, ids: some.map((m) => m.id) });
     try {
       const room = await aiRoom();
-      if (room.small) throw new Error(`Your AI, “${room.small}”, is too small for this: it can only take in a page or two at once. Choose a bigger one in AI Settings, such as gemma4.`);
+      if (room.small) throw new Error(`Your AI, “${room.small}”, is too small for this: it can only take in a page or two at once. Choose a bigger one in AI Settings, such as gemma4:e4b-it-qat.`);
+      if (room.heavy) throw new Error(`${room.heavy.text} Choose a lighter one in AI Settings, or press “Test connection” there to use this one anyway.`);
       const plan = await planReading(books, which === 'all' || !books.some((b) => b.key === which) ? written.map((b) => b.key) : [which], (b) => (live?.docId === b.doc.id ? chaptersIn(live.html()) : bookChapters(b.doc)));
       if (!on()) return;
       if (!plan.total) throw new Error('There are no words to read here yet.');

@@ -23,6 +23,9 @@ import ContinuityChecker from '@/components/ai/ContinuityChecker';
 import MisleadsPanel from '@/components/series/MisleadsPanel';
 import { confirmDialog } from '@/lib/dialogs';
 import { insertPageBreak } from '@/lib/book/quillFormats';
+import { markLanguages, withoutMarks } from '@/lib/book/languageMarks';
+import useVocabulary from '@/hooks/useVocabulary';
+import WordMeanings from '@/components/documents/WordMeanings';
 import { pictureCss } from '@/lib/book/pictures';
 import { pageGeometry } from '@/lib/book/layout';
 import { bookOf, coloursFor, withFormat } from '@/lib/book/settings';
@@ -76,6 +79,17 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
   const scrollRef = useRef(null);
   const [asking, setAsking] = useState(false), [passage, setPassage] = useState(''), wasZoom = useRef(null);
   const canCheck = useAIExtra('continuity');
+  // the universe's languages: their words are no spelling mistakes, and say what they mean when highlighted
+  const vocabulary = useVocabulary(doc.universe_id || world?.universe_id), [picked, setPicked] = useState(null);
+  const words = useRef(vocabulary.words), marks = useRef(null);
+  const asShown = useRef({ body: initialDoc.body || '', html: initialDoc.body || '' }); // the text, and the same text with the marks the editor has in it
+  useEffect(() => {
+    const q = view === 'write' ? quillRef.current?.getEditor() : null;
+    if (!q) return undefined;
+    marks.current = markLanguages(q, () => words.current);
+    return () => { marks.current.stop(); marks.current = null; };
+  }, [view]);
+  useEffect(() => { words.current = vocabulary.words; marks.current?.again(); }, [vocabulary]);
   const savedBody = useRef(initialDoc.body || '');
   const savedPs = useRef(initialDoc.page_settings || '');
   usePageLabel(`${doc.title} · Documents`);
@@ -162,7 +176,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
     const room = (scrollRef.current?.clientWidth || 1200) - 64;
     setZoom(on ? Math.max(0.3, Math.min(1, Math.floor((room / (geo.W * 2)) * 100) / 100)) : 1);
   };
-  const openView = (v) => { wasZoom.current = null; setPassage(''); setPicture(null); setDecoration(null); setView(v); if (v === 'write') setZoom(1); else if (book.spread) setSpread(true); };
+  const openView = (v) => { wasZoom.current = null; setPassage(''); setPicked(null); setPicture(null); setDecoration(null); setView(v); if (v === 'write') setZoom(1); else if (book.spread) setSpread(true); };
   const zoomTo = (f) => { wasZoom.current = null; setZoom(f); };
   // with the Librarian beside it, the page is made to fit the room that is left; afterwards it is as it was
   useEffect(() => {
@@ -172,7 +186,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
     if (zoom > fits) { wasZoom.current ??= zoom; setZoom(fits); }
   }, [asking, view]);
   // the words picked out in the text, for the Librarian; going over to its panel keeps them
-  const pickOut = (range, _source, editor) => { if (range) {
+  const pickOut = (range, _source, editor) => { setPicked(range?.length ? range : null); if (range) {
     setPassage(range.length > 2 ? editor.getText(range.index, range.length).trim() : '');
     cursor.current = range;
     const q = quillRef.current?.getEditor(); // which chapter that is in
@@ -192,7 +206,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
   const showPage = (i) => { setCurrentPage(i); scrollRef.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   // Chapters: the text as a whole is changed, and can be put back until something is typed.
   const changeText = (html, quiet) => { if (!quiet) setBefore(body); setPicture(null); setBody(html); };
-  const typed = (html, _delta, source) => { if (source === 'user') setBefore(null); setBody(html); };
+  const typed = (html, _delta, source) => { if (source === 'user') setBefore(null); const clean = withoutMarks(html); asShown.current = { body: clean, html }; setBody(clean); };
   const goToChapter = (i, section) => {
     if (view === 'pages') { showPage(i < 0 ? 0 : layout?.chapters[i]?.page ?? 0); return; }
     const root = quillRef.current?.getEditor().root, box = scrollRef.current;
@@ -398,7 +412,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
             </>
           )}
           <span className="ml-auto" aria-hidden="true" />
-          <LibrarianButton open={asking} onToggle={setAsking} />
+          <LibrarianButton open={asking} onToggle={setAsking} doc={doc} world={world} worldId={worldId} />
           <div className="flex items-center gap-1 rounded-lg border px-1 py-0.5" style={{ borderColor: 'hsl(var(--border))' }}>
             <button title="Zoom out" onClick={() => zoomTo((z) => Math.max(0.3, +(z - 0.1).toFixed(2)))} className="rounded p-1 hover:bg-[hsl(var(--muted))]"><ZoomOut className="h-4 w-4" /></button>
             <button title="Actual size" onClick={() => zoomTo(1)} className="w-11 text-xs tabular-nums">{Math.round(zoom * 100)}%</button>
@@ -414,7 +428,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
           ) : (
           <div className={`flex pb-16 pt-4 ${asking ? 'px-3' : 'px-8'}`}>
             <div ref={paperRef} className="relative mx-auto shrink-0" style={{ width: pageW }} onClick={clickPaper}>
-              <ReactQuill ref={quillRef} theme="snow" value={body} onChange={typed} onChangeSelection={pickOut} modules={modules} placeholder="Start writing…"
+              <ReactQuill ref={quillRef} theme="snow" value={asShown.current.body === body ? asShown.current.html : body} onChange={typed} onChangeSelection={pickOut} modules={modules} placeholder="Start writing…"
                 className={`written-doc${book.justify ? ' book-justify' : ''}${book.indent ? ' book-indent' : ''}`}
                 style={{
                   '--page-pad': pad, '--page-left': `${geo.inside * zoom}px`, '--page-right': `${geo.outside * zoom}px`, '--pt': `${PX_PER_PT * zoom}px`, '--page-min-h': `${minH}px`,
@@ -422,6 +436,7 @@ export default function DocumentWriter({ initialDoc, world, worldId }) {
                   '--page-paper': inks.paper, '--page-ink': inks.text, '--page-heading': inks.heading,
                   ...(ps.heading_font ? { '--heading-font': ps.heading_font } : {}),
                 }} />
+              <WordMeanings quill={quillRef.current?.getEditor()} range={picked} wrapRef={paperRef} vocabulary={vocabulary} worldId={worldId} />
               {picture && <PictureBar img={picture} quill={quillRef.current.getEditor()} wrapRef={paperRef} version={picVersion} onChanged={() => setPicVersion((v) => v + 1)} onClose={closePicture} />}
             </div>
           </div>

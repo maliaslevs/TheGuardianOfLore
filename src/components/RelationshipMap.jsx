@@ -17,6 +17,8 @@ const CATEGORY_COLORS = {
   magic_system: '#06B6D4',
   recipe: '#EA580C',
   spell: '#9333EA',
+  illness: '#65A30D',
+  curse: '#BE185D',
   custom: '#7C3AED',
 };
 
@@ -33,6 +35,8 @@ const CATEGORY_LABELS = {
   magic_system: 'Magic',
   recipe: 'Food recipe',
   spell: 'Spell / ritual',
+  illness: 'Illness',
+  curse: 'Curse',
   custom: 'Custom',
 };
 

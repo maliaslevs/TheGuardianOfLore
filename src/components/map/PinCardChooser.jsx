@@ -18,6 +18,8 @@ export const PIN_CARD_CATEGORIES = [
   { value: 'magic_system', label: 'Magic System' },
   { value: 'recipe', label: 'Food Recipe' },
   { value: 'spell', label: 'Spell / Ritual Recipe' },
+  { value: 'illness', label: 'Illness & Disease' },
+  { value: 'curse', label: 'Curse' },
 ];
 const catLabel = (e) => (e.category === 'custom' && e.custom_category) || PIN_CARD_CATEGORIES.find((c) => c.value === e.category)?.label.split(/ [&/]/)[0] || e.category || 'Card';
 

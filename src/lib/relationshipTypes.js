@@ -84,6 +84,23 @@ export const RELATIONSHIP_TYPES = {
     { type: 'allied_with', label: 'Allied with', bidirectional: true, color: '#10b981' },
     { type: 'champion', label: 'Champion is', bidirectional: false, color: '#f59e0b' },
   ],
+  illness: [
+    { type: 'afflicts', label: 'Afflicts', bidirectional: false, color: '#65a30d' },
+    { type: 'caused_by', label: 'Caused by', bidirectional: false, color: '#ef4444' },
+    { type: 'cured_by', label: 'Cured by', bidirectional: false, color: '#10b981' },
+    { type: 'treated_by', label: 'Treated by', bidirectional: false, color: '#3b82f6' },
+    { type: 'carried_by', label: 'Carried by', bidirectional: false, color: '#f59e0b' },
+    { type: 'found_in', label: 'Found in', bidirectional: false, color: '#6b7280' },
+    { type: 'variant_of', label: 'Form of', bidirectional: false, color: '#8b5cf6' },
+  ],
+  curse: [
+    { type: 'afflicts', label: 'Afflicts', bidirectional: false, color: '#be185d' },
+    { type: 'cast_by', label: 'Cast by', bidirectional: false, color: '#8b5cf6' },
+    { type: 'bound_to', label: 'Bound to', bidirectional: false, color: '#f59e0b' },
+    { type: 'caused_by', label: 'Caused by', bidirectional: false, color: '#ef4444' },
+    { type: 'broken_by', label: 'Broken by', bidirectional: false, color: '#10b981' },
+    { type: 'causes', label: 'Causes', bidirectional: false, color: '#f97316' },
+  ],
   custom: [
     { type: 'related_to', label: 'Related to', bidirectional: true, color: '#6b7280' },
   ],

@@ -1,7 +1,7 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { base44 } from '@/api/base44Client';
-import { BookHeadphones, DoorOpen, Send, X, Loader2, Download, Check, RefreshCw } from 'lucide-react';
-import { invokeLLM, aiRoom, roomierModels } from '@/lib/llm';
+import { BookHeadphones, DoorOpen, Send, X, Loader2, Download, Check, MessageSquarePlus, Palette, RefreshCw } from 'lucide-react';
+import { invokeLLM, aiRoom, allowHeavy, roomierModels } from '@/lib/llm';
 import { gatherKnowledge, buildContext, secretsText, withLive, named } from '@/lib/loreKnowledge';
 import { useAuth } from '@/lib/AuthContext';
 import { changeAISettings, useAIExtra } from '@/lib/aiSettings';
@@ -10,6 +10,13 @@ import { asSaid, reckon, timeText } from '@/lib/ai/librarianTime';
 import LibrarianActs from '@/components/ai/LibrarianActs';
 import Mist from '@/components/ai/Mist';
 import Spoken from '@/components/ai/Spoken';
+import Waiting from '@/components/ai/Waiting';
+import LibrarianColors from '@/components/ai/LibrarianColors';
+import { answered, canOpen, changeConversation, conversation, conversationKey, stopAsking, useConversation, watch } from '@/lib/ai/conversations';
+import { expectAnswer, noteAnswer } from '@/lib/ai/howLong';
+import { keepLook, readLook } from '@/lib/ai/mistColors';
+import useMapSettings, { saveMapSettings } from '@/hooks/useMapSettings';
+import { toast } from '@/components/ui/use-toast';
 import { universesIn, wayTo } from '@/lib/ai/universeNamed';
 
 const STALE_MS = 2 * 60 * 1000; // re-read the library if it's older than this when you ask
@@ -21,32 +28,44 @@ const STALE_MS = 2 * 60 * 1000; // re-read the library if it's older than this w
 // button of its own: something else opens it (the crystal ball or bell in a 3D room, or an editor's top bar).
 // docked: it stands beside the page instead of over it · live(): the document being written, as it is now (see withLive), with { wb | html, change(next) } so that a change goes through its editor
 // passage: words picked out in it, to ask about · onPassageDone(): let go of them
-// It speaks from a cloud of smoke (see Mist). title, closeLabel: when it is something else that speaks, like the crystal ball
+// What was said is kept apart from the page (see conversations.js), one conversation for each universe: closing the cloud or going elsewhere loses nothing.
+// It speaks from a cloud of smoke (see Mist), in colours the writer can choose. title, closeLabel: when it is something else that speaks, like the crystal ball
 // universes: all there are to ask about, with onUniverse(id) when another one is chosen or named · onVisit(id): bring the writer to its door · onThinking(yes)
 // side: { label, on, onTurn(on), body }: another side the cloud can show instead of the conversation; without onTurn (AI is off) it is all there is
 export default function LoreLibrarian({ worldId, universeId, worldName, entries, onEntryPulled, focusKeys = [], focusLabel = '', buttonLabel = 'Librarian', buttonClassName = '', shown, onClose, docked = false, live, passage = '', onPassageDone, title = 'Lore Librarian', closeLabel = 'Close the Librarian', universes, onUniverse, onVisit, onThinking, side }) {
-  const [own, setOwn] = useState(false), held = shown !== undefined, open = held ? shown : own, setOpen = (v) => (held ? !v && onClose?.() : setOwn(v));
-  const [messages, setMessages] = useState([]);
+  const [own, setOwn] = useState(false), held = shown !== undefined, open = !!shown || own, setOpen = (v) => { setOwn(v && !held); if (held && !v) onClose?.(); }; // (own, when something else opens it: it was opened to read an answer)
+  const talk = conversationKey({ universeId, worldId, hall: !!universes }), { messages, made, pulled: pulledIds, run, unread } = useConversation(talk), loading = !!run;
+  const tell = (change) => changeConversation(talk, change), say = (message) => tell((c) => ({ messages: [...c.messages, message] }));
   const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
   const here = universeId || '', onSide = !!side?.on, [kbs, setKbs] = useState({}), kb = kbs[here] || null; // the library of each universe asked about
   const setKb = (id, next) => setKbs((all) => ({ ...all, [id || '']: typeof next === 'function' ? next(all[id || '']) : next }));
   const [kbStatus, setKbStatus] = useState('');
   const kbLoading = useRef({});
-  const [pulledIds, setPulledIds] = useState(new Set());
   const [pullingId, setPullingId] = useState(null);
   const scrollRef = useRef(null), lastRef = useRef(null);
   const canAct = useAIExtra('librarian_acts'); // may propose changes, each approved by the writer
-  const { user } = useAuth(), [local, setLocal] = useState(false); // local: the AI runs on this computer, so an answer takes a while
-  const [made, setMade] = useState([]);        // cards made from here
+  const { user } = useAuth();
+  const { kept } = useMapSettings(), [trying, setTrying] = useState(null), look = useMemo(() => trying || readLook(kept?.librarian), [trying, kept?.librarian]), [dyeing, setDyeing] = useState(false); // its colours, and whether they are being chosen
+  const dye = useRef(null), keepDye = useRef(() => {}); keepDye.current = () => { clearTimeout(dye.current?.timer); const l = dye.current?.look; dye.current = null; if (l) saveMapSettings((m) => ({ kept: { ...m.kept, librarian: keepLook(l) } })).catch((err) => console.error(err)); setTrying(null); };
+  const setLook = (l) => { setTrying(l); clearTimeout(dye.current?.timer); dye.current = { look: l, timer: setTimeout(() => keepDye.current(), 600) }; };
+  const inView = open && !onSide && !dyeing;
+
+  useEffect(() => () => keepDye.current(), []);
+  useEffect(() => { if (shown) setOwn(false); }, [shown]);
+  useEffect(() => { if (!open) setDyeing(false); }, [open]);
+  useEffect(() => canOpen(talk, () => { setDyeing(false); setOwn(true); }), [talk]);
+  useEffect(() => (inView ? watch(talk) : undefined), [inView, talk]);
 
   useEffect(() => {
     const box = scrollRef.current, last = lastRef.current; if (!box) return;
     if (!messages.length) { box.scrollTop = 0; return; }
     // a long answer is read from its first line
     box.scrollTop = !loading && last && messages.at(-1)?.role === 'assistant' ? Math.min(box.scrollHeight, last.offsetTop - 70) : box.scrollHeight;
-  }, [messages, loading, open, onSide]);
+  }, [messages, loading, inView]);
   useEffect(() => { onThinking?.(loading); }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // What it is doing now, also for the cloud on another page when a question waits for it
+  const doing = (status) => { setKbStatus(status); if (conversation(talk).run) tell((c) => ({ run: { ...c.run, status } })); };
 
   // Reads the whole library (once, then again when it's out of date or on Refresh).
   const loadKnowledge = useCallback(async (force = false, of = here) => {
@@ -54,14 +73,13 @@ export default function LoreLibrarian({ worldId, universeId, worldName, entries,
     if (kbLoading.current[of]) return kbLoading.current[of];
     kbLoading.current[of] = (async () => {
       try {
-        const next = await gatherKnowledge({ worldId, universeId: of || undefined, onProgress: setKbStatus });
+        const next = await gatherKnowledge({ worldId, universeId: of || undefined, onProgress: doing });
         setKb(of, next);
-        setKbStatus('');
         return next;
-      } finally { delete kbLoading.current[of]; }
+      } finally { delete kbLoading.current[of]; doing(''); }
     })();
     return kbLoading.current[of];
-  }, [kbs, worldId, here]);
+  }, [kbs, worldId, here, talk]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (open && !onSide && !kb) loadKnowledge().catch((err) => { console.error(err); setKbStatus('Could not read the library.'); }); }, [open, onSide, here]); // eslint-disable-line
 
@@ -73,16 +91,16 @@ export default function LoreLibrarian({ worldId, universeId, worldName, entries,
     return bits.length ? `Reading ${bits.join(', ')} and more` : 'The library is empty so far';
   };
 
-  const handlePull = async (entryId) => {
+  const handlePull = async (entryId, wid, of) => {
     const entry = await base44.entities.LoreEntry.get(entryId).catch(() => null);
     if (!entry) return;
     setPullingId(entryId);
     try {
-      const existing = entries?.find(e => e.title === entry.title && e.category === entry.category);
+      const existing = wid === worldId && entries?.find(e => e.title === entry.title && e.category === entry.category);
       const titleSuffix = existing ? ` (Imported)` : '';
       await base44.entities.LoreEntry.create({
-        world_id: worldId,
-        universe_id: universeId,
+        world_id: wid,
+        universe_id: of || universeId,
         title: entry.title + titleSuffix,
         category: entry.category,
         species_subtype: entry.species_subtype || '',
@@ -93,7 +111,7 @@ export default function LoreLibrarian({ worldId, universeId, worldName, entries,
         relationships: entry.relationships || '[]',
         order: entry.order || 0,
       });
-      setPulledIds(prev => new Set([...prev, entryId]));
+      tell((c) => ({ pulled: [...c.pulled, entryId] }));
       if (onEntryPulled) onEntryPulled();
     } catch (err) {
       console.error(err);
@@ -101,16 +119,16 @@ export default function LoreLibrarian({ worldId, universeId, worldName, entries,
     setPullingId(null);
   };
 
-  const renderMessage = ({ text, at, of }) => {
+  const renderMessage = ({ text, at, of, wid }) => {
     const parts = text.split(/(\[PULL:[a-f0-9-]+\])/gi);
     return parts.map((part, i) => {
       const match = part.match(/^\[PULL:([a-f0-9-]+)\]$/i);
       if (match) {
         const entryId = match[1];
-        if (!worldId) return null; // pulling copies a card onto a planet: only offered on a planet's pages
+        if (!wid) return null; // pulling copies a card onto a planet: only offered on a planet's pages
         const entry = (kbs[of] || kb)?.items.find((it) => it.kind === 'lore' && it.id === entryId);
         if (!entry) return null;
-        const pulled = pulledIds.has(entryId);
+        const pulled = pulledIds.includes(entryId);
         const pulling = pullingId === entryId;
         return (
           <div key={i} className="my-2 flex items-center gap-2 rounded-lg border px-3 py-2"
@@ -125,7 +143,7 @@ export default function LoreLibrarian({ worldId, universeId, worldName, entries,
               </span>
             ) : (
               <button
-                onClick={() => handlePull(entryId)}
+                onClick={() => handlePull(entryId, wid, of)}
                 disabled={pulling}
                 className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors"
                 style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}
@@ -143,28 +161,35 @@ export default function LoreLibrarian({ worldId, universeId, worldName, entries,
 
   const handleSend = async (overrideText, acting = canAct) => {
     const text = (overrideText ?? input).trim();
-    if (!text || loading) return;
+    if (!text || conversation(talk).run) return;
     const door = onVisit && wayTo(text, universes); if (door) { setInput(''); onVisit(door.id); return; }
     const about = universes ? universesIn(text, universes) : [], of = about.length && !about.some((u) => u.id === universeId) ? about[0].id : here; if (of !== here) onUniverse(of); // it speaks of the universe that is named
-    const quote = passage.trim().slice(0, 6000), userMsg = { role: 'user', text, quote, of };
-    setMessages(prev => [...prev, userMsg]);
-    setInput('');
-    setLoading(true); if (quote) onPassageDone?.();
+    const quote = passage.trim().slice(0, 6000), userMsg = { role: 'user', text, quote, of, about: focusLabel };
+    const id = {}, halt = new AbortController(), asked0 = Date.now(), before = conversation(talk).messages, stopped = () => conversation(talk).run?.id !== id, know = (more) => { if (!stopped()) tell((c) => ({ run: { ...c.run, ...more } })); };
+    const reply = (more) => answered(talk, id, { role: 'assistant', of, wid: worldId, at: Date.now(), ...more });
+    tell((c) => ({ messages: [...c.messages, userMsg], run: { id, at: asked0, text, of, from: window.location.pathname + window.location.search, status: '', halt } }));
+    setInput(''); if (quote) onPassageDone?.();
 
     try {
-      const knowledge = withLive(await loadKnowledge(false, of), live?.());
+      const now = live?.(), room = await aiRoom();
+      know({ who: room.who, name: room.name, local: room.local, guess: expectAnswer(room.who) });
+      const knowledge = withLive(await loadKnowledge(false, of), now);
       if (live) setKb(of, knowledge);
-      const room = await aiRoom();
-      setLocal(room.local);
+      if (stopped()) return;
       if (room.small) { // it would only see scraps, and answer as if nothing was there
         const others = await roomierModels();
-        setMessages((prev) => [...prev, { role: 'assistant', of, at: Date.now(), small: { others, ask: text }, text: `Your AI, “${room.small}”, is too small for this. It can only take in a few pages at once, so it would never see your documents or cards. ${others.length ? 'You already have a bigger one on this computer:' : 'Choose a bigger one in AI Settings (in the profile menu), such as gemma4. The Ollama guide there shows how to download it.'}` }]);
-        setLoading(false); return;
+        reply({ small: { others, ask: text }, text: `Your AI, “${room.small}”, is too small for this. It can only take in a few pages at once, so it would never see your documents or cards. ${others.length ? 'You already have a bigger one on this computer:' : 'Choose a bigger one in AI Settings (in the profile menu), such as gemma4:e4b-it-qat. The Ollama guide there shows how to download it.'}` });
+        return;
+      }
+      if (room.heavy) { // it could freeze the whole computer, with unsaved work in other programs: the writer decides
+        const others = await roomierModels();
+        reply({ small: { others, ask: text, acting, anyway: room.heavy.model }, text: `I haven’t started your AI yet. ${room.heavy.text} ${others.length ? 'You have a lighter one on this computer:' : 'A lighter one is safer: the Ollama guide in AI Settings (in the profile menu) shows how to download it.'}` });
+        return;
       }
       // what to look up: this question, plus the last couple asked (for follow-ups)
-      const recent = [...messages.filter((m) => m.role === 'user').slice(-2).map((m) => `${m.text}\n${m.quote || ''}`), text, quote].join('\n');
-      const history = [...messages, userMsg].slice(-12)
-        .map((m) => `${m.role === 'user' ? 'User' : 'Librarian'}${universes && m.of !== of ? ` [about another universe, ${universes.find((u) => u.id === m.of)?.name || 'unnamed'}]` : ''}: ${m.quote ? `[about this passage, picked out in ${focusLabel || 'the text'}: “${m.quote}”] ` : ''}${m.text}${m.acts?.length ? ` [You proposed: ${m.acts.map((a) => `${a.do} ${a.card}${a.to ? ` → ${a.to}` : ''}${a.edits?.length ? ` (${a.edits.length} edits)` : ''}`).join('; ')}]` : ''}`).join('\n');
+      const recent = [...before.filter((m) => m.role === 'user').slice(-2).map((m) => `${m.text}\n${m.quote || ''}`), text, quote].join('\n');
+      const history = [...before, userMsg].slice(-12)
+        .map((m) => `${m.role === 'user' ? 'User' : 'Librarian'}${universes && m.of !== of ? ` [about another universe, ${universes.find((u) => u.id === m.of)?.name || 'unnamed'}]` : ''}: ${m.quote ? `[about this passage, picked out in ${m.about || 'the text'}: “${m.quote}”] ` : ''}${m.text}${m.acts?.length ? ` [You proposed: ${m.acts.map((a) => `${a.do} ${a.card}${a.to ? ` → ${a.to}` : ''}${a.edits?.length ? ` (${a.edits.length} edits)` : ''}`).join('; ')}]` : ''}`).join('\n');
 
       const opened = [], sums = [], uni = of || knowledge.universeId, time = timeText(knowledge.time, { question: recent, universeId: uni, worldId, most: Math.min(6000, Math.round(room.chars * 0.12)) }), secrets = secretsText(knowledge, Math.round(room.chars * 0.12));
       const promptWith = (ctx) => `You are the Lore Librarian of The Guardian of Lore, a worldbuilding app: an oracle that knows only what the writer has written. You are helping a writer with their universe${(() => { const u = knowledge.items.find((it) => it.kind === 'universe'); return u ? ` "${u.title}"` : ''; })()}${worldName ? `, and they are working on the planet ${worldName}` : ', looking at the whole universe (every planet in it)'}. You have been given their library: an index of everything in it, and the full text of the items most relevant to this question. The library includes lore cards, documents the writer wrote or uploaded (letters, chapters, notes, PDFs), the timeline (eras and events), boards (notes, cards, columns and the arrows between them), maps (places, kingdoms, roads), languages and their words, species, resources and more. You also know how time on every planet and universe compares with every other, whichever universe they are in.${focusLabel ? `\n\nThe writer is looking at: ${focusLabel}. Its full text is included first.` : ''}
@@ -186,31 +211,40 @@ ${history}
 ${canAct ? '\n(Any change you propose holds only facts from the conversation or the library, in plain words. Add nothing of your own. A change happens only if you put it in "changes", with every edit it needs.)\n' : '\n(You can only read, not change anything. If the writer asks for a change, don\'t say you will make it: say exactly what should be changed, going by the library, and set wants_change to true.)\n'}
 Librarian:`;
 
+      let given = 0; // how much it was given to read at first
       for (let turn = 0; ; turn++) {
         const ctx = buildContext(knowledge, recent, { budget: room.chars - secrets.length - time.length, most: room.most - secrets.length - time.length, focusKeys: [...focusKeys, ...opened.map((it) => it.key)] });
-        const ask = { prompt: promptWith(ctx), model: 'claude_sonnet_4_6' };
+        const ask = { prompt: promptWith(ctx), model: 'claude_sonnet_4_6', signal: halt.signal };
+        if (!turn) { given = ask.prompt.length; know({ guess: expectAnswer(room.who, given) }); }
         // a small model may not manage the form: then its plain answer will do
-        const res = await invokeLLM({ ...ask, response_json_schema: acting ? ACTS_SCHEMA : READ_SCHEMA }).catch((err) => { if (!/valid data/i.test(err?.message || '')) throw err; return invokeLLM(ask); });
-        const { answer, acts: proposed, open: wanted, reckon: asked, wantsChange, blank } = readReply(res), acts = proposed.map((a) => asSaid(a, [...messages, userMsg].filter((m) => m.role === 'user').map((m) => m.text).join('\n')));
+        const res = await invokeLLM({ ...ask, response_json_schema: acting ? ACTS_SCHEMA : READ_SCHEMA })
+          .catch((err) => { if (stopped() || !/valid data/i.test(err?.message || '')) throw err; return invokeLLM(ask); });
+        if (stopped()) return;
+        const { answer, acts: proposed, open: wanted, reckon: asked, wantsChange, blank } = readReply(res), acts = proposed.map((a) => asSaid(a, [...before, userMsg].filter((m) => m.role === 'user').map((m) => m.text).join('\n')));
         // what it wants to read first, unless it has had all of that already (then it is only told so when it said nothing else)
-        if (turn < 2 && !acts.length && asked.length && !sums.length && knowledge.time) { sums.push(...reckon(knowledge.time, asked, uni)); setKbStatus('Working out the dates…'); continue; }
+        if (turn < 2 && !acts.length && asked.length && !sums.length && knowledge.time) { sums.push(...reckon(knowledge.time, asked, uni)); doing('Working out the dates…'); continue; }
         const more = turn < 2 && !acts.length ? wanted.map((t) => named(knowledge.items.filter((it) => !it.foreign), t)[0]).filter((it, i, l) => it && l.indexOf(it) === i && !opened.includes(it) && (blank || !ctx.shown.has(it.key) || ctx.partly.has(it.key))) : [];
-        if (more.length) { opened.push(...more); setKbStatus(`Opening ${more.map((it) => it.title).join(', ')}…`); continue; }
-        setMessages(prev => [...prev, { role: 'assistant', of, at: Date.now(), text: answer, acts, sums, offer: !acting && wantsChange ? text : '' }]);
+        if (more.length) { opened.push(...more); doing(`Opening ${more.map((it) => it.title).join(', ')}…`); continue; }
+        noteAnswer(room.who, given, Date.now() - asked0);
+        reply({ text: answer, acts, sums, offer: !acting && wantsChange ? text : '' });
         break;
       }
     } catch (err) {
+      if (stopped()) return;
       console.error(err);
-      setMessages(prev => [...prev, { role: 'assistant', of, at: Date.now(), text: `Sorry, I couldn't consult the library: ${err?.message || 'something went wrong'}. Please try again.` }]);
-    }
-    setKbStatus('');
-    setLoading(false);
+      reply({ failed: true, text: `Sorry, I couldn't consult the library: ${err?.message || 'something went wrong'}. Please try again.` });
+    } finally { setKbStatus(''); }
   };
 
   // One press puts right what stood in the way, and the question is asked again.
   const fixAndAsk = async (change, ask, acting) => {
-    try { await changeAISettings(user, change); } catch (err) { console.error(err); setMessages((prev) => [...prev, { role: 'assistant', of: here, at: Date.now(), text: 'Your AI settings could not be saved. Please try again.' }]); return; }
+    try { await changeAISettings(user, change); } catch (err) { console.error(err); say({ role: 'assistant', of: here, at: Date.now(), text: 'Your AI settings could not be saved. Please try again.' }); return; }
     handleSend(ask, acting);
+  };
+
+  const startAfresh = () => {
+    const was = conversation(talk); tell(() => ({ messages: [], made: [], pulled: [] }));
+    toast({ title: 'A new conversation', description: 'The Librarian no longer goes by what you said before.', action: <button type="button" className="shrink-0 rounded-md border px-2 py-1 text-xs" onClick={() => { tell((c) => ({ messages: [...was.messages, ...c.messages], made: [...was.made, ...c.made], pulled: [...was.pulled, ...c.pulled] })); }}>Undo</button> });
   };
 
   const handleKeyDown = (e) => {
@@ -228,26 +262,28 @@ Librarian:`;
           onClick={() => setOpen(true)}
           className={buttonClassName || 'flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors hover:bg-[hsl(var(--muted))]'}
           style={buttonClassName ? undefined : { background: 'hsl(var(--popover))', borderColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}
-          title="Ask the Lore Librarian about your lore and writing"
+          title={loading ? 'The Lore Librarian is still answering your question' : unread ? 'The Lore Librarian has answered' : 'Ask the Lore Librarian about your lore and writing'}
         >
-          <BookHeadphones className="h-3.5 w-3.5" style={{ color: 'hsl(var(--primary))' }} />
-          {buttonLabel}
+          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: 'hsl(var(--primary))' }} /> : <BookHeadphones className="h-3.5 w-3.5" style={{ color: 'hsl(var(--primary))' }} />}
+          {loading ? 'Still thinking…' : unread ? 'Read the answer' : buttonLabel}
         </button>
       )}
 
       {open && (
-        <Mist docked={docked} busy={loading} label={title} onEscape={docked || onSide ? undefined : () => setOpen(false)}>
+        <Mist docked={docked} busy={loading} label={title} look={look} onEscape={docked || onSide ? undefined : () => (dyeing ? setDyeing(false) : setOpen(false))}>
           <header className="flex items-start gap-1 px-5 pb-1 pt-4">
             <div className="min-w-0 flex-1">
-              <h3 className="mist-voice text-lg font-bold leading-tight">{title}</h3>
-              {!onSide && (
+              <h3 className="mist-voice text-lg font-bold leading-tight">{dyeing ? 'Colours' : title}</h3>
+              {inView && (
                 <p className="truncate text-xs" style={{ color: 'hsl(var(--muted-foreground))' }} title={kbStatus || summary(kb)}>
                   {universes?.length > 1 && <><select aria-label="The universe you ask about" title="The universe you ask about. Naming another one in your question changes it" value={universeId || ''} disabled={loading} onChange={(e) => onUniverse(e.target.value)} className="mist-pick">{universes.map((u) => <option key={u.id} value={u.id}>{u.name || 'Unnamed universe'}</option>)}</select> · </>}
                   {kbStatus || (kb ? summary(kb) : 'Opening the library…')}
                 </p>
               )}
             </div>
-            {!onSide && (
+            {inView && messages.length > 0 && <button onClick={startAfresh} disabled={loading} aria-label="Start a new conversation" title="Start a new conversation" className="rounded-full p-1.5 hover:bg-[hsl(var(--muted))] disabled:opacity-40"><MessageSquarePlus className="h-4 w-4" /></button>}
+            {!onSide && <button onClick={() => setDyeing(!dyeing)} aria-pressed={dyeing} aria-label="Change the Librarian’s colours" title={dyeing ? 'Back to the conversation' : 'Change the Librarian’s colours'} className="rounded-full p-1.5 hover:bg-[hsl(var(--muted))]"><Palette className="h-4 w-4" /></button>}
+            {inView && (
               <button onClick={() => loadKnowledge(true).catch(() => setKbStatus('Could not read the library.'))} disabled={!!kbStatus} aria-label="Re-read the library"
                 title="Re-read the library (after you've changed things)" className="rounded-full p-1.5 hover:bg-[hsl(var(--muted))] disabled:opacity-40">
                 <RefreshCw className={`h-4 w-4 ${kbStatus ? 'animate-spin' : ''}`} />
@@ -255,13 +291,13 @@ Librarian:`;
             )}
             <button onClick={() => setOpen(false)} aria-label={closeLabel} title={closeLabel} className="rounded-full p-1.5 hover:bg-[hsl(var(--muted))]"><X className="h-4 w-4" /></button>
           </header>
-          {side?.onTurn && (
+          {side?.onTurn && !dyeing && (
             <div role="group" aria-label={title} className="mist-voice flex gap-4 px-5 text-sm">
               {[[false, 'Ask it anything'], [true, side.label]].map(([on, words]) => <button key={words} type="button" aria-pressed={!!side.on === on} onClick={() => side.onTurn(on)} className="mist-turn">{words}</button>)}
             </div>
           )}
 
-          {onSide ? <div className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-2 text-xs">{side.body}</div> : (<>
+          {onSide ? <div className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-2 text-xs">{side.body}</div> : dyeing ? <LibrarianColors look={look} onLook={setLook} onDone={() => setDyeing(false)} /> : (<>
             <div ref={scrollRef} role="log" aria-label="The conversation" className="mist-fade relative flex-1 space-y-5 overflow-y-auto px-5 py-6">
               {messages.length === 0 && !loading && (
                 <div className="flex flex-col items-center text-center">
@@ -303,24 +339,24 @@ Librarian:`;
                         Use {model.replace(/:latest$/, '')} and ask again
                       </button>
                     ))}
+                    {m.small?.anyway && (
+                      <button disabled={loading} onClick={() => { allowHeavy(m.small.anyway); handleSend(m.small.ask, m.small.acting); }} className="mt-2 block w-full rounded-full border px-4 py-1.5 text-left font-sans text-xs font-medium disabled:opacity-40" style={{ borderColor: 'hsl(var(--primary))' }}>
+                        Use {m.small.anyway.replace(/:latest$/, '')} anyway (save your work first)
+                      </button>
+                    )}
                     {m.offer && !canAct && (
                       <button disabled={loading} onClick={() => fixAndAsk((s) => ({ extras: { ...s.extras, librarian_acts: true } }), m.offer, true)} title="Turns on “Librarian can make changes” in AI Settings" className="mt-2 block w-full rounded-full px-4 py-1.5 text-left font-sans text-xs font-medium disabled:opacity-40" style={{ background: 'hsl(var(--primary))', color: 'hsl(var(--primary-foreground))' }}>
                         Let the Librarian make changes, each one approved by you
                       </button>
                     )}
-                    {m.acts?.length > 0 && <div className="whitespace-normal font-sans"><LibrarianActs acts={m.acts} kb={kbs[m.of] || kb} live={live} made={made} said={messages.slice(0, i).filter((x) => x.role === 'user').map((x) => x.text).join('\n')} worldId={worldId} universeId={m.of || universeId || kb?.universeId}
-                      onMade={(c) => setMade((l) => [...l, c])} onUndone={(id) => { setMade((l) => l.filter((c) => c.id !== id)); setKb(m.of, (k) => k && { ...k, items: k.items.filter((it) => it.id !== id) }); }}
-                      onChanged={() => { setKb(m.of, (k) => k && { ...k, loadedAt: 0 }); onEntryPulled?.(); }} /></div>}
+                    {m.acts?.length > 0 && <div className="whitespace-normal font-sans">{!(kbs[m.of] || kb) ? <p className="mt-2 text-xs">Opening the library…</p> : <LibrarianActs state={m.done || {}} onState={(change) => tell((c) => ({ messages: c.messages.map((x) => (x.at === m.at && x.role === m.role ? { ...x, done: change(x.done || {}) } : x)) }))} acts={m.acts} kb={kbs[m.of] || kb} live={live} made={made} said={messages.slice(0, i).filter((x) => x.role === 'user').map((x) => x.text).join('\n')} worldId={m.wid} universeId={m.of || universeId || kb?.universeId}
+                      onMade={(c) => tell((t) => ({ made: [...t.made, c] }))} onUndone={(id) => { tell((t) => ({ made: t.made.filter((c) => c.id !== id) })); setKb(m.of, (k) => k && { ...k, items: k.items.filter((it) => it.id !== id) }); }}
+                      onChanged={() => { setKb(m.of, (k) => k && { ...k, loadedAt: 0 }); onEntryPulled?.(); }} />}</div>}
                   </div>
                 </div>
               ))}
 
-              {loading && (
-                <div className="mist-voice text-sm italic" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  <span className="mist-think mr-1" aria-hidden="true"><i /><i style={{ animationDelay: '0.3s' }} /><i style={{ animationDelay: '0.6s' }} /></span>
-                  {kbStatus || (local ? 'Reading and thinking. An AI on your own computer can take a minute or two…' : 'Reading the library…')}
-                </div>
-              )}
+              {run && <Waiting run={run} status={kbStatus || run.status} onStop={() => stopAsking(talk)} />}
             </div>
 
             <div className="px-5 pb-5">
